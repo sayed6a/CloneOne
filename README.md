@@ -80,3 +80,4 @@ CloneOne 2.1 is still a research/development tool. The existing host codon prese
 ## Licensing note
 
 No project-level software license has yet been declared in this source tree. Before public distribution, choose an appropriate project license and review the licenses and redistribution requirements of all dependencies, including `primer3-py`.
+# CloneOne
