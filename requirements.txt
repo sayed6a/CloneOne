@@ -1,0 +1,8 @@
+# Compatibility requirements file.
+# For development, prefer: python -m pip install -e ".[dev]"
+# pyproject.toml is the authoritative dependency definition.
+streamlit>=1.36
+biopython>=1.83
+pandas>=2.2
+primer3-py>=2.0.3
+reportlab>=4.2

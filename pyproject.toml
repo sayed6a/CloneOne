@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cloneone"
+version = "2.1.0"
+description = "CloneOne molecular sequence design, expression, cloning and verification workspace"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+keywords = ["molecular biology", "cloning", "sequence design", "primer design", "bioinformatics"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+  "streamlit>=1.36",
+  "biopython>=1.83",
+  "pandas>=2.2",
+  "primer3-py>=2.0.3",
+  "reportlab>=4.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.2",
+  "pytest>=8",
+  "ruff>=0.6",
+]
+
+[project.scripts]
+cloneone = "cloneone.cli:main"
+
+[tool.setuptools]
+py-modules = [
+  "ab1_tools", "alignment_tools", "branding", "cloning_tools", "enzyme_data",
+  "expression_architecture", "expression_report", "expression_tools",
+  "expression_visualization", "feature_tools", "golden_gate_tools", "mutation_tools",
+  "pcr_tools", "primer_tools", "project_tools", "report_tools", "restriction_tools",
+  "sanger_tools", "sequence_utils", "visualization"
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["cloneone*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
