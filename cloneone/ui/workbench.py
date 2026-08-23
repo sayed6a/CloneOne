@@ -30,7 +30,13 @@ from sanger_tools import (
     trim_sanger_sequence, clone_level_results
 )
 from alignment_tools import compare_sequences
-from visualization import plasmid_svg,linear_map_svg,coverage_svg,sanger_tracks_svg
+from visualization import (
+    plasmid_svg,linear_map_svg,sequence_window_html,protein_window_html,
+    coverage_svg,sanger_tracks_svg,
+)
+from construct_review_tools import (
+    window_bounds,translation_window,features_near_locus,feature_label,apply_window_edit,
+)
 from branding import cloneone_logo_svg
 from report_tools import build_cloneone_pdf, clone_results_csv
 from ab1_tools import parse_ab1_bytes, quality_summary, suggested_trim, trace_window_html, quality_track_html
@@ -957,62 +963,182 @@ with t3:
     if not cr:
         st.info("Create a construct first.")
     else:
-        seq=cr.sequence;st.session_state["expected"]=seq
-        a,b,c,d=st.columns(4)
-        a.metric("Construct",f"{len(seq):,} bp");b.metric("Insert",f"{len(cr.insert_segment):,} bp");c.metric("GC",f"{gc_percent(seq):.1f}%");d.metric("Features",len(cr.features or []))
-        if circular:components.html(plasmid_svg(len(seq),cr.left_junction,cr.right_junction,cr.features),height=430)
-        components.html(linear_map_svg(len(seq),cr.left_junction,cr.right_junction),height=190)
+        seq=cr.sequence
+        st.session_state["expected"]=seq
+        topology="circular" if circular else "linear"
 
-        st.subheader("Reading frame")
-        cds_start=st.number_input("CDS start (1-based)",1,len(seq),1);frame=st.radio("Frame",[0,1,2],horizontal=True)
-        prot=translate(seq[int(cds_start)-1:],frame)
-        lp=(cr.left_junction-(int(cds_start)-1)-frame)%3;rp=(cr.right_junction-(int(cds_start)-1)-frame)%3
-        a,b=st.columns(2);a.metric("5' junction phase",lp);b.metric("3' junction phase",rp)
-        if "*" in prot[:-1]:st.error("Internal stop codon detected.")
-        elif lp==0 and rp==0:st.success("Both junctions are on codon boundaries.")
-        else:st.warning("One or both junctions fall inside a codon.")
-        st.code(prot[:700],language=None)
+        st.subheader("Construct map")
+        st.caption("Read-only feature overview. → = forward/sense, ← = reverse/antisense; the map updates after saved sequence edits.")
+        if circular:
+            components.html(
+                plasmid_svg(len(seq),cr.left_junction,cr.right_junction,cr.features,title=st.session_state.get("project_name","Construct")),
+                height=560,
+            )
+        else:
+            components.html(
+                linear_map_svg(len(seq),cr.left_junction,cr.right_junction,features=cr.features),
+                height=210,
+            )
 
-        st.markdown("### Mutation consequence reference CDS")
-        st.caption("These CDS coordinates are used later to classify sequence changes as synonymous, missense, nonsense, frameshift, in-frame indel, start-loss, stop-loss, or non-coding.")
-        mc1,mc2,mc3=st.columns(3)
-        mut_cds_start=mc1.number_input("Mutation-analysis CDS start (1-based)",1,len(seq),int(cds_start),key="mut_cds_start")
-        mut_cds_end=mc2.number_input("Mutation-analysis CDS end (inclusive)",int(mut_cds_start),len(seq),len(seq),key="mut_cds_end")
-        mut_strand=mc3.selectbox("CDS strand",["Forward (+)","Reverse (-)"],key="mut_cds_strand")
-        st.session_state["mutation_cds"]={
-            "start0":int(mut_cds_start)-1,
-            "end0":int(mut_cds_end),
-            "strand":1 if mut_strand=="Forward (+)" else -1
-        }
+        st.divider()
+        st.subheader("Linear sequence browser")
+        st.caption("Use the locus box to move through the construct. The blue window in the overview marks the bases shown below.")
+        nav1,nav2,nav3=st.columns([1.3,1,1])
+        locus=nav1.number_input(
+            "Go to locus (bp)",min_value=1,max_value=max(1,len(seq)),
+            value=min(max(1,int(st.session_state.get("construct_locus",cr.left_junction+1 if cr.left_junction is not None else 1))),max(1,len(seq))),
+            step=1,key="construct_locus",
+        )
+        window_bp=nav2.selectbox("Window size",[60,120,180,300,600,900],index=2,key="construct_window_bp")
+        translation_on=nav3.toggle("Translation mode",value=False,key="construct_translation_mode")
+        frame=0
+        if translation_on:
+            frame=st.radio("Translation frame",[1,2,3],horizontal=True,index=0,key="construct_translation_frame")-1
 
-        st.subheader("Edit construct")
-        s1=st.number_input("Start (1-based)",1,len(seq),max(1,cr.left_junction+1));s2=st.number_input("End (inclusive)",int(s1),len(seq),min(len(seq),int(s1)+10))
-        repl=clean_sequence(st.text_input("Replacement DNA (empty = delete)",""))
-        if st.button("Apply edit"):
-            ok,msg=validate_dna(repl) if repl else (True,"")
-            if ok:
-                st.session_state["history"].append(copy.deepcopy(cr));st.session_state["construct"]=edit_replace(cr,int(s1)-1,int(s2),repl);st.rerun()
-            else:st.error(msg)
-        a,b=st.columns(2)
-        if a.button("Undo",disabled=not st.session_state.get("history")):
-            h=st.session_state["history"];st.session_state["construct"]=h.pop();st.session_state["history"]=h;st.rerun()
-        if b.button("Reset"):
-            st.session_state["construct"]=copy.deepcopy(st.session_state["original_construct"]);st.session_state["history"]=[];st.rerun()
+        view_start,view_end=window_bounds(len(seq),int(locus),int(window_bp))
+        tr=translation_window(seq,view_start,view_end,frame) if translation_on else {"signals":[],"codons":[],"protein":""}
+        components.html(
+            linear_map_svg(
+                len(seq),cr.left_junction,cr.right_junction,features=cr.features,
+                viewport_start=view_start,viewport_end=view_end,
+            ),height=205,
+        )
+
+        mode_next=st.session_state.pop("construct_review_mode_next",None)
+        if mode_next is not None:
+            st.session_state["construct_review_mode"]=mode_next
+        mode=st.segmented_control(
+            "Sequence mode",["View","Edit"],default="View",key="construct_review_mode",
+            help="View is read-only. Edit requires an explicit unlock and saves changes back into the construct.",
+        ) or "View"
+
+        if mode=="View":
+            if translation_on:
+                dna_col,protein_col=st.columns([1.55,1])
+                with dna_col:
+                    st.markdown(f"**DNA {view_start+1:,}–{view_end:,}**")
+                    components.html(sequence_window_html(seq,view_start,view_end,tr.get("signals")),height=250,scrolling=True)
+                with protein_col:
+                    st.markdown(f"**Translation — frame {frame+1}**")
+                    components.html(protein_window_html(tr),height=250,scrolling=True)
+                    starts=[x for x in tr.get("signals",[]) if x["kind"]=="start"]
+                    stops=[x for x in tr.get("signals",[]) if x["kind"]=="stop"]
+                    st.caption(
+                        f"Visible start codons: {', '.join(str(x['position']) for x in starts) or 'none'} • "
+                        f"Visible stop codons: {', '.join(str(x['position']) for x in stops) or 'none'}"
+                    )
+            else:
+                st.markdown(f"**DNA {view_start+1:,}–{view_end:,}**")
+                components.html(sequence_window_html(seq,view_start,view_end),height=250,scrolling=True)
+
+            nearby=features_near_locus(cr.features,int(locus))
+            if nearby:
+                st.caption("Feature(s) at selected locus: "+" • ".join(
+                    f"{feature_label(f)} ({'→' if int(f.get('strand',0) or 0)>0 else ('←' if int(f.get('strand',0) or 0)<0 else 'unstranded')})"
+                    for f in nearby[:6]
+                ))
+        else:
+            st.warning("Editing changes the expected construct sequence. Unlock the current window before typing; Save changes returns automatically to View mode.")
+            locked_window=(view_start,view_end,seq[view_start:view_end])
+            active=st.session_state.get("construct_edit_window")
+            if not st.session_state.get("construct_edit_unlocked") or not active:
+                st.code(seq[view_start:view_end],language=None)
+                if st.button("Enable editing for this window",type="primary",key="unlock_construct_edit_v25"):
+                    st.session_state["construct_edit_unlocked"]=True
+                    st.session_state["construct_edit_window"]=locked_window
+                    st.session_state["construct_edit_text"]=seq[view_start:view_end]
+                    st.rerun()
+            else:
+                edit_start,edit_end,edit_original=active
+                st.caption(f"Editing locked window: {edit_start+1:,}–{edit_end:,} ({len(edit_original):,} bp original)")
+                edited=st.text_area(
+                    "Edit DNA directly (A/C/G/T or IUPAC DNA)",
+                    value=st.session_state.get("construct_edit_text",edit_original),
+                    height=190,key="construct_edit_text_area_v25",
+                )
+                normalized=''.join((edited or '').split()).upper()
+                delta=len(normalized)-len(edit_original)
+                e1,e2,e3=st.columns(3)
+                e1.metric("Original window",f"{len(edit_original):,} bp")
+                e2.metric("Edited window",f"{len(normalized):,} bp")
+                e3.metric("Length change",f"{delta:+,} bp")
+                save_col,cancel_col=st.columns(2)
+                if save_col.button("Save changes",type="primary",use_container_width=True,key="save_construct_edit_v25"):
+                    ok,msg=(validate_dna(normalized) if normalized else (True,""))
+                    resulting_length=len(seq)-(edit_end-edit_start)+len(normalized)
+                    if resulting_length<=0:
+                        st.error("The complete construct cannot be deleted.")
+                    elif not ok:
+                        st.error(msg)
+                    else:
+                        st.session_state["history"].append(copy.deepcopy(cr))
+                        updated,ops=apply_window_edit(cr,edit_start,edit_original,normalized,edit_replace)
+                        st.session_state["construct"]=updated
+                        st.session_state["expected"]=updated.sequence
+                        st.session_state["construct_edit_unlocked"]=False
+                        st.session_state.pop("construct_edit_window",None)
+                        st.session_state.pop("construct_edit_text",None)
+                        st.session_state["construct_review_mode_next"]="View"
+                        if ops:
+                            st.session_state["construct_last_edit_summary"]=ops
+                        st.rerun()
+                if cancel_col.button("Cancel edit",use_container_width=True,key="cancel_construct_edit_v25"):
+                    st.session_state["construct_edit_unlocked"]=False
+                    st.session_state.pop("construct_edit_window",None)
+                    st.session_state.pop("construct_edit_text",None)
+                    st.session_state["construct_review_mode_next"]="View"
+                    st.rerun()
+
+        if st.session_state.get("construct_last_edit_summary"):
+            with st.expander("Last saved edit",expanded=False):
+                st.dataframe(pd.DataFrame(st.session_state["construct_last_edit_summary"]),use_container_width=True,hide_index=True)
+
+        with st.expander("Advanced frame and mutation-reference settings",expanded=False):
+            st.markdown("#### Reading-frame check")
+            cds_start=st.number_input("CDS start (1-based)",1,len(seq),1,key="construct_cds_start_v25")
+            rf=st.radio("Frame",[0,1,2],horizontal=True,key="construct_frame_v25")
+            prot=translate(seq[int(cds_start)-1:],rf)
+            lp=(cr.left_junction-(int(cds_start)-1)-rf)%3
+            rp=(cr.right_junction-(int(cds_start)-1)-rf)%3
+            a,b=st.columns(2);a.metric("5′ junction phase",lp);b.metric("3′ junction phase",rp)
+            if "*" in prot[:-1]:st.error("Internal stop codon detected in the selected reference frame.")
+            elif lp==0 and rp==0:st.success("Both junctions are on codon boundaries.")
+            else:st.warning("One or both junctions fall inside a codon.")
+
+            st.markdown("#### Mutation consequence reference CDS")
+            st.caption("These coordinates are used later to classify sequence changes during verification.")
+            mc1,mc2,mc3=st.columns(3)
+            mut_cds_start=mc1.number_input("Mutation-analysis CDS start (1-based)",1,len(seq),int(cds_start),key="mut_cds_start")
+            mut_cds_end=mc2.number_input("Mutation-analysis CDS end (inclusive)",int(mut_cds_start),len(seq),len(seq),key="mut_cds_end")
+            mut_strand=mc3.selectbox("CDS strand",["Forward (+)","Reverse (-)"],key="mut_cds_strand")
+            st.session_state["mutation_cds"]={
+                "start0":int(mut_cds_start)-1,"end0":int(mut_cds_end),
+                "strand":1 if mut_strand=="Forward (+)" else -1,
+            }
+
+        undo_col,reset_col=st.columns(2)
+        if undo_col.button("Undo last saved sequence edit",disabled=not st.session_state.get("history"),use_container_width=True,key="undo_construct_v25"):
+            h=st.session_state["history"]
+            st.session_state["construct"]=h.pop();st.session_state["history"]=h
+            st.session_state["expected"]=st.session_state["construct"].sequence
+            st.rerun()
+        if reset_col.button("Reset construct to cloning result",use_container_width=True,key="reset_construct_v25"):
+            st.session_state["construct"]=copy.deepcopy(st.session_state["original_construct"])
+            st.session_state["history"]=[]
+            st.session_state["expected"]=st.session_state["construct"].sequence
+            st.rerun()
 
         st.divider()
         st.markdown("### Export / next step")
+        seq=st.session_state["construct"].sequence
         fasta=f">CloneOne_expected_construct_{VERSION_SLUG}\n{seq}\n"
-        gb=make_genbank(seq,"expected_construct","circular" if circular else "linear",cr.features or [])
+        gb=make_genbank(seq,"expected_construct",topology,st.session_state["construct"].features or [])
         a,b,c=st.columns(3)
         a.download_button("Download construct FASTA",fasta,f"CloneOne_{VERSION_SLUG}_expected_construct.fasta","text/plain",use_container_width=True)
         b.download_button("Download construct GenBank",gb,f"CloneOne_{VERSION_SLUG}_expected_construct.gb","text/plain",use_container_width=True)
         c.button(
-            "Continue → Verification & Report",
-            type="primary",
-            use_container_width=True,
-            on_click=_go_to_workflow_tab,
-            args=(TAB_VERIFICATION,),
-            key="construct_to_verification_v23",
+            "Continue → Verification & Report",type="primary",use_container_width=True,
+            on_click=_go_to_workflow_tab,args=(TAB_VERIFICATION,),key="construct_to_verification_v25",
         )
 
 with t4:

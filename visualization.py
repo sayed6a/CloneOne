@@ -1,42 +1,155 @@
 from __future__ import annotations
 import math,html
+from construct_review_tools import feature_label
 
-COLORS={"backbone":"#B8C2CC","insert":"#2F80ED","restriction":"#EB5757","junction":"#9B51E0","feature":"#27AE60","variant":"#D35400"}
+COLORS={"backbone":"#8B95A1","insert":"#2F80ED","restriction":"#EB5757","junction":"#9B51E0","feature":"#27AE60","variant":"#D35400"}
+FEATURE_COLORS={
+    "insert":"#2F80ED","cds":"#2E8B57","gene":"#2E8B57","origin":"#7E57C2",
+    "promoter":"#00A6A6","terminator":"#D95F59","mcs":"#F2994A","tag":"#C79A00",
+    "resistance":"#B04A8B","other":"#657786",
+}
 
-def plasmid_svg(length,insert_start=None,insert_end=None,features=None,size=430):
+
+def _feature_category(f):
+    typ=str(f.get("type","")).lower(); label=feature_label(f).lower()
+    if label=="insert" or "desired gene" in label:return "insert"
+    if "multiple cloning" in label or label=="mcs" or " mcs" in label:return "mcs"
+    if "ori" in label or "origin" in typ or "rep_origin" in typ:return "origin"
+    if "promoter" in typ or "promoter" in label:return "promoter"
+    if "terminator" in typ or "terminator" in label:return "terminator"
+    if "tag" in label or "his6" in label or "flag" in label:return "tag"
+    if any(x in label for x in ("kan","amp","bla","neo","chlor","tet")) and any(x in label for x in ("res","kan","amp","bla","neo","cat","tet")):
+        return "resistance"
+    if typ in {"cds","gene"}:return typ
+    return "other"
+
+
+def _feature_parts(f,length):
+    parts=f.get("parts") or [{"start":f.get("start",0),"end":f.get("end",0),"strand":f.get("strand",1)}]
+    out=[]
+    for p in parts:
+        s=max(0,min(length,int(p.get("start",0))));e=max(0,min(length,int(p.get("end",0))))
+        if e>s:out.append((s,e,int(p.get("strand",f.get("strand",0)) or 0)))
+    return out
+
+
+def plasmid_svg(length,insert_start=None,insert_end=None,features=None,size=520,title="Construct"):
+    """Read-only SnapGene-inspired circular feature map with directional feature arrows."""
     if length<=0:return "<div>No sequence</div>"
-    cx=cy=size/2;r=size*.31;stroke=18
-    svg=[f'<svg viewBox="0 0 {size} {size}" width="100%">']
-    svg.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{COLORS["backbone"]}" stroke-width="{stroke}"/>')
-    def arc(s,e,color,w):
-        if e<s:e+=length
+    cx=cy=size/2;r=size*.31
+    svg=[f'<svg viewBox="0 0 {size} {size}" width="100%" role="img" aria-label="Construct feature map">']
+    svg.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{COLORS["backbone"]}" stroke-width="4"/>')
+    def point(pos,rad=r):
+        a=2*math.pi*(pos/length)-math.pi/2
+        return cx+rad*math.cos(a),cy+rad*math.sin(a),a
+    def arc_path(s,e,rad):
         span=e-s
-        if span<=0:return
         a1=2*math.pi*(s/length)-math.pi/2;a2=2*math.pi*(e/length)-math.pi/2
-        x1=cx+r*math.cos(a1);y1=cy+r*math.sin(a1);x2=cx+r*math.cos(a2);y2=cy+r*math.sin(a2)
+        x1=cx+rad*math.cos(a1);y1=cy+rad*math.sin(a1);x2=cx+rad*math.cos(a2);y2=cy+rad*math.sin(a2)
         large=1 if span/length>.5 else 0
-        svg.append(f'<path d="M{x1:.2f},{y1:.2f} A{r},{r} 0 {large} 1 {x2:.2f},{y2:.2f}" fill="none" stroke="{color}" stroke-width="{w}" stroke-linecap="round"/>')
-    if insert_start is not None and insert_end is not None:arc(insert_start,insert_end,COLORS["insert"],22)
-    for f in features or []:
-        s=int(f.get("start",0));e=int(f.get("end",0))
-        if 0<=s<length and e>s and e<=length:arc(s,e,COLORS["feature"],8)
-    svg.append(f'<text x="{cx}" y="{cy-4}" text-anchor="middle" font-size="20" font-family="Arial" font-weight="700">Construct</text>')
-    svg.append(f'<text x="{cx}" y="{cy+22}" text-anchor="middle" font-size="14" font-family="Arial" fill="#666">{length:,} bp</text></svg>')
+        return f'M{x1:.2f},{y1:.2f} A{rad},{rad} 0 {large} 1 {x2:.2f},{y2:.2f}'
+    def triangle(pos,strand,color,rad):
+        x,y,a=point(pos,rad)
+        if strand>=0:dx,dy=-math.sin(a),math.cos(a)
+        else:dx,dy=math.sin(a),-math.cos(a)
+        nx,ny=-dy,dx
+        tip=(x+dx*10,y+dy*10);b1=(x-dx*7+nx*7,y-dy*7+ny*7);b2=(x-dx*7-nx*7,y-dy*7-ny*7)
+        return f'<polygon points="{tip[0]:.1f},{tip[1]:.1f} {b1[0]:.1f},{b1[1]:.1f} {b2[0]:.1f},{b2[1]:.1f}" fill="{color}"/>'
+    fs=list(features or [])
+    if insert_start is not None and insert_end is not None and not any(_feature_category(f)=="insert" for f in fs):
+        fs.append({"type":"misc_feature","start":insert_start,"end":insert_end,"strand":1,"label":"insert"})
+    # largest first gives small features a chance to sit visibly above them
+    fs.sort(key=lambda f:-(int(f.get("end",0))-int(f.get("start",0))))
+    for idx,f in enumerate(fs):
+        cat=_feature_category(f);color=FEATURE_COLORS.get(cat,FEATURE_COLORS["other"]);strand=int(f.get("strand",0) or 0)
+        rad=r + (idx%3-1)*13
+        parts=_feature_parts(f,length)
+        for pi,(s,e,pstrand) in enumerate(parts):
+            effective=pstrand or strand
+            svg.append(f'<path d="{arc_path(s,e,rad)}" fill="none" stroke="{color}" stroke-width="12" stroke-linecap="round"/>')
+            if effective:
+                arrow_pos=e if effective>0 else s
+                svg.append(triangle(arrow_pos,effective,color,rad))
+        if parts:
+            s,e,_=parts[0]; mid=(s+e)/2
+            lx,ly,_=point(mid,r+58+(idx%2)*15)
+            label=html.escape(feature_label(f)[:28]); orient="→" if strand>0 else ("←" if strand<0 else "")
+            anchor="start" if lx>=cx else "end"
+            svg.append(f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" font-size="11" font-family="Arial" fill="#30343B">{label} {orient}</text>')
+    svg.append(f'<text x="{cx}" y="{cy-5}" text-anchor="middle" font-size="18" font-family="Arial" font-weight="700">{html.escape(title)}</text>')
+    svg.append(f'<text x="{cx}" y="{cy+20}" text-anchor="middle" font-size="13" font-family="Arial" fill="#666">{length:,} bp</text>')
+    svg.append('</svg>')
     return "".join(svg)
 
-def linear_map_svg(length,insert_start,insert_end,variant_positions=None,width=950,height=180):
-    x0=50;x1=width-40;y=82;scale=(x1-x0)/max(1,length)
-    svg=[f'<svg viewBox="0 0 {width} {height}" width="100%">']
-    svg.append(f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="{COLORS["backbone"]}" stroke-width="14" stroke-linecap="round"/>')
-    xs=x0+insert_start*scale;xe=x0+insert_end*scale
-    svg.append(f'<line x1="{xs}" y1="{y}" x2="{xe}" y2="{y}" stroke="{COLORS["insert"]}" stroke-width="20"/>')
-    for j in (xs,xe):svg.append(f'<line x1="{j}" y1="{y-25}" x2="{j}" y2="{y+25}" stroke="{COLORS["junction"]}" stroke-width="3"/>')
+
+def linear_map_svg(length,insert_start=None,insert_end=None,variant_positions=None,width=1000,height=175,features=None,viewport_start=None,viewport_end=None):
+    """NCBI-inspired whole-construct linear overview with feature arrows and viewport."""
+    if length<=0:return "<div>No sequence</div>"
+    x0=55;x1=width-35;y=82;scale=(x1-x0)/max(1,length)
+    svg=[f'<svg viewBox="0 0 {width} {height}" width="100%" role="img" aria-label="Linear construct browser overview">']
+    if viewport_start is not None and viewport_end is not None:
+        vx=x0+max(0,viewport_start)*scale;vw=max(2,(min(length,viewport_end)-max(0,viewport_start))*scale)
+        svg.append(f'<rect x="{vx:.1f}" y="18" width="{vw:.1f}" height="125" rx="4" fill="#DCEBFF" opacity="0.75"/>')
+    svg.append(f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="{COLORS["backbone"]}" stroke-width="3"/>')
+    fs=list(features or [])
+    if insert_start is not None and insert_end is not None and not any(_feature_category(f)=="insert" for f in fs):
+        fs.append({"type":"misc_feature","start":insert_start,"end":insert_end,"strand":1,"label":"insert"})
+    for i,f in enumerate(fs):
+        cat=_feature_category(f);color=FEATURE_COLORS.get(cat,FEATURE_COLORS["other"]);strand=int(f.get("strand",0) or 0)
+        for s,e,pstrand in _feature_parts(f,length):
+            st=pstrand or strand; xs=x0+s*scale;xe=x0+e*scale
+            yy=51 if st>=0 else 113;h=14
+            if st>0:
+                tip=min(10,max(4,(xe-xs)*.25)); pts=f'{xs:.1f},{yy-h/2:.1f} {max(xs,xe-tip):.1f},{yy-h/2:.1f} {xe:.1f},{yy:.1f} {max(xs,xe-tip):.1f},{yy+h/2:.1f} {xs:.1f},{yy+h/2:.1f}'
+            elif st<0:
+                tip=min(10,max(4,(xe-xs)*.25)); pts=f'{xe:.1f},{yy-h/2:.1f} {min(xe,xs+tip):.1f},{yy-h/2:.1f} {xs:.1f},{yy:.1f} {min(xe,xs+tip):.1f},{yy+h/2:.1f} {xe:.1f},{yy+h/2:.1f}'
+            else:
+                pts=f'{xs:.1f},{yy-h/2:.1f} {xe:.1f},{yy-h/2:.1f} {xe:.1f},{yy+h/2:.1f} {xs:.1f},{yy+h/2:.1f}'
+            svg.append(f'<polygon points="{pts}" fill="{color}" opacity="0.95"/>')
+        parts=_feature_parts(f,length)
+        if parts:
+            s,e,_=parts[0];mid=x0+((s+e)/2)*scale;lab=html.escape(feature_label(f)[:22])
+            yy=31 if strand>=0 else 139
+            svg.append(f'<text x="{mid:.1f}" y="{yy}" text-anchor="middle" font-size="9" font-family="Arial" fill="#30343B">{lab}</text>')
     for pos in variant_positions or []:
-        x=x0+(pos-1)*scale
-        svg.append(f'<circle cx="{x}" cy="{y+38}" r="4" fill="{COLORS["variant"]}"/>')
-    svg.append(f'<text x="{x0}" y="162" font-size="10" font-family="Arial">1</text>')
-    svg.append(f'<text x="{x1}" y="162" text-anchor="end" font-size="10" font-family="Arial">{length:,}</text></svg>')
+        x=x0+(pos-1)*scale;svg.append(f'<circle cx="{x}" cy="{y}" r="4" fill="{COLORS["variant"]}"/>')
+    for frac in (0,.25,.5,.75,1):
+        x=x0+(x1-x0)*frac;bp=1 if frac==0 else int(round(length*frac))
+        svg.append(f'<line x1="{x:.1f}" y1="{y-5}" x2="{x:.1f}" y2="{y+5}" stroke="#606872" stroke-width="1"/>')
+        svg.append(f'<text x="{x:.1f}" y="164" text-anchor="middle" font-size="9" font-family="Arial" fill="#606872">{bp:,}</text>')
+    svg.append('</svg>')
     return "".join(svg)
+
+
+def sequence_window_html(sequence,start0,end0,signals=None,bases_per_line=60):
+    seq=(sequence or "").upper();start0=max(0,start0);end0=min(len(seq),end0); signals=signals or []
+    signal_map={}
+    for sig in signals:
+        p0=int(sig["position"])-1
+        for offset in range(3):signal_map[p0+offset]=sig
+    lines=[]
+    for line_start in range(start0,end0,bases_per_line):
+        line_end=min(end0,line_start+bases_per_line);chunks=[]
+        for p in range(line_start,line_end):
+            b=html.escape(seq[p]);sig=signal_map.get(p)
+            if sig and sig.get("kind")=="start":b=f'<span style="background:#D9EAD3;color:#21610B;font-weight:700">{b}</span>'
+            elif sig and sig.get("kind")=="stop":b=f'<span style="background:#F4CCCC;color:#990000;font-weight:700">{b}</span>'
+            chunks.append(b)
+        spaced=''.join(chunks)
+        lines.append(f'<div><span style="display:inline-block;width:72px;color:#697386">{line_start+1:>7}</span><span>{spaced}</span><span style="display:inline-block;margin-left:12px;color:#697386">{line_end}</span></div>')
+    return '<div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;line-height:1.65;overflow-x:auto;white-space:nowrap;border:1px solid #E1E5EA;border-radius:8px;padding:10px;background:#FBFCFE">'+''.join(lines)+'</div>'
+
+
+def protein_window_html(translation):
+    codons=translation.get("codons",[]) if translation else []
+    if not codons:return '<div style="color:#697386">No complete codons in this window/frame.</div>'
+    cells=[]
+    for c in codons:
+        kind=c.get("kind","");bg="#D9EAD3" if kind=="start" else ("#F4CCCC" if kind=="stop" else "#F4F6F8")
+        fg="#21610B" if kind=="start" else ("#990000" if kind=="stop" else "#343A40")
+        label="START" if kind=="start" else ("STOP" if kind=="stop" else "")
+        cells.append(f'<span title="bp {c["position"]}: {c["codon"]}" style="display:inline-block;min-width:27px;text-align:center;margin:1px;padding:3px;border-radius:4px;background:{bg};color:{fg};font-family:monospace;font-weight:{"700" if kind else "500"}">{html.escape(c["aa"])}<small style="display:block;font:8px Arial">{label}</small></span>')
+    return '<div style="border:1px solid #E1E5EA;border-radius:8px;padding:10px;max-height:230px;overflow:auto">'+''.join(cells)+'</div>'
 
 def coverage_svg(depth,width=950,height=180):
     if not depth:return "<div>No coverage data</div>"
