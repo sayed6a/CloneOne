@@ -93,3 +93,85 @@ def test_coding_boundary_summary_is_advisory_data():
     assert no_stop["has_terminal_stop"] is False
     odd=coding_boundary_summary("ATGAAAA")
     assert odd["in_frame"] is False
+
+
+def test_snapgene_sequence_comes_only_from_native_dna_packet_not_metadata_text():
+    # Metadata intentionally contains long DNA-looking strings and commas. None
+    # of it may leak into the plasmid sequence.
+    import struct
+    sequence="ATGCGTACCTAA"
+    cookie=struct.pack(">8sHHH", b"SnapGene", 1, 1, 1)
+    dna=bytes([1]) + sequence.encode("ascii")
+    notes=(
+        "<Notes><Type>Synthetic</Type><Comments>pStrict plasmid "
+        "AAAAACCCCCGGGGGTTTTT,ATGATGATG metadata after DNA</Comments></Notes>"
+    ).encode("utf-8")
+    raw=_snapgene_packet(0x09,cookie)+_snapgene_packet(0x00,dna)+_snapgene_packet(0x06,notes)
+    rec=parse_sequence_upload(Upload("strict.dna",raw))[0]
+    assert rec["sequence"]==sequence
+    assert rec["snapgene"]["dna_packet_length"]==len(sequence)
+    assert rec["snapgene"]["packet_count"]==3
+
+
+def test_snapgene_valid_dna_survives_unreadable_annotation_packet():
+    import struct
+    sequence="ATGAAACCCGGGTAA"
+    cookie=struct.pack(">8sHHH", b"SnapGene", 1, 1, 1)
+    dna=bytes([0]) + sequence.encode("ascii")
+    # Packet 0x0A is a feature XML packet, deliberately malformed here. The
+    # authoritative DNA packet should still load even if annotation parsing fails.
+    bad_features=b"<Features><Feature name='broken'"
+    raw=_snapgene_packet(0x09,cookie)+_snapgene_packet(0x00,dna)+_snapgene_packet(0x0A,bad_features)
+    rec=parse_sequence_upload(Upload("recoverable.dna",raw))[0]
+    assert rec["sequence"]==sequence
+    assert rec["topology"]=="linear"
+    assert rec["features"]==[]
+    assert "Biopython annotation parser warning" in rec["snapgene"]["annotation_warning"]
+
+
+def test_text_named_dna_is_not_mistaken_for_native_snapgene():
+    fake=b"SnapGene ATGCGTACCTAA, extra metadata ACGTACGT"
+    try:
+        parse_sequence_upload(Upload("fake.dna",fake))
+    except ValueError as exc:
+        assert "binary cookie packet is missing" in str(exc)
+    else:
+        raise AssertionError("A text file renamed .dna must not be accepted as native SnapGene")
+
+
+
+def test_snapgene_compressed_block_uses_modern_parser(monkeypatch):
+    import struct, sys, types
+
+    sequence="ATGCCCGGGTAA"
+    cookie=struct.pack(">8sHHH", b"SnapGene", 1, 15, 19)
+    # The compressed payload contents are deliberately opaque to CloneOne; sgffp
+    # owns decoding of block type 1. This test verifies routing and metadata safety.
+    raw=_snapgene_packet(0x09,cookie)+_snapgene_packet(0x01,b"compressed-dna-payload")+_snapgene_packet(0x06,b"<Notes/>")
+
+    class SequenceModel:
+        value=sequence
+        topology="circular"
+
+    class Sgff:
+        sequence=SequenceModel()
+        has_notes=False
+        has_features=False
+        types=[1,6]
+        blocks={1:[object()],6:[object()]}
+
+    class Reader:
+        @classmethod
+        def from_bytes(cls,data):
+            assert data==raw
+            return Sgff()
+
+    fake=types.ModuleType("sgffp")
+    fake.SgffReader=Reader
+    monkeypatch.setitem(sys.modules,"sgffp",fake)
+
+    rec=parse_sequence_upload(Upload("modern.dna",raw))[0]
+    assert rec["sequence"]==sequence
+    assert rec["topology"]=="circular"
+    assert rec["snapgene"]["parser"]=="sgffp"
+    assert rec["snapgene"]["packet_types"]==[9,1,6]

@@ -3,6 +3,7 @@
 # pyproject.toml is the authoritative dependency definition.
 streamlit>=1.60,<2
 biopython>=1.83
+sgffp>=0.21,<0.22
 pandas>=2.2
 primer3-py>=2.0.3
 reportlab>=4.2

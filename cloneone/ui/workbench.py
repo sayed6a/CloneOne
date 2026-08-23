@@ -179,6 +179,19 @@ def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,la
     if record.get("description"):
         st.caption(record["description"])
 
+    snapgene_meta=record.get("snapgene") or {}
+    if snapgene_meta.get("native_binary"):
+        st.caption(
+            f"Native SnapGene container verified • DNA sequence: {int(snapgene_meta.get('dna_packet_length',len(record['sequence']))):,} bp • "
+            f"parser: {snapgene_meta.get('parser','SnapGene')} • {int(snapgene_meta.get('packet_count',0))} binary packets. "
+            "Only the SnapGene DNA sequence block is used as sequence; Notes/Features/Primers/History blocks remain metadata."
+        )
+        if snapgene_meta.get("annotation_warning"):
+            st.warning(
+                "The plasmid DNA sequence was recovered correctly, but some SnapGene annotations could not be decoded by the installed parser. "
+                + str(snapgene_meta["annotation_warning"])
+            )
+
     if features:
         with st.expander(f"Source annotations ({len(features)})"):
             rows=[]
