@@ -1,5 +1,62 @@
 # Changelog
 
+## CloneOne 2.4.0 - structured cloning, detection and sequencing primer workflow
+
+- Split Cloning Strategy primer work into cloning, detection/confirmation, and sequencing tabs.
+- Added 6-base restriction-primer ladder/clamp generation and selected-site safety checks.
+- Added color-coded cloning-primer anatomy: ladder, enzyme recognition site, optional frame bases, and construct-complementary region.
+- Added C-For/C-Rev, D-For/D-Rev and sequencing-primer naming conventions.
+- Added polymerase-aware annealing guidance using only the matched primer region.
+- Added optional whole-insert flanking confirmation PCR and ~500 bp vector-to-insert junction PCR.
+- Added conservative Sanger primer walking with vector-flanking primers and internal primers for longer inserts.
+- Added primer-free whole-plasmid sequencing note.
+- Added downloadable XLSX workbook containing primer ordering data and construct/plasmid context.
+
+## CloneOne 2.3.1 - annotated plasmid import and expression-boundary fixes
+
+### Annotated sequence import
+- Improved SnapGene `.dna` handling as a binary annotated-plasmid format rather than treating it like FASTA/plain sequence.
+- Preserved source record names, topology, annotations and feature names where available.
+- Preserved compound/circular feature segments so annotated features crossing the plasmid origin extract correctly.
+- Added an annotation table for imported GenBank/ApE/EMBL/SnapGene records and clearer annotated-CDS selection.
+- Added `.ape` and `.seq` input aliases.
+
+### Expression architecture
+- Corrected N-terminal fusion assembly so the translation start belongs to the complete fusion.
+- When an N-terminal tag lacks its own ATG, the chosen start codon is placed at nucleotide 1 and the target CDS initiator is removed from the internal tag/target junction.
+- If a supplied N-terminal component already begins with ATG, CloneOne does not add a duplicate start codon.
+
+### Construct & expression vector/plasmid workflow
+- Renamed the input stage to `Construct & Expression Vector/Plasmid`.
+- Added advisory 5′ start / 3′ stop checks for the construct/insert.
+- A terminal stop now explicitly warns that it can prevent translation into a vector-encoded C-terminal tag/fusion.
+- A missing terminal stop is reported as potentially intentional for vector-encoded C-terminal fusions or vector-supplied stop codons.
+- These checks do not block progression to cloning.
+
+### Testing
+- Added regression tests for N-terminal start-codon relocation, components with their own ATG, SnapGene binary annotations/circular features, and start/stop boundary summaries.
+- Test suite expanded to 20 tests.
+
+## CloneOne 2.3.0 - sequence import and connected workflow navigation
+
+### Sequence input
+- Added direct expression-CDS upload alongside paste/edit input.
+- Added FASTA-family (`.fasta`, `.fa`, `.fas`, `.fna`, `.ffn`, `.frn`), plain-text, GenBank/NCBI (`.gb`, `.gbk`, `.gbff`, `.genbank`), EMBL, and SnapGene `.dna` import.
+- Added multi-record selection for sequence files containing more than one record.
+- Added annotated CDS selection for GenBank/SnapGene-style records so a user can choose an individual CDS instead of the whole record.
+- Expanded the downstream plasmid/vector and insert input page to use the same file import system.
+
+### Workflow navigation
+- Renamed the former `Sequences` tab to `Construct & Plasmid Inputs`.
+- Renamed downstream steps to `Cloning Strategy`, `Construct Review`, and `Verification & Report` for clearer purpose.
+- `Send optimized CDS` now transfers the sequence and opens the downstream input tab automatically.
+- Added consistent `Export / next step` navigation at the end of the main workflow stages.
+- Updated Streamlit requirement to `>=1.60,<2` to use stable stateful tab navigation.
+
+### Maintenance
+- Updated legacy construct export filenames to use the current CloneOne version.
+- Added upload/parser tests; test suite expanded to 16 tests.
+
 ## CloneOne 2.2.0 - expression workflow and report cleanup
 
 ### Added

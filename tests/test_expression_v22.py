@@ -81,3 +81,45 @@ def test_expression_zip_has_uniform_outputs():
         assert "CloneOne_modification_log.csv" in names
         assert "CloneOne_expression_summary.json" in names
         assert z.read("CloneOne_expression_report.pdf").startswith(b"%PDF")
+
+
+def test_n_terminal_tag_places_start_at_five_prime_and_removes_internal_target_start():
+    pref=PREFERRED["E. coli BL21(DE3)"]
+    his=resolve_component("His6","N",pref)
+    design=design_expression_construct(
+        "ATGGAACTGTAA",
+        "Bacterium",
+        "E. coli BL21(DE3)",
+        pref,
+        n_components=[his],
+        start_codon_action="Use ATG",
+        final_stop_codon="TAA",
+    )
+    assert design.preoptimization_cds.startswith("ATG" + his.dna_seq)
+    # The target's initiator ATG is not left behind at the tag/target junction.
+    assert design.preoptimization_cds[design.target_start:design.target_start+3] == "GAA"
+    assert design.preoptimization_protein.startswith("MHHHHHHE")
+    start_changes=[c for c in design.design_changes if c["category"]=="start_codon"]
+    assert start_changes[0]["start"] == 0
+    assert "5′ end" in start_changes[0]["reason"]
+
+
+def test_n_terminal_component_with_own_atg_is_not_given_duplicate_start():
+    from expression_architecture import ArchitectureComponent
+    pref=PREFERRED["E. coli BL21(DE3)"]
+    leader=ArchitectureComponent(
+        name="Custom leader", position="N", kind="signal_peptide",
+        protein_seq="MA", dna_seq="ATGGCT", source_note="test"
+    )
+    design=design_expression_construct(
+        "ATGGAACTGTAA",
+        "Bacterium",
+        "E. coli BL21(DE3)",
+        pref,
+        n_components=[leader],
+        start_codon_action="Use ATG",
+        final_stop_codon="TAA",
+    )
+    assert design.preoptimization_cds.startswith("ATGGCTGAA")
+    assert not design.preoptimization_cds.startswith("ATGATG")
+    assert design.target_start == len(leader.dna_seq)

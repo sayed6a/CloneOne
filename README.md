@@ -1,6 +1,6 @@
-# CloneOne 2.2
+# CloneOne 2.4.0
 
-CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.2 builds on the cross-platform Core 2.0/2.1 foundation and simplifies the expression-design workflow, sequence audit trail, and report export.
+CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.4.0 adds structured cloning, confirmation and Sanger primer design with safe 6-base restriction-enzyme clamps, polymerase-aware annealing guidance, and an Excel primer/construct workbook while retaining the v2.3.1 annotated-plasmid and expression-boundary fixes.
 
 ## Highlights
 
@@ -14,6 +14,13 @@ CloneOne is a molecular sequence design, expression, cloning and verification wo
 - Explicit ATG start-codon control and safer C-terminal stop/tag handling.
 - Color-coded final CDS audit view plus one complete expression-report ZIP export.
 - Wrapped PDF report tables for readable long text and modification records.
+- Direct sequence import for FASTA-family/plain text plus annotation-aware GenBank/NCBI/ApE, EMBL, and binary SnapGene `.dna` plasmid files.
+- Multi-record and annotated-CDS selection for uploaded sequence files.
+- Stateful workflow tabs with one-click progression from Expression Design to Construct & Expression Vector/Plasmid, Cloning Strategy, Construct Review, and Verification & Report.
+- Structured primer workspace with separate cloning, detection/confirmation, and Sanger sequencing tabs.
+- Restriction-cloning primer anatomy with a 6-base 5′ ladder/clamp, labeled enzyme site, optional frame bases, and construct-complementary region.
+- C-For/C-Rev, D-For/D-Rev and sequencing-primer naming plus a downloadable Excel primer/construct workbook.
+- Circular-plasmid-aware flanking primer placement, including designs that cross the linearized plasmid origin.
 
 ## Quick start
 
@@ -54,7 +61,7 @@ cloneone --doctor
 python -m pytest -q
 ```
 
-See [`DEVELOPMENT.md`](DEVELOPMENT.md) for VS Code, GitHub and cross-platform development instructions and [`CHANGELOG.md`](CHANGELOG.md) for the v2.2 changes.
+See [`DEVELOPMENT.md`](DEVELOPMENT.md) for VS Code, GitHub and cross-platform development instructions and [`CHANGELOG.md`](CHANGELOG.md) for the release history.
 
 ## Architecture
 
@@ -78,7 +85,7 @@ Source code, tests, documentation and small example sequences belong in Git. Loc
 
 ## Scientific status
 
-CloneOne 2.2 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations.
+CloneOne 2.4.0 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations.
 
 ## Licensing note
 

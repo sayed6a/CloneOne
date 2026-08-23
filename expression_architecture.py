@@ -237,34 +237,78 @@ def design_expression_construct(
 
     target_core=coding_target if (native_stop_present and remove_native) else target
 
-    n_dna="".join(c.dna_seq for c in n_components)
+    n_component_dna="".join(c.dna_seq for c in n_components)
     c_dna="".join(c.dna_seq for c in c_components)
-    target_start=len(n_dna)
 
-    # Explicit start-codon normalization.
+    # Start codon belongs to the complete translated construct. When an N-terminal
+    # fusion is added, the target's original initiator codon must not remain buried
+    # at the tag/target junction. Move the chosen start to the 5' end of the fusion
+    # unless the first supplied N-terminal component already begins with ATG.
     original_start=target_core[:3]
-    if start_codon_action=="Use ATG" and len(target_core)>=3 and original_start!="ATG":
-        target_core="ATG"+target_core[3:]
+    n_start_prefix=""
+    if n_components:
+        if len(target_core)<3:
+            raise ValueError("Target CDS is too short to define a start codon.")
+        requested_start="ATG" if start_codon_action=="Use ATG" else original_start
+        component_supplies_atg=n_component_dna.startswith("ATG")
+        if component_supplies_atg:
+            effective_start="ATG"
+            if start_codon_action=="Keep original" and original_start!="ATG":
+                warnings.append(
+                    f"The first N-terminal component already begins with ATG, so the completed fusion uses ATG "
+                    f"instead of the target's original {original_start} start codon."
+                )
+        else:
+            effective_start=requested_start
+            n_start_prefix=effective_start
+
+        # Remove the target initiator from the internal fusion junction. Its role is
+        # now fulfilled by the 5' start codon of the complete N-terminal fusion.
+        target_core=target_core[3:]
+        n_dna=n_start_prefix+n_component_dna
+        target_start=len(n_dna)
         design_changes.append({
-            "start":target_start,
-            "end":target_start+3,
-            "position_1based":target_start+1,
+            "start":0,
+            "end":3,
+            "position_1based":1,
             "category":"start_codon",
             "original":original_start,
-            "final":"ATG",
-            "reason":"start codon explicitly normalized to ATG",
-            "protein_changed":str(Seq(original_start).translate()) != "M",
+            "final":effective_start,
+            "reason":"translation start placed at the 5′ end of the N-terminal fusion; original target initiator removed from the internal junction",
+            "protein_changed":True,
         })
-        if original_start in {"GTG","TTG","CTG"}:
-            warnings.append(
-                f"Start codon changed from {original_start} to ATG by user choice. Alternative start codons can be "
-                "context-dependent; verify the intended translation system/vector."
-            )
+        warnings.append(
+            "N-terminal fusion selected: the translation start is placed at the 5′ end of the complete fusion and "
+            "the target's original initiator codon is removed from the internal tag/target junction."
+        )
+    else:
+        n_dna=""
+        target_start=0
+        # Explicit start-codon normalization for a target without an N-terminal fusion.
+        if start_codon_action=="Use ATG" and len(target_core)>=3 and original_start!="ATG":
+            target_core="ATG"+target_core[3:]
+            design_changes.append({
+                "start":0,
+                "end":3,
+                "position_1based":1,
+                "category":"start_codon",
+                "original":original_start,
+                "final":"ATG",
+                "reason":"start codon explicitly normalized to ATG",
+                "protein_changed":str(Seq(original_start).translate()) != "M",
+            })
+            if original_start in {"GTG","TTG","CTG"}:
+                warnings.append(
+                    f"Start codon changed from {original_start} to ATG by user choice. Alternative start codons can be "
+                    "context-dependent; verify the intended translation system/vector."
+                )
 
     target_end=target_start+len(target_core)
 
-    # Track component additions in final-sequence coordinates.
-    cursor=0
+    # Track component additions in final-sequence coordinates. A separately added
+    # 5' start codon is not colored as part of the tag; it has its own start-codon
+    # category in the sequence audit view.
+    cursor=len(n_start_prefix)
     for c in n_components:
         design_changes.append({
             "start":cursor,"end":cursor+len(c.dna_seq),"position_1based":cursor+1,
@@ -277,9 +321,9 @@ def design_expression_construct(
     if native_stop_present and remove_native:
         # This position is an audit position. The removed bases are absent from the final sequence.
         design_changes.append({
-            "start":target_start+len(coding_target),
-            "end":target_start+len(coding_target),
-            "position_1based":target_start+len(coding_target)+1,
+            "start":target_start+len(target_core),
+            "end":target_start+len(target_core),
+            "position_1based":target_start+len(target_core)+1,
             "category":"stop_codon",
             "original":target[-3:],
             "final":"",
