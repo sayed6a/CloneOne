@@ -175,3 +175,36 @@ def test_snapgene_compressed_block_uses_modern_parser(monkeypatch):
     assert rec["topology"]=="circular"
     assert rec["snapgene"]["parser"]=="sgffp"
     assert rec["snapgene"]["packet_types"]==[9,1,6]
+
+
+def test_cloneone_uses_same_sequence_as_standalone_snapgene_probe():
+    import struct
+    from snapgene_probe import validate_cookie, extract_with_sgffp, extract_uncompressed_block0
+
+    sequence="ATGCGTACCGGTTAA"
+    cookie=struct.pack(">8sHHH", b"SnapGene", 1, 1, 1)
+    dna=bytes([1]) + sequence.encode("ascii")
+    notes=(
+        b"<Notes><Comments>SNAP metadata AAAAACCCCGGGGTTTT,"
+        b"ATGATGATG after DNA must not leak</Comments></Notes>"
+    )
+    raw=_snapgene_packet(0x09,cookie)+_snapgene_packet(0x00,dna)+_snapgene_packet(0x06,notes)
+
+    packets=validate_cookie(raw)
+    raw_block=extract_uncompressed_block0(packets)
+    assert raw_block is not None
+    assert raw_block["sequence"]==sequence
+
+    # sgffp is authoritative when available; both the probe and CloneOne must
+    # still agree with the exact raw DNA packet boundary.
+    try:
+        probe=extract_with_sgffp(raw)
+    except Exception:
+        probe={"sequence":raw_block["sequence"]}
+
+    rec=parse_sequence_upload(Upload("probe_match.dna",raw))[0]
+    assert rec["sequence"]==sequence
+    assert rec["sequence"]==probe["sequence"]
+    assert "SNAP" not in rec["sequence"]
+    assert "," not in rec["sequence"]
+    assert rec["snapgene"]["extraction_source"]=="snapgene_probe"

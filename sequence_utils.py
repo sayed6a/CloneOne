@@ -6,6 +6,12 @@ from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 from Bio.SeqFeature import SeqFeature, FeatureLocation
 
+from snapgene_probe import (
+    validate_cookie as _probe_validate_cookie,
+    extract_with_sgffp as _probe_extract_with_sgffp,
+    extract_uncompressed_block0 as _probe_extract_uncompressed_block0,
+)
+
 from cloneone import __version__
 
 IUPAC_DNA=set("ACGTRYSWKMBDHVN")
@@ -262,66 +268,97 @@ def _parse_snapgene_with_sgffp(raw: bytes, fallback_name: str):
 
 
 def _parse_snapgene_upload(raw: bytes, fallback_name: str):
-    """Parse SnapGene sequence without ever treating metadata bytes as DNA.
+    """Parse a native SnapGene file using the verified probe extraction path.
 
-    CloneOne prefers ``sgffp`` because current SnapGene files may use compressed
-    DNA block type 1.  Biopython is then used when possible to enrich/retain its
-    mature feature parsing.  Legacy uncompressed block type 0 remains supported
-    even if the optional modern parser is unavailable.
+    The standalone :mod:`snapgene_probe` was validated against a real SnapGene
+    plasmid and is therefore the authoritative sequence boundary layer.  It
+    validates the binary cookie/TLV packet table and extracts sequence only from
+    the SnapGene DNA block (block 0 directly or block 1 through ``sgffp``).
+    Notes, Features, Primers, History and other packets are metadata only.
+
+    Annotation parsing is intentionally separate: Biopython is preferred for its
+    mature feature model when compatible; otherwise sgffp annotations are used
+    where available.  Annotation failure must never change the recovered DNA.
     """
-    # Validate the binary cookie and obtain block IDs without decoding them as text.
     if not raw or len(raw)<13 or raw[0]!=0x09 or raw[5:13]!=b"SnapGene":
         raise ValueError(
             "Not a native SnapGene .dna file: the SnapGene binary cookie packet is missing."
         )
-    packet_types=[packet_type for packet_type,_payload in _iter_snapgene_packets(raw)]
+    packets=_probe_validate_cookie(raw)
+    packet_types=[p["type"] for p in packets]
 
+    authoritative=None
+    probe_warning=""
+    try:
+        probe=_probe_extract_with_sgffp(raw)
+        authoritative={
+            "sequence":probe["sequence"],
+            "topology":probe["topology"],
+            "packet_types":packet_types,
+            "packet_count":len(packet_types),
+            "dna_packet_length":len(probe["sequence"]),
+            "parser":"sgffp",
+            "extraction_source":"snapgene_probe",
+        }
+    except Exception as exc:
+        probe_warning=f"sgffp sequence parser warning: {exc}"
+        block0=_probe_extract_uncompressed_block0(packets)
+        if block0 is None:
+            if 0x01 in packet_types:
+                raise ValueError(
+                    "This SnapGene file uses compressed DNA storage (block type 1), "
+                    "but sgffp could not decode it. Reinstall CloneOne dependencies "
+                    "and retry with sgffp>=0.21."
+                ) from exc
+            raise ValueError("No SnapGene DNA block 0 or 1 was found.") from exc
+        authoritative={
+            "sequence":block0["sequence"],
+            "topology":block0["topology"],
+            "packet_types":packet_types,
+            "packet_count":len(packet_types),
+            "dna_packet_length":len(block0["sequence"]),
+            "parser":"native/Biopython",
+            "extraction_source":"snapgene_probe",
+        }
+
+    # Parse annotations independently.  Never let annotation parsing replace the
+    # authoritative sequence returned by the probe.
     sgff_result,sgff_error=_parse_snapgene_with_sgffp(raw,fallback_name)
-    if sgff_result is not None:
-        sgff_rec,native=sgff_result
-        # Prefer Biopython's detailed feature/primer representation when it can
-        # read this file; keep sgffp's sequence as authoritative either way.
-        try:
-            rec=SeqIO.read(io.BytesIO(raw),"snapgene")
-        except Exception:
-            rec=sgff_rec
-            parser_warning="Biopython annotation parser warning: could not read this SnapGene version; sgffp annotations were used where available."
-        else:
-            rec.seq=Seq(native["sequence"])
-            rec.annotations["molecule_type"]="DNA"
-            rec.annotations["topology"]=native["topology"]
-            parser_warning=""
-        native["packet_types"]=packet_types
-        native["packet_count"]=len(packet_types)
-        return rec,native,parser_warning
+    sgff_rec=sgff_result[0] if sgff_result is not None else None
 
-    # Biopython currently supports the uncompressed 0x00 DNA packet.  Keep a
-    # strict local fallback for those files so sequence import is still robust.
-    if 0x00 not in packet_types and 0x01 in packet_types:
-        raise ValueError(
-            "This SnapGene file uses compressed DNA storage (block type 1). "
-            "Install/reinstall CloneOne dependencies so sgffp>=0.21 is available."
-        )
-    native=_parse_snapgene_native(raw)
-    parser_warning=sgff_error
     try:
         rec=SeqIO.read(io.BytesIO(raw),"snapgene")
     except Exception as exc:
-        rec=SeqRecord(
-            Seq(native["sequence"]),
-            id=Path(fallback_name).stem,
-            name=Path(fallback_name).stem,
-            description="SnapGene DNA sequence; annotations could not be decoded",
+        if sgff_rec is not None:
+            rec=sgff_rec
+        else:
+            rec=SeqRecord(
+                Seq(authoritative["sequence"]),
+                id=Path(fallback_name).stem,
+                name=Path(fallback_name).stem,
+                description="SnapGene DNA sequence; annotations could not be decoded",
+            )
+            rec.annotations["molecule_type"]="DNA"
+            rec.annotations["topology"]=authoritative["topology"]
+        warnings=[]
+        if probe_warning:
+            warnings.append(probe_warning)
+        if sgff_error:
+            warnings.append(sgff_error)
+        warnings.append(
+            f"Biopython annotation parser warning: {exc}; "
+            "sgffp annotations were used where available."
         )
-        rec.annotations["molecule_type"]="DNA"
-        rec.annotations["topology"]=native["topology"]
-        parser_warning=(parser_warning+"; " if parser_warning else "")+f"Biopython annotation parser warning: {exc}"
+        parser_warning="; ".join(warnings)
     else:
-        rec.seq=Seq(native["sequence"])
-        rec.annotations["molecule_type"]="DNA"
-        rec.annotations["topology"]=native["topology"]
-    native["parser"]="native/Biopython"
-    return rec,native,parser_warning
+        parser_warning=probe_warning
+
+    # Enforce the exact sequence/topology from the verified probe after all
+    # annotation parsing so metadata can never contaminate or replace it.
+    rec.seq=Seq(authoritative["sequence"])
+    rec.annotations["molecule_type"]="DNA"
+    rec.annotations["topology"]=authoritative["topology"]
+    return rec,authoritative,parser_warning
 
 
 def parse_sequence_upload(uploaded_file):
@@ -367,6 +404,7 @@ def parse_sequence_upload(uploaded_file):
             "packet_types":native["packet_types"],
             "dna_packet_length":native["dna_packet_length"],
             "parser":native.get("parser","SnapGene"),
+            "extraction_source":native.get("extraction_source","snapgene_probe"),
             "annotation_warning":parser_warning,
         }
         return [packed]

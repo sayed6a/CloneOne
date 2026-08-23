@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cloneone"
-version = "2.5.1"
+version = "2.5.2"
 description = "CloneOne molecular sequence design, expression, cloning and verification workspace"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -44,7 +44,7 @@ py-modules = [
   "expression_architecture", "expression_report", "expression_tools",
   "expression_visualization", "feature_tools", "golden_gate_tools", "mutation_tools",
   "pcr_tools", "primer_tools", "project_tools", "report_tools", "restriction_tools",
-  "sanger_tools", "sequence_utils", "visualization"
+  "sanger_tools", "sequence_utils", "snapgene_probe", "visualization"
 ]
 
 [tool.setuptools.packages.find]
