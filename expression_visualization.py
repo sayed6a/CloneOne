@@ -3,17 +3,32 @@ from __future__ import annotations
 import html
 
 CATEGORY = {
-    "codon_optimization":{"label":"Codon optimization","color":"#1565C0"},
-    "five_prime_adaptation":{"label":"5' adaptation","color":"#7E57C2"},
-    "restriction_site_correction":{"label":"Restriction-site correction","color":"#EF6C00"},
-    "tag":{"label":"Tag / expression component","color":"#2E7D32"},
-    "stop_codon":{"label":"Start / stop modification","color":"#C62828"},
+    "start_codon":{"label":"Start codon","color":"#D32F2F"},
+    "codon_optimization":{"label":"Host-fit codon change","color":"#1565C0"},
+    "five_prime_adaptation":{"label":"Host-fit codon change","color":"#1565C0"},
+    "restriction_site_correction":{"label":"Host-fit codon change","color":"#1565C0"},
+    "n_terminal_tag":{"label":"N-terminal tag / component","color":"#2E7D32"},
+    "c_terminal_tag":{"label":"C-terminal tag / component","color":"#7B1FA2"},
+    "tag":{"label":"Tag / component","color":"#2E7D32"},
+    "stop_codon":{"label":"Stop codon","color":"#EF6C00"},
     "manual":{"label":"Manual edit","color":"#FBC02D"},
 }
 
-def legend_html():
+DISPLAY_CATEGORY = {
+    "five_prime_adaptation":"codon_optimization",
+    "restriction_site_correction":"codon_optimization",
+}
+
+def legend_html(categories=None):
+    categories=categories or list(CATEGORY)
     out=["<div style='display:flex;flex-wrap:wrap;gap:10px 16px;font-family:Arial,sans-serif;margin:8px 0 12px;'>"]
-    for meta in CATEGORY.values():
+    seen=set()
+    for key in categories:
+        key=DISPLAY_CATEGORY.get(key,key)
+        if key in seen or key not in CATEGORY:
+            continue
+        seen.add(key)
+        meta=CATEGORY[key]
         out.append(
             f"<div style='display:flex;align-items:center;gap:6px;'>"
             f"<span style='width:12px;height:12px;border-radius:3px;background:{meta['color']};display:inline-block;'></span>"
@@ -21,6 +36,58 @@ def legend_html():
         )
     out.append("</div>")
     return "".join(out)
+
+def final_construct_html(sequence, design_changes, optimization_changes, codons_per_line=18):
+    """Render the final CDS with design additions taking precedence over codon-level edits."""
+    intervals=[]
+    for ch in design_changes or []:
+        if ch.get("annotation_only") or not ch.get("final"):
+            continue
+        start=int(ch.get("start",0)); end=int(ch.get("end",start))
+        if end<=start:
+            continue
+        intervals.append((start,end,ch.get("category","manual"),ch))
+
+    opt_by_start={int(ch.get("start",-1)):ch for ch in optimization_changes or []}
+    line_chars=codons_per_line*3
+    chunks=[]
+    for line_start in range(0,len(sequence),line_chars):
+        line_end=min(len(sequence),line_start+line_chars)
+        line=[]
+        for i in range(line_start,line_end,3):
+            codon=sequence[i:min(i+3,line_end)]
+            chosen=None
+            for a,b,cat,ch in intervals:
+                if i < b and i+len(codon) > a:
+                    chosen=(cat,ch)
+                    break
+            if chosen is None and i in opt_by_start:
+                ch=opt_by_start[i]
+                chosen=(DISPLAY_CATEGORY.get(ch.get("category"),ch.get("category","manual")),ch)
+            if chosen:
+                cat,ch=chosen
+                cat=DISPLAY_CATEGORY.get(cat,cat)
+                meta=CATEGORY.get(cat,CATEGORY["manual"])
+                reason=ch.get("reason","")
+                original=ch.get("original","")
+                final=ch.get("final","")
+                title=reason
+                if original or final:
+                    title=f"{original or 'added'} → {final or 'removed'} | {reason}"
+                line.append(
+                    f"<span title='{html.escape(title)}' style='background:{meta['color']}22;"
+                    f"border-bottom:3px solid {meta['color']};border-radius:3px;padding:1px 2px;margin-right:3px;'>"
+                    f"{html.escape(codon)}</span>"
+                )
+            else:
+                line.append(f"<span style='padding:1px 2px;margin-right:3px;color:#546E7A;'>{html.escape(codon)}</span>")
+        chunks.append(
+            f"<div style='display:flex;gap:10px;align-items:flex-start;margin-bottom:5px;'>"
+            f"<div style='min-width:68px;color:#90A4AE;font-size:11px;padding-top:3px;'>{line_start+1:,}</div>"
+            f"<div style='font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.8;'>"
+            f"{''.join(line)}</div></div>"
+        )
+    return "<div style='border:1px solid #D9E2EA;border-radius:10px;padding:12px;background:white;'>"+"".join(chunks)+"</div>"
 
 def highlighted_sequence_html(sequence, changes, codons_per_line=20):
     by_start={ch["start"]:ch for ch in changes or []}

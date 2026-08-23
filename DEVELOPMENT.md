@@ -1,6 +1,6 @@
 # CloneOne development setup
 
-CloneOne v2.1 is designed to use the same repository on macOS, Windows and Linux. Python 3.12 is the recommended development version; the package metadata supports Python 3.11–3.13.
+CloneOne v2.2 is designed to use the same repository on macOS, Windows and Linux. Python 3.12 is the recommended development version; the package metadata supports Python 3.11–3.13.
 
 ## 1. Use one stable working directory
 

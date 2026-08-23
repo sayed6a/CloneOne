@@ -8,7 +8,7 @@ from expression_architecture import (
     donor_expression_transition, resolve_component, design_expression_construct,
 )
 from expression_tools import (
-    PREFERRED, optimize_cds, replace_disfavored_codons_only,
+    PREFERRED, optimize_cds, optimize_disfavored_cds,
     expression_assessment, buffer_guidance,
 )
 
@@ -23,7 +23,8 @@ class ExpressionDesignRequest:
     codon_strategy: str = "Balanced optimization"
     n_components: list[dict[str, Any]] = field(default_factory=list)
     c_components: list[dict[str, Any]] = field(default_factory=list)
-    native_stop_action: str = "Keep if no C-terminal component"
+    start_codon_action: str = "Keep original"
+    native_stop_action: str = "Keep native stop"
     final_stop_codon: str = "Host preferred"
     target_gc: tuple[int,int] = (40,65)
     avoid_sites: list[str] = field(default_factory=list)
@@ -58,6 +59,7 @@ def run_expression_design(req: ExpressionDesignRequest) -> ExpressionDesignResul
         five_prime_enabled=req.five_prime_enabled,
         rare_codon_mode=req.codon_strategy,
         n_components=n, c_components=c,
+        start_codon_action=req.start_codon_action,
         native_stop_action=req.native_stop_action,
         final_stop_codon=req.final_stop_codon,
     )
@@ -72,8 +74,10 @@ def run_expression_design(req: ExpressionDesignRequest) -> ExpressionDesignResul
         opt.protein_unchanged=True
         opt.changes=[]
     elif req.codon_strategy=="Replace disfavored codons only":
-        limited=replace_disfavored_codons_only(pre,req.host_profile,five_prime_codons=20 if req.five_prime_enabled else 0)
-        opt=optimize_cds(limited,req.host_profile,target_gc_low=lo,target_gc_high=hi,avoid_sites=req.avoid_sites,strength="Conservative")
+        opt=optimize_disfavored_cds(
+            pre,req.host_profile,target_gc_low=lo,target_gc_high=hi,avoid_sites=req.avoid_sites,
+            five_prime_codons=20 if req.five_prime_enabled else 0
+        )
     else:
         strength="Aggressive" if req.codon_strategy=="Strong optimization" else "Balanced"
         opt=optimize_cds(pre,req.host_profile,target_gc_low=lo,target_gc_high=hi,avoid_sites=req.avoid_sites,strength=strength)

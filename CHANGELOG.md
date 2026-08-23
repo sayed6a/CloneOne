@@ -1,5 +1,30 @@
 # Changelog
 
+## CloneOne 2.2.0 - expression workflow and report cleanup
+
+### Added
+
+- Explicit start-codon control with an ATG normalization option and a traceable start-codon change record.
+- A single pre-tag control to remove the target terminal stop codon before C-terminal tags/components.
+- Clear warning/blocking when a C-terminal tag is selected while a native target stop codon remains.
+- One-step expression design + codon optimization workflow with separate Input and Output sections.
+- Final CDS highlighting for start-codon changes, host-fit codon changes, N-terminal additions, C-terminal additions, and stop-codon changes.
+- Uniform expression ZIP export containing DNA FASTA, protein FASTA, PDF report, modification CSV, JSON summary, and optional purification/buffer guidance.
+- Tests covering ATG start normalization, C-terminal stop handling, tag placement, and ZIP report contents.
+
+### Changed
+
+- Simplified expression-design wording, including `Grand average of hydropathy (GRAVY)` and `Theoretical isoelectric point (pI)`.
+- Main output now focuses on the final color-coded sequence and protein expression profile.
+- Purification/buffer guidance and the full modification log moved to optional details while remaining in exported reports.
+- `Change poor-fit codons only` now preserves a complete change audit trail instead of losing changes made in an intermediate sequence.
+- PDF tables now use wrapping paragraph cells and repeated headers to prevent overlapping text in long report cells.
+
+### Scientific behavior
+
+- Start-codon normalization is intentionally separate from synonymous codon optimization. CloneOne does not silently reinterpret GTG/TTG as ATG.
+- The `poor-fit codon` mode remains a transparent host-preference heuristic, not a formal rare-codon frequency database.
+
 ## CloneOne 2.1.0 — engineering and portability release
 
 ### Added

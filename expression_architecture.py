@@ -96,6 +96,7 @@ class ConstructDesign:
     five_prime_required:bool
     five_prime_enabled:bool
     rare_codon_mode:str
+    start_codon_action:str
     native_stop_action:str
     final_stop_codon:str
     n_components:list
@@ -193,9 +194,17 @@ def design_expression_construct(
     rare_codon_mode="Balanced optimization",
     n_components=None,
     c_components=None,
-    native_stop_action="Keep if no C-terminal component",
+    start_codon_action="Keep original",
+    native_stop_action="Keep native stop",
     final_stop_codon="Host preferred",
 ):
+    """Assemble the coding architecture before synonymous optimization.
+
+    Start-codon handling is deliberately separate from codon optimization. A first
+    codon such as GTG is not a synonymous methionine codon under the standard
+    translation table, so CloneOne only changes it to ATG when the user explicitly
+    requests start-codon normalization.
+    """
     target=re.sub(r"[^ACGT]","",target_cds.upper())
     if not target or len(target)%3:
         raise ValueError("Target CDS must contain A/C/G/T only and have length divisible by 3.")
@@ -209,92 +218,126 @@ def design_expression_construct(
     warnings=[]
     design_changes=[]
 
-    # Target stop handling
+    # Target stop handling.
     target_protein=str(Seq(target).translate())
     native_stop_present=target_protein.endswith("*")
     coding_target=target[:-3] if native_stop_present else target
     target_protein_no_stop=str(Seq(coding_target).translate())
-
     if "*" in target_protein_no_stop:
         warnings.append("Target CDS contains an internal stop codon.")
 
+    # A C-terminal component must be placed before the target's native stop codon.
     has_c_components=bool(c_components)
-    remove_native=False
-    if native_stop_action=="Remove native stop":
-        remove_native=True
-    elif native_stop_action=="Keep native stop":
-        remove_native=False
-    elif native_stop_action=="Keep if no C-terminal component":
-        remove_native=has_c_components
-
-    if native_stop_present and remove_native:
-        design_changes.append({
-            "start":len(coding_target),
-            "end":len(target),
-            "position_1based":len(coding_target)+1,
-            "category":"stop_codon",
-            "original":target[-3:],
-            "final":"",
-            "reason":"native stop codon removed for final expression architecture",
-            "protein_changed":False,
-        })
-        target_core=coding_target
-    else:
-        target_core=target
-
+    remove_native=(native_stop_action=="Remove native stop")
     if has_c_components and native_stop_present and not remove_native:
-        warnings.append("C-terminal components are present but the native stop codon was retained; downstream components will not be translated.")
+        raise ValueError(
+            "A C-terminal tag/component was selected while the target stop codon is still present. "
+            "Enable 'Remove target stop codon before a C-terminal tag' first."
+        )
+
+    target_core=coding_target if (native_stop_present and remove_native) else target
 
     n_dna="".join(c.dna_seq for c in n_components)
     c_dna="".join(c.dna_seq for c in c_components)
-
     target_start=len(n_dna)
+
+    # Explicit start-codon normalization.
+    original_start=target_core[:3]
+    if start_codon_action=="Use ATG" and len(target_core)>=3 and original_start!="ATG":
+        target_core="ATG"+target_core[3:]
+        design_changes.append({
+            "start":target_start,
+            "end":target_start+3,
+            "position_1based":target_start+1,
+            "category":"start_codon",
+            "original":original_start,
+            "final":"ATG",
+            "reason":"start codon explicitly normalized to ATG",
+            "protein_changed":str(Seq(original_start).translate()) != "M",
+        })
+        if original_start in {"GTG","TTG","CTG"}:
+            warnings.append(
+                f"Start codon changed from {original_start} to ATG by user choice. Alternative start codons can be "
+                "context-dependent; verify the intended translation system/vector."
+            )
+
     target_end=target_start+len(target_core)
 
-    # Track component additions as design changes.
+    # Track component additions in final-sequence coordinates.
     cursor=0
     for c in n_components:
         design_changes.append({
             "start":cursor,"end":cursor+len(c.dna_seq),"position_1based":cursor+1,
-            "category":"tag","original":"","final":c.dna_seq,"reason":f"added N-terminal component: {c.name}",
+            "category":"n_terminal_tag","original":"","final":c.dna_seq,
+            "reason":f"added N-terminal component: {c.name}",
             "component":c.name,"protein_changed":True,
         })
         cursor += len(c.dna_seq)
+
+    if native_stop_present and remove_native:
+        # This position is an audit position. The removed bases are absent from the final sequence.
+        design_changes.append({
+            "start":target_start+len(coding_target),
+            "end":target_start+len(coding_target),
+            "position_1based":target_start+len(coding_target)+1,
+            "category":"stop_codon",
+            "original":target[-3:],
+            "final":"",
+            "reason":"target stop codon removed before C-terminal extension/final stop handling",
+            "protein_changed":False,
+        })
 
     cursor=target_end
     for c in c_components:
         design_changes.append({
             "start":cursor,"end":cursor+len(c.dna_seq),"position_1based":cursor+1,
-            "category":"tag","original":"","final":c.dna_seq,"reason":f"added C-terminal component: {c.name}",
+            "category":"c_terminal_tag","original":"","final":c.dna_seq,
+            "reason":f"added C-terminal component: {c.name}",
             "component":c.name,"protein_changed":True,
         })
         cursor += len(c.dna_seq)
 
     pre=n_dna+target_core+c_dna
 
-    # Add final stop when requested/needed.
-    if final_stop_codon!="None":
-        if final_stop_codon=="Host preferred":
-            stop=preferred_map.get("*","TAA")
+    # Final stop handling. The requested final stop applies to the completed construct.
+    stop_codons=("TAA","TAG","TGA")
+    if final_stop_codon in {"None","No stop codon"}:
+        if pre.endswith(stop_codons):
+            old=pre[-3:]
+            design_changes.append({
+                "start":len(pre)-3,"end":len(pre),"position_1based":len(pre)-2,
+                "category":"stop_codon","original":old,"final":"",
+                "reason":"final stop codon removed by user choice","protein_changed":False,
+            })
+            pre=pre[:-3]
+    else:
+        stop=preferred_map.get("*","TAA") if final_stop_codon=="Host preferred" else final_stop_codon
+        if pre.endswith(stop_codons):
+            old=pre[-3:]
+            if old!=stop:
+                design_changes.append({
+                    "start":len(pre)-3,"end":len(pre),"position_1based":len(pre)-2,
+                    "category":"stop_codon","original":old,"final":stop,
+                    "reason":"final stop codon set for the completed construct","protein_changed":False,
+                })
+                pre=pre[:-3]+stop
         else:
-            stop=final_stop_codon
-        if not pre.endswith(("TAA","TAG","TGA")):
             design_changes.append({
                 "start":len(pre),"end":len(pre)+3,"position_1based":len(pre)+1,
                 "category":"stop_codon","original":"","final":stop,
-                "reason":"final translation stop added","protein_changed":False,
+                "reason":"final stop codon added","protein_changed":False,
             })
             pre += stop
 
     protein=str(Seq(pre).translate())
     if "*" in protein[:-1]:
-        warnings.append("Pre-optimization construct contains an internal stop codon.")
+        warnings.append("Designed construct contains an internal stop codon.")
 
     if five_prime_enabled:
         design_changes.append({
-            "start":0,"end":min(60,len(pre)),"position_1based":1,
+            "start":target_start,"end":min(target_start+60,target_end),"position_1based":target_start+1,
             "category":"five_prime_adaptation","original":"","final":"",
-            "reason":"5′ host-transition adaptation enabled for the early coding region",
+            "reason":"early target coding region is eligible for host-fit codon changes",
             "protein_changed":False,
             "annotation_only":True,
         })
@@ -305,6 +348,7 @@ def design_expression_construct(
         five_prime_required=transition["five_prime_required"],
         five_prime_enabled=five_prime_enabled,
         rare_codon_mode=rare_codon_mode,
+        start_codon_action=start_codon_action,
         native_stop_action=native_stop_action,
         final_stop_codon=final_stop_codon,
         n_components=[asdict(c) for c in n_components],
@@ -316,3 +360,4 @@ def design_expression_construct(
         design_changes=design_changes,
         warnings=warnings,
     )
+

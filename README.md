@@ -1,6 +1,6 @@
-# CloneOne 2.1
+# CloneOne 2.2
 
-CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.1 stabilizes the Core 2.0 architecture for cross-platform development and packaging while preserving the existing scientific workbench behavior.
+CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.2 builds on the cross-platform Core 2.0/2.1 foundation and simplifies the expression-design workflow, sequence audit trail, and report export.
 
 ## Highlights
 
@@ -11,6 +11,9 @@ CloneOne is a molecular sequence design, expression, cloning and verification wo
 - Python 3.11–3.13 support; Python 3.12 recommended for development.
 - Automated tests/builds prepared for Windows, macOS and Linux.
 - Git/VS Code repository configuration included.
+- Explicit ATG start-codon control and safer C-terminal stop/tag handling.
+- Color-coded final CDS audit view plus one complete expression-report ZIP export.
+- Wrapped PDF report tables for readable long text and modification records.
 
 ## Quick start
 
@@ -51,7 +54,7 @@ cloneone --doctor
 python -m pytest -q
 ```
 
-See [`DEVELOPMENT.md`](DEVELOPMENT.md) for VS Code, GitHub and cross-platform development instructions and [`CHANGELOG.md`](CHANGELOG.md) for the v2.1 changes.
+See [`DEVELOPMENT.md`](DEVELOPMENT.md) for VS Code, GitHub and cross-platform development instructions and [`CHANGELOG.md`](CHANGELOG.md) for the v2.2 changes.
 
 ## Architecture
 
@@ -75,7 +78,7 @@ Source code, tests, documentation and small example sequences belong in Git. Loc
 
 ## Scientific status
 
-CloneOne 2.1 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations.
+CloneOne 2.2 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations.
 
 ## Licensing note
 

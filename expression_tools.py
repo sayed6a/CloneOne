@@ -264,6 +264,82 @@ def replace_disfavored_codons_only(seq, host, five_prime_codons=20):
         out.append(use)
     return "".join(out)
 
+def optimize_disfavored_cds(seq, host, target_gc_low=40, target_gc_high=65,
+                             avoid_sites=None, five_prime_codons=20):
+    """Conservative host-fit mode with a complete audit trail.
+
+    Only the existing poor-fit heuristic is applied broadly. Selected restriction
+    motifs are then removed, where possible, by synonymous changes local to the motif.
+    """
+    seq=clean_cds(seq)
+    if not seq or len(seq)%3:
+        raise ValueError("CDS must contain A/C/G/T only and have a length divisible by 3.")
+    protein=translate_cds(seq)
+    if "*" in protein[:-1]:
+        raise ValueError("CDS contains an internal stop codon.")
+
+    avoid_sites=avoid_sites or []
+    optimized=replace_disfavored_codons_only(seq,host,five_prime_codons=five_prime_codons)
+
+    # Restriction-site cleanup is local and synonymous; it does not trigger general optimization.
+    for enz in avoid_sites:
+        motif=RESTRICTION_SITES.get(enz)
+        if not motif:
+            continue
+        loops=0
+        while motif in optimized and loops<20:
+            loops+=1
+            pos=optimized.find(motif)
+            c0=max(0,pos//3-1)
+            c1=min(len(seq)//3,math.ceil((pos+len(motif))/3)+1)
+            changed=False
+            for ci in range(c0,c1):
+                aa=protein[ci]
+                cur=optimized[ci*3:ci*3+3]
+                for cand in _candidate_codons(aa,host,cur):
+                    if cand==cur:
+                        continue
+                    test=optimized[:ci*3]+cand+optimized[ci*3+3:]
+                    if motif not in test[max(0,pos-6):pos+len(motif)+6]:
+                        optimized=test
+                        changed=True
+                        break
+                if changed:
+                    break
+            if not changed:
+                break
+
+    protein2=translate_cds(optimized)
+    before=find_sites(seq)
+    after=find_sites(optimized)
+    after_names={(n,p) for n,p,_ in after}
+    removed=[x for x in before if (x[0],x[1]) not in after_names]
+    warnings=[]
+    final_gc=gc_percent(optimized)
+    if final_gc<target_gc_low or final_gc>target_gc_high:
+        warnings.append("Final sequence remains outside the selected overall GC range.")
+    if protein2!=protein:
+        warnings.append("Protein sequence changed — do not use this optimized sequence.")
+    if any(name in avoid_sites for name,_,_ in after):
+        warnings.append("One or more selected restriction sites remain; inspect before synthesis.")
+
+    original_codons=[seq[i:i+3] for i in range(0,len(seq),3)]
+    final_codons=[optimized[i:i+3] for i in range(0,len(optimized),3)]
+    changed=sum(a!=b for a,b in zip(original_codons,final_codons))
+    changes=build_change_log(
+        seq,optimized,protein,removed_sites=removed,five_prime_codons=five_prime_codons
+    )
+    return OptimizationResult(
+        original=seq,optimized=optimized,protein=protein,host=host,
+        changed_codons=changed,total_codons=len(seq)//3,
+        original_gc=gc_percent(seq),optimized_gc=final_gc,
+        original_preferred_fraction=preferred_fraction(seq,host),
+        optimized_preferred_fraction=preferred_fraction(optimized,host),
+        protein_unchanged=(protein2==protein),warnings=warnings,
+        removed_sites=removed,remaining_sites=after,changes=changes,
+    )
+
+
 def optimize_cds(seq, host, target_gc_low=40, target_gc_high=65,
                  avoid_sites=None, strength="Balanced"):
     seq=clean_cds(seq)
@@ -446,14 +522,14 @@ def expression_assessment(protein, host):
 
     gravy=props.get("gravy",0)
     if gravy>0.5:
-        risks.append(("Hydrophobicity / solubility","REVIEW","Overall GRAVY is relatively hydrophobic."))
+        risks.append(("Hydrophobicity / solubility","REVIEW","Grand average of hydropathy (GRAVY) suggests a relatively hydrophobic protein."))
     else:
-        risks.append(("Hydrophobicity / solubility","LOW","Overall GRAVY is not strongly hydrophobic."))
+        risks.append(("Hydrophobicity / solubility","LOW","Grand average of hydropathy (GRAVY) does not indicate strong overall hydrophobicity."))
 
     instability=props.get("instability_index",0)
     risks.append(("Sequence-derived stability indicator",
                   "REVIEW" if instability>40 else "LOW",
-                  f"ProtParam instability index: {instability:.1f}. This is a sequence-derived indicator, not a cellular half-life prediction."))
+                  f"Instability index: {instability:.1f}. This is a sequence-based indicator, not a direct prediction of cellular half-life."))
 
     return {"properties":props,"tm_regions":tm_regions,"signal_screen":sig,"risks":risks}
 

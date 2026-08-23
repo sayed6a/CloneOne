@@ -1,4 +1,4 @@
-"""Legacy-style source launcher for CloneOne v2.1.
+"""Legacy-style source launcher for CloneOne v2.2.
 
 Prefer ``cloneone`` after installing the project in a virtual environment.
 """

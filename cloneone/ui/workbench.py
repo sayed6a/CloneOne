@@ -29,10 +29,10 @@ from report_tools import build_cloneone_pdf, clone_results_csv
 from ab1_tools import parse_ab1_bytes, quality_summary, suggested_trim, trace_window_html, quality_track_html
 from project_tools import build_project_package
 from mutation_tools import consequences_from_comparison, consequences_to_rows, consequence_summary, mutation_visual_html
-from expression_tools import HOSTS, PREFERRED, optimize_cds, replace_disfavored_codons_only, expression_assessment, buffer_guidance, RESTRICTION_SITES
+from expression_tools import HOSTS, PREFERRED, optimize_cds, optimize_disfavored_cds, expression_assessment, buffer_guidance, RESTRICTION_SITES
 from expression_architecture import DONOR_GROUPS, EXPRESSION_HOSTS, COMPONENT_LIBRARY, donor_expression_transition, component_options_for_host, resolve_component, design_expression_construct
-from expression_report import build_expression_pdf
-from expression_visualization import legend_html, highlighted_sequence_html, original_vs_final_html, change_density_html, architecture_html, full_design_change_table_rows
+from expression_report import build_expression_package
+from expression_visualization import legend_html, final_construct_html, full_design_change_table_rows
 
 st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout="wide")
 st.markdown(cloneone_logo_svg(), unsafe_allow_html=True)
@@ -52,49 +52,57 @@ te,t1,t2,t3,t4=st.tabs(["Expression Design","Sequences","Cloning","Construct","V
 
 with te:
     st.subheader("Expression Construct Optimization")
-    st.caption("Design the expression architecture first, then optimize the complete final CDS for the selected expression host.")
+    st.caption("Choose the expression design first. CloneOne then builds and optimizes the final coding sequence in one step.")
 
-    # 1. Input + donor/expression host
-    top1,top2=st.columns([1.25,1])
+    # ------------------------------ INPUT ------------------------------
+    st.markdown("## Input")
+    top1,top2=st.columns([1.3,1])
     with top1:
-        expr_input=clean_sequence(st.text_area("Original target CDS",height=180,key="expr_cds"))
+        expr_input=clean_sequence(st.text_area("Target coding sequence (CDS)",height=180,key="expr_cds"))
     with top2:
-        donor_group=st.selectbox("Gene donor host",DONOR_GROUPS,key="donor_group")
-        expression_host=st.selectbox("Expression host",list(EXPRESSION_HOSTS.keys()),key="expr_host_v16")
+        donor_group=st.selectbox("Gene donor",DONOR_GROUPS,key="donor_group")
+        expression_host=st.selectbox("Expression host",list(EXPRESSION_HOSTS.keys()),key="expr_host_v22")
         transition=donor_expression_transition(donor_group,expression_host)
         st.info(transition["explanation"])
 
-    # 2. Dynamic 5' adaptation controls
-    st.markdown("### Host-transition design")
-    if transition["five_prime_required"]:
-        five_prime_enabled=st.checkbox(
-            "Enable 5′ expression adaptation",
-            value=True,
-            help="Makes the early coding region eligible for host-adaptation rules before whole-construct optimization.",
-            key="five_prime_enabled"
+    expr_ok=False
+    native_stop_present=False
+    current_start="—"
+    if expr_input:
+        expr_ok=(len(expr_input)%3==0 and all(b in "ACGT" for b in expr_input))
+        native_stop_present=expr_input.endswith(("TAA","TAG","TGA"))
+        current_start=expr_input[:3] if len(expr_input)>=3 else "—"
+        if not expr_ok:
+            st.error("Enter an A/C/G/T coding sequence whose length is divisible by 3.")
+
+    st.divider()
+    st.markdown("### Start and stop codons")
+    sc1,sc2=st.columns(2)
+    with sc1:
+        start_choice=st.radio(
+            "Start codon",
+            ["Keep original","ATG"],
+            horizontal=True,
+            key="start_codon_v22",
+            help="Start-codon choice is separate from synonymous codon optimization."
         )
-        st.caption("This option is available because the donor and expression contexts differ.")
-    else:
-        five_prime_enabled=False
-        st.checkbox(
-            "Enable 5′ expression adaptation",
+        st.caption(f"Current first codon: {current_start}")
+        if expr_ok and current_start!="ATG":
+            st.caption("ATG is available as an explicit design choice; alternative start codons can be context-dependent.")
+    with sc2:
+        remove_terminal_stop=st.checkbox(
+            "Remove target stop codon before a C-terminal tag",
             value=False,
-            disabled=True,
-            help="Locked off by default because donor and expression host are closely matched.",
-            key="five_prime_locked"
+            disabled=bool(expr_input) and not native_stop_present,
+            key="remove_target_stop_v22",
+            help="Use this when a C-terminal tag/component must remain in the translated reading frame."
         )
-        st.caption("Locked off by default because donor and expression host are closely matched.")
+        if expr_input:
+            st.caption("Terminal stop detected." if native_stop_present else "No terminal stop codon detected in the target CDS.")
 
-    rare_mode=st.radio(
-        "Codon strategy",
-        ["No codon changes","Replace disfavored codons only","Balanced optimization","Strong optimization"],
-        horizontal=True,
-        index=2,
-        key="rare_mode"
-    )
+    st.divider()
+    st.markdown("### Tags and expression components")
 
-    # 3. Expression architecture
-    st.markdown("### Expression architecture")
     host_pref_name = expression_host if expression_host in PREFERRED else (
         "E. coli BL21(DE3)" if EXPRESSION_HOSTS[expression_host]["group"]=="Bacterium"
         else "Saccharomyces cerevisiae" if EXPRESSION_HOSTS[expression_host]["group"]=="Yeast"
@@ -106,105 +114,106 @@ with te:
 
     n_opts=component_options_for_host(expression_host,"N")
     c_opts=component_options_for_host(expression_host,"C")
-
     a1,a2=st.columns(2)
     with a1:
-        n_selected=st.multiselect("N-terminal components",n_opts,key="n_components")
+        n_selected=st.multiselect("N-terminal tags / components",n_opts,key="n_components_v22")
     with a2:
-        c_selected=st.multiselect("C-terminal components",c_opts,key="c_components")
+        c_selected=st.multiselect("C-terminal tags / components",c_opts,key="c_components_v22")
 
-    # Component-specific verified/custom sequences where required.
+    if c_selected and native_stop_present and not remove_terminal_stop:
+        st.warning("A C-terminal tag/component needs the target stop codon removed first. Select the stop-codon option above before running the design.")
+
     component_custom={}
     all_selected=list(dict.fromkeys(n_selected+c_selected))
     if all_selected:
-        with st.expander("Component sequence details / custom verified sequences"):
+        with st.expander("Optional: component sequence details"):
             for name in all_selected:
                 meta=COMPONENT_LIBRARY[name]
                 st.markdown(f"**{name}** — {meta.get('source_note','')}")
                 if meta.get("requires_user_sequence"):
-                    caa=st.text_input(f"{name}: verified protein sequence (optional if DNA supplied)",key=f"aa_{name}")
-                    cdna=st.text_area(f"{name}: verified DNA sequence (optional if protein supplied)",height=70,key=f"dna_{name}")
+                    caa=st.text_input(f"{name}: verified protein sequence (optional if DNA supplied)",key=f"aa_v22_{name}")
+                    cdna=st.text_area(f"{name}: verified DNA sequence (optional if protein supplied)",height=70,key=f"dna_v22_{name}")
                     component_custom[name]=(caa,cdna)
 
-    b1,b2=st.columns(2)
-    with b1:
-        stop_action=st.radio(
-            "Native stop codon",
-            ["Keep if no C-terminal component","Keep native stop","Remove native stop"],
-            key="stop_action"
+    final_stop=st.selectbox(
+        "Stop codon at the end of the final construct",
+        ["Host preferred","TAA","TAG","TGA","No stop codon"],
+        key="final_stop_v22"
+    )
+
+    st.divider()
+    st.markdown("### Codon optimization")
+    if transition["five_prime_required"]:
+        five_prime_enabled=st.checkbox(
+            "Adapt the early coding region for the expression host",
+            value=True,
+            help="Allows host-fit codon changes in approximately the first 20 codons.",
+            key="five_prime_enabled_v22"
         )
-    with b2:
-        final_stop=st.selectbox(
-            "Final translation stop",
-            ["Host preferred","TAA","TAG","TGA","None"],
-            key="final_stop"
+    else:
+        five_prime_enabled=False
+        st.checkbox(
+            "Adapt the early coding region for the expression host",
+            value=False,disabled=True,
+            help="Off by default because donor and expression host are closely matched.",
+            key="five_prime_locked_v22"
         )
 
-    st.caption("Translation stop handling is separate from a transcription terminator. CloneOne currently designs the coding construct, not the full promoter/terminator cassette.")
+    codon_labels=[
+        "Keep original codons",
+        "Change poor-fit codons only",
+        "Balanced optimization",
+        "Strong optimization",
+    ]
+    codon_map={
+        "Keep original codons":"No codon changes",
+        "Change poor-fit codons only":"Replace disfavored codons only",
+        "Balanced optimization":"Balanced optimization",
+        "Strong optimization":"Strong optimization",
+    }
+    codon_label=st.radio("Codon strategy",codon_labels,horizontal=True,index=2,key="codon_strategy_v22")
+    rare_mode=codon_map[codon_label]
+    st.caption("'Poor-fit' uses CloneOne's current host-preference heuristic; it is not a formal rare-codon frequency database.")
 
-    expr_ok=False
-    if expr_input:
-        expr_ok=(len(expr_input)%3==0 and all(b in "ACGT" for b in expr_input))
+    gc_lo,gc_hi=st.slider("Target GC range (%)",20,80,(40,65),key="gc_v22")
+    avoid_sites=st.multiselect(
+        "Restriction sites to avoid where synonymous recoding permits",
+        list(RESTRICTION_SITES.keys()),
+        default=["NcoI","NdeI","EcoRI","BamHI","XhoI","NheI","HindIII","BsaI","BsmBI"],
+        key="avoid_v22"
+    )
+
+    run_design=st.button("Design and optimize expression CDS",type="primary",key="run_expression_v22",use_container_width=True)
+    if run_design:
         if not expr_ok:
-            st.error("Expression Design requires an A/C/G/T CDS with length divisible by 3.")
-
-    # 4. Assemble preliminary expression construct
-    if expr_ok and st.button("Design expression construct",type="primary",key="design_construct"):
-        try:
-            n_components=[]
-            c_components=[]
-            for name in n_selected:
-                aa,dna=component_custom.get(name,("",""))
-                n_components.append(resolve_component(name,"N",preferred_map,aa,dna))
-            for name in c_selected:
-                aa,dna=component_custom.get(name,("",""))
-                c_components.append(resolve_component(name,"C",preferred_map,aa,dna))
-
-            design=design_expression_construct(
-                expr_input,donor_group,expression_host,preferred_map,
-                five_prime_enabled=five_prime_enabled,
-                rare_codon_mode=rare_mode,
-                n_components=n_components,
-                c_components=c_components,
-                native_stop_action=stop_action,
-                final_stop_codon=final_stop,
-            )
-            st.session_state["expr_design_v16"]=design
-        except Exception as exc:
-            st.error(str(exc))
-
-    design=st.session_state.get("expr_design_v16")
-    if design:
-        components.html(architecture_html(design),height=145)
-        for w in design.warnings:
-            st.warning(w)
-
-        m1,m2,m3=st.columns(3)
-        m1.metric("Pre-optimization CDS",f"{len(design.preoptimization_cds)} bp")
-        m2.metric("Target CDS region",f"{design.target_start+1}–{design.target_end}")
-        m3.metric("5′ adaptation","ON" if design.five_prime_enabled else "OFF")
-
-        with st.expander("Pre-optimization construct"):
-            st.code(design.preoptimization_cds,language=None)
-
-        # 5. Final optimization of the complete designed construct
-        st.markdown("### Final optimization of the complete expression CDS")
-        gc_lo,gc_hi=st.slider("Target overall GC range (%)",20,80,(40,65),key="gc_v16")
-        avoid_sites=st.multiselect(
-            "Restriction motifs to remove where synonymous recoding permits",
-            list(RESTRICTION_SITES.keys()),
-            default=["NcoI","NdeI","EcoRI","BamHI","XhoI","NheI","HindIII","BsaI","BsmBI"],
-            key="avoid_v16"
-        )
-
-        if st.button("Optimize final designed CDS",type="primary",key="optimize_final_v16"):
+            st.error("Enter a valid CDS before running expression design.")
+        elif c_selected and native_stop_present and not remove_terminal_stop:
+            st.error("Remove the target stop codon before adding a C-terminal tag/component.")
+        else:
             try:
+                n_components=[]
+                c_components=[]
+                for name in n_selected:
+                    aa,dna=component_custom.get(name,("",""))
+                    n_components.append(resolve_component(name,"N",preferred_map,aa,dna))
+                for name in c_selected:
+                    aa,dna=component_custom.get(name,("",""))
+                    c_components.append(resolve_component(name,"C",preferred_map,aa,dna))
+
+                design=design_expression_construct(
+                    expr_input,donor_group,expression_host,preferred_map,
+                    five_prime_enabled=five_prime_enabled,
+                    rare_codon_mode=rare_mode,
+                    n_components=n_components,
+                    c_components=c_components,
+                    start_codon_action="Use ATG" if start_choice=="ATG" else "Keep original",
+                    native_stop_action="Remove native stop" if remove_terminal_stop else "Keep native stop",
+                    final_stop_codon=final_stop,
+                )
+
                 pre=design.preoptimization_cds
                 if rare_mode=="No codon changes":
-                    optimized=pre
-                    # Use optimizer only as a metrics container without changing sequence:
-                    opt=optimize_cds(pre,host_pref_name,target_gc_low=int(gc_lo),target_gc_high=int(gc_hi),
-                                     avoid_sites=[],strength="Conservative")
+                    opt=optimize_cds(pre,host_pref_name,target_gc_low=int(gc_lo),target_gc_high=int(gc_hi),avoid_sites=[],strength="Conservative")
                     opt.optimized=pre
                     opt.changed_codons=0
                     opt.optimized_gc=opt.original_gc
@@ -212,10 +221,9 @@ with te:
                     opt.protein_unchanged=True
                     opt.changes=[]
                 elif rare_mode=="Replace disfavored codons only":
-                    limited=replace_disfavored_codons_only(pre,host_pref_name,five_prime_codons=20 if design.five_prime_enabled else 0)
-                    opt=optimize_cds(
-                        limited,host_pref_name,target_gc_low=int(gc_lo),target_gc_high=int(gc_hi),
-                        avoid_sites=avoid_sites,strength="Conservative"
+                    opt=optimize_disfavored_cds(
+                        pre,host_pref_name,target_gc_low=int(gc_lo),target_gc_high=int(gc_hi),
+                        avoid_sites=avoid_sites,five_prime_codons=20 if design.five_prime_enabled else 0
                     )
                 else:
                     strength="Balanced" if rare_mode=="Balanced optimization" else "Aggressive"
@@ -228,111 +236,100 @@ with te:
                 tag_name="His6" if ("His6" in n_selected or "His6" in c_selected) else "None"
                 buffers=buffer_guidance(assess["properties"],assess["tm_regions"],tag=tag_name)
 
-                st.session_state["expr_opt"]=opt
-                st.session_state["expr_assess"]=assess
-                st.session_state["expr_buffers"]=buffers
-                st.session_state["expr_host_selected"]=expression_host
+                st.session_state["expr_design_v22"]=design
+                st.session_state["expr_opt_v22"]=opt
+                st.session_state["expr_assess_v22"]=assess
+                st.session_state["expr_buffers_v22"]=buffers
+                st.session_state["expr_host_selected_v22"]=expression_host
+                st.session_state["expr_input_snapshot_v22"]=expr_input
             except Exception as exc:
                 st.error(str(exc))
 
-    opt=st.session_state.get("expr_opt")
-    assess=st.session_state.get("expr_assess")
-    buffers=st.session_state.get("expr_buffers")
+    design=st.session_state.get("expr_design_v22")
+    opt=st.session_state.get("expr_opt_v22")
+    assess=st.session_state.get("expr_assess_v22")
+    buffers=st.session_state.get("expr_buffers_v22")
+    snapshot=st.session_state.get("expr_input_snapshot_v22")
 
-    if design and opt and assess:
-        st.markdown("### Final expression construct")
-        a,b,c,d=st.columns(4)
-        a.metric("Original target CDS",f"{len(expr_input)} bp")
-        b.metric("Designed CDS",f"{len(design.preoptimization_cds)} bp")
-        c.metric("Final optimized CDS",f"{len(opt.optimized)} bp")
-        d.metric("Translation check","PASS" if opt.protein_unchanged else "FAIL")
+    # ------------------------------ OUTPUT ------------------------------
+    if design and opt and assess and snapshot==expr_input:
+        st.divider()
+        st.markdown("## Output")
+        for w in design.warnings + list(opt.warnings or []):
+            st.warning(w)
 
-        st.markdown("#### Color-coded audit trail")
-        st.markdown(legend_html(),unsafe_allow_html=True)
+        if not opt.protein_unchanged:
+            st.error("The final codon-optimization step changed the designed protein sequence. Do not use this sequence.")
 
-        view_mode=st.radio(
-            "Sequence view",
-            ["Final sequence","Highlight optimization","Original target vs final"],
-            horizontal=True,
-            key="expr_change_view_v16"
+        st.markdown("### Final coding sequence")
+        st.markdown(
+            legend_html(["start_codon","codon_optimization","n_terminal_tag","c_terminal_tag","stop_codon"]),
+            unsafe_allow_html=True
         )
-
-        if view_mode=="Final sequence":
-            st.code(opt.optimized,language=None)
-        elif view_mode=="Highlight optimization":
-            components.html(change_density_html(len(opt.optimized),opt.changes),height=125)
-            components.html(highlighted_sequence_html(opt.optimized,opt.changes),height=500,scrolling=True)
-        else:
-            st.caption("Target-vs-final comparison contains added N/C components, so the full audit log below is the authoritative record of additions and removals.")
-            components.html(original_vs_final_html(design.preoptimization_cds,opt.optimized,opt.changes),height=560,scrolling=True)
-
-        full_rows=full_design_change_table_rows(design.design_changes,opt.changes)
-        if full_rows:
-            st.markdown("#### Full construct modification log")
-            st.dataframe(pd.DataFrame(full_rows),use_container_width=True,hide_index=True)
-
-        st.markdown("### Optimization summary")
-        s1,s2,s3,s4=st.columns(4)
-        s1.metric("Pre-opt GC",f"{opt.original_gc:.1f}%")
-        s2.metric("Final GC",f"{opt.optimized_gc:.1f}%")
-        s3.metric("Codons changed",f"{opt.changed_codons}/{opt.total_codons}")
-        s4.metric("Protein sequence","UNCHANGED" if opt.protein_unchanged else "CHANGED")
-
-        if opt.protein_unchanged:
-            st.success("Final optimization preserved the designed protein sequence.")
-        else:
-            st.error("Final optimized CDS does not preserve the designed protein sequence. Do not use it.")
+        components.html(
+            final_construct_html(opt.optimized,design.design_changes,opt.changes),
+            height=500,scrolling=True
+        )
 
         st.markdown("### Protein expression profile")
         props=assess["properties"]
         p1,p2,p3,p4=st.columns(4)
         p1.metric("Protein length",f'{props.get("length_aa",0)} aa')
         p2.metric("Molecular weight",f'{props.get("molecular_weight_kDa",0):.2f} kDa')
-        p3.metric("Theoretical pI",f'{props.get("theoretical_pI",0):.2f}')
-        p4.metric("GRAVY",f'{props.get("gravy",0):.3f}')
+        p3.metric("Theoretical isoelectric point (pI)",f'{props.get("theoretical_pI",0):.2f}')
+        p4.metric("Grand average of hydropathy (GRAVY)",f'{props.get("gravy",0):.3f}')
 
-        st.dataframe(pd.DataFrame(assess["risks"],columns=["Assessment","Level","Interpretation"]),
-                     use_container_width=True,hide_index=True)
-
-        st.markdown("### Starting purification / buffer guidance")
-        if buffers:
-            st.dataframe(pd.DataFrame(buffers,columns=["Parameter","Starting suggestion","Rationale"]),
-                         use_container_width=True,hide_index=True)
-
-        st.markdown("### Export / cloning handoff")
-        st.download_button(
-            "Download final optimized CDS FASTA",
-            f">CloneOne_{VERSION_SLUG}_final_expression_CDS\n{opt.optimized}\n",
-            f"CloneOne_{VERSION_SLUG}_final_expression_CDS.fasta",
-            "text/plain",
-            use_container_width=True
+        st.dataframe(
+            pd.DataFrame(assess["risks"],columns=["Check","Level","Interpretation"]),
+            use_container_width=True,hide_index=True
         )
-        st.download_button(
-            "Download final protein FASTA",
-            f">CloneOne_{VERSION_SLUG}_expression_protein\n{opt.protein.replace('*','')}\n",
-            f"CloneOne_{VERSION_SLUG}_expression_protein.fasta",
-            "text/plain",
-            use_container_width=True
-        )
-        if st.button("Send final optimized CDS to cloning workflow",key="send_v16"):
+
+        full_rows=full_design_change_table_rows(design.design_changes,opt.changes)
+        with st.expander("Optional details"):
+            tab_buffer,tab_changes,tab_metrics=st.tabs(["Purification guide","Modification log","Optimization details"])
+            with tab_buffer:
+                st.caption("Sequence-based starting guidance only; optimize experimentally for the actual protein and purification method.")
+                if buffers:
+                    st.dataframe(
+                        pd.DataFrame(buffers,columns=["Parameter","Starting suggestion","Rationale"]),
+                        use_container_width=True,hide_index=True
+                    )
+                else:
+                    st.info("No buffer guidance available for this sequence.")
+            with tab_changes:
+                if full_rows:
+                    st.dataframe(pd.DataFrame(full_rows),use_container_width=True,hide_index=True)
+                else:
+                    st.info("No sequence modifications were recorded.")
+            with tab_metrics:
+                st.write({
+                    "Designed CDS before optimization (bp)":len(design.preoptimization_cds),
+                    "Final CDS (bp)":len(opt.optimized),
+                    "GC before optimization (%)":round(opt.original_gc,2),
+                    "GC final (%)":round(opt.optimized_gc,2),
+                    "Codons changed":f"{opt.changed_codons}/{opt.total_codons}",
+                    "Protein preserved during codon optimization":bool(opt.protein_unchanged),
+                })
+
+        st.markdown("### Next step / export")
+        if st.button("Send optimized CDS to cloning workflow",key="send_v22",use_container_width=True):
             st.session_state["expression_insert_for_cloning"]=opt.optimized
-            st.success("Final optimized CDS is ready in the cloning workflow.")
+            st.success("The optimized CDS is ready in the Cloning tab.")
 
-        # Existing expression PDF, now based on the final designed/optimized CDS
         project_name=st.session_state.get("project_name","My cloning project")
-        expr_pdf=build_expression_pdf(
-            project_name,
-            st.session_state.get("expr_host_selected",expression_host),
-            opt,assess,buffers or [],
-            tag="His6" if ("His6" in n_selected or "His6" in c_selected) else "None"
+        package=build_expression_package(
+            project_name,expr_input,
+            st.session_state.get("expr_host_selected_v22",expression_host),
+            design,opt,assess,buffers or [],full_rows
         )
         st.download_button(
-            f"Download CloneOne {__version__} Expression Design PDF",
-            expr_pdf,
-            f"CloneOne_{VERSION_SLUG}_expression_design_report.pdf",
-            "application/pdf",
+            "Download complete expression report (.zip)",
+            package,
+            f"CloneOne_{VERSION_SLUG}_expression_report.zip",
+            "application/zip",
             use_container_width=True
         )
+        st.caption("ZIP includes DNA FASTA, protein FASTA, PDF report, modification log, JSON summary, and the optional purification guide.")
 
 with t1:
     c1,c2=st.columns(2)
