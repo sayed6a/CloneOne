@@ -244,6 +244,34 @@ def _clear_state(prefixes=(), exact=()):
             st.session_state.pop(key,None)
 
 
+def _workflow_error(message, reset_label):
+    """Show an actionable error with the recovery action for the active workflow."""
+    st.error(message)
+    st.caption(f"If this window appears out of sync or an input does not refresh, click **{reset_label}** and load the input again.")
+
+
+def _clear_clone_and_downstream_results():
+    """Invalidate Clone-your-GOI and every later result without touching Optimize-GOI inputs."""
+    _clear_state(
+        prefixes=(
+            "vector_","insert_","cloning_","restriction_","gibson_","gg_","recombination_",
+            "homology_","targeting_","prepared_","selected_vector_","primers","detection_","sequencing_",
+            "construct_edit_","construct_last_","review_","sanger","assembly","clone_","ab1_","mutation_",
+            "confirmation_","verification_",
+        ),
+        exact=("construct","original_construct","history","expected","cloning_method"),
+    )
+
+
+def _invalidate_expression_results_for_new_input():
+    """Clear stale expression outputs and all downstream results after the GOI itself changes."""
+    _clear_state(
+        prefixes=("expr_design_","expr_opt_","expr_assess_","expr_buffers_","expr_input_snapshot_"),
+        exact=("expression_insert_for_cloning",),
+    )
+    _clear_clone_and_downstream_results()
+
+
 def _reset_all_analysis():
     """Start a new analysis while preserving the selected local project workspace."""
     keep={
@@ -256,22 +284,26 @@ def _reset_all_analysis():
             st.session_state.pop(key,None)
     st.session_state.update(keep)
     st.session_state["workflow_tabs"]=TAB_EXPRESSION
+    _request_scroll_top()
+
+
+def _reset_optimize_goi():
+    """Reset Optimize GOI and all downstream workflows; project/workspace settings remain intact."""
+    _reset_all_analysis()
 
 
 def _reset_clone_tab():
-    _clear_state(
-        prefixes=(
-            "vector_","insert_","cloning_","restriction_","gibson_","gg_","recombination_",
-            "homology_","targeting_","prepared_","selected_vector_","primers","detection_","sequencing_",
-            "construct_edit_","construct_last_","review_","sanger","assembly","clone_","ab1_","mutation_",
-        ),
-        exact=("construct","original_construct","history","expected","cloning_method"),
-    )
+    """Reset Clone your GOI + downstream while preserving the optimized GOI upstream."""
+    _clear_clone_and_downstream_results()
     # Project-directory GOI selections are widget-backed; clear them explicitly so a reset never reloads the previous project FASTA.
     _clear_state(prefixes=("insert_upload_project", "insert_upload_project_file", "insert_upload_project_record"))
     # Preserve the optimized GOI transfer, if one exists, as the natural fresh input.
     if st.session_state.get("expression_insert_for_cloning"):
         st.session_state["insert_sequence_input"]=st.session_state["expression_insert_for_cloning"]
+        st.session_state["insert_name_v293"]=st.session_state.get("expression_goi_name_v293","")
+        st.session_state["insert_source_record_v293"]=copy.deepcopy(st.session_state.get("expr_source_record_v293"))
+    st.session_state["workflow_tabs"]=TAB_INPUTS
+    _request_scroll_top()
 
 
 def _reset_final_review():
@@ -288,10 +320,15 @@ def _reset_final_review():
         st.session_state["review_incoming_circular_v292"]=incoming_circular
         st.session_state["review_incoming_digest_v292"]=incoming_digest
         st.session_state["review_incoming_fragment_v292"]=incoming_fragment
+    st.session_state["workflow_tabs"]=TAB_CONSTRUCT
+    _request_scroll_top()
 
 
 def _reset_verification():
+    """Reset only Sequenced Vector Confirmation; all upstream reviewed-vector data remain available."""
     _clear_state(prefixes=("sanger","assembly","confirmation_","clone_","ab1_","verification_","mutation_"))
+    st.session_state["workflow_tabs"]=TAB_VERIFICATION
+    _request_scroll_top()
 
 
 def _go_to_workflow_tab(label):
@@ -685,12 +722,12 @@ def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,la
     try:
         records=parse_sequence_upload(uploaded_file)
     except Exception as exc:
-        st.error(f"Could not read {uploaded_file.name}: {exc}")
+        _workflow_error(f"Could not read {uploaded_file.name}: {exc}", "Reset this window")
         if str(getattr(uploaded_file,"name","")).lower().endswith(".dna"):
             st.caption("SnapGene .dna files are binary annotated-plasmid files. Exported FASTA/GenBank files should use their matching extension instead of .dna.")
         return "",None
     if not records:
-        st.error("No DNA sequence could be read from this file.")
+        _workflow_error("No DNA sequence could be read from this file.", "Reset this window")
         return "",None
 
     record_index=0
@@ -915,7 +952,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
     with title_mid:
         st.markdown("<h2 style='text-align:center;margin:.15rem 0 .4rem 0;'>Optimize GOI</h2>",unsafe_allow_html=True)
     with title_right:
-        st.button("Reset Optimize GOI",use_container_width=True,on_click=_reset_all_analysis,key="reset_optimize_goi_v210")
+        st.button("Reset Optimize GOI",use_container_width=True,on_click=_reset_optimize_goi,key="reset_optimize_goi_v210")
 
     with st.container(border=True):
         st.markdown("### GOI optimization for expression")
@@ -952,9 +989,14 @@ elif active_workflow_tab==TAB_EXPRESSION:
                 )
                 if expr_file is not None and file_seq:
                     sig=hashlib.sha1(expr_file.getvalue()).hexdigest()
-                    if st.session_state.get("expr_upload_loaded_sig_v2123")!=sig:
+                    current_expr=clean_sequence(st.session_state.get("expr_cds", ""))
+                    # Restore the field when it is empty even if Streamlit still holds the same uploaded file/signature.
+                    # This prevents a previously cached uploader signature from blocking a legitimate reload.
+                    if st.session_state.get("expr_upload_loaded_sig_v2123")!=sig or not current_expr:
                         st.session_state["expr_cds"]=file_seq
                         st.session_state["expr_upload_loaded_sig_v2123"]=sig
+                    st.session_state["expr_loaded_sequence_v2124"]=file_seq
+                    st.session_state["expr_loaded_record_v2124"]=copy.deepcopy(_expr_record)
             expr_input=clean_sequence(
                 st.text_area(
                     "GOI DNA sequence",
@@ -964,6 +1006,12 @@ elif active_workflow_tab==TAB_EXPRESSION:
                     label_visibility="collapsed",
                 )
             )
+            if expr_input:
+                expr_fingerprint=hashlib.sha1(expr_input.encode()).hexdigest()
+                previous_fingerprint=st.session_state.get("expr_input_fingerprint_v2124")
+                if previous_fingerprint and previous_fingerprint!=expr_fingerprint:
+                    _invalidate_expression_results_for_new_input()
+                st.session_state["expr_input_fingerprint_v2124"]=expr_fingerprint
             if _expr_record and expr_input and expr_input!=_expr_record.get("selected_sequence",_expr_record.get("sequence","")):
                 st.caption("The DNA text was edited after file import; verify source annotations before relying on their coordinates.")
 
@@ -1130,11 +1178,11 @@ elif active_workflow_tab==TAB_EXPRESSION:
     run_design=st.button("Design / optimize expression GOI",type="primary",key="run_expression_v210",use_container_width=True)
     if run_design:
         if not expr_ok:
-            st.error("Enter a valid CDS before running expression design.")
+            _workflow_error("Enter a valid CDS before running expression design.", "Reset Optimize GOI")
         elif not str(goi_name or "").strip():
-            st.error("Enter the GOI / gene name before running expression design.")
+            _workflow_error("Enter the GOI / gene name before running expression design.", "Reset Optimize GOI")
         elif c_selected and native_stop_present and not remove_terminal_stop:
-            st.error("Remove the target stop codon before adding a C-terminal tag/component.")
+            _workflow_error("Remove the target stop codon before adding a C-terminal tag/component.", "Reset Optimize GOI")
         else:
             try:
                 n_components=[]
@@ -1189,11 +1237,14 @@ elif active_workflow_tab==TAB_EXPRESSION:
                 st.session_state["expr_host_selected_v22"]=expression_host
                 st.session_state["expr_input_snapshot_v22"]=expr_input
                 st.session_state["expression_goi_name_v293"]=str(goi_name).strip()
-                st.session_state["expr_source_record_v293"]=copy.deepcopy(_expr_record) if _expr_record else {
+                cached_record=st.session_state.get("expr_loaded_record_v2124")
+                cached_sequence=st.session_state.get("expr_loaded_sequence_v2124","")
+                source_record=_expr_record or (cached_record if cached_record and expr_input==cached_sequence else None)
+                st.session_state["expr_source_record_v293"]=copy.deepcopy(source_record) if source_record else {
                     "name":str(goi_name).strip(),"sequence":expr_input,"features":[],"topology":"linear","format":"Pasted DNA","source_filename":""
                 }
             except Exception as exc:
-                st.error(str(exc))
+                _workflow_error(str(exc), "Reset Optimize GOI")
 
     design=st.session_state.get("expr_design_v22")
     opt=st.session_state.get("expr_opt_v22")
