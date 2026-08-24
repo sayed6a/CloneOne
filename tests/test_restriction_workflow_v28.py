@@ -96,7 +96,7 @@ def test_txt_parser_ignores_non_sequence_prose_instead_of_converting_words_to_dn
 def test_v281_ui_uses_vertical_steps_with_inline_outputs_and_confirmed_digest_handoff():
     root = Path(__file__).resolve().parents[1]
     source = (root / "cloneone" / "ui" / "workbench.py").read_text()
-    assert 'restriction_step=st.radio("Restriction-cloning steps",steps' in source
+    assert 'restriction_step=_mouse_choice("",steps,"restriction_step_v28"' in source
     assert 'st.tabs(["Prepare GOI","Output"])' not in source
     assert 'st.tabs(["Digest & choose backbone","Output"])' not in source
     assert 'st.tabs(["Ligation model","Output"])' not in source

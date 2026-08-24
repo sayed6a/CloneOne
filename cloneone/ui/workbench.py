@@ -68,6 +68,146 @@ TAB_CONSTRUCT="Final Cloned Annotation and Review"
 TAB_VERIFICATION="Verification & Report"
 WORKFLOW_TABS=[TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION]
 
+# Mouse-first interaction styling. Workflow/review navigation is rendered with
+# buttons instead of Streamlit tab widgets so arrow keys cannot switch sections.
+st.markdown(
+    """
+    <style>
+    div[data-testid="stButton"] > button {
+        border-radius: 12px !important;
+        min-height: 2.65rem;
+        font-weight: 650;
+        transition: transform .08s ease, box-shadow .12s ease, border-color .12s ease;
+    }
+    div[data-testid="stButton"] > button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(0,0,0,.08);
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        border-radius: 16px !important;
+    }
+    div[data-baseweb="tab-list"] {
+        gap: .55rem !important;
+    }
+    div[data-baseweb="tab-list"] button {
+        border: 1px solid rgba(127,127,127,.32) !important;
+        border-radius: 12px !important;
+        padding: .62rem .85rem !important;
+        min-height: 2.7rem !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Prevent arrow-key changes in option widgets while preserving normal cursor
+# movement inside sequence/text editors. This is a defensive layer; major
+# navigation and high-impact choices below also use click buttons directly.
+components.html(
+    """
+    <script>
+    (() => {
+      try {
+        const doc = window.parent.document;
+        if (doc.documentElement.dataset.cloneoneArrowGuard === '1') return;
+        doc.documentElement.dataset.cloneoneArrowGuard = '1';
+        doc.addEventListener('keydown', (ev) => {
+          if (!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(ev.key)) return;
+          const t = ev.target;
+          if (!t || !t.closest) return;
+          const guarded = t.closest('[role="radio"], [role="combobox"], [role="slider"], [data-baseweb="select"], [data-baseweb="radio"]');
+          if (guarded) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+          }
+        }, true);
+      } catch (err) { /* Streamlit sandbox fallback: button navigation still applies. */ }
+    })();
+    </script>
+    """,
+    height=0,
+)
+
+
+def _set_state_value(key,value):
+    st.session_state[key]=value
+
+
+def _mouse_choice(label,options,key,default=None,columns=None,help_text=None):
+    """Mouse-click choice control that is not changed by arrow navigation."""
+    options=list(options)
+    if not options:
+        return None
+    if key not in st.session_state or st.session_state.get(key) not in options:
+        st.session_state[key]=default if default in options else options[0]
+    if label:
+        st.markdown(f"**{label}**")
+    if help_text:
+        st.caption(help_text)
+    ncols=columns or min(len(options),4)
+    ncols=max(1,min(ncols,len(options)))
+    cols=st.columns(ncols)
+    for i,opt in enumerate(options):
+        selected=(st.session_state.get(key)==opt)
+        suffix=hashlib.sha1(str(opt).encode()).hexdigest()[:8]
+        cols[i % ncols].button(
+            str(opt),
+            key=f"{key}_click_{suffix}",
+            type="primary" if selected else "secondary",
+            use_container_width=True,
+            on_click=_set_state_value,
+            args=(key,opt),
+        )
+    return st.session_state.get(key)
+
+
+def _workflow_nav():
+    icons={
+        TAB_EXPRESSION:"🧬",
+        TAB_INPUTS:"🧩",
+        TAB_CONSTRUCT:"🗺️",
+        TAB_VERIFICATION:"✅",
+    }
+    active=st.session_state.get("workflow_tabs",TAB_EXPRESSION)
+    cols=st.columns(len(WORKFLOW_TABS))
+    for i,label in enumerate(WORKFLOW_TABS):
+        cols[i].button(
+            f"{icons.get(label,'')} {label}",
+            key=f"workflow_nav_{i}_{VERSION_SLUG}",
+            type="primary" if active==label else "secondary",
+            use_container_width=True,
+            on_click=_go_to_workflow_tab,
+            args=(label,),
+        )
+    return active
+
+
+def _section_nav(items,key,default):
+    ids=[item[0] for item in items]
+    if key not in st.session_state or st.session_state.get(key) not in ids:
+        st.session_state[key]=default if default in ids else ids[0]
+    active=st.session_state[key]
+    cols=st.columns(len(items))
+    for i,(sid,title,icon,_desc) in enumerate(items):
+        cols[i].button(
+            f"{icon} {title}",
+            key=f"{key}_btn_{sid}_{VERSION_SLUG}",
+            type="primary" if active==sid else "secondary",
+            use_container_width=True,
+            on_click=_set_state_value,
+            args=(key,sid),
+        )
+    selected=next(item for item in items if item[0]==active)
+    _,title,icon,desc=selected
+    st.markdown(
+        f"""<div style="border:1px solid rgba(127,127,127,.28);border-radius:14px;padding:.75rem 1rem;margin:.45rem 0 1rem 0;">
+        <div style="font-size:1.05rem;font-weight:700;">{html.escape(icon)} {html.escape(title)}</div>
+        <div style="opacity:.78;margin-top:.2rem;">{html.escape(desc)}</div>
+        </div>""",
+        unsafe_allow_html=True,
+    )
+    return active
+
 
 def _clear_state(prefixes=(), exact=()):
     for key in list(st.session_state.keys()):
@@ -131,6 +271,11 @@ def _set_restriction_step(label):
 def _invalidate_restriction_ligation_handoff():
     st.session_state.pop("restriction_ligation_input_v281",None)
     st.session_state.pop("restriction_ligation_v28",None)
+
+
+def _select_digest_fragment(fragment_id):
+    st.session_state["selected_vector_fragment_v28"]=fragment_id
+    _invalidate_restriction_ligation_handoff()
 
 
 def _confirm_digest_for_ligation(next_step):
@@ -231,7 +376,14 @@ def _send_current_clone_to_final_review():
 def _stay_in_final_review(section: str | None = None):
     st.session_state["workflow_tabs"]=TAB_CONSTRUCT
     if section:
-        st.session_state["review_analysis_tabs_v292"]=section
+        mapping={
+            "1 · Imported clone / plasmid":"imported",
+            "2 · DNA and translation review":"dna",
+            "3 · Annotation":"annotation",
+            "4 · Final annotated plasmid map":"map",
+            "5 · Optional primer review":"primers",
+        }
+        st.session_state["review_analysis_section_v210"]=mapping.get(section,section)
 
 
 def _review_apply_auto_annotations_v293():
@@ -487,9 +639,12 @@ def _sequence_input_control(label,key_prefix,default="",height=140,feature_selec
         st.session_state[mode_key]="Paste / edit sequence"
     if text_key not in st.session_state:
         st.session_state[text_key]=default or ""
-    mode=st.radio(
-        f"{label} input method",["Paste / edit sequence","Upload sequence file"],
-        horizontal=True,key=mode_key,
+    mode=_mouse_choice(
+        f"{label} input method",
+        ["Paste / edit sequence","Upload sequence file"],
+        mode_key,
+        default="Paste / edit sequence",
+        columns=2,
     )
     if mode=="Upload sequence file":
         uploaded=st.file_uploader(
@@ -500,68 +655,78 @@ def _sequence_input_control(label,key_prefix,default="",height=140,feature_selec
         return seq
     return clean_sequence(st.text_area(label,height=height,key=text_key))
 
-te,t1,t2,t3=st.tabs(
-    WORKFLOW_TABS,
-    key="workflow_tabs",
-    on_change="rerun",
-)
+active_workflow_tab=_workflow_nav()
 
-with te:
-    reset_a,head_a=st.columns([1,5])
-    reset_a.button("Reset Optimize GOI",use_container_width=True,on_click=_reset_all_analysis,key="reset_optimize_goi_v29")
-    st.subheader("GOI Optimization for Expression")
-    st.caption("Input your GOI, select donor/expression hosts, add expression components, and optimize codons for the selected expression host.")
+if active_workflow_tab==TAB_EXPRESSION:
+    title_left,title_mid,title_right=st.columns([1.05,4.2,1.45])
+    with title_mid:
+        st.markdown("<h2 style='text-align:center;margin:.15rem 0 .4rem 0;'>Optimize GOI</h2>",unsafe_allow_html=True)
+    with title_right:
+        st.button("Reset Optimize GOI",use_container_width=True,on_click=_reset_all_analysis,key="reset_optimize_goi_v210")
 
-    # ------------------------------ INPUT ------------------------------
-    st.markdown("## Input your GOI")
-    top1,top2=st.columns([1.3,1])
-    _expr_record=None
-    with top1:
-        expr_source=st.radio(
-            "CDS input method",
-            ["Paste / edit sequence","Upload sequence file"],
-            horizontal=True,
-            key="expr_input_mode",
+    with st.container(border=True):
+        st.markdown("### GOI optimization for expression")
+        st.write(
+            "Prepare a gene of interest (GOI) for heterologous expression while keeping each design choice traceable. "
+            "CloneOne checks the input CDS, donor/expression-host context, start/stop handling, optional tags, codon-fit choices and restriction sites to avoid."
         )
-        if expr_source=="Upload sequence file":
-            expr_file=st.file_uploader(
-                "Upload target CDS or annotated sequence",
-                type=SEQUENCE_UPLOAD_EXTENSIONS,
-                key="expr_sequence_upload",
-                help="Supported: FASTA, plain text, GenBank/NCBI flat files, EMBL, and SnapGene .dna.",
-            )
-            expr_input,_expr_record=_uploaded_sequence_editor(
-                expr_file,"expr_upload",feature_selection=True,label="Imported CDS (editable)"
-            )
-        else:
-            expr_input=clean_sequence(
-                st.text_area(
-                    "Input your GOI",
-                    height=180,
-                    key="expr_cds",
-                    placeholder="Paste DNA sequence or FASTA content here...",
-                )
-            )
-    with top2:
-        st.markdown("### Select Hosts")
-        donor_group=st.selectbox("GOI donor host",DONOR_GROUPS,key="donor_group")
-        expression_host=st.selectbox("Expression host",list(EXPRESSION_HOSTS.keys()),key="expr_host_v22")
-        transition=donor_expression_transition(donor_group,expression_host)
-        st.info(transition["explanation"])
+        st.caption("Purpose: create a reviewed expression-ready coding sequence without silently changing the encoded protein.")
 
-    detected_goi_name=suggested_gene_name(_expr_record)
-    goi_name_sig=hashlib.sha1((expr_input+"|"+detected_goi_name).encode()).hexdigest() if expr_input else ""
-    if goi_name_sig and st.session_state.get("expr_goi_name_sig_v293")!=goi_name_sig:
-        st.session_state["expr_goi_name_v293"]=detected_goi_name
-        st.session_state["expr_goi_name_sig_v293"]=goi_name_sig
-    goi_name=st.text_input(
-        "GOI / gene name",
-        key="expr_goi_name_v293",
-        placeholder="e.g. fliC",
-        help="CloneOne uses gene/CDS metadata or a meaningful FASTA record name when available. If no usable name is present, enter the GOI name manually so it can be carried into cloning and final annotation.",
-    )
-    if expr_input and not str(goi_name or "").strip():
-        st.warning("No usable GOI name was found in the input metadata. Enter a gene/GOI name before running the optimization, for example fliC.")
+    # ------------------------------ INPUT / HOST / START-STOP ------------------------------
+    input_col,host_col,start_col=st.columns([1.35,1.0,1.0],gap="large")
+    _expr_record=None
+    with input_col:
+        with st.container(border=True):
+            st.markdown("### Input your GOI")
+            expr_source=_mouse_choice(
+                "Input method",
+                ["Paste / edit sequence","Upload sequence file"],
+                "expr_input_mode",
+                default="Paste / edit sequence",
+                columns=2,
+            )
+            if expr_source=="Upload sequence file":
+                expr_file=st.file_uploader(
+                    "Upload target CDS or annotated sequence",
+                    type=SEQUENCE_UPLOAD_EXTENSIONS,
+                    key="expr_sequence_upload",
+                    help="Supported: FASTA, plain text, GenBank/NCBI flat files, EMBL, and SnapGene .dna.",
+                )
+                expr_input,_expr_record=_uploaded_sequence_editor(
+                    expr_file,"expr_upload",feature_selection=True,label="Imported GOI (editable)"
+                )
+            else:
+                expr_input=clean_sequence(
+                    st.text_area(
+                        "Paste / edit GOI sequence",
+                        height=205,
+                        key="expr_cds",
+                        placeholder="Paste DNA coding sequence here...",
+                    )
+                )
+
+            detected_goi_name=suggested_gene_name(_expr_record)
+            goi_name_sig=hashlib.sha1((expr_input+"|"+detected_goi_name).encode()).hexdigest() if expr_input else ""
+            if goi_name_sig and st.session_state.get("expr_goi_name_sig_v293")!=goi_name_sig:
+                st.session_state["expr_goi_name_v293"]=detected_goi_name
+                st.session_state["expr_goi_name_sig_v293"]=goi_name_sig
+            goi_name=st.text_input(
+                "GOI / gene name",
+                key="expr_goi_name_v293",
+                placeholder="e.g. fliC",
+                help="Metadata is used when available. FASTA/TXT inputs without a useful gene name require a user-entered name.",
+            )
+            if expr_input and not str(goi_name or "").strip():
+                st.warning("No usable GOI name was found in the input metadata. Enter the GOI name before optimization, for example fliC.")
+
+    with host_col:
+        with st.container(border=True):
+            st.markdown("### Select Hosts")
+            st.caption("Choose where the GOI originates and where it will be expressed.")
+            donor_group=st.selectbox("GOI donor host",DONOR_GROUPS,key="donor_group")
+            expression_host=st.selectbox("Expression host",list(EXPRESSION_HOSTS.keys()),key="expr_host_v22")
+            transition=donor_expression_transition(donor_group,expression_host)
+            st.info(transition["explanation"])
 
     expr_ok=False
     native_stop_present=False
@@ -570,36 +735,39 @@ with te:
         expr_ok=(len(expr_input)%3==0 and all(b in "ACGT" for b in expr_input))
         native_stop_present=expr_input.endswith(("TAA","TAG","TGA"))
         current_start=expr_input[:3] if len(expr_input)>=3 else "—"
-        if not expr_ok:
-            st.error("Enter an A/C/G/T coding sequence whose length is divisible by 3.")
 
-    st.divider()
-    st.markdown("### Start and stop codons")
-    sc1,sc2=st.columns(2)
-    with sc1:
-        start_choice=st.radio(
-            "Start codon for the complete expression construct",
-            ["Keep original","ATG"],
-            horizontal=True,
-            key="start_codon_v22",
-            help="Start-codon choice is separate from synonymous codon optimization."
-        )
-        st.caption(f"Current first codon: {current_start}")
-        if expr_ok and current_start!="ATG":
-            st.caption("ATG is available as an explicit design choice; alternative start codons can be context-dependent.")
-    with sc2:
-        remove_terminal_stop=st.checkbox(
-            "Remove target stop codon before a C-terminal tag",
-            value=False,
-            disabled=bool(expr_input) and not native_stop_present,
-            key="remove_target_stop_v22",
-            help="Use this when a C-terminal tag/component must remain in the translated reading frame."
-        )
-        if expr_input:
-            st.caption("Terminal stop detected." if native_stop_present else "No terminal stop codon detected in the target CDS.")
+    with start_col:
+        with st.container(border=True):
+            st.markdown("### Start / Stop codons")
+            start_choice=_mouse_choice(
+                "Start-codon action",
+                ["Keep original","ATG as start"],
+                "start_codon_v22",
+                default="Keep original",
+                columns=1,
+                help_text="ATG normalization is an explicit design action, separate from codon optimization.",
+            )
+            remove_terminal_stop=st.checkbox(
+                "Remove terminal stop codon",
+                value=False,
+                disabled=bool(expr_input) and not native_stop_present,
+                key="remove_target_stop_v22",
+                help="Use this when translation must continue into a C-terminal tag/fusion.",
+            )
+            st.caption(f"Current first codon: {current_start}")
+            if expr_input and current_start=="ATG":
+                st.success("GOI already begins with ATG. Selecting ATG as start will not add a second ATG.")
+            elif expr_input and current_start!="ATG":
+                st.warning(f"The GOI starts with {current_start}, not ATG. Choose ATG as start only when that is intended for the expression construct.")
+            if expr_input:
+                st.caption("Terminal stop detected." if native_stop_present else "No terminal stop codon detected.")
+            st.caption("Start/stop changes are applied only when explicitly selected.")
 
-    st.divider()
-    st.markdown("### Add Tags")
+    if expr_input and not expr_ok:
+        st.error("Enter an A/C/G/T coding sequence whose length is divisible by 3.")
+
+    # ------------------------------ TAGS / CODON OPTIMIZATION ------------------------------
+    tag_col,codon_col=st.columns([1,1],gap="large")
 
     host_pref_name = expression_host if expression_host in PREFERRED else (
         "E. coli BL21(DE3)" if EXPRESSION_HOSTS[expression_host]["group"]=="Bacterium"
@@ -609,82 +777,95 @@ with te:
         else "E. coli BL21(DE3)"
     )
     preferred_map=PREFERRED[host_pref_name]
-
     n_opts=component_options_for_host(expression_host,"N")
     c_opts=component_options_for_host(expression_host,"C")
-    a1,a2=st.columns(2)
-    with a1:
-        n_selected=st.multiselect("N-terminal tags / components",n_opts,key="n_components_v22")
-    with a2:
-        c_selected=st.multiselect("C-terminal tags / components",c_opts,key="c_components_v22")
-
-    if n_selected:
-        st.caption("N-terminal fusion rule: the chosen translation start is placed at the 5′ end of the complete fusion, and the target CDS start codon is removed from the internal tag/target junction.")
-
-    if c_selected and native_stop_present and not remove_terminal_stop:
-        st.warning("A C-terminal tag/component needs the target stop codon removed first. Select the stop-codon option above before running the design.")
-
     component_custom={}
-    all_selected=list(dict.fromkeys(n_selected+c_selected))
-    if all_selected:
-        with st.expander("Optional: component sequence details"):
-            for name in all_selected:
-                meta=COMPONENT_LIBRARY[name]
-                st.markdown(f"**{name}** — {meta.get('source_note','')}")
-                if meta.get("requires_user_sequence"):
-                    caa=st.text_input(f"{name}: verified protein sequence (optional if DNA supplied)",key=f"aa_v22_{name}")
-                    cdna=st.text_area(f"{name}: verified DNA sequence (optional if protein supplied)",height=70,key=f"dna_v22_{name}")
-                    component_custom[name]=(caa,cdna)
 
-    final_stop=st.selectbox(
-        "Stop codon at the end of the final construct",
-        ["Host preferred","TAA","TAG","TGA","No stop codon"],
-        key="final_stop_v22"
-    )
+    with tag_col:
+        with st.container(border=True):
+            st.markdown("### Add Tags")
+            t1c,t2c=st.columns(2)
+            n_selected=t1c.multiselect("N-terminal",n_opts,key="n_components_v22")
+            c_selected=t2c.multiselect("C-terminal",c_opts,key="c_components_v22")
 
-    st.divider()
-    st.markdown("### Optimized Codons")
-    if transition["five_prime_required"]:
-        five_prime_enabled=st.checkbox(
-            "Adapt the early coding region for the expression host",
-            value=True,
-            help="Allows host-fit codon changes in approximately the first 20 codons.",
-            key="five_prime_enabled_v22"
-        )
-    else:
-        five_prime_enabled=False
-        st.checkbox(
-            "Adapt the early coding region for the expression host",
-            value=False,disabled=True,
-            help="Off by default because donor and expression host are closely matched.",
-            key="five_prime_locked_v22"
-        )
+            if n_selected:
+                st.caption("For an N-terminal fusion, the translation start belongs to the complete fusion and the GOI's original start is not duplicated internally.")
+            if c_selected and native_stop_present and not remove_terminal_stop:
+                st.warning("A C-terminal tag/fusion requires removal of the GOI terminal stop codon before translation can continue into the tag.")
 
-    codon_labels=[
-        "Keep original codons",
-        "Change poor-fit codons only",
-        "Balanced optimization",
-        "Strong optimization",
-    ]
-    codon_map={
-        "Keep original codons":"No codon changes",
-        "Change poor-fit codons only":"Replace disfavored codons only",
-        "Balanced optimization":"Balanced optimization",
-        "Strong optimization":"Strong optimization",
-    }
-    codon_label=st.radio("Codon strategy",codon_labels,horizontal=True,index=2,key="codon_strategy_v22")
-    rare_mode=codon_map[codon_label]
-    st.caption("'Poor-fit' uses CloneOne's current host-preference heuristic; it is not a formal rare-codon frequency database.")
+            all_selected=list(dict.fromkeys(n_selected+c_selected))
+            if all_selected:
+                with st.expander("Optional component sequence details"):
+                    for name in all_selected:
+                        meta=COMPONENT_LIBRARY[name]
+                        st.markdown(f"**{name}** — {meta.get('source_note','')}")
+                        if meta.get("requires_user_sequence"):
+                            caa=st.text_input(f"{name}: verified protein sequence (optional if DNA supplied)",key=f"aa_v22_{name}")
+                            cdna=st.text_area(f"{name}: verified DNA sequence (optional if protein supplied)",height=70,key=f"dna_v22_{name}")
+                            component_custom[name]=(caa,cdna)
 
-    gc_lo,gc_hi=st.slider("Target GC range (%)",20,80,(40,65),key="gc_v22")
-    avoid_sites=st.multiselect(
-        "Restriction sites to avoid where synonymous recoding permits",
-        list(RESTRICTION_SITES.keys()),
-        default=["NcoI","NdeI","EcoRI","BamHI","XhoI","NheI","HindIII","BsaI","BsmBI"],
-        key="avoid_v22"
-    )
+            final_stop=_mouse_choice(
+                "Stop codon at the end of the final construct",
+                ["Host preferred","TAA","TAG","TGA","No stop codon"],
+                "final_stop_v22",
+                default="Host preferred",
+                columns=3,
+            )
 
-    run_design=st.button("Design and optimize expression CDS",type="primary",key="run_expression_v22",use_container_width=True)
+            st.markdown("#### Restriction-site considerations")
+            st.caption("Avoid selected sites during synonymous recoding where sequence constraints permit.")
+            avoid_sites=st.multiselect(
+                "Restriction sites to avoid",
+                list(RESTRICTION_SITES.keys()),
+                default=["NcoI","NdeI","EcoRI","BamHI","XhoI","NheI","HindIII","BsaI","BsmBI"],
+                key="avoid_v22",
+            )
+
+    with codon_col:
+        with st.container(border=True):
+            st.markdown("### Optimize Codons")
+            if transition["five_prime_required"]:
+                five_prime_enabled=st.checkbox(
+                    "Adapt the early coding region for the expression host",
+                    value=True,
+                    help="Allows host-fit codon changes in approximately the first 20 codons.",
+                    key="five_prime_enabled_v22",
+                )
+            else:
+                five_prime_enabled=False
+                st.checkbox(
+                    "Adapt the early coding region for the expression host",
+                    value=False,disabled=True,
+                    help="Off by default because donor and expression host are closely matched.",
+                    key="five_prime_locked_v22",
+                )
+
+            codon_labels=[
+                "Keep original codons",
+                "Change poor-fit codons only",
+                "Balanced optimization",
+                "Strong optimization",
+            ]
+            codon_map={
+                "Keep original codons":"No codon changes",
+                "Change poor-fit codons only":"Replace disfavored codons only",
+                "Balanced optimization":"Balanced optimization",
+                "Strong optimization":"Strong optimization",
+            }
+            codon_label=_mouse_choice(
+                "Codon strategy",
+                codon_labels,
+                "codon_strategy_v22",
+                default="Balanced optimization",
+                columns=1,
+            )
+            rare_mode=codon_map[codon_label]
+            if codon_label=="Strong optimization":
+                st.warning("Strong optimization makes the largest synonymous change set and should be chosen deliberately rather than used as the default.")
+            st.caption("'Poor-fit' uses CloneOne's host-preference heuristic; it is not a formal rare-codon frequency database.")
+            gc_lo,gc_hi=st.slider("Target GC range (%)",20,80,(40,65),key="gc_v22")
+
+    run_design=st.button("Design / optimize expression GOI",type="primary",key="run_expression_v210",use_container_width=True)
     if run_design:
         if not expr_ok:
             st.error("Enter a valid CDS before running expression design.")
@@ -709,7 +890,7 @@ with te:
                     rare_codon_mode=rare_mode,
                     n_components=n_components,
                     c_components=c_components,
-                    start_codon_action="Use ATG" if start_choice=="ATG" else "Keep original",
+                    start_codon_action="Use ATG" if start_choice=="ATG as start" else "Keep original",
                     native_stop_action="Remove native stop" if remove_terminal_stop else "Keep native stop",
                     final_stop_codon=final_stop,
                 )
@@ -760,55 +941,62 @@ with te:
 
     # ------------------------------ OUTPUT ------------------------------
     if design and opt and assess and snapshot==expr_input:
-        st.divider()
-        st.markdown("## Output")
+        st.markdown("## Designed / optimized expression GOI")
         for w in design.warnings + list(opt.warnings or []):
             st.warning(w)
-
         if not opt.protein_unchanged:
             st.error("The final codon-optimization step changed the designed protein sequence. Do not use this sequence.")
 
-        st.markdown("### Final coding sequence")
-        st.markdown(
-            legend_html(["start_codon","codon_optimization","n_terminal_tag","c_terminal_tag","stop_codon"]),
-            unsafe_allow_html=True
-        )
-        components.html(
-            final_construct_html(opt.optimized,design.design_changes,opt.changes),
-            height=500,scrolling=True
-        )
-
-        st.markdown("### Protein expression profile")
-        props=assess["properties"]
-        p1,p2,p3,p4=st.columns(4)
-        p1.metric("Protein length",f'{props.get("length_aa",0)} aa')
-        p2.metric("Molecular weight",f'{props.get("molecular_weight_kDa",0):.2f} kDa')
-        p3.metric("Theoretical isoelectric point (pI)",f'{props.get("theoretical_pI",0):.2f}')
-        p4.metric("Grand average of hydropathy (GRAVY)",f'{props.get("gravy",0):.3f}')
-
-        st.dataframe(
-            pd.DataFrame(assess["risks"],columns=["Check","Level","Interpretation"]),
-            use_container_width=True,hide_index=True
-        )
+        out_seq,out_profile=st.columns([1.35,1],gap="large")
+        with out_seq:
+            with st.container(border=True):
+                st.markdown("### Output · Final coding sequence")
+                st.markdown(
+                    legend_html(["start_codon","codon_optimization","n_terminal_tag","c_terminal_tag","stop_codon"]),
+                    unsafe_allow_html=True,
+                )
+                components.html(
+                    final_construct_html(opt.optimized,design.design_changes,opt.changes),
+                    height=500,scrolling=True,
+                )
+        with out_profile:
+            with st.container(border=True):
+                st.markdown("### Protein expression profile")
+                props=assess["properties"]
+                p1,p2=st.columns(2)
+                p1.metric("Protein length",f'{props.get("length_aa",0)} aa')
+                p2.metric("Molecular weight",f'{props.get("molecular_weight_kDa",0):.2f} kDa')
+                p3,p4=st.columns(2)
+                p3.metric("Theoretical pI",f'{props.get("theoretical_pI",0):.2f}')
+                p4.metric("GRAVY",f'{props.get("gravy",0):.3f}')
+                st.dataframe(
+                    pd.DataFrame(assess["risks"],columns=["Check","Level","Interpretation"]),
+                    use_container_width=True,hide_index=True,
+                )
 
         full_rows=full_design_change_table_rows(design.design_changes,opt.changes)
-        with st.expander("Optional details"):
-            tab_buffer,tab_changes,tab_metrics=st.tabs(["Purification guide","Modification log","Optimization details"])
-            with tab_buffer:
+        with st.expander("Optional design details"):
+            details=_section_nav(
+                [
+                    ("buffer","Purification guide","🧪","Sequence-derived starting guidance for buffer and purification planning."),
+                    ("changes","Modification log","🧾","Trace every explicit expression-design and codon change."),
+                    ("metrics","Optimization details","📊","Review sequence lengths, GC values and codon-change counts."),
+                ],
+                "expression_detail_section_v210",
+                "buffer",
+            )
+            if details=="buffer":
                 st.caption("Sequence-based starting guidance only; optimize experimentally for the actual protein and purification method.")
                 if buffers:
-                    st.dataframe(
-                        pd.DataFrame(buffers,columns=["Parameter","Starting suggestion","Rationale"]),
-                        use_container_width=True,hide_index=True
-                    )
+                    st.dataframe(pd.DataFrame(buffers,columns=["Parameter","Starting suggestion","Rationale"]),use_container_width=True,hide_index=True)
                 else:
                     st.info("No buffer guidance available for this sequence.")
-            with tab_changes:
+            elif details=="changes":
                 if full_rows:
                     st.dataframe(pd.DataFrame(full_rows),use_container_width=True,hide_index=True)
                 else:
                     st.info("No sequence modifications were recorded.")
-            with tab_metrics:
+            else:
                 st.write({
                     "Designed CDS before optimization (bp)":len(design.preoptimization_cds),
                     "Final CDS (bp)":len(opt.optimized),
@@ -818,46 +1006,45 @@ with te:
                     "Protein preserved during codon optimization":bool(opt.protein_unchanged),
                 })
 
-        st.markdown("### Export / next step")
-        st.caption("Save the expression-design package or continue directly with plasmid/construct inputs.")
-
         project_name=st.session_state.get("project_name","My cloning project")
         package=build_expression_package(
             project_name,expr_input,
             st.session_state.get("expr_host_selected_v22",expression_host),
-            design,opt,assess,buffers or [],full_rows
+            design,opt,assess,buffers or [],full_rows,
         )
+        st.markdown("### Download / continue")
         a_export,a_next=st.columns(2)
         with a_export:
             st.download_button(
-                "Download expression report (.zip)",
+                "Download GOI expression report (.zip)",
                 package,
                 f"CloneOne_{VERSION_SLUG}_expression_report.zip",
                 "application/zip",
-                use_container_width=True
+                use_container_width=True,
             )
         with a_next:
             st.button(
                 "Send optimized GOI → Clone your GOI",
-                key="send_v23",
+                key="send_v210",
                 type="primary",
                 use_container_width=True,
                 on_click=_send_expression_to_inputs,
                 args=(opt.optimized,),
             )
-        st.caption("The ZIP contains DNA FASTA, protein FASTA, PDF, modification log, JSON summary, and optional purification guidance.")
+        st.caption("The report contains DNA FASTA, protein FASTA, PDF, modification log, JSON summary and optional purification guidance.")
 
-with t1:
+elif active_workflow_tab==TAB_INPUTS:
     reset_b,head_b=st.columns([1,5])
     reset_b.button("Reset Clone your GOI",use_container_width=True,on_click=_reset_clone_tab,key="reset_clone_goi_v29")
     st.subheader("GOI Cloning and Assembly")
     st.caption("Choose the cloning/assembly strategy first. CloneOne then asks only for the inputs that method actually requires and exposes the molecular intermediates step by step.")
 
-    method=st.radio(
+    method=_mouse_choice(
         "Cloning / DNA assembly strategy",
         ["Restriction cloning","Gibson Assembly","Golden Gate","Homology / recombination"],
-        horizontal=True,
-        key="cloning_method_v27",
+        "cloning_method_v27",
+        default="Restriction cloning",
+        columns=4,
     )
     st.session_state["cloning_method"]=method
     st.markdown(f"### {method} workflow")
@@ -865,8 +1052,15 @@ with t1:
     # Homology/recombination is intentionally independent of plasmid input.
     if method=="Homology / recombination":
         st.info("Homology/recombination starts from a linear targeting construct rather than requiring a plasmid/vector at the beginning. Homology-arm length and PCR-fragment overlap length are separate design variables.")
-        rt1,rt2=st.tabs(["Targeting construct","SOE-PCR primer plan"])
-        with rt1:
+        recomb_section=_section_nav(
+            [
+                ("construct","Targeting construct","🧬","Build the linear targeting cassette from homology arms, payload and optional selection marker."),
+                ("soe","SOE-PCR primer plan","🧪","Review overlap-extension primer architecture for joining the selected fragments."),
+            ],
+            "recombination_section_v210",
+            "construct",
+        )
+        if recomb_section=="construct":
             a,b=st.columns(2)
             with a:
                 left_arm=_sequence_input_control("Left homology arm","left_homology_arm_v28",height=150)
@@ -882,8 +1076,8 @@ with t1:
                 default=st.session_state.get("expression_insert_for_cloning",""),height=150,feature_selection=True,
             )
 
-            selection_mode=st.radio(
-                "Selection design",["Markerless","Include selection marker"],horizontal=True,key="selection_mode_v27"
+            selection_mode=_mouse_choice(
+                "Selection design",["Markerless","Include selection marker"],"selection_mode_v27",default="Markerless",columns=2
             )
             marker_seq=""
             marker_label="Selection marker"
@@ -933,7 +1127,7 @@ with t1:
                 else:
                     st.error(design.message)
 
-        with rt2:
+        elif recomb_section=="soe":
             design=st.session_state.get("recombination_design_v27")
             if not design or not design.success:
                 st.info("Create the joined targeting construct first. CloneOne will then generate outer and internal overlap-extension primer pairs for each component fragment.")
@@ -956,10 +1150,10 @@ with t1:
         c1,c2=st.columns(2)
         with c1:
             st.markdown("### Plasmid / vector")
-            vector_mode=st.radio(
+            vector_mode=_mouse_choice(
                 "Vector input method",
                 ["Upload sequence file","Paste / edit sequence"],
-                horizontal=True,key="vector_input_mode_v23",
+                "vector_input_mode_v23",default="Upload sequence file",columns=2,
             )
             if vector_mode=="Upload sequence file":
                 vf=st.file_uploader(
@@ -995,7 +1189,7 @@ with t1:
                 st.session_state["insert_input_mode"]="Paste / edit sequence"
             if "insert_sequence_input" not in st.session_state:
                 st.session_state["insert_sequence_input"]=st.session_state.get("expression_insert_for_cloning","")
-            insert_mode=st.radio("Insert input method",["Paste / edit sequence","Upload sequence file"],horizontal=True,key="insert_input_mode")
+            insert_mode=_mouse_choice("Insert input method",["Paste / edit sequence","Upload sequence file"],"insert_input_mode",default="Paste / edit sequence",columns=2)
             if insert_mode=="Upload sequence file":
                 inf=st.file_uploader(
                     "Upload insert/gene sequence",type=SEQUENCE_UPLOAD_EXTENSIONS,key="insert_upload_v23",
@@ -1082,13 +1276,13 @@ with t1:
             nav_col,body_col=st.columns([1.15,4.85],gap="large")
             with nav_col:
                 st.markdown("#### Workflow")
-                restriction_step=st.radio("Restriction-cloning steps",steps,key="restriction_step_v28",label_visibility="collapsed")
+                restriction_step=_mouse_choice("",steps,"restriction_step_v28",default=steps[0],columns=1)
                 st.caption("Each generated intermediate appears inline at the bottom of its workflow step, with download and next-step controls.")
 
             with body_col:
                 if restriction_step==steps[0]:
                     st.markdown("### Strategy & restriction sites")
-                    digest_mode_label=st.radio("Restriction-cloning mode",["Double enzyme — directional","Single enzyme — non-directional"],horizontal=True,key="restriction_mode_v28")
+                    digest_mode_label=_mouse_choice("Restriction-cloning mode",["Double enzyme — directional","Single enzyme — non-directional"],"restriction_mode_v28",default="Double enzyme — directional",columns=2)
                     digest_mode="double" if digest_mode_label.startswith("Double") else "single"
                     names=conventional_site_addition_names()
                     st.caption(f"CloneOne scans against {len(ENZYMES):,} commercially listed enzymes from the installed Biopython/REBASE registry. {len(names):,} enzymes currently meet CloneOne's automatic conventional terminal-site-addition rules; other commercial cutters remain visible in the detection tables.")
@@ -1251,13 +1445,22 @@ with t1:
                                 st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
                                 ids=[f["id"] for f in digest.vector_fragments]
                                 recommended=digest.recommended_fragment_id
-                                selected=st.radio(
-                                    "Select the digested vector fragment to use for ligation",
-                                    ids,index=ids.index(recommended) if recommended in ids else 0,
-                                    format_func=lambda fid: f"{fid} — {next(f['length'] for f in digest.vector_fragments if f['id']==fid):,} bp" + (" • recommended" if fid==recommended else ""),
-                                    key="selected_vector_fragment_v28",
-                                    on_change=_invalidate_restriction_ligation_handoff,
-                                )
+                                if st.session_state.get("selected_vector_fragment_v28") not in ids:
+                                    st.session_state["selected_vector_fragment_v28"]=recommended if recommended in ids else ids[0]
+                                st.markdown("**Select the digested vector fragment to use for ligation**")
+                                frag_cols=st.columns(min(len(ids),3))
+                                for idx,fid in enumerate(ids):
+                                    frag=next(f for f in digest.vector_fragments if f["id"]==fid)
+                                    label=f"{fid} · {frag['length']:,} bp" + (" · recommended" if fid==recommended else "")
+                                    frag_cols[idx % len(frag_cols)].button(
+                                        label,
+                                        key=f"digest_fragment_click_{fid}_{VERSION_SLUG}",
+                                        type="primary" if st.session_state.get("selected_vector_fragment_v28")==fid else "secondary",
+                                        use_container_width=True,
+                                        on_click=_select_digest_fragment,
+                                        args=(fid,),
+                                    )
+                                selected=st.session_state.get("selected_vector_fragment_v28")
                                 chosen=next(f for f in digest.vector_fragments if f["id"]==selected)
                                 if chosen.get("recommendation_reason"):
                                     st.info(chosen["recommendation_reason"])
@@ -1346,7 +1549,7 @@ with t1:
         elif method=="Gibson Assembly":
             st.markdown("## Gibson Assembly")
             st.info("Gibson Assembly is overlap-based and does not intrinsically require restriction sites. A restriction enzyme is only one optional way to linearize a circular vector.")
-            linearization=st.radio("Vector linearization",["PCR / sequence-defined opening","Restriction-enzyme linearization"],horizontal=True,key="gibson_linearization_v27")
+            linearization=_mouse_choice("Vector linearization",["PCR / sequence-defined opening","Restriction-enzyme linearization"],"gibson_linearization_v27",default="PCR / sequence-defined opening",columns=2)
             pos=None
             gibson_ready=True
             if linearization.startswith("PCR"):
@@ -1417,7 +1620,7 @@ with t1:
             if st.session_state.get("construct"):
                 st.button("Continue → Final Cloned Annotation and Review",type="primary",use_container_width=True,on_click=_send_current_clone_to_final_review,key="gg_to_final_v27")
 
-with t2:
+elif active_workflow_tab==TAB_CONSTRUCT:
     reset_c,head_c=st.columns([1.15,5])
     reset_c.button("Reset final review",use_container_width=True,on_click=_reset_final_review,key="reset_final_review_v29")
     st.subheader("Final Cloned Annotation and Review")
@@ -1428,7 +1631,7 @@ with t2:
     if incoming is not None:
         source_options.append("Newly cloned / ligated vector")
     source_options.append("Upload or paste another plasmid / clone")
-    source_mode=st.radio("Review input",source_options,horizontal=True,key="review_source_mode_v292")
+    source_mode=_mouse_choice("Review input",source_options,"review_source_mode_v292",default=source_options[0],columns=min(2,len(source_options)))
 
     if source_mode=="Newly cloned / ligated vector":
         st.success(f"Transferred vector available: {len(incoming.sequence):,} bp")
@@ -1438,7 +1641,7 @@ with t2:
         else:
             st.caption("The transferred vector is already loaded and has priority as the current review source. You can still switch to an independent upload above.")
     else:
-        input_mode=st.radio("Sequence input method",["Upload sequence file","Paste DNA sequence"],horizontal=True,key="review_input_mode_v29")
+        input_mode=_mouse_choice("Sequence input method",["Upload sequence file","Paste DNA sequence"],"review_input_mode_v29",default="Upload sequence file",columns=2)
         loaded_record=None; loaded_seq=""
         if input_mode=="Upload sequence file":
             review_upload=st.file_uploader(
@@ -1453,7 +1656,7 @@ with t2:
         else:
             pasted=st.text_area("Paste DNA sequence",height=180,key="review_paste_v29",placeholder="ATGC...")
             loaded_seq="".join((pasted or "").split()).upper()
-            topology_choice=st.radio("Topology",["Circular","Linear"],horizontal=True,key="review_paste_topology_v29")
+            topology_choice=_mouse_choice("Topology",["Circular","Linear"],"review_paste_topology_v29",default="Circular",columns=2)
             if loaded_seq:
                 loaded_record={
                     "name":"pasted_sequence","sequence":loaded_seq,"features":[],
@@ -1481,19 +1684,19 @@ with t2:
         review_circular=bool(st.session_state.get("review_circular_v29",True))
         source_name=(cr.metadata or {}).get("source_name") or st.session_state.get("project_name","CloneOne clone")
 
-        review_tabs=st.tabs(
+        review_section=_section_nav(
             [
-                "1 · Imported clone / plasmid",
-                "2 · DNA and translation review",
-                "3 · Annotation",
-                "4 · Final annotated plasmid map",
-                "5 · Optional primer review",
+                ("imported","1 · Imported clone / plasmid","🧬","Confirm the loaded sequence, topology, source and any transferred ligation junctions before editing."),
+                ("dna","2 · DNA & translation","✏️","Inspect or edit DNA in a movable window, then update the protein translation only when you are ready."),
+                ("annotation","3 · Annotation","🏷️","Review carried source metadata and add or correct GOI/vector features manually."),
+                ("map","4 · Annotated plasmid map","🗺️","Visualize the reviewed annotations as circular or linear plasmid maps and export publication-ready figures."),
+                ("primers","5 · Optional primer review","🧪","Inspect cloning, detection, sequencing and PCR guidance only when those design records are available."),
             ],
-            key="review_analysis_tabs_v292",
-            on_change="rerun",
+            "review_analysis_section_v210",
+            "imported",
         )
 
-        with review_tabs[0]:
+        if review_section=="imported":
             st.markdown("### Imported clone / plasmid")
             i1,i2,i3,i4=st.columns(4)
             i1.metric("Length",f"{len(seq):,} bp")
@@ -1514,7 +1717,7 @@ with t2:
                     st.caption("This is the verified junction representation transferred from Ligation & clone. The final circular annotation map is generated separately in section 4.")
             st.caption("No circular plasmid map is rendered in this import section. Use Final annotated plasmid map after annotations have been reviewed.")
 
-        with review_tabs[1]:
+        elif review_section=="dna":
             st.markdown("### DNA and translation review")
             st.caption("DNA edits are saved first. Protein translation is intentionally not refreshed until you click Update translation.")
 
@@ -1619,7 +1822,7 @@ with t2:
 
 
 
-        with review_tabs[2]:
+        elif review_section=="annotation":
             st.markdown("### Annotation")
             st.caption("Use source-file metadata when available, or add/verify features manually. CloneOne no longer uses Prokka in this workflow.")
             cr=st.session_state.get("review_construct_v29");seq=cr.sequence
@@ -1631,8 +1834,15 @@ with t2:
                 elif kind=="error": st.error(text)
                 else: st.info(text)
 
-            ann_manual,ann_auto=st.tabs(["Manual annotation","Auto annotate from source metadata"],key="review_annotation_tabs_v293",on_change="rerun")
-            with ann_manual:
+            annotation_section=_section_nav(
+                [
+                    ("manual","Manual annotation","✍️","Add, rename or correct GOI/vector features with explicit coordinates and strand direction."),
+                    ("auto","Auto annotate from source metadata","🧠","Reuse trusted annotations already present in the uploaded plasmid/GOI metadata without predicting new biology."),
+                ],
+                "review_annotation_section_v210",
+                "manual",
+            )
+            if annotation_section=="manual":
                 st.caption("Manual annotation & verification — recommended when source metadata is incomplete. Known annotations from uploaded GenBank/SnapGene/CloneOne records are retained.")
                 default_goi_name=str((cr.metadata or {}).get("goi_name") or st.session_state.get("insert_name_v293") or "GOI").strip() or "GOI"
                 if cr.left_junction is not None and cr.right_junction is not None:
@@ -1661,7 +1871,7 @@ with t2:
                 ann_strand=a2.selectbox("Direction",["Forward / sense →","Reverse / antisense ←"],key="review_ann_strand_v29")
                 st.button("Add / verify annotation",type="primary",use_container_width=True,on_click=_review_add_manual_annotation_v292,key="review_add_manual_ann_v293")
 
-            with ann_auto:
+            elif annotation_section=="auto":
                 st.caption("Auto annotation uses metadata already carried by the plasmid/vector and GOI input files. It does not predict new biological features when the source files contain no annotation metadata.")
                 source_count=int((cr.metadata or {}).get("source_annotation_count",0) or 0)
                 source_name=str((cr.metadata or {}).get("vector_source_name") or (cr.metadata or {}).get("source_name") or "source file")
@@ -1695,7 +1905,7 @@ with t2:
             else:
                 st.info("No annotations are currently attached to this sequence.")
 
-        with review_tabs[3]:
+        elif review_section=="map":
             st.markdown("### Final annotated plasmid map")
             map1,map2,map3=st.columns([2,1,1])
             map_title=map1.text_input("Map title",value=st.session_state.get("project_name","Final cloned vector"),key="review_map_title_v29")
@@ -1724,7 +1934,7 @@ with t2:
 
 
 
-        with review_tabs[4]:
+        elif review_section=="primers":
             st.markdown("### Optional primer review")
             optional_view=st.selectbox("Open optional design view",["None","Optimized cloning primers","Clone detection primers","Sequencing primers","PCR annealing temperature"],key="review_optional_primer_v29")
             cloning_method=st.session_state.get("cloning_method","Unknown")
@@ -1786,7 +1996,7 @@ with t2:
         f4.download_button("6-frame protein FASTA",protein_fasta,f"{project}_six_frame_translation.fasta","text/plain",use_container_width=True,key="review_final_protein_v29")
         st.button("Continue → Verification & Report",type="primary",use_container_width=True,on_click=_send_review_to_verification,key="review_to_verification_v29")
 
-with t3:
+elif active_workflow_tab==TAB_VERIFICATION:
     reset_d,head_d=st.columns([1,5])
     reset_d.button("Reset verification",use_container_width=True,on_click=_reset_verification,key="reset_verification_v29")
     st.subheader("Verification & Final Report")
@@ -1794,10 +2004,10 @@ with t3:
     if not expected or not cr:
         st.info("Create an expected construct first.")
     else:
-        mode=st.radio(
+        mode=_mouse_choice(
             "Verification mode",
             ["Multiple Sanger FASTA reads","AB1 chromatograms","Whole-plasmid assembly","Raw FASTQ (advanced)"],
-            horizontal=True
+            "verification_mode_v210",default="Multiple Sanger FASTA reads",columns=4
         )
 
         if mode=="Multiple Sanger FASTA reads":

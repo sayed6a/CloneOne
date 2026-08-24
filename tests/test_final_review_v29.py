@@ -71,10 +71,10 @@ def test_v29_workflow_labels_upload_and_resets_are_present():
     assert 'TAB_EXPRESSION="Optimize GOI"' in source
     assert 'TAB_INPUTS="Clone your GOI"' in source
     assert 'TAB_CONSTRUCT="Final Cloned Annotation and Review"' in source
-    assert 'st.subheader("GOI Optimization for Expression")' in source
-    assert 'st.markdown("## Input your GOI")' in source
+    assert 'GOI optimization for expression' in source
+    assert 'st.markdown("### Input your GOI")' in source
     assert 'st.markdown("### Add Tags")' in source
-    assert 'st.markdown("### Optimized Codons")' in source
+    assert 'st.markdown("### Optimize Codons")' in source
     assert 'type=SEQUENCE_UPLOAD_EXTENSIONS' in source
     assert '"Start new analysis"' in source
     assert '"Reset Optimize GOI"' in source

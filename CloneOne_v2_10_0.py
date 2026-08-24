@@ -1,4 +1,4 @@
-"""Legacy-style source launcher for CloneOne v2.9.2.
+"""Legacy-style source launcher for CloneOne v2.10.0.
 
 Prefer the installed command ``cloneone`` or ``python -m cloneone``.
 """

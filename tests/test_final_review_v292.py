@@ -24,7 +24,7 @@ def test_final_review_prioritizes_only_explicitly_transferred_clone_source():
 
 def test_final_review_sections_are_clickable_tabs_and_outputs_remain_inline():
     source = _workbench_source()
-    assert 'key="review_analysis_tabs_v292"' in source
+    assert '"review_analysis_section_v210"' in source
     for label in [
         '1 · Imported clone / plasmid',
         '2 · DNA and translation review',
@@ -40,12 +40,15 @@ def test_final_review_sections_are_clickable_tabs_and_outputs_remain_inline():
 
 def test_annotation_uses_manual_and_metadata_auto_annotation_without_prokka():
     source = _workbench_source()
-    assert 'st.tabs(["Manual annotation","Auto annotate from source metadata"]' in source
+    assert '"review_annotation_section_v210"' in source
+    assert '"Manual annotation","✍️"' in source
+    assert '"Auto annotate from source metadata","🧠"' in source
     assert 'Apply source metadata + GOI annotation' in source
     assert 'GOI / gene name' in source
     assert 'Prokka executable' not in source
     assert 'Run Prokka annotation on current DNA' not in source
     assert '_stay_in_final_review("3 · Annotation")' in source
+    assert 'st.session_state["review_analysis_section_v210"]' in source
 
 
 def test_rough_circle_markers_follow_actual_goi_arc_boundaries():

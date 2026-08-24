@@ -105,4 +105,5 @@ def test_v27_ui_has_method_first_and_stepwise_restriction_workflow():
     assert '"Digest vector and prepared insert"' in source
     assert '"Ligate and create cloned vector"' in source
     assert 'Gibson Assembly is overlap-based and does not intrinsically require restriction sites' in source
-    assert '"Targeting construct","SOE-PCR primer plan"' in source
+    assert '"Targeting construct","🧬"' in source
+    assert '"SOE-PCR primer plan","🧪"' in source
