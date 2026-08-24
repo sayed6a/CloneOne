@@ -36,6 +36,11 @@ from sanger_tools import (
     trim_sanger_sequence, clone_level_results
 )
 from alignment_tools import compare_sequences
+from verification_export_tools import (
+    identify_reference_regions, orient_query_by_backbone, comparison_region_summary,
+    comparison_visual_image, image_bytes, comparison_visual_pdf, alignment_text,
+    line_alignment_pdf, build_confirmation_zip,
+)
 from visualization import (
     plasmid_svg,linear_map_svg,sequence_window_html,protein_window_html,
     coverage_svg,sanger_tracks_svg,
@@ -65,7 +70,7 @@ st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning
 TAB_EXPRESSION="Optimize GOI"
 TAB_INPUTS="Clone your GOI"
 TAB_CONSTRUCT="Final Cloned Annotation and Review"
-TAB_VERIFICATION="Verification & Report"
+TAB_VERIFICATION="Sequenced Vector Confirmation"
 WORKFLOW_TABS=[TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION]
 
 # Mouse-first interaction styling. Workflow/review navigation is rendered with
@@ -275,7 +280,7 @@ def _reset_final_review():
 
 
 def _reset_verification():
-    _clear_state(prefixes=("sanger","assembly","clone_","ab1_","verification_","mutation_"))
+    _clear_state(prefixes=("sanger","assembly","confirmation_","clone_","ab1_","verification_","mutation_"))
 
 
 def _go_to_workflow_tab(label):
@@ -485,7 +490,7 @@ with st.sidebar:
     st.markdown(f"**CloneOne {__version__}**")
     st.caption("A new analysis clears GOI, cloning, review, annotation and verification state and returns to Optimize GOI.")
     st.button("Start new analysis",type="primary",use_container_width=True,on_click=_reset_all_analysis,key="start_new_analysis_v29")
-    st.markdown("1. Optimize GOI\n2. Clone your GOI\n3. Final cloned annotation & review\n4. Verification & report")
+    st.markdown("1. Optimize GOI\n2. Clone your GOI\n3. Final cloned annotation & review\n4. Sequenced Vector Confirmation")
 
 if st.session_state.get("workflow_tabs") not in WORKFLOW_TABS:
     st.session_state["workflow_tabs"]=TAB_EXPRESSION
@@ -1986,20 +1991,71 @@ elif active_workflow_tab==TAB_CONSTRUCT:
         f2.download_button("DNA TXT",seq+"\n",f"{project}_final.txt","text/plain",use_container_width=True,key="review_final_txt_v29")
         f3.download_button("GenBank",gb,f"{project}_final.gb","text/plain",use_container_width=True,key="review_final_gb_v29")
         f4.download_button("6-frame protein FASTA",protein_fasta,f"{project}_six_frame_translation.fasta","text/plain",use_container_width=True,key="review_final_protein_v29")
-        st.button("Continue → Verification & Report",type="primary",use_container_width=True,on_click=_send_review_to_verification,key="review_to_verification_v29")
+        st.button("Continue → Sequenced Vector Confirmation",type="primary",use_container_width=True,on_click=_send_review_to_verification,key="review_to_verification_v29")
 
 
 elif active_workflow_tab==TAB_VERIFICATION:
     reset_d,head_d=st.columns([1,5])
-    reset_d.button("Reset verification",use_container_width=True,on_click=_reset_verification,key="reset_verification_v29")
-    st.subheader("Verification & Final Report")
+    reset_d.button("Reset confirmation",use_container_width=True,on_click=_reset_verification,key="reset_verification_v29")
+    st.subheader("Sequenced Vector Confirmation")
     expected=st.session_state.get("expected","");cr=st.session_state.get("construct")
     if not expected or not cr:
-        st.info("Create an expected construct first.")
+        st.markdown("### Expected cloned-vector reference")
+        st.info("Transfer the finalized annotated vector from Final Cloned Annotation and Review, or upload an annotated cloned-vector file here.")
+        reference_file=st.file_uploader(
+            "Upload expected annotated cloned vector",
+            type=SEQUENCE_UPLOAD_EXTENSIONS,
+            key="confirmation_reference_upload_v211",
+            help="GenBank or SnapGene is preferred because feature metadata can identify the GOI and vector backbone.",
+        )
+        reference_records=[]
+        if reference_file is not None:
+            try:
+                reference_records=parse_sequence_upload(reference_file)
+            except Exception as exc:
+                st.error(f"Could not parse reference file: {exc}")
+        reference_record=None
+        if reference_records:
+            reference_record=reference_records[0]
+            if len(reference_records)>1:
+                labels=[f"{r.get('name','record')} — {len(r.get('sequence','')):,} bp" for r in reference_records]
+                ridx=st.selectbox("Reference record",range(len(labels)),format_func=lambda i:labels[i],key="confirmation_reference_record_v211")
+                reference_record=reference_records[int(ridx)]
+            features=reference_record.get("features") or []
+            candidates=[]
+            for i,f in enumerate(features):
+                if str(f.get("type") or "").lower() not in {"cds","gene","misc_feature"}:
+                    continue
+                label=feature_label(f) or f"feature_{i+1}"
+                candidates.append((i,label,int(f.get("start",0) or 0),int(f.get("end",0) or 0)))
+            chosen_feature=None
+            if candidates:
+                cidx=st.selectbox(
+                    "GOI annotation in the expected vector",
+                    range(len(candidates)),
+                    format_func=lambda i:f"{candidates[i][1]} — {candidates[i][2]+1:,}–{candidates[i][3]:,} bp",
+                    key="confirmation_reference_goi_v211",
+                )
+                chosen_feature=candidates[int(cidx)]
+            else:
+                st.warning("No CDS/gene feature metadata was found. The whole vector can still be compared, but backbone-versus-GOI confirmation needs a GOI annotation.")
+            if st.button("Use this vector as confirmation reference",type="primary",use_container_width=True,key="use_confirmation_reference_v211"):
+                loaded=construct_from_record(reference_record)
+                if loaded.success:
+                    if chosen_feature is not None:
+                        _,label,start0,end0=chosen_feature
+                        loaded.left_junction=start0
+                        loaded.right_junction=end0
+                        loaded.insert_segment=loaded.sequence[start0:end0]
+                        loaded.metadata=dict(loaded.metadata or {})
+                        loaded.metadata["goi_name"]=label
+                    st.session_state["construct"]=loaded
+                    st.session_state["expected"]=loaded.sequence
+                    st.rerun()
     else:
         mode=_mouse_choice(
             "Verification mode",
-            ["Multiple Sanger FASTA reads","AB1 chromatograms","Whole-plasmid assembly","Raw FASTQ (advanced)"],
+            ["Multiple Sanger FASTA reads","AB1 chromatograms","Whole-plasmid sequencing / assembly","Raw FASTQ (advanced)"],
             "verification_mode_v210",default="Multiple Sanger FASTA reads",columns=4
         )
 
@@ -2460,60 +2516,158 @@ elif active_workflow_tab==TAB_VERIFICATION:
                         if adepth:
                             components.html(coverage_svg(adepth),height=190)
 
-        elif mode=="Whole-plasmid assembly":
-            st.subheader("Whole-plasmid assembly → expected construct")
-            q=clean_sequence(st.text_area("Paste assembled/consensus plasmid FASTA or DNA",height=180))
-            qok,_=validate_dna(q) if q else (False,"")
-            if qok and st.button("Validate whole assembly",type="primary"):
-                st.session_state["assembly_cmp"]=compare_sequences(expected,q)
-            res=st.session_state.get("assembly_cmp")
-            if res:
-                exact=res.substitutions==0 and res.insertions==0 and res.deletions==0
-                if exact:st.success("PASS — assembly matches the expected construct.")
-                else:st.warning("WARNING — differences detected.")
-                a,b,c,d=st.columns(4)
-                a.metric("Identity",f"{res.identity:.3f}%")
-                b.metric("Substitutions",res.substitutions)
-                c.metric("Insertions",res.insertions)
-                d.metric("Deletions",res.deletions)
-                if res.variants:
-                    st.dataframe(pd.DataFrame([
-                        {"Type":v.type,"Position":v.ref_pos_1based,"Reference":v.ref,"Observed":v.alt}
-                        for v in res.variants[:500]
-                    ]),use_container_width=True,hide_index=True)
+        elif mode=="Whole-plasmid sequencing / assembly":
+            st.subheader("Whole-plasmid sequencing / assembly confirmation")
+            st.caption("The annotated final cloned vector is used as the expected reference. CloneOne anchors the sequenced assembly to the vector backbone first, evaluates the GOI separately, and then confirms the complete construct.")
 
-                cds=st.session_state.get("mutation_cds")
-                if cds and res.variants:
-                    st.markdown("### Mutation & protein consequence")
-                    consequences=consequences_from_comparison(
-                        expected,q,res.variants,
-                        cds_start0=cds["start0"],
-                        cds_end0=cds["end0"],
-                        strand=cds["strand"]
-                    )
-                    if consequences:
-                        crows=consequences_to_rows(consequences)
-                        st.dataframe(pd.DataFrame(crows),use_container_width=True,hide_index=True)
-                        st.markdown("#### Visual mutation inspector")
-                        mut_labels=[f"{x.dna_position_1based} | {x.consequence} | {x.protein_notation or ''}" for x in consequences]
-                        mut_i=st.selectbox("Mutation",range(len(mut_labels)),format_func=lambda i:mut_labels[i],key="assembly_mut_visual")
-                        components.html(mutation_visual_html(consequences[mut_i]),height=330,scrolling=True)
-                        counts=consequence_summary(consequences)
-                        st.markdown("#### Consequence summary")
-                        st.write(counts)
-                        high=[x for x in consequences if x.review_priority=="HIGH"]
-                        review=[x for x in consequences if x.review_priority=="REVIEW"]
-                        silent=[x for x in consequences if x.consequence=="synonymous"]
-                        a,b,c=st.columns(3)
-                        a.metric("High-review changes",len(high))
-                        b.metric("Review changes",len(review))
-                        c.metric("Synonymous changes",len(silent))
-                        if high:
-                            st.error("High-review coding consequence detected (for example frameshift, nonsense, or start-loss).")
-                        elif review:
-                            st.warning("Coding changes requiring review were detected.")
-                        elif silent:
-                            st.info("Only synonymous coding changes were detected in the selected CDS.")
+            ref_meta=dict(getattr(cr,"metadata",{}) or {})
+            ref_name=str(ref_meta.get("source_name") or ref_meta.get("source_filename") or st.session_state.get("project_name") or "Final_cloned_vector").strip()
+            ref_name=ref_name.rsplit(".",1)[0] if ref_name else "Final_cloned_vector"
+            regions=identify_reference_regions(
+                expected, getattr(cr,"features",[]) or [], ref_meta,
+                getattr(cr,"left_junction",None), getattr(cr,"right_junction",None),
+            )
+            ref_rows=[
+                {"Reference component":"Vector backbone","Source":"Final cloned annotated vector","Status":"Identified as sequence outside the GOI region" if regions.has_goi else "Whole reference used; GOI coordinates unavailable"},
+            ]
+            if regions.has_goi:
+                ref_rows.append({
+                    "Reference component":regions.goi_name,
+                    "Source":regions.source,
+                    "Status":f"{int(regions.goi_start)+1:,}–{int(regions.goi_end):,} bp",
+                })
+            st.dataframe(pd.DataFrame(ref_rows),use_container_width=True,hide_index=True)
+
+            st.markdown("### Sequenced vector input")
+            assembly_file=st.file_uploader(
+                "Upload whole-plasmid sequencing / assembled vector",
+                type=SEQUENCE_UPLOAD_EXTENSIONS,
+                key="assembly_upload_v211",
+                help="Accepted: FASTA, TXT/SEQ, GenBank/ApE, EMBL and native SnapGene .dna.",
+            )
+            assembly_records=[]
+            if assembly_file is not None:
+                try:
+                    assembly_records=parse_sequence_upload(assembly_file)
+                except Exception as exc:
+                    st.error(f"Could not parse sequenced-vector file: {exc}")
+            assembly_record=None
+            if assembly_records:
+                if len(assembly_records)==1:
+                    assembly_record=assembly_records[0]
+                else:
+                    labels=[f"{r.get('name','record')} — {len(r.get('sequence','')):,} bp" for r in assembly_records]
+                    idx=st.selectbox("Sequence record",range(len(labels)),format_func=lambda i:labels[i],key="assembly_record_v211")
+                    assembly_record=assembly_records[int(idx)]
+                if assembly_record.get("parse_warning"):
+                    st.warning(assembly_record["parse_warning"])
+
+            paste_assembly=st.text_area(
+                "Or paste assembled vector DNA",
+                height=130,
+                key="assembly_paste_v211",
+                placeholder="Optional when a sequence file is uploaded.",
+            )
+            query_seq=(assembly_record or {}).get("sequence","") or clean_sequence(paste_assembly)
+            query_name=str((assembly_record or {}).get("name") or "Sequenced_vector").strip() or "Sequenced_vector"
+            if query_seq:
+                qok,qmsg=validate_dna(query_seq)
+                qcols=st.columns(3)
+                qcols[0].metric("Sequenced length",f"{len(query_seq):,} bp")
+                qcols[1].metric("Expected length",f"{len(expected):,} bp")
+                qcols[2].metric("Length difference",f"{len(query_seq)-len(expected):+,} bp")
+                if not qok:
+                    st.error(qmsg)
+
+                if qok and st.button("Confirm sequenced vector",type="primary",use_container_width=True,key="confirm_assembly_v211"):
+                    with st.spinner("Anchoring to vector backbone and aligning the complete construct..."):
+                        oriented=orient_query_by_backbone(expected,query_seq,regions)
+                        cmp=oriented.get("comparison") or compare_sequences(expected,oriented["sequence"])
+                        meta={
+                            "reference_source":"Final Cloned Annotation and Review",
+                            "reference_name":ref_name,
+                            "sequenced_name":query_name,
+                            "sequenced_source":str((assembly_record or {}).get("source_filename") or "pasted DNA"),
+                            "sequenced_format":str((assembly_record or {}).get("format") or "pasted DNA"),
+                            "orientation":oriented["orientation"],
+                            "circular_rotation_bp":int(oriented["rotation"]),
+                            "backbone_anchor_matches":int(oriented["anchor_matches"]),
+                            "reference_annotation_count":len(getattr(cr,"features",[]) or []),
+                            "goi_coordinate_source":regions.source,
+                        }
+                        st.session_state["assembly_confirmation_v211"]={
+                            "query":oriented["sequence"],
+                            "query_name":query_name,
+                            "reference_name":ref_name,
+                            "comparison":cmp,
+                            "regions":regions,
+                            "metadata":meta,
+                        }
+
+            confirmation=st.session_state.get("assembly_confirmation_v211")
+            if confirmation:
+                result=confirmation["comparison"]
+                regions=confirmation["regions"]
+                aligned_query=confirmation["query"]
+                query_name=confirmation["query_name"]
+                ref_name=confirmation["reference_name"]
+                metadata=confirmation["metadata"]
+                exact=result.substitutions==0 and result.insertions==0 and result.deletions==0
+                if exact:
+                    st.success("PASS — the sequenced vector matches the expected final cloned vector.")
+                else:
+                    st.warning("Differences were detected between the sequenced vector and expected construct.")
+
+                st.markdown("### Backbone → GOI → whole-vector confirmation")
+                summary_rows=comparison_region_summary(result,regions)
+                st.dataframe(pd.DataFrame(summary_rows),use_container_width=True,hide_index=True)
+                prep=pd.DataFrame([
+                    {"Alignment preparation":"Reference source","Result":"Final cloned annotated vector"},
+                    {"Alignment preparation":"Sequenced orientation","Result":metadata.get("orientation","")},
+                    {"Alignment preparation":"Circular coordinate rotation","Result":f"{int(metadata.get('circular_rotation_bp',0)):,} bp"},
+                    {"Alignment preparation":"Backbone anchors matched","Result":int(metadata.get("backbone_anchor_matches",0))},
+                ])
+                st.dataframe(prep,use_container_width=True,hide_index=True)
+
+                if result.variants:
+                    with st.expander("Sequence differences",expanded=False):
+                        st.dataframe(pd.DataFrame([
+                            {"Type":v.type,"Reference position":v.ref_pos_1based,"Reference":v.ref,"Sequenced":v.alt}
+                            for v in result.variants[:1000]
+                        ]),use_container_width=True,hide_index=True)
+
+                st.markdown("### Visual comparison")
+                dpi_choice=_mouse_choice("Export resolution",["300 dpi","600 dpi"],"assembly_dpi_v211",default="300 dpi",columns=2)
+                dpi=int(dpi_choice.split()[0])
+                visual_image=comparison_visual_image(len(expected),result,regions,ref_name,query_name,dpi=dpi)
+                visual_png=image_bytes(visual_image,"PNG",dpi=dpi)
+                visual_tif=image_bytes(visual_image,"TIFF",dpi=dpi)
+                visual_pdf=comparison_visual_pdf(visual_image,dpi=dpi)
+                st.image(visual_png,use_container_width=True)
+                v1,v2,v3=st.columns(3)
+                v1.download_button("Download visual PNG",visual_png,f"{query_name}_comparison_{dpi}dpi.png","image/png",use_container_width=True,key="assembly_png_v211")
+                v2.download_button("Download visual TIF",visual_tif,f"{query_name}_comparison_{dpi}dpi.tif","image/tiff",use_container_width=True,key="assembly_tif_v211")
+                v3.download_button("Download visual PDF",visual_pdf,f"{query_name}_comparison.pdf","application/pdf",use_container_width=True,key="assembly_visual_pdf_v211")
+
+                st.markdown("### Line-by-line alignment")
+                alignment_display=alignment_text(result,ref_name,query_name,width=72)
+                st.code(alignment_display,language=None)
+                alignment_pdf=line_alignment_pdf(result,ref_name,query_name,summary_rows,metadata,width=72)
+
+                st.markdown("### Final confirmation report")
+                zip_bytes=build_confirmation_zip(
+                    expected,aligned_query,result,regions,ref_name,query_name,metadata,dpi=dpi
+                )
+                st.download_button(
+                    "Download complete Sequenced Vector Confirmation (.zip)",
+                    zip_bytes,
+                    f"{query_name}_CloneOne_confirmation.zip",
+                    "application/zip",
+                    type="primary",
+                    use_container_width=True,
+                    key="assembly_confirmation_zip_v211",
+                )
+                st.caption("ZIP contents: visual comparison PNG/PDF, line-by-line alignment PDF, confirmation summary CSV, variants CSV, metadata JSON, and expected/sequenced FASTA files.")
 
         else:
             st.subheader("Raw FASTQ — advanced")
@@ -2522,21 +2676,4 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 "The recommended routine cloning workflow is Sanger FASTA alignment or direct whole-plasmid assembly comparison."
             )
 
-        st.divider()
-        st.markdown("### Workflow navigation")
-        vend1,vend2=st.columns(2)
-        vend1.button(
-            "← Final Cloned Annotation and Review",
-            use_container_width=True,
-            on_click=_go_to_workflow_tab,
-            args=(TAB_CONSTRUCT,),
-            key="verification_back_construct_v23",
-        )
-        vend2.button(
-            "Start / review Optimize GOI",
-            use_container_width=True,
-            on_click=_go_to_workflow_tab,
-            args=(TAB_EXPRESSION,),
-            key="verification_to_expression_v23",
-        )
 

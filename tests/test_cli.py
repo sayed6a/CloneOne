@@ -18,6 +18,6 @@ def test_streamlit_command_targets_packaged_workbench():
 
 def test_doctor_report_has_release_and_workbench():
     report = doctor_report()
-    assert report["cloneone_version"] == "2.10.1"
+    assert report["cloneone_version"] == "2.11.0"
     assert report["workbench_exists"] is True
     assert "python_packages" in report
