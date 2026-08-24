@@ -77,7 +77,8 @@ TAB_EXPRESSION="Optimize GOI"
 TAB_INPUTS="Clone your GOI"
 TAB_CONSTRUCT="Final Cloned Annotation and Review"
 TAB_VERIFICATION="Sequenced Vector Confirmation"
-WORKFLOW_TABS=[TAB_PROJECTS,TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION]
+TAB_ABOUT="About CloneOne"
+WORKFLOW_TABS=[TAB_PROJECTS,TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_ABOUT]
 
 # Mouse-first interaction styling. Workflow/review navigation is rendered with
 # buttons instead of Streamlit tab widgets so arrow keys cannot switch sections.
@@ -3056,4 +3057,103 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 "The recommended routine cloning workflow is Sanger FASTA alignment or direct whole-plasmid assembly comparison."
             )
 
+elif active_workflow_tab==TAB_ABOUT:
+    st.subheader("About CloneOne")
+    st.write(
+        "CloneOne is a focused molecular sequence design, cloning and verification workbench built to keep "
+        "the path from gene-of-interest preparation to a sequence-confirmed construct explicit and traceable. "
+        "It is designed for plasmid-scale molecular-biology work where the user wants to see the sequence "
+        "intermediates, cloning logic and verification results rather than treating the workflow as a black box."
+    )
+
+    st.markdown("### What CloneOne does")
+    st.write(
+        "The current workflow connects GOI expression design, restriction/Gibson/Golden Gate or homology-based "
+        "cloning, final construct review and annotation, primer planning, and comparison of the expected cloned "
+        "vector with Sanger or whole-plasmid sequencing data. CloneOne also preserves source metadata when it is "
+        "available and supports common sequence formats including FASTA, GenBank/ApE, EMBL and native SnapGene .dna."
+    )
+
+    st.markdown("### How CloneOne runs")
+    runtime_rows=[
+        {"Layer":"Application","Implementation":"Python package with a Streamlit desktop/browser interface","Role":"Runs the guided CloneOne workflow locally."},
+        {"Layer":"Sequence biology","Implementation":"Biopython + CloneOne sequence modules","Role":"Parsing, translation, restriction-site logic, feature handling and sequence transformations."},
+        {"Layer":"Restriction enzymes","Implementation":"Biopython Restriction / REBASE-derived enzyme data","Role":"Commercial enzyme recognition and cut-site analysis."},
+        {"Layer":"Primer design","Implementation":"primer3-py / Primer3","Role":"Primer thermodynamics and sequence-aware primer design."},
+        {"Layer":"SnapGene input","Implementation":"sgffp + CloneOne binary validation","Role":"Reads native SnapGene DNA sequence blocks without treating metadata as DNA."},
+        {"Layer":"Reports and data","Implementation":"pandas, ReportLab, XlsxWriter and Pillow","Role":"Tables, PDF/Excel reports and publication-ready sequence/confirmation exports."},
+        {"Layer":"Cloning and verification","Implementation":"CloneOne deterministic Python algorithms","Role":"Restriction/Gibson/Golden Gate/recombination planning, construct assembly and sequence confirmation."},
+    ]
+    st.dataframe(pd.DataFrame(runtime_rows),use_container_width=True,hide_index=True)
+    st.caption(
+        "Core calculations are local and do not require a cloud service. Internet access is not required for the "
+        "routine design, cloning and verification calculations included in CloneOne."
+    )
+
+    st.markdown("### AI and machine learning")
+    st.info(
+        "CloneOne currently does not use a large language model, generative AI service or machine-learning model "
+        "at runtime. It does not send sequences to OpenAI, Anthropic, Google or another AI provider. The current "
+        "application is algorithmic and deterministic: the same sequence and settings are intended to produce the "
+        "same result."
+    )
+    st.write(
+        "The installed scientific stack does not depend on TensorFlow, PyTorch, scikit-learn, transformers or an "
+        "LLM API. Primer3 and Biopython are scientific algorithms/libraries, not generative-AI systems. Future AI "
+        "features, if ever added, should be clearly identified and optional rather than silently changing sequence "
+        "design decisions."
+    )
+
+    st.markdown("### Accuracy and scientific limits")
+    accuracy_rows=[
+        {"Operation":"DNA parsing, translation and exact motif/restriction-site checks","Interpretation":"Deterministic relative to the supplied sequence and implemented rules.","Important limitation":"Incorrect or incomplete input metadata can still lead to an incorrect biological interpretation."},
+        {"Operation":"Primer design","Interpretation":"Uses Primer3-backed thermodynamic calculations plus CloneOne cloning constraints.","Important limitation":"In-silico primer quality cannot guarantee PCR success in a specific wet-lab system."},
+        {"Operation":"Codon/expression optimization","Interpretation":"Rule- and codon-usage-based sequence design with explicit start/stop/tag handling.","Important limitation":"It predicts sequence suitability; it does not guarantee protein expression, folding or yield."},
+        {"Operation":"Cloning simulation","Interpretation":"Checks sequence architecture, sites, overhangs, homology and assembled products computationally.","Important limitation":"It cannot model every experimental failure mode such as DNA quality, enzyme performance or transformation efficiency."},
+        {"Operation":"Sequenced-vector confirmation","Interpretation":"Reports computational matches, mismatches and indels against the expected reference and separates backbone/GOI where metadata permit.","Important limitation":"Its conclusion is only as reliable as the reference and sequencing/assembly supplied by the user."},
+    ]
+    st.dataframe(pd.DataFrame(accuracy_rows),use_container_width=True,hide_index=True)
+    st.write(
+        "CloneOne therefore does not claim one universal 'accuracy percentage'. It is regression-tested with an "
+        "automated test suite, but software tests are not a substitute for experimental validation. CloneOne is a "
+        "research design and analysis tool, not a clinical or diagnostic system."
+    )
+
+    st.markdown("### Performance")
+    st.write(
+        "CloneOne is optimized for interactive CDS- and plasmid-scale work. Most core operations execute locally "
+        "without network latency, so routine sequence checks, cloning simulations and report generation are designed "
+        "to complete during the interactive session. Runtime depends on sequence length, number of reads/features and "
+        "the comparison being performed; CloneOne is not intended to replace dedicated high-throughput NGS pipelines "
+        "for genome-scale datasets."
+    )
+
+    st.markdown("### How CloneOne compares")
+    comparison_rows=[
+        {"Area":"Primary focus","CloneOne":"Focused GOI → cloning → final construct → sequence confirmation workflow.","Benchling":"Cloud R&D platform spanning molecular design, ELN, registry, inventory, workflows and collaboration.","Geneious Prime":"Mature desktop molecular-biology and bioinformatics suite with broad sequence-analysis coverage."},
+        {"Area":"Runtime model","CloneOne":"Local Python application; core analysis can run offline.","Benchling":"Cloud-centered collaborative platform.","Geneious Prime":"Desktop application with local/shared data and command-line/workflow options."},
+        {"Area":"AI / ML","CloneOne":"No AI or ML runtime in the current release; deterministic algorithms.","Benchling":"Publicly offers integrated AI assistants, connectors and scientific/structure-prediction models.","Geneious Prime":"Prime is presented primarily around established bioinformatics algorithms, plugins and sequence-analysis tools rather than a general AI assistant."},
+        {"Area":"Cloning","CloneOne":"Restriction, Gibson, Golden Gate and homology/recombination with explicit intermediates and project handoffs.","Benchling":"Restriction, Gibson and Golden Gate assembly within a broader molecular-design platform.","Geneious Prime":"Restriction, Gibson, Golden Gate, Gateway and other cloning simulations with mature sequence tools."},
+        {"Area":"Sequencing analysis","CloneOne":"Targeted Sanger/AB1 and expected-vs-whole-plasmid construct confirmation.","Benchling":"Alignment/analysis integrated with structured R&D data; not primarily a desktop NGS suite.","Geneious Prime":"Much broader Sanger, NGS, mapping, de-novo assembly, variant analysis and multiple-alignment capabilities."},
+        {"Area":"Where CloneOne is especially useful","CloneOne":"Transparent, lightweight, customizable and cloning-focused; useful when sequence logic and handoffs should remain explicit and local.","Benchling":"Stronger for enterprise collaboration, governed data, ELN/registry/inventory and integrated AI.","Geneious Prime":"Stronger for broad bioinformatics, NGS, phylogenetics, CRISPR and an established plugin ecosystem."},
+    ]
+    st.dataframe(pd.DataFrame(comparison_rows),use_container_width=True,hide_index=True)
+    st.caption(
+        "This is a scope comparison, not a claim that one product is universally superior. Benchling and Geneious "
+        "Prime are larger commercial platforms with capabilities outside CloneOne's current scope. Vendor features "
+        "change over time; this summary reflects public product information reviewed in August 2026."
+    )
+    st.markdown(
+        "Official product context: [Benchling Molecular Biology](https://www.benchling.com/molecular-biology) · "
+        "[Benchling AI](https://www.benchling.com/ai) · "
+        "[Geneious Prime](https://www.geneious.com/features/prime)"
+    )
+
+    st.markdown("### Design principle")
+    st.write(
+        "CloneOne's main advantage is not that it tries to contain every bioinformatics capability. Its goal is to "
+        "make a common molecular-cloning path coherent: preserve the input, expose sequence changes, show the cloning "
+        "intermediates, retain useful metadata, and end with a direct comparison between the designed construct and "
+        "the experimentally sequenced vector."
+    )
 
