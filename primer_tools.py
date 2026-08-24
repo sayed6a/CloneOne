@@ -87,6 +87,44 @@ def default_annealing_primers(template: str, n: int = 20):
     return template[:n], reverse_complement(template[-n:])
 
 
+def optimize_terminal_annealing_primers(
+    template: str,
+    target_tm: float = 60.0,
+    min_len: int = 18,
+    max_len: int = 28,
+) -> tuple[str, str]:
+    """Choose terminal cloning-primer annealing regions using primer3-backed Tm scoring.
+
+    The forward primer must start at the 5′ end of the construct and the reverse
+    primer must end at the 3′ end. Length is allowed to move away from 20 nt so
+    the matched region approaches the requested Tm. ``calc_tm`` uses primer3 when
+    installed and falls back to a simple rule only when primer3 is unavailable.
+    """
+    template=(template or "").upper()
+    if len(template) < min_len:
+        raise ValueError(f"Template must be at least {min_len} bp for cloning-primer design.")
+    max_len=min(int(max_len),len(template))
+    min_len=min(int(min_len),max_len)
+
+    def score(seq: str) -> tuple[float,float,int]:
+        tm=calc_tm(seq)
+        gc=gc_percent(seq)
+        # Tm is primary; moderate GC and a 3′ G/C are small tie-breakers.
+        s=abs(tm-target_tm)
+        if gc < 35 or gc > 65:
+            s += min(abs(gc-50)/12.0,3.0)
+        if seq[-1] not in "GC":
+            s += 0.35
+        s += abs(len(seq)-20)*0.03
+        return s,abs(tm-target_tm),len(seq)
+
+    forward_candidates=[template[:n] for n in range(min_len,max_len+1)]
+    reverse_candidates=[reverse_complement(template[-n:]) for n in range(min_len,max_len+1)]
+    forward=min(forward_candidates,key=score)
+    reverse=min(reverse_candidates,key=score)
+    return forward,reverse
+
+
 def _site_positions(seq: str, site: str) -> list[int]:
     seq = seq.upper()
     site = site.upper()

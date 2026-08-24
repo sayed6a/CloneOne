@@ -479,6 +479,19 @@ def coding_boundary_summary(seq):
     }
 
 
+def remove_terminal_stop_codon(seq):
+    """Remove a terminal in-frame stop codon (TAA/TAG/TGA) when present.
+
+    Returns ``(sequence, removed_stop)`` so UI code can report exactly what changed.
+    The helper does not infer whether removal is biologically appropriate; that remains
+    an explicit user choice based on the downstream vector/fusion design.
+    """
+    seq=(seq or "").upper()
+    if len(seq)>=3 and seq[-3:] in {"TAA","TAG","TGA"}:
+        return seq[:-3],seq[-3:]
+    return seq,""
+
+
 def parse_fastq_upload(uploaded_file,max_reads=500):
     if uploaded_file is None:return []
     raw=uploaded_file.getvalue()
