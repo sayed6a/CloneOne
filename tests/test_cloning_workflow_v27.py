@@ -97,13 +97,13 @@ def test_recombination_markerless_construct_does_not_require_vector_or_marker():
 def test_v27_ui_has_method_first_and_stepwise_restriction_workflow():
     root=Path(__file__).resolve().parents[1]
     source=(root/"cloneone"/"ui"/"workbench.py").read_text()
-    method_pos=source.index('"Cloning / DNA assembly strategy"')
-    vector_pos=source.index('"### Plasmid / vector"')
+    method_pos=source.index('"## Choose Cloning Method to Proceed"')
+    vector_pos=source.index('"### Plasmid / Vector"')
     assert method_pos < vector_pos
     assert '"1 · Strategy & sites","2 · Prepared insert","3 · Digested sequences","4 · Ligation & clone"' in source
     assert '"Add selected restriction site(s) to insert"' in source
     assert '"Digest vector and prepared insert"' in source
     assert '"Ligate and create cloned vector"' in source
     assert 'Gibson Assembly is overlap-based and does not intrinsically require restriction sites' in source
-    assert '"Targeting construct","🧬"' in source
-    assert '"SOE-PCR primer plan","🧪"' in source
+    assert '("construct","Targeting construct")' in source
+    assert '("soe","SOE-PCR primer plan")' in source

@@ -5,9 +5,11 @@ from io import BytesIO
 from pathlib import Path
 import json
 import re
-import shutil
 from datetime import datetime, timezone
 
+# Kept as legacy category names so older call sites remain compatible. In 2.12.2
+# every category resolves to the single flat project directory; no subfolders are
+# created on disk.
 PROJECT_SUBFOLDERS = (
     "goi_sequences_files",
     "vectors_sequences_files",
@@ -23,6 +25,7 @@ CATEGORY_LABELS = {
 }
 
 _FASTA_SUFFIXES = {".fasta", ".fa", ".fas", ".fna", ".ffn"}
+MAX_PROJECT_NAME_LENGTH = 15
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,8 @@ def _clean_project_name(name: str) -> str:
     value = str(name or "").strip()
     if not value:
         raise ValueError("Enter a project name.")
+    if len(value) > MAX_PROJECT_NAME_LENGTH:
+        raise ValueError(f"Project names are limited to {MAX_PROJECT_NAME_LENGTH} characters.")
     if value in {".", ".."} or re.search(r'[<>:"/\\|?*]', value):
         raise ValueError("Project names cannot contain characters reserved by Windows/macOS/Linux filesystems.")
     value = re.sub(r"[\x00-\x1f]", "", value).strip()
@@ -83,12 +88,9 @@ def project_info(root: str | Path, project_name: str, create_missing: bool = Fal
         if not create_missing:
             raise FileNotFoundError(f"Project '{project_name}' does not exist.")
         path.mkdir(parents=True, exist_ok=True)
-    folders = {}
-    for folder in PROJECT_SUBFOLDERS:
-        fpath = path / folder
-        if create_missing:
-            fpath.mkdir(parents=True, exist_ok=True)
-        folders[folder] = fpath
+    # Legacy category keys all resolve to the same flat directory. This preserves
+    # compatibility without creating any category subfolders.
+    folders = {category: path for category in PROJECT_SUBFOLDERS}
     return ProjectInfo(name=path.name, path=path, folders=folders)
 
 
@@ -106,7 +108,7 @@ def _write_metadata(info: ProjectInfo) -> None:
         "project_name": info.name,
         "created_at": existing.get("created_at", now),
         "updated_at": now,
-        "fixed_subfolders": list(PROJECT_SUBFOLDERS),
+        "layout": "flat",
     }
     meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
@@ -117,7 +119,8 @@ def create_project(root: str | Path, project_name: str) -> ProjectInfo:
     path = root_path / name
     if path.exists():
         raise FileExistsError(f"A project named '{name}' already exists.")
-    info = project_info(root_path, name, create_missing=True)
+    path.mkdir(parents=True, exist_ok=False)
+    info = project_info(root_path, name, create_missing=False)
     _write_metadata(info)
     return info
 
@@ -133,7 +136,9 @@ def list_projects(root: str | Path) -> list[ProjectInfo]:
     projects = []
     for path in sorted((p for p in root_path.iterdir() if p.is_dir()), key=lambda p: p.name.lower()):
         try:
-            info = project_info(root_path, path.name, create_missing=True)
+            # Invalid/legacy over-length directories are ignored rather than
+            # silently renamed.
+            info = project_info(root_path, path.name, create_missing=False)
             _write_metadata(info)
             projects.append(info)
         except Exception:
@@ -151,19 +156,23 @@ def rename_project(root: str | Path, old_name: str, new_name: str) -> ProjectInf
     if new.exists():
         raise FileExistsError(f"A project named '{new_clean}' already exists.")
     old.rename(new)
-    info = project_info(root_path, new_clean, create_missing=True)
+    info = project_info(root_path, new_clean, create_missing=False)
     _write_metadata(info)
     return info
 
 
-def folder_path(root: str | Path, project_name: str, category: str) -> Path:
-    if category not in PROJECT_SUBFOLDERS:
-        raise ValueError(f"Unknown project folder: {category}")
-    info = project_info(root, project_name, create_missing=True)
-    return info.folders[category]
+def folder_path(root: str | Path, project_name: str, category: str | None = None) -> Path:
+    if category is not None and category not in PROJECT_SUBFOLDERS:
+        raise ValueError(f"Unknown project category: {category}")
+    return project_info(root, project_name, create_missing=True).path
 
 
-def list_files(root: str | Path, project_name: str, category: str, fasta_only: bool = False) -> list[Path]:
+def list_files(
+    root: str | Path,
+    project_name: str,
+    category: str | None = None,
+    fasta_only: bool = False,
+) -> list[Path]:
     folder = folder_path(root, project_name, category)
     files = [p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")]
     if fasta_only:
@@ -184,7 +193,12 @@ def fasta_text(sequence: str, header: str) -> str:
     return f">{clean_header}\n" + "\n".join(lines) + "\n"
 
 
-def proposed_fasta_path(root: str | Path, project_name: str, category: str, filename: str) -> Path:
+def proposed_fasta_path(
+    root: str | Path,
+    project_name: str,
+    category: str | None,
+    filename: str,
+) -> Path:
     folder = folder_path(root, project_name, category)
     stem = _safe_filename_stem(filename)
     return folder / f"{stem}.fasta"
@@ -204,7 +218,7 @@ def copy_number_path(path: Path) -> Path:
 def save_fasta(
     root: str | Path,
     project_name: str,
-    category: str,
+    category: str | None,
     filename: str,
     sequence: str,
     header: str | None = None,
@@ -226,13 +240,9 @@ def save_fasta(
 
 def project_summary(root: str | Path, project_name: str) -> list[dict]:
     info = project_info(root, project_name, create_missing=True)
-    rows = []
-    for category in PROJECT_SUBFOLDERS:
-        files = [p for p in info.folders[category].iterdir() if p.is_file() and not p.name.startswith(".")]
-        rows.append({
-            "Folder": category,
-            "Purpose": CATEGORY_LABELS[category],
-            "Files": len(files),
-            "Path": str(info.folders[category]),
-        })
-    return rows
+    files = [p for p in info.path.iterdir() if p.is_file() and not p.name.startswith(".")]
+    return [{
+        "Project": info.name,
+        "Files": len(files),
+        "Path": str(info.path),
+    }]

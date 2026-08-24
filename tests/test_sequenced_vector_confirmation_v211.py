@@ -101,7 +101,9 @@ def test_workbench_renames_verification_and_adds_whole_plasmid_upload_and_zip():
     root = Path(__file__).resolve().parents[1]
     source = (root / "cloneone" / "ui" / "workbench.py").read_text()
     assert 'TAB_VERIFICATION="Sequenced Vector Confirmation"' in source
-    assert '"Upload whole-plasmid sequencing / assembled vector"' in source
+    assert '"Upload your sequence file"' in source
+    assert 'assembly_upload_v211' in source
+    assert 'Paste your DNA sequence here...' in source
     assert 'Backbone → GOI → whole-vector confirmation' in source
     assert '"Download complete Sequenced Vector Confirmation (.zip)"' in source
     assert 'st.markdown("### Workflow navigation")' not in source

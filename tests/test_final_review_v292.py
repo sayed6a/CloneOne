@@ -39,8 +39,8 @@ def test_final_review_sections_are_clickable_tabs_and_outputs_remain_inline():
 def test_annotation_uses_manual_and_metadata_auto_annotation_without_prokka():
     source = _workbench_source()
     assert '"review_annotation_section_v210"' in source
-    assert '"Manual annotation","✍️"' in source
-    assert '"Auto annotate from source metadata","🧠"' in source
+    assert '("manual","Manual annotation")' in source
+    assert '("auto","Auto annotate from source metadata")' in source
     assert 'Apply source metadata + GOI annotation' in source
     assert 'GOI / gene name' in source
     assert 'Prokka executable' not in source
