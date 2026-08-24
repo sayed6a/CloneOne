@@ -1,40 +1,131 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
+
+from Bio.Seq import Seq
+from Bio.Restriction import CommOnly
+
 from enzyme_data import ENZYMES
-from sequence_utils import find_motif,reverse_complement
+from sequence_utils import reverse_complement
+
 
 @dataclass
 class RestrictionEnd:
-    enzyme:str
-    cut_pos:int
-    end_type:str
-    overhang:str
+    enzyme: str
+    cut_pos: int
+    end_type: str
+    overhang: str
 
-def restriction_sites(seq,name,circular=False):
-    return find_motif(seq,ENZYMES[name]["site"],circular)
 
-def cut_positions(seq,name,circular=False):
-    e=ENZYMES[name]
-    return [p+e["cut_top"] for p in restriction_sites(seq,name,circular)]
+def _enzyme(name: str):
+    if name not in ENZYMES:
+        raise KeyError(f"Unknown commercial restriction enzyme: {name}")
+    return ENZYMES[name]["enzyme"]
 
-def site_summary(seq,name,circular=False):
-    e=ENZYMES[name];s=restriction_sites(seq,name,circular)
-    return {"enzyme":name,"site":e["site"],"count":len(s),"positions":[x+1 for x in s],
-            "cut_positions":[x+e["cut_top"]+1 for x in s],
-            "end_type":e["end_type"],"overhang":e["overhang"] or "blunt"}
 
-def unique_cut(seq,name,circular=False):
-    cuts=cut_positions(seq,name,circular)
-    if len(cuts)==1:return True,cuts[0],""
-    if not cuts:return False,None,f"{name} does not cut this sequence."
-    return False,None,f"{name} cuts {len(cuts)} times; a unique site is required."
+def cut_positions(seq: str, name: str, circular: bool = False) -> list[int]:
+    """Return zero-based top-strand cut boundaries.
 
-def make_end(name,cut_pos):
-    e=ENZYMES[name]
-    return RestrictionEnd(name,cut_pos,e["end_type"],e["overhang"])
+    Biopython's restriction search reports the first base of the downstream
+    fragment using 1-based biological coordinates.  Subtracting one converts
+    that value to a Python slice boundary.
+    """
+    if not seq:
+        return []
+    positions = _enzyme(name).search(Seq(seq.upper()), linear=not circular)
+    return [int(pos) - 1 for pos in positions]
 
-def ends_compatible(a,b):
-    if a.end_type=="blunt" and b.end_type=="blunt":return True,"Both ends are blunt."
-    if a.end_type!=b.end_type:return False,"Sticky/blunt mismatch."
-    if a.overhang==b.overhang or reverse_complement(a.overhang)==b.overhang:
-        return True,f"Compatible cohesive ends: {a.overhang} / {b.overhang}"
-    return False,f"Incompatible cohesive ends: {a.overhang} / {b.overhang}"
+
+def restriction_sites(seq: str, name: str, circular: bool = False) -> list[int]:
+    """Return zero-based recognition-site starts when inferable from the cut."""
+    enzyme = _enzyme(name)
+    cuts = cut_positions(seq, name, circular)
+    fst5 = int(getattr(enzyme, "fst5", 0))
+    n = len(seq)
+    starts = []
+    for cut in cuts:
+        start = cut - fst5
+        if circular and n:
+            start %= n
+        if 0 <= start < n:
+            starts.append(start)
+    return starts
+
+
+def commercial_site_scan(seq: str, circular: bool = False) -> list[dict]:
+    """Scan a sequence against Biopython/REBASE's commercial-enzyme batch."""
+    if not seq:
+        return []
+    result = CommOnly.search(Seq(seq.upper()), linear=not circular)
+    rows = []
+    for enzyme, positions in result.items():
+        if not positions:
+            continue
+        name = str(enzyme)
+        meta = ENZYMES.get(name)
+        if not meta:
+            continue
+        rows.append({
+            "enzyme": name,
+            "site": meta["site"],
+            "count": len(positions),
+            "cut_positions": [int(p) for p in positions],
+            "end_type": meta["end_type"],
+            "overhang": meta["overhang"] or ("blunt" if meta["end_type"] == "blunt" else "sequence-dependent"),
+            "simple_site_addition": bool(meta.get("simple_site_addition")),
+        })
+    rows.sort(key=lambda row: (row["count"], row["enzyme"]))
+    return rows
+
+
+def site_summary(seq: str, name: str, circular: bool = False):
+    e = ENZYMES[name]
+    cuts = cut_positions(seq, name, circular)
+    starts = restriction_sites(seq, name, circular)
+    return {
+        "enzyme": name,
+        "site": e["site"],
+        "count": len(cuts),
+        "positions": [x + 1 for x in starts],
+        "cut_positions": [x + 1 for x in cuts],
+        "end_type": e["end_type"],
+        "overhang": e["overhang"] or "blunt" if e["end_type"] == "blunt" else "sequence-dependent",
+    }
+
+
+def unique_cut(seq: str, name: str, circular: bool = False):
+    cuts = cut_positions(seq, name, circular)
+    if len(cuts) == 1:
+        return True, cuts[0], ""
+    if not cuts:
+        return False, None, f"{name} does not cut this sequence."
+    return False, None, f"{name} cuts {len(cuts)} times; a unique site is required."
+
+
+def make_end(name: str, cut_pos: int):
+    e = ENZYMES[name]
+    return RestrictionEnd(name, cut_pos, e["end_type"], e["overhang"])
+
+
+def enzyme_ends_compatible(name_a: str, name_b: str) -> bool:
+    """Use Biopython's restriction-end compatibility semantics."""
+    try:
+        return bool(_enzyme(name_a) % _enzyme(name_b))
+    except Exception:
+        a = ENZYMES[name_a]
+        b = ENZYMES[name_b]
+        if a["end_type"] == "blunt" and b["end_type"] == "blunt":
+            return True
+        return bool(a["overhang"] and b["overhang"] and (a["overhang"] == b["overhang"] or reverse_complement(a["overhang"]) == b["overhang"]))
+
+
+def ends_compatible(a: RestrictionEnd, b: RestrictionEnd):
+    if enzyme_ends_compatible(a.enzyme, b.enzyme):
+        if a.end_type == "blunt" and b.end_type == "blunt":
+            return True, "Both ends are blunt and ligatable."
+        ao = a.overhang or "sequence-dependent"
+        bo = b.overhang or "sequence-dependent"
+        return True, f"Compatible restriction ends: {a.enzyme} ({ao}) / {b.enzyme} ({bo})"
+    if {a.end_type, b.end_type} == {"blunt", "5' overhang"} or {a.end_type, b.end_type} == {"blunt", "3' overhang"}:
+        return False, "Sticky/blunt mismatch."
+    return False, f"Incompatible restriction ends: {a.enzyme} / {b.enzyme}"

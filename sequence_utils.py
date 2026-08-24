@@ -60,6 +60,37 @@ def find_motif(seq,motif,circular=False):
     return out
 
 
+
+
+def _parse_plain_text_dna_safely(text: str):
+    """Extract sequence-like lines/tokens without turning prose into DNA.
+
+    Whitespace, digits and punctuation are harmless.  If alphabetic non-DNA
+    text is present, only tokens composed entirely of IUPAC DNA symbols are
+    retained.  This avoids the old failure mode where words such as metadata
+    labels were stripped down to A/C/G/T-looking letters and appended to the
+    sequence.
+    """
+    pieces=[]
+    ignored_text=False
+    for raw_line in (text or "").splitlines():
+        line=raw_line.strip()
+        if not line or line.startswith(">"):
+            continue
+        letters=re.sub(r"[^A-Za-z]","",line).upper()
+        if not letters:
+            continue
+        if set(letters)<=IUPAC_DNA:
+            pieces.append(letters)
+            continue
+        ignored_text=True
+        tokens=re.findall(r"[A-Za-z]+",line)
+        good=[tok.upper() for tok in tokens if len(tok)>=4 and set(tok.upper())<=IUPAC_DNA]
+        if good:
+            pieces.extend(good)
+    seq="".join(pieces)
+    return seq,ignored_text
+
 def _as_text(value):
     if value is None:
         return ""
@@ -417,20 +448,29 @@ def parse_sequence_upload(uploaded_file):
     if ext in {"fasta","fa","fas","fna","ffn","frn"}:
         return [pack(rec,"FASTA") for rec in SeqIO.parse(io.StringIO(text),"fasta")]
 
-    # Plain .txt/.seq is deliberately permissive: FASTA when it actually starts
-    # with a FASTA header, otherwise raw DNA text.
+    # Plain .txt/.seq: parse FASTA when explicit, otherwise use a safe DNA
+    # extractor that never converts arbitrary prose/metadata into nucleotides.
     stripped=text.lstrip()
     if stripped.startswith(">"):
         records=list(SeqIO.parse(io.StringIO(text),"fasta"))
         if records:
             return [pack(rec,"FASTA/text") for rec in records]
-    seq=clean_sequence(text)
+    if stripped.upper().startswith("LOCUS") and "ORIGIN" in stripped.upper():
+        records=list(SeqIO.parse(io.StringIO(text),"genbank"))
+        if records:
+            return [pack(rec,"GenBank/text") for rec in records]
+    seq,ignored_text=_parse_plain_text_dna_safely(text)
     if not seq:
         return []
     rec=SeqRecord(Seq(seq),id=Path(name).stem,name=Path(name).stem,description="Plain-text DNA sequence")
     rec.annotations["molecule_type"]="DNA"
     rec.annotations["topology"]="linear"
-    return [pack(rec,"Plain text")]
+    packed=pack(rec,"Plain text")
+    if ignored_text:
+        packed["parse_warning"]=(
+            "Non-sequence text was detected in the .txt/.seq file. CloneOne kept only sequence-like IUPAC DNA tokens instead of stripping arbitrary words into A/C/G/T letters. Verify the imported sequence before continuing."
+        )
+    return [packed]
 
 
 def extract_feature_sequence(record, feature):

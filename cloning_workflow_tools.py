@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
+import html
+import math
 
 from cloning_tools import ConstructResult, restriction_construct
 from enzyme_data import ENZYMES
 from primer_tools import optimize_terminal_annealing_primers
-from restriction_tools import cut_positions, restriction_sites
+from restriction_tools import cut_positions, enzyme_ends_compatible
 from sequence_utils import reverse_complement, validate_dna
 
 
@@ -19,6 +22,15 @@ class RestrictionPlanCheck:
 
 
 @dataclass
+class PreparedInsertCheck:
+    valid: bool
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    vector_counts: dict[str, int] = field(default_factory=dict)
+    prepared_counts: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
 class RestrictionDigestPreview:
     success: bool
     message: str
@@ -28,6 +40,10 @@ class RestrictionDigestPreview:
     digested_insert: str = ""
     vector_cut_positions: list[int] = field(default_factory=list)
     insert_cut_positions: list[int] = field(default_factory=list)
+    vector_fragments: list[dict] = field(default_factory=list)
+    recommended_fragment_id: str = ""
+    insert_start_enzyme: str = ""
+    insert_end_enzyme: str = ""
     notes: list[str] = field(default_factory=list)
 
 
@@ -49,6 +65,10 @@ def _enzyme_pair(left: str, right: str | None, mode: str) -> tuple[str, str]:
     return left, right
 
 
+def _selected_enzymes(left: str, right: str, mode: str) -> list[str]:
+    return [left] if mode == "single" else [left, right]
+
+
 def validate_restriction_plan(
     vector: str,
     insert: str,
@@ -57,12 +77,7 @@ def validate_restriction_plan(
     mode: str = "double",
     circular: bool = True,
 ) -> RestrictionPlanCheck:
-    """Validate a conventional restriction-cloning plan before sequence editing.
-
-    Vector sites must be unique because CloneOne needs an unambiguous digest.
-    The unmodified insert should not contain internal copies of the selected sites;
-    terminal sites can be added later as PCR-primer tails.
-    """
+    """First-pass validation on the original vector and original GOI."""
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -76,41 +91,41 @@ def validate_restriction_plan(
         return RestrictionPlanCheck(False, errors, warnings)
 
     left, right = _enzyme_pair(left, right, mode)
+    if left not in ENZYMES or right not in ENZYMES:
+        errors.append("The selected restriction enzyme is not present in the installed commercial-enzyme registry.")
+        return RestrictionPlanCheck(False, errors, warnings)
     if mode == "double" and left == right:
         errors.append("Double restriction cloning requires two different selected enzymes. Use single digestion if the same enzyme is intended at both ends.")
 
-    enzymes = [left] if mode == "single" else [left, right]
+    enzymes = _selected_enzymes(left, right, mode)
     vector_counts: dict[str, int] = {}
     insert_counts: dict[str, int] = {}
     for enzyme in dict.fromkeys(enzymes):
-        vc = len(restriction_sites(vector, enzyme, circular))
-        ic = len(restriction_sites(insert, enzyme, False))
+        meta = ENZYMES[enzyme]
+        vc = len(cut_positions(vector, enzyme, circular))
+        ic = len(cut_positions(insert, enzyme, False))
         vector_counts[enzyme] = vc
         insert_counts[enzyme] = ic
         if vc == 0:
-            errors.append(
-                f"No selected restriction site found in the vector for {enzyme} ({ENZYMES[enzyme]['site']}). Select another restriction site or another vector-linearization strategy."
-            )
+            errors.append(f"No selected restriction site found in the vector for {enzyme} ({meta['site']}). Select another restriction site.")
         elif vc > 1:
-            errors.append(
-                f"{enzyme} cuts the vector {vc} times. A unique vector site is required for this restriction-cloning plan."
-            )
+            errors.append(f"{enzyme} cuts the vector {vc} times. A unique vector site is required for this conventional restriction-cloning plan.")
         if ic:
-            errors.append(
-                f"The unmodified insert contains {ic} internal {enzyme} site(s). Digesting the prepared insert would also cut inside the insert; select another enzyme or redesign the insert."
-            )
+            errors.append(f"The original insert contains {ic} internal {enzyme} site(s). Digesting the prepared insert would cut inside the insert/GOI; select another enzyme or redesign the insert.")
+        if not meta.get("simple_site_addition"):
+            errors.append(f"{enzyme} ({meta['site']}) is commercially detectable, but CloneOne cannot automatically create a conventional terminal-site PCR product for it. {meta.get('note','')}")
 
     if mode == "single":
-        warnings.append(
-            "Single-enzyme cloning is non-directional unless another feature enforces orientation, and vector self-ligation is more likely than with two distinct compatible ends."
-        )
+        warnings.append("Single-enzyme cloning is non-directional unless another feature enforces orientation, and vector self-ligation is more likely than with two different incompatible ends.")
     else:
-        l_end = ENZYMES[left].get("overhang", "")
-        r_end = ENZYMES[right].get("overhang", "")
-        if ENZYMES[left]["end_type"] == "blunt" and ENZYMES[right]["end_type"] == "blunt":
-            warnings.append("Both selected enzymes produce blunt ends, so the insertion is not directionally constrained by cohesive ends.")
-        elif l_end and r_end and (l_end == r_end or reverse_complement(l_end) == r_end):
-            warnings.append("The selected enzymes generate compatible cohesive ends; directional constraint may be reduced.")
+        ltype = ENZYMES[left]["end_type"]
+        rtype = ENZYMES[right]["end_type"]
+        if {ltype, rtype} & {"blunt"} and ltype != rtype:
+            warnings.append(f"Mixed end chemistry selected: {left} produces {ltype}, whereas {right} produces {rtype}. Each vector end still pairs with the matching insert end, but blunt- and cohesive-end ligation behave differently; verify the experimental ligation conditions.")
+        elif ltype == rtype == "blunt":
+            warnings.append("Both selected enzymes produce blunt ends. The insert ends are ligatable but the restriction ends do not enforce orientation.")
+        if enzyme_ends_compatible(left, right):
+            warnings.append(f"{left} and {right} generate mutually compatible ends. This can reduce directional specificity because cross-ligation between the two selected ends may be possible.")
 
     return RestrictionPlanCheck(not errors, errors, warnings, vector_counts, insert_counts)
 
@@ -120,92 +135,580 @@ def prepare_insert_with_restriction_sites(
     left: str,
     right: str | None = None,
     mode: str = "double",
+    left_ladder: str = "",
+    right_ladder: str = "",
 ) -> str:
-    """Return the sequence-level insert after adding terminal recognition sites.
-
-    This represents the planned insert/PCR product at the recognition-site level.
-    Primer clamps/ladders are tracked separately and are not part of the final
-    digested insert sequence.
-    """
+    """Create the sequence intended to be restriction-digested."""
     left, right = _enzyme_pair(left, right, mode)
-    return ENZYMES[left]["site"] + insert.upper() + ENZYMES[right]["site"]
+    if not ENZYMES[left].get("simple_site_addition") or not ENZYMES[right].get("simple_site_addition"):
+        raise ValueError("Selected enzyme is not supported for automatic conventional terminal-site addition.")
+    return (left_ladder or "").upper() + ENZYMES[left]["site"] + insert.upper() + ENZYMES[right]["site"] + (right_ladder or "").upper()
 
 
-def digest_restriction_plan(
+def verify_prepared_restriction_plan(
     vector: str,
     prepared_insert: str,
     left: str,
     right: str | None = None,
     mode: str = "double",
     circular: bool = True,
-) -> RestrictionDigestPreview:
+) -> PreparedInsertCheck:
+    """Second verification after CloneOne creates the site-added GOI."""
     left, right = _enzyme_pair(left, right, mode)
+    errors: list[str] = []
+    warnings: list[str] = []
+    vector_counts: dict[str, int] = {}
+    prepared_counts: dict[str, int] = {}
+
+    for enzyme in dict.fromkeys(_selected_enzymes(left, right, mode)):
+        vc = len(cut_positions(vector, enzyme, circular))
+        pc = len(cut_positions(prepared_insert, enzyme, False))
+        vector_counts[enzyme] = vc
+        prepared_counts[enzyme] = pc
+        if vc != 1:
+            errors.append(f"Second verification failed: vector has {vc} {enzyme} cut site(s); exactly one is required.")
+        expected = 2 if mode == "single" else 1
+        if pc != expected:
+            errors.append(f"Second verification failed: prepared GOI has {pc} {enzyme} cut site(s); expected {expected}. Check for an unintended internal site or failed terminal-site addition.")
+
+    if not enzyme_ends_compatible(left, left):
+        errors.append(f"The {left}-generated vector and insert ends are not reported as compatible.")
+    if mode == "double" and not enzyme_ends_compatible(right, right):
+        errors.append(f"The {right}-generated vector and insert ends are not reported as compatible.")
+
+    ltype = ENZYMES[left]["end_type"]
+    rtype = ENZYMES[right]["end_type"]
+    if mode == "double" and ltype != rtype:
+        warnings.append(f"Prepared GOI carries mixed end types: {left} = {ltype}; {right} = {rtype}.")
+
+    return PreparedInsertCheck(not errors, errors, warnings, vector_counts, prepared_counts)
+
+
+def _feature_labels_for_intervals(vector_features, intervals: list[tuple[int, int]]) -> list[str]:
+    labels: list[str] = []
+    for feature in vector_features or []:
+        parts = feature.get("parts") or [{"start": feature.get("start", 0), "end": feature.get("end", 0)}]
+        hit = False
+        for part in parts:
+            fs = int(part.get("start", 0))
+            fe = int(part.get("end", 0))
+            for a, b in intervals:
+                if max(fs, a) < min(fe, b):
+                    hit = True
+                    break
+            if hit:
+                break
+        if hit:
+            label = str(feature.get("label") or feature.get("type") or "feature")
+            if label not in labels:
+                labels.append(label)
+    return labels
+
+
+def _backbone_evidence(labels: list[str]) -> tuple[int, int]:
+    text = " ".join(labels).lower()
+    ori_terms = ("ori", "origin", "replication", "pmb1", "cole1", "p15a", "rk2", "r6k")
+    marker_terms = ("amp", "bla", "kan", "cat", "chlor", "tet", "resistance", "selection", "marker")
+    return sum(term in text for term in ori_terms), sum(term in text for term in marker_terms)
+
+
+def _circular_fragment(vector: str, start: int, end: int) -> tuple[str, list[tuple[int, int]], bool]:
+    n = len(vector)
+    if start < end:
+        return vector[start:end], [(start, end)], False
+    return vector[start:] + vector[:end], [(start, n), (0, end)], True
+
+
+def _map_features_to_fragment(vector_features, intervals: list[tuple[int, int]]) -> list[dict]:
+    """Map source-vector annotations onto the concatenated physical digest fragment.
+
+    Features fully retained by the selected fragment preserve their original label,
+    type, qualifiers and strand.  A feature cut by the digest is retained as a
+    clearly marked truncated feature instead of silently pretending it is intact.
+    """
+    mapped: list[dict] = []
+    offsets=[]
+    running=0
+    for a,b in intervals:
+        offsets.append((a,b,running))
+        running += max(0,b-a)
+
+    for feature in vector_features or []:
+        source_parts=feature.get("parts") or [{
+            "start":feature.get("start",0),"end":feature.get("end",0),"strand":feature.get("strand",0)
+        }]
+        mapped_parts=[]
+        source_len=0
+        retained_len=0
+        for part in source_parts:
+            fs=int(part.get("start",0) or 0); fe=int(part.get("end",0) or 0)
+            if fe<=fs:
+                continue
+            source_len += fe-fs
+            for a,b,offset in offsets:
+                lo=max(fs,a); hi=min(fe,b)
+                if hi<=lo:
+                    continue
+                ms=offset+(lo-a); me=offset+(hi-a)
+                retained_len += me-ms
+                mapped_parts.append({
+                    "start":ms,"end":me,
+                    "strand":int(part.get("strand",feature.get("strand",0)) or 0),
+                })
+        if not mapped_parts:
+            continue
+        truncated=retained_len < source_len
+        out=dict(feature)
+        out["parts"]=mapped_parts
+        out["start"]=min(x["start"] for x in mapped_parts)
+        out["end"]=max(x["end"] for x in mapped_parts)
+        label=str(out.get("label") or out.get("type") or "feature")
+        if truncated and "truncated" not in label.lower():
+            out["label"]=label+" [truncated]"
+            quals={k:list(v) if isinstance(v,list) else [v] for k,v in (out.get("qualifiers") or {}).items()}
+            quals.setdefault("note",[]).append("Feature was truncated by the selected restriction digest fragment.")
+            out["qualifiers"]=quals
+        mapped.append(out)
+    return mapped
+
+
+def _reverse_fragment_features(features: list[dict], length: int) -> list[dict]:
+    """Transform fragment-relative features onto its reverse-complement representation."""
+    out=[]
+    for feature in features or []:
+        f=dict(feature)
+        parts=[]
+        for part in feature.get("parts") or [{"start":feature.get("start",0),"end":feature.get("end",0),"strand":feature.get("strand",0)}]:
+            s=int(part.get("start",0) or 0); e=int(part.get("end",0) or 0)
+            strand=int(part.get("strand",feature.get("strand",0)) or 0)
+            parts.append({"start":length-e,"end":length-s,"strand":(-strand if strand else 0)})
+        parts.sort(key=lambda x:x["start"])
+        f["parts"]=parts
+        f["start"]=min(x["start"] for x in parts)
+        f["end"]=max(x["end"] for x in parts)
+        strand=int(feature.get("strand",0) or 0)
+        f["strand"]=-strand if strand else 0
+        out.append(f)
+    return out
+
+
+def _fragment_row(fragment_id, sequence, start_cut, end_cut, start_enzyme, end_enzyme, intervals, wraps_origin, vector_features):
+    labels = _feature_labels_for_intervals(vector_features, intervals)
+    ori_hits, marker_hits = _backbone_evidence(labels)
+    return {
+        "id": fragment_id,
+        "sequence": sequence,
+        "length": len(sequence),
+        "start_cut": start_cut,
+        "end_cut": end_cut,
+        "start_enzyme": start_enzyme,
+        "end_enzyme": end_enzyme,
+        "wraps_origin": wraps_origin,
+        "source_intervals": list(intervals),
+        "features": _map_features_to_fragment(vector_features, intervals),
+        "feature_labels": labels,
+        "ori_hits": ori_hits,
+        "marker_hits": marker_hits,
+        "recommended": False,
+        "recommendation_reason": "",
+    }
+
+
+def _ligation_orientation(fragment: dict, digest: RestrictionDigestPreview) -> dict:
+    """Resolve a physical dsDNA fragment into a sequence orientation for ligation.
+
+    A restriction fragment is double stranded, so the stored sequence's ``start``
+    and ``end`` labels are not a biological requirement. CloneOne evaluates both
+    sequence representations and chooses the one that places matching enzyme ends
+    together while keeping the prepared GOI in its designed 5′→3′ orientation.
+    """
+    if fragment["start_enzyme"] == "linear-end" or fragment["end_enzyme"] == "linear-end":
+        return {
+            "ok": False,
+            "orientation": "",
+            "sequence": fragment.get("sequence", ""),
+            "messages": ["The selected linear-vector fragment does not carry two restriction-generated ends required by this circular ligation model."],
+        }
+
+    direct_left = enzyme_ends_compatible(fragment["end_enzyme"], digest.insert_start_enzyme)
+    direct_right = enzyme_ends_compatible(digest.insert_end_enzyme, fragment["start_enzyme"])
+    if direct_left and direct_right:
+        return {
+            "ok": True,
+            "orientation": "forward",
+            "sequence": fragment["sequence"],
+            "vector_left_enzyme": fragment["end_enzyme"],
+            "vector_right_enzyme": fragment["start_enzyme"],
+            "left_pair": (fragment["end_enzyme"], digest.insert_start_enzyme),
+            "right_pair": (digest.insert_end_enzyme, fragment["start_enzyme"]),
+            "messages": [],
+        }
+
+    reverse_left = enzyme_ends_compatible(fragment["start_enzyme"], digest.insert_start_enzyme)
+    reverse_right = enzyme_ends_compatible(digest.insert_end_enzyme, fragment["end_enzyme"])
+    if reverse_left and reverse_right:
+        return {
+            "ok": True,
+            "orientation": "reverse-complement",
+            "sequence": reverse_complement(fragment["sequence"]),
+            "vector_left_enzyme": fragment["start_enzyme"],
+            "vector_right_enzyme": fragment["end_enzyme"],
+            "left_pair": (fragment["start_enzyme"], digest.insert_start_enzyme),
+            "right_pair": (digest.insert_end_enzyme, fragment["end_enzyme"]),
+            "messages": [],
+        }
+
+    return {
+        "ok": False,
+        "orientation": "",
+        "sequence": fragment["sequence"],
+        "messages": [
+            f"Neither orientation of vector fragment {fragment['id']} provides both required ligation pairs "
+            f"({digest.insert_start_enzyme} ↔ {digest.insert_start_enzyme} and "
+            f"{digest.insert_end_enzyme} ↔ {digest.insert_end_enzyme})."
+        ],
+    }
+
+
+def _recommend_backbone(fragments: list[dict], insert_start_enzyme: str, insert_end_enzyme: str) -> str:
+    if not fragments:
+        return ""
+
+    shell = RestrictionDigestPreview(
+        True, "", insert_start_enzyme=insert_start_enzyme, insert_end_enzyme=insert_end_enzyme
+    )
+
+    def ligatable(fragment):
+        return bool(_ligation_orientation(fragment, shell).get("ok"))
+
+    recommended = max(
+        fragments,
+        key=lambda f: (ligatable(f), bool(f["ori_hits"]), f["marker_hits"], f["length"]),
+    )
+    if ligatable(recommended) and recommended["ori_hits"]:
+        reason = "Recommended because this physical fragment has compatible restriction ends (allowing either dsDNA sequence orientation) and contains origin/replication evidence; selectable-marker evidence and size were secondary criteria."
+    elif ligatable(recommended) and recommended["marker_hits"]:
+        reason = "Recommended because this physical fragment has compatible restriction ends and retains selectable-marker/backbone evidence; size was secondary."
+    elif ligatable(recommended):
+        reason = "Recommended because this physical fragment can ligate to both prepared-GOI ends. With no origin/marker evidence available, the largest ligatable fragment was preferred."
+    elif recommended["ori_hits"]:
+        reason = "No fragment passed the current end-compatibility test. This fragment is highlighted only because it contains origin/replication evidence; verify the digest plan manually before ligation."
+    else:
+        reason = "No fragment passed the current end-compatibility test. The largest fragment is shown for manual inspection, but ligation remains blocked until compatible ends are selected."
+    recommended["recommended"] = True
+    recommended["recommendation_reason"] = reason
+    return recommended["id"]
+
+def digest_restriction_plan(vector, prepared_insert, left, right=None, mode="double", circular=True, vector_features=None) -> RestrictionDigestPreview:
+    """Generate physical digest fragments and recommend, but never force, a backbone."""
+    left, right = _enzyme_pair(left, right, mode)
+    second = verify_prepared_restriction_plan(vector, prepared_insert, left, right, mode, circular)
+    if not second.valid:
+        return RestrictionDigestPreview(False, "Second restriction-site verification failed: " + " ".join(second.errors), prepared_insert=prepared_insert)
+
     vc_left = cut_positions(vector, left, circular)
     vc_right = cut_positions(vector, right, circular)
-    if len(vc_left) != 1 or len(vc_right) != 1:
-        return RestrictionDigestPreview(False, "Vector digestion is ambiguous; each selected vector site must be unique.", prepared_insert=prepared_insert)
-
-    v1, v2 = vc_left[0], vc_right[0]
-    # Insert terminal sites can occur twice when single-enzyme cloning is used.
+    v1 = vc_left[0]
+    v2 = vc_right[0]
     i_left = cut_positions(prepared_insert, left, False)
     i_right = cut_positions(prepared_insert, right, False)
     if mode == "single":
         allcuts = sorted(i_left)
-        if len(allcuts) < 2:
-            return RestrictionDigestPreview(False, "Prepared insert does not contain two terminal copies of the selected restriction site.", prepared_insert=prepared_insert)
-        i1, i2 = allcuts[0], allcuts[-1]
+        if len(allcuts) != 2:
+            return RestrictionDigestPreview(False, "Prepared insert does not contain exactly two terminal copies of the selected restriction site.", prepared_insert=prepared_insert)
+        i1, i2 = allcuts
     else:
-        if not i_left or not i_right:
-            return RestrictionDigestPreview(False, "Prepared insert does not contain both selected terminal restriction sites.", prepared_insert=prepared_insert)
-        i1, i2 = min(i_left), max(i_right)
-        if i1 >= i2:
-            # Try the opposite ordering if recognition sites appear in the other order.
-            i1, i2 = min(i_right), max(i_left)
+        i1, i2 = i_left[0], i_right[0]
+        if i1 > i2:
+            i1, i2 = i2, i1
     if i1 >= i2:
         return RestrictionDigestPreview(False, "Insert digest boundaries are invalid.", prepared_insert=prepared_insert)
-
     digested_insert = prepared_insert[i1:i2]
 
+    fragments: list[dict] = []
+    notes = list(second.warnings)
     if mode == "single":
-        # A single cut linearizes a circular vector without removing a defined stuffer.
-        retained = vector[v1:] + vector[:v1] if circular else vector
-        removed = ""
-        notes = [f"{left} linearizes the vector at cut position {v1 + 1}."]
-    elif circular and v1 > v2:
-        retained = vector[v2:v1]
-        removed = vector[v1:] + vector[:v2]
-        notes = ["CloneOne retained the vector backbone between the selected 3′ and 5′ cut positions and treated the complementary arc as the removed fragment."]
+        seq = vector[v1:] + vector[:v1] if circular else vector
+        intervals = [(v1, len(vector)), (0, v1)] if circular else [(0, len(vector))]
+        fragments.append(_fragment_row("V1", seq, v1, v1, left, left, intervals, circular, vector_features))
+        notes.append(f"{left} linearizes the vector at cut position {v1 + 1}.")
+    elif circular:
+        f1_seq, f1_int, f1_wrap = _circular_fragment(vector, v1, v2)
+        f2_seq, f2_int, f2_wrap = _circular_fragment(vector, v2, v1)
+        fragments = [
+            _fragment_row("V1", f1_seq, v1, v2, left, right, f1_int, f1_wrap, vector_features),
+            _fragment_row("V2", f2_seq, v2, v1, right, left, f2_int, f2_wrap, vector_features),
+        ]
+        notes.append("A circular vector cut twice produces two physical DNA fragments. CloneOne lists both and recommends a likely backbone; the user chooses the fragment used for ligation.")
     else:
         a, b = sorted((v1, v2))
-        retained = vector[:a] + vector[b:]
-        removed = vector[a:b]
-        notes = ["CloneOne retained the vector sequence outside the two selected cut positions and treated the intervening sequence as the removed fragment."]
+        cut_to_enzyme = {v1: left, v2: right}
+        pieces = [
+            ("V1", vector[:a], 0, a, "linear-end", cut_to_enzyme[a], [(0, a)]),
+            ("V2", vector[a:b], a, b, cut_to_enzyme[a], cut_to_enzyme[b], [(a, b)]),
+            ("V3", vector[b:], b, len(vector), cut_to_enzyme[b], "linear-end", [(b, len(vector))]),
+        ]
+        for fid, seq, start, end, se, ee, intervals in pieces:
+            if seq:
+                fragments.append(_fragment_row(fid, seq, start, end, se, ee, intervals, False, vector_features))
+        notes.append("The vector is marked linear, so double digestion produces up to three physical fragments. Manual fragment verification is required before using this as a circular-cloning model.")
+
+    recommended_id = _recommend_backbone(fragments, left, right)
+    recommended = next((f for f in fragments if f["id"] == recommended_id), fragments[0] if fragments else None)
+    removed = ""
+    if len(fragments) == 2 and recommended:
+        removed = next((f["sequence"] for f in fragments if f["id"] != recommended_id), "")
 
     return RestrictionDigestPreview(
         True,
-        "Vector and prepared insert digest preview generated.",
+        "Vector and prepared GOI digest generated and independently re-verified.",
         prepared_insert=prepared_insert,
-        retained_vector=retained,
+        retained_vector=recommended["sequence"] if recommended else "",
         removed_vector=removed,
         digested_insert=digested_insert,
         vector_cut_positions=[v1 + 1] if mode == "single" else [v1 + 1, v2 + 1],
         insert_cut_positions=[i1 + 1, i2 + 1],
-        notes=notes,
+        vector_fragments=fragments,
+        recommended_fragment_id=recommended_id,
+        insert_start_enzyme=left,
+        insert_end_enzyme=right,
+        notes=notes + ([recommended["recommendation_reason"]] if recommended and recommended.get("recommendation_reason") else []),
     )
 
 
-def ligate_restriction_plan(
-    vector: str,
-    prepared_insert: str,
-    left: str,
-    right: str | None = None,
-    mode: str = "double",
-    circular: bool = True,
-    vector_features=None,
-) -> ConstructResult:
-    left, right = _enzyme_pair(left, right, mode)
-    return restriction_construct(vector, prepared_insert, left, right, circular, vector_features)
+def selected_fragment_ligation_check(digest: RestrictionDigestPreview, fragment_id: str) -> tuple[bool, list[str]]:
+    fragment = next((f for f in digest.vector_fragments if f["id"] == fragment_id), None)
+    if not fragment:
+        return False, ["Select a valid digested vector fragment."]
+    resolved = _ligation_orientation(fragment, digest)
+    return bool(resolved.get("ok")), list(resolved.get("messages") or [])
 
+
+def ligate_selected_restriction_fragment(digest: RestrictionDigestPreview, fragment_id: str) -> ConstructResult:
+    """Create an intentionally rough, unannotated circular ligation product.
+
+    The selected physical vector fragment is oriented so the prepared GOI remains
+    in its designed forward sequence orientation. This prevents false NdeI/XhoI
+    mismatches caused only by the string orientation of a dsDNA digest fragment.
+    """
+    fragment = next((f for f in digest.vector_fragments if f["id"] == fragment_id), None)
+    if not fragment:
+        return ConstructResult(False, "Select a valid digested vector fragment.")
+    resolved = _ligation_orientation(fragment, digest)
+    if not resolved.get("ok"):
+        return ConstructResult(False, " ".join(resolved.get("messages") or []))
+
+    backbone = resolved["sequence"]
+    insert = digest.digested_insert
+    seq = backbone + insert
+    lj = len(backbone)
+    rj = len(seq)
+    backbone_features=list(fragment.get("features") or [])
+    if resolved["orientation"] == "reverse-complement":
+        backbone_features=_reverse_fragment_features(backbone_features,len(backbone))
+    orientation_note = (
+        "Backbone sequence representation was reverse-complemented for the final rough sequence so the designed GOI remains in its forward orientation."
+        if resolved["orientation"] == "reverse-complement"
+        else "Backbone sequence representation already matched the designed GOI orientation."
+    )
+    notes = [
+        f"Backbone fragment {fragment_id} was selected manually for ligation.",
+        orientation_note,
+        f"Junction 1: {resolved['left_pair'][0]} vector end ↔ {resolved['left_pair'][1]} GOI end.",
+        f"Junction 2: {resolved['right_pair'][0]} GOI end ↔ {resolved['right_pair'][1]} vector end.",
+        "This first-pass ligation output is deliberately unannotated. Continue to Final Cloned Annotation and Review to annotate and verify the expected construct.",
+    ]
+    return ConstructResult(True, "Rough circular restriction-ligation product generated.", seq, insert, lj, rj, notes, backbone_features, {
+        "method": "restriction",
+        "rough_unannotated": True,
+        "source_vector_annotations_retained": len(backbone_features),
+        "backbone_fragment_id": fragment_id,
+        "backbone_sequence_orientation": resolved["orientation"],
+        "left_enzyme": digest.insert_start_enzyme,
+        "right_enzyme": digest.insert_end_enzyme,
+    })
+
+def ligate_restriction_plan(vector, prepared_insert, left, right=None, mode="double", circular=True, vector_features=None) -> ConstructResult:
+    """Compatibility wrapper retained for older callers/tests.
+
+    The v2.8 interactive restriction workflow uses explicit physical-fragment
+    selection for circular plasmids.  Linear design-model callers retain the
+    previous replacement behavior for backward compatibility.
+    """
+    if not circular:
+        left, right = _enzyme_pair(left, right, mode)
+        return restriction_construct(vector, prepared_insert, left, right, circular, vector_features)
+    digest = digest_restriction_plan(vector, prepared_insert, left, right, mode, circular, vector_features)
+    if not digest.success:
+        return ConstructResult(False, digest.message)
+    return ligate_selected_restriction_fragment(digest, digest.recommended_fragment_id)
+
+
+def _enzyme_color(name: str) -> str:
+    """Return a stable color for an enzyme identity across digest/ligation views."""
+    palette = ("#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899", "#84cc16", "#f97316", "#6366f1")
+    idx = int(hashlib.sha1(name.encode("utf-8")).hexdigest()[:8], 16) % len(palette)
+    return palette[idx]
+
+
+def _junction_shape_svg(x: int, y_top: int, enzyme: str, side: str) -> str:
+    """Render a two-strand blunt/sticky restriction-ligation junction."""
+    meta = ENZYMES.get(enzyme, {})
+    end_type = meta.get("end_type", "unknown")
+    overhang = html.escape(meta.get("overhang") or "")
+    site_color = _enzyme_color(enzyme)
+    y1, y2 = y_top, y_top + 18
+
+    if side == "left":
+        if end_type == "5' overhang":
+            joint = f'''<line x1="{x-22}" y1="{y1}" x2="{x+8}" y2="{y1}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x-8}" y1="{y2}" x2="{x+22}" y2="{y2}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x-8}" y1="{y1}" x2="{x-8}" y2="{y2}" stroke="{site_color}" stroke-width="2" stroke-dasharray="2 2"/>'''
+        elif end_type == "3' overhang":
+            joint = f'''<line x1="{x-8}" y1="{y1}" x2="{x+22}" y2="{y1}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x-22}" y1="{y2}" x2="{x+8}" y2="{y2}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x+8}" y1="{y1}" x2="{x+8}" y2="{y2}" stroke="{site_color}" stroke-width="2" stroke-dasharray="2 2"/>'''
+        else:
+            joint = f'''<line x1="{x-18}" y1="{y1}" x2="{x+18}" y2="{y1}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x-18}" y1="{y2}" x2="{x+18}" y2="{y2}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x}" y1="{y1-5}" x2="{x}" y2="{y2+5}" stroke="{site_color}" stroke-width="3"/>'''
+    else:
+        if end_type == "5' overhang":
+            joint = f'''<line x1="{x-8}" y1="{y1}" x2="{x+22}" y2="{y1}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x-22}" y1="{y2}" x2="{x+8}" y2="{y2}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x+8}" y1="{y1}" x2="{x+8}" y2="{y2}" stroke="{site_color}" stroke-width="2" stroke-dasharray="2 2"/>'''
+        elif end_type == "3' overhang":
+            joint = f'''<line x1="{x-22}" y1="{y1}" x2="{x+8}" y2="{y1}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x-8}" y1="{y2}" x2="{x+22}" y2="{y2}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x-8}" y1="{y1}" x2="{x-8}" y2="{y2}" stroke="{site_color}" stroke-width="2" stroke-dasharray="2 2"/>'''
+        else:
+            joint = f'''<line x1="{x-18}" y1="{y1}" x2="{x+18}" y2="{y1}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x-18}" y1="{y2}" x2="{x+18}" y2="{y2}" stroke="{site_color}" stroke-width="5"/>
+<line x1="{x}" y1="{y1-5}" x2="{x}" y2="{y2+5}" stroke="{site_color}" stroke-width="3"/>'''
+
+    chemistry = end_type + ((f" • {overhang}") if overhang else "")
+    return joint + (
+        f'<text x="{x}" y="{y2+27}" text-anchor="middle" font-size="11" fill="{site_color}" font-weight="700">{html.escape(enzyme)}</text>'
+        f'<text x="{x}" y="{y2+42}" text-anchor="middle" font-size="10" fill="#64748b">{html.escape(chemistry)}</text>'
+    )
+
+
+def restriction_digest_svg(digest: RestrictionDigestPreview, fragment_id: str, stage: str = "digest") -> str:
+    """Render a dsDNA digest alignment or a true restriction-junction ligation view."""
+    fragment = next((f for f in digest.vector_fragments if f["id"] == fragment_id), None)
+    if not fragment:
+        return ""
+    resolved = _ligation_orientation(fragment, digest)
+    if not resolved.get("ok"):
+        return '<div style="font-family:system-ui;color:#b91c1c">The selected fragment cannot be oriented to provide both required ligation ends.</div>'
+
+    vector_color = "#2563eb"
+    insert_color = "#16a34a"
+    left_enzyme = digest.insert_start_enzyme
+    right_enzyme = digest.insert_end_enzyme
+    left_color = _enzyme_color(left_enzyme)
+    right_color = _enzyme_color(right_enzyme)
+    orientation = "reverse-complemented for ligation" if resolved["orientation"] == "reverse-complement" else "forward sequence representation"
+
+    if stage == "ligation":
+        left_joint = _junction_shape_svg(245, 116, left_enzyme, "left")
+        right_joint = _junction_shape_svg(515, 116, right_enzyme, "right")
+        return f'''<div style="font-family:system-ui">
+<svg viewBox="0 0 760 245" width="100%" height="240" role="img" aria-label="Restriction ligation junctions shown as double-stranded DNA">
+<text x="20" y="27" font-size="16" font-weight="700">Ligation junction model — actual restriction-end pairing</text>
+<text x="20" y="49" font-size="12" fill="#475569">Blue = vector • green = GOI • colored joint = restriction-generated ligation site • backbone shown as {html.escape(orientation)}</text>
+<line x1="45" y1="116" x2="227" y2="116" stroke="{vector_color}" stroke-width="5" stroke-linecap="round"/>
+<line x1="45" y1="134" x2="227" y2="134" stroke="{vector_color}" stroke-width="5" stroke-linecap="round"/>
+<line x1="263" y1="116" x2="497" y2="116" stroke="{insert_color}" stroke-width="5"/>
+<line x1="263" y1="134" x2="497" y2="134" stroke="{insert_color}" stroke-width="5"/>
+<line x1="533" y1="116" x2="715" y2="116" stroke="{vector_color}" stroke-width="5" stroke-linecap="round"/>
+<line x1="533" y1="134" x2="715" y2="134" stroke="{vector_color}" stroke-width="5" stroke-linecap="round"/>
+{left_joint}
+{right_joint}
+<text x="74" y="92" font-size="12" fill="{vector_color}" font-weight="700">VECTOR</text>
+<text x="355" y="92" font-size="12" fill="{insert_color}" font-weight="700">GOI</text>
+<text x="626" y="92" font-size="12" fill="{vector_color}" font-weight="700">VECTOR</text>
+<text x="20" y="220" font-size="11" fill="#475569">Left pair: {html.escape(resolved['left_pair'][0])} ↔ {html.escape(resolved['left_pair'][1])}   •   Right pair: {html.escape(resolved['right_pair'][0])} ↔ {html.escape(resolved['right_pair'][1])}</text>
+</svg></div>'''
+
+    return f'''<div style="font-family:system-ui">
+<svg viewBox="0 0 760 270" width="100%" height="260" role="img" aria-label="Digested vector and GOI aligned by compatible restriction ends">
+<text x="20" y="26" font-size="16" font-weight="700">Selected digest fragments — aligned for ligation by physical ends</text>
+<text x="20" y="48" font-size="12" fill="#475569">The vector fragment may be reverse-complemented for display because a physical restriction fragment is double stranded.</text>
+<text x="20" y="78" font-size="13" fill="{vector_color}">Vector {html.escape(fragment_id)} • {fragment['length']:,} bp • {html.escape(orientation)}</text>
+<line x1="120" y1="98" x2="640" y2="98" stroke="{vector_color}" stroke-width="5"/>
+<line x1="120" y1="116" x2="640" y2="116" stroke="{vector_color}" stroke-width="5"/>
+<line x1="112" y1="92" x2="132" y2="92" stroke="{left_color}" stroke-width="5"/>
+<line x1="112" y1="122" x2="132" y2="122" stroke="{left_color}" stroke-width="5"/>
+<line x1="628" y1="92" x2="648" y2="92" stroke="{right_color}" stroke-width="5"/>
+<line x1="628" y1="122" x2="648" y2="122" stroke="{right_color}" stroke-width="5"/>
+<text x="96" y="143" font-size="11" fill="{left_color}" font-weight="700">{html.escape(resolved['vector_left_enzyme'])}</text>
+<text x="620" y="143" font-size="11" fill="{right_color}" font-weight="700">{html.escape(resolved['vector_right_enzyme'])}</text>
+<text x="20" y="176" font-size="13" fill="{insert_color}">Digested GOI • {len(digest.digested_insert):,} bp</text>
+<line x1="120" y1="196" x2="640" y2="196" stroke="{insert_color}" stroke-width="5"/>
+<line x1="120" y1="214" x2="640" y2="214" stroke="{insert_color}" stroke-width="5"/>
+<line x1="112" y1="190" x2="132" y2="190" stroke="{left_color}" stroke-width="5"/>
+<line x1="112" y1="220" x2="132" y2="220" stroke="{left_color}" stroke-width="5"/>
+<line x1="628" y1="190" x2="648" y2="190" stroke="{right_color}" stroke-width="5"/>
+<line x1="628" y1="220" x2="648" y2="220" stroke="{right_color}" stroke-width="5"/>
+<text x="96" y="244" font-size="11" fill="{left_color}" font-weight="700">{html.escape(digest.insert_start_enzyme)}</text>
+<text x="620" y="244" font-size="11" fill="{right_color}" font-weight="700">{html.escape(digest.insert_end_enzyme)}</text>
+<text x="215" y="264" font-size="11" fill="#475569">Left pair: {html.escape(resolved['left_pair'][0])} ↔ {html.escape(resolved['left_pair'][1])}   •   Right pair: {html.escape(resolved['right_pair'][0])} ↔ {html.escape(resolved['right_pair'][1])}</text>
+</svg></div>'''
+
+
+
+def restriction_rough_circle_svg(digest: RestrictionDigestPreview, fragment_id: str) -> str:
+    '''Secondary circular placement overview with junction markers at the true arc boundaries.'''
+    fragment = next((f for f in digest.vector_fragments if f["id"] == fragment_id), None)
+    if not fragment:
+        return ""
+    vector_color = "#2563eb"
+    insert_color = "#16a34a"
+    left_enzyme = digest.insert_start_enzyme
+    right_enzyme = digest.insert_end_enzyme
+    left_color = _enzyme_color(left_enzyme)
+    right_color = _enzyme_color(right_enzyme)
+    total = max(1, fragment["length"] + len(digest.digested_insert))
+    insert_fraction = max(0.04, min(0.75, len(digest.digested_insert) / total))
+    circumference = 2 * math.pi * 78
+    green = circumference * insert_fraction
+    blue = circumference - green
+
+    # The green GOI arc begins at 12 o'clock (-90 degrees) and extends clockwise.
+    # Both site markers must therefore sit at those two physical arc boundaries.
+    cx, cy, r = 310.0, 120.0, 78.0
+    start_angle = -90.0
+    end_angle = start_angle + 360.0 * insert_fraction
+
+    def radial_marker(angle_deg: float, color: str, enzyme: str, label_side: str) -> str:
+        a = math.radians(angle_deg)
+        x1 = cx + (r - 9) * math.cos(a)
+        y1 = cy + (r - 9) * math.sin(a)
+        x2 = cx + (r + 10) * math.cos(a)
+        y2 = cy + (r + 10) * math.sin(a)
+        xt = cx + (r + 30) * math.cos(a)
+        yt = cy + (r + 30) * math.sin(a)
+        anchor = "middle" if abs(math.cos(a)) < 0.25 else ("start" if math.cos(a) > 0 else "end")
+        dy = -4 if label_side == "top" else 5
+        return (
+            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{color}" stroke-width="6" stroke-linecap="round"/>'
+            f'<circle cx="{x2:.1f}" cy="{y2:.1f}" r="3.5" fill="{color}"/>'
+            f'<text x="{xt:.1f}" y="{yt+dy:.1f}" text-anchor="{anchor}" font-size="11" fill="{color}" font-weight="700">{html.escape(enzyme)}</text>'
+        )
+
+    left_marker = radial_marker(start_angle, left_color, left_enzyme, "top")
+    right_marker = radial_marker(end_angle, right_color, right_enzyme, "bottom")
+
+    return f'''<div style="font-family:system-ui">
+<svg viewBox="0 0 620 265" width="100%" height="255" role="img" aria-label="Secondary rough circular ligation overview">
+<text x="25" y="25" font-size="15" font-weight="700">Rough circular product — secondary overview</text>
+<circle cx="310" cy="120" r="78" fill="none" stroke="{vector_color}" stroke-width="12"/>
+<circle cx="310" cy="120" r="78" fill="none" stroke="{insert_color}" stroke-width="12" stroke-linecap="butt" transform="rotate(-90 310 120)" stroke-dasharray="{green:.1f} {blue:.1f}"/>
+{left_marker}
+{right_marker}
+<text x="25" y="237" font-size="11" fill="#475569">Colored radial markers are placed at the actual vector–GOI arc boundaries. Detailed sticky/blunt junction chemistry is shown in the two-strand ligation view above.</text>
+</svg></div>'''
 
 def _fragment_primer_rows(fragments: list[tuple[str, str]], overlap_len: int = 18) -> list[dict]:
     """Design conceptual SOE-PCR primer pairs with adjacent-fragment tails.

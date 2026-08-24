@@ -82,23 +82,32 @@ def plasmid_svg(length,insert_start=None,insert_end=None,features=None,size=520,
     return "".join(svg)
 
 
-def linear_map_svg(length,insert_start=None,insert_end=None,variant_positions=None,width=1000,height=175,features=None,viewport_start=None,viewport_end=None):
-    """NCBI-inspired whole-construct linear overview with feature arrows and viewport."""
+def linear_map_svg(length,insert_start=None,insert_end=None,variant_positions=None,width=1000,height=190,features=None,viewport_start=None,viewport_end=None):
+    """NCBI-inspired whole-construct linear overview with collision-aware labels.
+
+    Feature arrows stay close to the backbone, while labels are distributed over
+    multiple lanes with short leader lines. This prevents dense plasmid maps from
+    writing GOI/vector feature names on top of one another when switching from
+    circular to linear view.
+    """
     if length<=0:return "<div>No sequence</div>"
-    x0=55;x1=width-35;y=82;scale=(x1-x0)/max(1,length)
+    x0=55;x1=width-35;y=92;scale=(x1-x0)/max(1,length)
     svg=[f'<svg viewBox="0 0 {width} {height}" width="100%" role="img" aria-label="Linear construct browser overview">']
     if viewport_start is not None and viewport_end is not None:
         vx=x0+max(0,viewport_start)*scale;vw=max(2,(min(length,viewport_end)-max(0,viewport_start))*scale)
-        svg.append(f'<rect x="{vx:.1f}" y="18" width="{vw:.1f}" height="125" rx="4" fill="#DCEBFF" opacity="0.75"/>')
+        svg.append(f'<rect x="{vx:.1f}" y="18" width="{vw:.1f}" height="142" rx="4" fill="#DCEBFF" opacity="0.75"/>')
     svg.append(f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="{COLORS["backbone"]}" stroke-width="3"/>')
     fs=list(features or [])
     if insert_start is not None and insert_end is not None and not any(_feature_category(f)=="insert" for f in fs):
         fs.append({"type":"misc_feature","start":insert_start,"end":insert_end,"strand":1,"label":"insert"})
+
+    rendered=[]
     for i,f in enumerate(fs):
         cat=_feature_category(f);color=FEATURE_COLORS.get(cat,FEATURE_COLORS["other"]);strand=int(f.get("strand",0) or 0)
-        for s,e,pstrand in _feature_parts(f,length):
+        parts=_feature_parts(f,length)
+        for s,e,pstrand in parts:
             st=pstrand or strand; xs=x0+s*scale;xe=x0+e*scale
-            yy=51 if st>=0 else 113;h=14
+            yy=61 if st>=0 else 123;h=14
             if st>0:
                 tip=min(10,max(4,(xe-xs)*.25)); pts=f'{xs:.1f},{yy-h/2:.1f} {max(xs,xe-tip):.1f},{yy-h/2:.1f} {xe:.1f},{yy:.1f} {max(xs,xe-tip):.1f},{yy+h/2:.1f} {xs:.1f},{yy+h/2:.1f}'
             elif st<0:
@@ -106,17 +115,37 @@ def linear_map_svg(length,insert_start=None,insert_end=None,variant_positions=No
             else:
                 pts=f'{xs:.1f},{yy-h/2:.1f} {xe:.1f},{yy-h/2:.1f} {xe:.1f},{yy+h/2:.1f} {xs:.1f},{yy+h/2:.1f}'
             svg.append(f'<polygon points="{pts}" fill="{color}" opacity="0.95"/>')
-        parts=_feature_parts(f,length)
         if parts:
-            s,e,_=parts[0];mid=x0+((s+e)/2)*scale;lab=html.escape(feature_label(f)[:22])
-            yy=31 if strand>=0 else 139
-            svg.append(f'<text x="{mid:.1f}" y="{yy}" text-anchor="middle" font-size="9" font-family="Arial" fill="#30343B">{lab}</text>')
+            s,e,_=max(parts,key=lambda p:p[1]-p[0]);mid=x0+((s+e)/2)*scale
+            rendered.append({"mid":mid,"strand":strand,"label":html.escape(feature_label(f)[:28]),"color":color})
+
+    # Place labels in multiple lanes; estimated text extents avoid collisions.
+    top_lanes=[18,31,44]
+    bottom_lanes=[145,158,171]
+    lane_ends_top=[-1e9]*len(top_lanes); lane_ends_bottom=[-1e9]*len(bottom_lanes)
+    for item in sorted(rendered,key=lambda x:x["mid"]):
+        label=item["label"];mid=item["mid"];strand=item["strand"]
+        est=max(28,min(150,len(label)*5.2)); left=mid-est/2; right=mid+est/2
+        lanes=top_lanes if strand>=0 else bottom_lanes
+        ends=lane_ends_top if strand>=0 else lane_ends_bottom
+        lane_idx=None
+        for j,last_end in enumerate(ends):
+            if left>last_end+8:
+                lane_idx=j;break
+        if lane_idx is None:
+            lane_idx=min(range(len(ends)),key=lambda j:ends[j])
+        label_y=lanes[lane_idx];ends[lane_idx]=right
+        feature_y=54 if strand>=0 else 130
+        leader_end=label_y+3 if strand>=0 else label_y-9
+        svg.append(f'<line x1="{mid:.1f}" y1="{feature_y}" x2="{mid:.1f}" y2="{leader_end}" stroke="#9AA3AD" stroke-width="0.8"/>')
+        svg.append(f'<text x="{mid:.1f}" y="{label_y}" text-anchor="middle" font-size="9" font-family="Arial" fill="#30343B">{label}</text>')
+
     for pos in variant_positions or []:
         x=x0+(pos-1)*scale;svg.append(f'<circle cx="{x}" cy="{y}" r="4" fill="{COLORS["variant"]}"/>')
     for frac in (0,.25,.5,.75,1):
         x=x0+(x1-x0)*frac;bp=1 if frac==0 else int(round(length*frac))
         svg.append(f'<line x1="{x:.1f}" y1="{y-5}" x2="{x:.1f}" y2="{y+5}" stroke="#606872" stroke-width="1"/>')
-        svg.append(f'<text x="{x:.1f}" y="164" text-anchor="middle" font-size="9" font-family="Arial" fill="#606872">{bp:,}</text>')
+        svg.append(f'<text x="{x:.1f}" y="187" text-anchor="middle" font-size="9" font-family="Arial" fill="#606872">{bp:,}</text>')
     svg.append('</svg>')
     return "".join(svg)
 
