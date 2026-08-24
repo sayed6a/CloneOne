@@ -83,6 +83,20 @@ def _send_expression_to_inputs(sequence):
     st.session_state["insert_input_mode"]="Paste / edit sequence"
     st.session_state["workflow_tabs"]=TAB_INPUTS
 
+def _send_recombination_to_restriction(sequence):
+    """Transfer a joined targeting construct before the next widget render.
+
+    Streamlit forbids assigning to a widget-backed Session State key after that
+    widget has been instantiated in the same script run.  This function is used
+    as a button callback, so the state update happens before the subsequent rerun
+    recreates the cloning-method radio widget.
+    """
+    st.session_state["insert_sequence_input"]=sequence
+    st.session_state["insert_input_mode"]="Paste / edit sequence"
+    st.session_state["cloning_method_v27"]="Restriction cloning"
+    st.session_state["cloning_method"]="Restriction cloning"
+    st.session_state["workflow_tabs"]=TAB_INPUTS
+
 def _primer_anatomy_html(ladder, enzyme_name, site, frame_bases, annealing):
     parts = [
         ("Ladder", ladder, "#DCE6F1", "#1F4E78"),
@@ -645,11 +659,12 @@ with t1:
                     )
                     for note in design.notes:
                         st.caption(note)
-                    if st.button("Save construct and proceed to restriction cloning",key="recomb_to_restriction_v27"):
-                        st.session_state["insert_sequence_input"]=design.construct
-                        st.session_state["insert_input_mode"]="Paste / edit sequence"
-                        st.session_state["cloning_method_v27"]="Restriction cloning"
-                        st.rerun()
+                    st.button(
+                        "Save construct and proceed to restriction cloning",
+                        key="recomb_to_restriction_v27",
+                        on_click=_send_recombination_to_restriction,
+                        args=(design.construct,),
+                    )
                 else:
                     st.error(design.message)
 
