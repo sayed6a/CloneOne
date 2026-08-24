@@ -109,7 +109,7 @@ def test_v281_ui_uses_vertical_steps_with_inline_outputs_and_confirmed_digest_ha
     assert 'Download prepared GOI (.fasta)' in source
     assert 'Download selected digest fragments (.fasta)' in source
     assert 'Download cloned vector (.fasta)' in source
-    assert 'Manual annotation & verification — recommended' in source
+    assert 'Blue = vector backbone; green = GOI.' in source
 
 
 def test_v281_digest_svg_aligns_matching_double_digest_sites_vertically():

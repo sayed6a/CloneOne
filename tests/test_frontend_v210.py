@@ -39,11 +39,9 @@ def test_v210_final_review_uses_large_click_navigation_and_visual_section_cards(
     source=_source()
     assert '"review_analysis_section_v210"' in source
     for token in [
-        '"1 · Imported clone / plasmid","🧬"',
-        '"2 · DNA & translation","✏️"',
-        '"3 · Annotation","🏷️"',
-        '"4 · Annotated plasmid map","🗺️"',
-        '"5 · Optional primer review","🧪"',
+        '"Translate cloned vector and verify","🧬"',
+        '"Annotate final Vector","🏷️"',
+        '"Suggested Cloning Primers","🧪"',
     ]:
         assert token in source
     assert "border-radius: 12px" in source
@@ -52,5 +50,5 @@ def test_v210_final_review_uses_large_click_navigation_and_visual_section_cards(
 
 def test_v210_annotation_callbacks_return_to_annotation_section():
     source=_source()
-    assert '"3 · Annotation":"annotation"' in source
+    assert '"Annotate final Vector":"annotate"' in source
     assert 'st.session_state["review_analysis_section_v210"]' in source
