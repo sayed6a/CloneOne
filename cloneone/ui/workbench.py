@@ -52,6 +52,11 @@ from branding import cloneone_logo_svg
 from report_tools import build_cloneone_pdf, clone_results_csv
 from ab1_tools import parse_ab1_bytes, quality_summary, suggested_trim, trace_window_html, quality_track_html
 from project_tools import build_project_package
+from project_repository import (
+    PROJECT_SUBFOLDERS, CATEGORY_LABELS, default_workspace_root, ensure_workspace, list_projects,
+    create_project, rename_project, list_files as project_list_files, upload_like as project_upload_like,
+    proposed_fasta_path, save_fasta as save_project_fasta, project_summary,
+)
 from mutation_tools import consequences_from_comparison, consequences_to_rows, consequence_summary, mutation_visual_html
 from expression_tools import HOSTS, PREFERRED, optimize_cds, optimize_disfavored_cds, expression_assessment, buffer_guidance, RESTRICTION_SITES
 from expression_architecture import DONOR_GROUPS, EXPRESSION_HOSTS, COMPONENT_LIBRARY, donor_expression_transition, component_options_for_host, resolve_component, design_expression_construct
@@ -67,11 +72,12 @@ st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout=
 st.markdown(cloneone_logo_svg(), unsafe_allow_html=True)
 st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning and verification workbench.")
 
+TAB_PROJECTS="Project Directory"
 TAB_EXPRESSION="Optimize GOI"
 TAB_INPUTS="Clone your GOI"
 TAB_CONSTRUCT="Final Cloned Annotation and Review"
 TAB_VERIFICATION="Sequenced Vector Confirmation"
-WORKFLOW_TABS=[TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION]
+WORKFLOW_TABS=[TAB_PROJECTS,TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION]
 
 # Mouse-first interaction styling. Workflow/review navigation is rendered with
 # buttons instead of Streamlit tab widgets so arrow keys cannot switch sections.
@@ -185,24 +191,27 @@ def _mouse_choice(label,options,key,default=None,columns=None,help_text=None):
 
 
 def _workflow_nav():
+    """Render the main CloneOne workflow vertically in the left sidebar."""
     icons={
+        TAB_PROJECTS:"📁",
         TAB_EXPRESSION:"🧬",
         TAB_INPUTS:"🧩",
         TAB_CONSTRUCT:"🗺️",
         TAB_VERIFICATION:"✅",
     }
     active=st.session_state.get("workflow_tabs",TAB_EXPRESSION)
-    cols=st.columns(len(WORKFLOW_TABS))
-    for i,label in enumerate(WORKFLOW_TABS):
-        cols[i].button(
-            f"{icons.get(label,'')} {label}",
-            key=f"workflow_nav_{i}_{VERSION_SLUG}",
-            type="primary" if active==label else "secondary",
-            use_container_width=True,
-            on_click=_go_to_workflow_tab,
-            args=(label,),
-        )
-    return active
+    with st.sidebar:
+        st.markdown("### CloneOne workspace")
+        for i,label in enumerate(WORKFLOW_TABS):
+            st.button(
+                f"{icons.get(label,'')} {label}",
+                key=f"workflow_nav_{i}_{VERSION_SLUG}",
+                type="primary" if active==label else "secondary",
+                use_container_width=True,
+                on_click=_go_to_workflow_tab,
+                args=(label,),
+            )
+    return st.session_state.get("workflow_tabs",active)
 
 
 def _section_nav(items,key,default):
@@ -239,10 +248,14 @@ def _clear_state(prefixes=(), exact=()):
 
 
 def _reset_all_analysis():
-    """Start a genuinely new analysis without carrying scientific state forward."""
-    keep={"project_name":st.session_state.get("project_name","My cloning project")}
+    """Start a new analysis while preserving the selected local project workspace."""
+    keep={
+        "project_name":st.session_state.get("project_name","My cloning project"),
+        "cloneone_workspace_root_v212":st.session_state.get("cloneone_workspace_root_v212",str(default_workspace_root())),
+        "active_project_name_v212":st.session_state.get("active_project_name_v212",""),
+    }
     for key in list(st.session_state.keys()):
-        if key != "project_name":
+        if key not in keep:
             st.session_state.pop(key,None)
     st.session_state.update(keep)
     st.session_state["workflow_tabs"]=TAB_EXPRESSION
@@ -485,12 +498,98 @@ def _send_review_to_verification():
     _request_scroll_top()
 
 
+def _workspace_root():
+    raw=st.session_state.get("cloneone_workspace_root_v212",str(default_workspace_root()))
+    try:
+        root=ensure_workspace(raw)
+    except Exception:
+        root=ensure_workspace(default_workspace_root())
+        st.session_state["cloneone_workspace_root_v212"]=str(root)
+    return root
+
+
+def _available_projects():
+    try:
+        return list_projects(_workspace_root())
+    except Exception:
+        return []
+
+
+def _active_project_name():
+    projects=_available_projects()
+    names=[p.name for p in projects]
+    current=str(st.session_state.get("active_project_name_v212","") or "")
+    if current not in names:
+        current=names[0] if names else ""
+        st.session_state["active_project_name_v212"]=current
+    if current:
+        st.session_state["project_name"]=current
+    return current
+
+
+def _project_file_editor(category,key_prefix,label,feature_selection=False):
+    project=_active_project_name()
+    if not project:
+        st.info("Create or select a CloneOne project first in Project Directory.")
+        return "",None
+    files=project_list_files(_workspace_root(),project,category,fasta_only=True)
+    if not files:
+        st.info(f"No FASTA files are stored in {category} for project '{project}'.")
+        return "",None
+    selected=st.selectbox(
+        label,
+        range(len(files)),
+        format_func=lambda i:files[i].name,
+        key=f"{key_prefix}_project_file_v212",
+    )
+    upload=project_upload_like(files[int(selected)])
+    return _uploaded_sequence_editor(upload,f"{key_prefix}_project",feature_selection=feature_selection,label=label)
+
+
+def _save_to_cloneone_panel(sequence,suggested_filename,category,key_prefix,header=None):
+    if not sequence:
+        return
+    st.markdown("#### Save to CloneOne")
+    projects=_available_projects()
+    if not projects:
+        st.info("Create a project in Project Directory to save this FASTA inside CloneOne.")
+        st.button("Open Project Directory",key=f"{key_prefix}_open_projects_v212",on_click=_go_to_workflow_tab,args=(TAB_PROJECTS,))
+        return
+    names=[p.name for p in projects]
+    current=_active_project_name()
+    default_index=names.index(current) if current in names else 0
+    chosen=st.selectbox("Project",names,index=default_index,key=f"{key_prefix}_save_project_v212")
+    target=proposed_fasta_path(_workspace_root(),chosen,category,suggested_filename)
+    st.caption(f"Destination: {category}/{target.name}")
+    if target.exists():
+        st.warning(f"{target.name} already exists in this project.")
+        c1,c2=st.columns(2)
+        if c1.button("Replace existing file",key=f"{key_prefix}_replace_v212",use_container_width=True):
+            saved=save_project_fasta(_workspace_root(),chosen,category,target.name,sequence,header=header,collision="replace")
+            st.success(f"Saved: {saved.name}")
+        if c2.button("Save as copy",key=f"{key_prefix}_copy_v212",use_container_width=True):
+            saved=save_project_fasta(_workspace_root(),chosen,category,target.name,sequence,header=header,collision="copy")
+            st.success(f"Saved: {saved.name}")
+    else:
+        if st.button("Save FASTA to CloneOne",type="primary",key=f"{key_prefix}_save_v212",use_container_width=True):
+            saved=save_project_fasta(_workspace_root(),chosen,category,target.name,sequence,header=header,collision="error")
+            st.success(f"Saved: {saved.name}")
+
+
 with st.sidebar:
-    st.session_state["project_name"]=st.text_input("Project","My cloning project")
     st.markdown(f"**CloneOne {__version__}**")
-    st.caption("A new analysis clears GOI, cloning, review, annotation and verification state and returns to Optimize GOI.")
+    projects=_available_projects()
+    if projects:
+        names=[p.name for p in projects]
+        current=_active_project_name()
+        idx=names.index(current) if current in names else 0
+        selected_project=st.selectbox("Active project",names,index=idx,key="sidebar_project_selector_v212")
+        st.session_state["active_project_name_v212"]=selected_project
+        st.session_state["project_name"]=selected_project
+    else:
+        st.caption("No CloneOne project selected.")
+    st.caption("Start new analysis clears scientific state but keeps the active project workspace.")
     st.button("Start new analysis",type="primary",use_container_width=True,on_click=_reset_all_analysis,key="start_new_analysis_v29")
-    st.markdown("1. Optimize GOI\n2. Clone your GOI\n3. Final cloned annotation & review\n4. Sequenced Vector Confirmation")
 
 if st.session_state.get("workflow_tabs") not in WORKFLOW_TABS:
     st.session_state["workflow_tabs"]=TAB_EXPRESSION
@@ -661,8 +760,8 @@ def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,la
     return cleaned,record_view
 
 
-def _sequence_input_control(label,key_prefix,default="",height=140,feature_selection=False):
-    """Paste or upload any supported sequence format, including safe .txt parsing."""
+def _sequence_input_control(label,key_prefix,default="",height=140,feature_selection=False,project_category="goi_sequences_files"):
+    """Paste, upload, or load a FASTA from the active CloneOne project."""
     mode_key=f"{key_prefix}_mode"
     text_key=f"{key_prefix}_text"
     if mode_key not in st.session_state:
@@ -671,10 +770,10 @@ def _sequence_input_control(label,key_prefix,default="",height=140,feature_selec
         st.session_state[text_key]=default or ""
     mode=_mouse_choice(
         f"{label} input method",
-        ["Paste / edit sequence","Upload sequence file"],
+        ["Paste / edit sequence","Upload sequence file","CloneOne project FASTA"],
         mode_key,
         default="Paste / edit sequence",
-        columns=2,
+        columns=3,
     )
     if mode=="Upload sequence file":
         uploaded=st.file_uploader(
@@ -683,12 +782,92 @@ def _sequence_input_control(label,key_prefix,default="",height=140,feature_selec
         )
         seq,_record=_uploaded_sequence_editor(uploaded,f"{key_prefix}_file",feature_selection=feature_selection,label=f"Imported {label} (editable)")
         return seq
+    if mode=="CloneOne project FASTA":
+        seq,_record=_project_file_editor(project_category,key_prefix,f"Select {label} from active project",feature_selection=feature_selection)
+        return seq
     return clean_sequence(st.text_area(label,height=height,key=text_key))
 
 active_workflow_tab=_workflow_nav()
 _scroll_to_top_if_requested()
 
-if active_workflow_tab==TAB_EXPRESSION:
+if active_workflow_tab==TAB_PROJECTS:
+    st.subheader("Project Directory")
+    st.caption("Create local CloneOne projects and reuse FASTA files directly across the scientific workflows. The four sequence folders are fixed and cannot be renamed.")
+
+    with st.container(border=True):
+        st.markdown("### CloneOne project repository")
+        current_root=str(_workspace_root())
+        root_value=st.text_input("Workspace directory",value=current_root,key="workspace_root_input_v212")
+        r1,r2=st.columns([1,3])
+        if r1.button("Use directory",type="primary",use_container_width=True,key="use_workspace_root_v212"):
+            try:
+                new_root=ensure_workspace(root_value)
+                st.session_state["cloneone_workspace_root_v212"]=str(new_root)
+                st.session_state["active_project_name_v212"]=""
+                st.session_state.pop("sidebar_project_selector_v212",None)
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Could not use this directory: {exc}")
+        r2.caption("Default: ~/CloneOne_projects. The repository is local to the computer running CloneOne.")
+
+    create_col,rename_col=st.columns(2,gap="large")
+    with create_col:
+        with st.container(border=True):
+            st.markdown("### Create new project")
+            new_project=st.text_input("Project name",key="new_project_name_v212",placeholder="e.g. fliC_expression_clone")
+            if st.button("Create project",type="primary",use_container_width=True,key="create_project_v212"):
+                try:
+                    info=create_project(_workspace_root(),new_project)
+                    st.session_state["active_project_name_v212"]=info.name
+                    st.session_state["project_name"]=info.name
+                    st.session_state.pop("sidebar_project_selector_v212",None)
+                    st.success(f"Project created: {info.name}")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+    with rename_col:
+        with st.container(border=True):
+            st.markdown("### Rename project")
+            active_project=_active_project_name()
+            if active_project:
+                st.caption(f"Selected project: {active_project}")
+                renamed=st.text_input("New project name",value=active_project,key="rename_project_name_v212")
+                if st.button("Rename project",use_container_width=True,key="rename_project_v212"):
+                    try:
+                        info=rename_project(_workspace_root(),active_project,renamed)
+                        st.session_state["active_project_name_v212"]=info.name
+                        st.session_state["project_name"]=info.name
+                        st.session_state.pop("sidebar_project_selector_v212",None)
+                        st.success(f"Project renamed to {info.name}")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(str(exc))
+            else:
+                st.info("Create a project first.")
+
+    active_project=_active_project_name()
+    if active_project:
+        st.markdown(f"### {active_project}")
+        st.dataframe(pd.DataFrame(project_summary(_workspace_root(),active_project)),use_container_width=True,hide_index=True)
+        st.caption("Fixed folders: goi_sequences_files, vectors_sequences_files, cloned_sequences_files, sequenced_data_files.")
+        for category in PROJECT_SUBFOLDERS:
+            files=project_list_files(_workspace_root(),active_project,category,fasta_only=False)
+            with st.expander(f"{category} · {len(files)} file(s)",expanded=False):
+                if files:
+                    st.dataframe(pd.DataFrame([
+                        {"File":f.name,"Size":f"{f.stat().st_size:,} bytes","Modified":pd.to_datetime(f.stat().st_mtime,unit="s").strftime("%Y-%m-%d %H:%M")}
+                        for f in files
+                    ]),use_container_width=True,hide_index=True)
+                else:
+                    st.caption("No files yet.")
+        with st.container(border=True):
+            st.markdown("### Save to CloneOne")
+            st.write("Generated workflow sequences can be saved as FASTA directly into the correct fixed folder. You only choose the project; CloneOne chooses the destination folder from the workflow context.")
+            st.caption("If a filename already exists, CloneOne asks whether to replace it or save a numbered copy such as fliC_optimize_goi_1.fasta.")
+    else:
+        st.info("Create a project to activate project-file inputs and Save to CloneOne outputs.")
+
+elif active_workflow_tab==TAB_EXPRESSION:
     title_left,title_mid,title_right=st.columns([1.05,4.2,1.45])
     with title_mid:
         st.markdown("<h2 style='text-align:center;margin:.15rem 0 .4rem 0;'>Optimize GOI</h2>",unsafe_allow_html=True)
@@ -711,10 +890,10 @@ if active_workflow_tab==TAB_EXPRESSION:
             st.markdown("### Input your GOI")
             expr_source=_mouse_choice(
                 "Input method",
-                ["Paste / edit sequence","Upload sequence file"],
+                ["Paste / edit sequence","Upload sequence file","CloneOne project FASTA"],
                 "expr_input_mode",
                 default="Paste / edit sequence",
-                columns=2,
+                columns=3,
             )
             if expr_source=="Upload sequence file":
                 expr_file=st.file_uploader(
@@ -725,6 +904,10 @@ if active_workflow_tab==TAB_EXPRESSION:
                 )
                 expr_input,_expr_record=_uploaded_sequence_editor(
                     expr_file,"expr_upload",feature_selection=True,label="Imported GOI (editable)"
+                )
+            elif expr_source=="CloneOne project FASTA":
+                expr_input,_expr_record=_project_file_editor(
+                    "goi_sequences_files","expr_upload","Select GOI FASTA from active project",feature_selection=True
                 )
             else:
                 expr_input=clean_sequence(
@@ -1062,6 +1245,13 @@ if active_workflow_tab==TAB_EXPRESSION:
                 on_click=_send_expression_to_inputs,
                 args=(opt.optimized,),
             )
+        _save_to_cloneone_panel(
+            opt.optimized,
+            f"{str(goi_name or 'goi')}_optimize_goi.fasta",
+            "goi_sequences_files",
+            "save_optimized_goi",
+            header=f"{str(goi_name or 'goi')}_optimized_goi",
+        )
         st.caption("The report contains DNA FASTA, protein FASTA, PDF, modification log, JSON summary and optional purification guidance.")
 
 elif active_workflow_tab==TAB_INPUTS:
@@ -1186,8 +1376,8 @@ elif active_workflow_tab==TAB_INPUTS:
             st.markdown("### Plasmid / vector")
             vector_mode=_mouse_choice(
                 "Vector input method",
-                ["Upload sequence file","Paste / edit sequence"],
-                "vector_input_mode_v23",default="Upload sequence file",columns=2,
+                ["Upload sequence file","Paste / edit sequence","CloneOne project FASTA"],
+                "vector_input_mode_v23",default="Upload sequence file",columns=3,
             )
             if vector_mode=="Upload sequence file":
                 vf=st.file_uploader(
@@ -1195,6 +1385,12 @@ elif active_workflow_tab==TAB_INPUTS:
                     help="SnapGene .dna is read as a native binary annotated plasmid. GenBank/ApE and EMBL annotations are also retained; FASTA contains sequence only.",
                 )
                 vector,vector_record=_uploaded_sequence_editor(vf,"vector_upload",feature_selection=False,label="Imported vector sequence (editable)")
+                if vector_record:
+                    vector_features=vector_record.get("features",[])
+                    topology=vector_record.get("topology","linear")
+                    st.session_state["vector_source_record_v293"]=copy.deepcopy(vector_record)
+            elif vector_mode=="CloneOne project FASTA":
+                vector,vector_record=_project_file_editor("vectors_sequences_files","vector_upload","Select vector FASTA from active project",feature_selection=False)
                 if vector_record:
                     vector_features=vector_record.get("features",[])
                     topology=vector_record.get("topology","linear")
@@ -1211,9 +1407,10 @@ elif active_workflow_tab==TAB_INPUTS:
                 st.session_state["vector_source_record_v293"]["topology"]="circular" if circular else "linear"
             vok,_=validate_dna(vector) if vector else (False,"")
             if vok:
+                vector_name=str((vector_record or {}).get("name") or "vector")
                 vector_summary={
                     "Input":"Vector",
-                    "Name":str((vector_record or {}).get("name") or "Vector"),
+                    "Name":vector_name,
                     "Length (bp)":len(vector),
                     "GC (%)":round(gc_percent(vector),1),
                     "Topology":"Circular" if circular else "Linear",
@@ -1222,6 +1419,7 @@ elif active_workflow_tab==TAB_INPUTS:
                     "Frame":"—",
                     "Annotations":len(vector_features),
                 }
+                _save_to_cloneone_panel(vector,f"{vector_name}_vector.fasta","vectors_sequences_files","save_vector_input",header=vector_name)
 
         with c2:
             st.markdown("### Insert / gene")
@@ -1229,13 +1427,15 @@ elif active_workflow_tab==TAB_INPUTS:
                 st.session_state["insert_input_mode"]="Paste / edit sequence"
             if "insert_sequence_input" not in st.session_state:
                 st.session_state["insert_sequence_input"]=st.session_state.get("expression_insert_for_cloning","")
-            insert_mode=_mouse_choice("Insert input method",["Paste / edit sequence","Upload sequence file"],"insert_input_mode",default="Paste / edit sequence",columns=2)
+            insert_mode=_mouse_choice("Insert input method",["Paste / edit sequence","Upload sequence file","CloneOne project FASTA"],"insert_input_mode",default="Paste / edit sequence",columns=3)
             if insert_mode=="Upload sequence file":
                 inf=st.file_uploader(
                     "Upload insert/gene sequence",type=SEQUENCE_UPLOAD_EXTENSIONS,key="insert_upload_v23",
                     help="FASTA/text provide sequence; GenBank/NCBI, ApE, EMBL and SnapGene .dna can also provide names and annotated features.",
                 )
                 insert_raw,_insert_record=_uploaded_sequence_editor(inf,"insert_upload",feature_selection=True,label="Imported insert sequence (editable)")
+            elif insert_mode=="CloneOne project FASTA":
+                insert_raw,_insert_record=_project_file_editor("goi_sequences_files","insert_upload","Select GOI/insert FASTA from active project",feature_selection=True)
             else:
                 insert_raw=clean_sequence(st.text_area("Insert / gene DNA",height=180,key="insert_sequence_input"))
 
@@ -1260,6 +1460,8 @@ elif active_workflow_tab==TAB_INPUTS:
             iok=raw_iok and bool(str(insert_name or "").strip())
             if insert_raw and raw_iok and not str(insert_name or "").strip():
                 st.warning("Enter a GOI/insert name before creating the clone.")
+            if raw_iok and str(insert_name or "").strip():
+                _save_to_cloneone_panel(insert_raw,f"{str(insert_name)}_goi.fasta","goi_sequences_files","save_insert_input",header=str(insert_name))
             if raw_iok:
                 boundary=None
                 if all(base in "ACGT" for base in insert_raw):
@@ -1460,6 +1662,13 @@ elif active_workflow_tab==TAB_INPUTS:
                             a,b=st.columns(2)
                             a.download_button("Download prepared GOI (.fasta)",f">{project}_prepared_GOI\n{prepared}\n",f"{project}_prepared_GOI.fasta","text/plain",use_container_width=True,key="download_prepared_fasta_v28")
                             b.download_button("Download prepared GOI (.txt)",prepared+"\n",f"{project}_prepared_GOI.txt","text/plain",use_container_width=True,key="download_prepared_txt_v28")
+                            _save_to_cloneone_panel(
+                                prepared,
+                                f"{str(st.session_state.get('insert_name_v293') or 'goi')}_prepared_goi.fasta",
+                                "goi_sequences_files",
+                                "save_prepared_goi",
+                                header=f"{str(st.session_state.get('insert_name_v293') or 'goi')}_prepared_goi",
+                            )
                             if second and second.valid:
                                 st.button("Continue → Digested sequences",type="primary",use_container_width=True,on_click=_set_restriction_step,args=(steps[2],),key="restriction_step2_next_v28")
 
@@ -1591,6 +1800,13 @@ elif active_workflow_tab==TAB_INPUTS:
                         a,b=st.columns(2)
                         a.download_button("Download cloned vector (.fasta)",f">{project}_rough_cloned_vector\n{new.sequence}\n",f"{project}_rough_cloned_vector.fasta","text/plain",use_container_width=True,key="download_ligation_fasta_v28")
                         b.download_button("Download cloned vector (.txt)",new.sequence+"\n",f"{project}_rough_cloned_vector.txt","text/plain",use_container_width=True,key="download_ligation_txt_v28")
+                        _save_to_cloneone_panel(
+                            new.sequence,
+                            f"{str(st.session_state.get('insert_name_v293') or project)}_cloned_vector.fasta",
+                            "cloned_sequences_files",
+                            "save_restriction_clone",
+                            header=f"{str(st.session_state.get('insert_name_v293') or project)}_cloned_vector",
+                        )
                         st.success("Recommended next step: annotate and verify the rough ligated construct in Final Cloned Annotation and Review.")
                         st.button("Recommended → Final Cloned Annotation and Review",type="primary",use_container_width=True,on_click=_send_current_clone_to_final_review,key="restriction_to_final_v28")
 
@@ -1678,6 +1894,7 @@ elif active_workflow_tab==TAB_CONSTRUCT:
     if incoming is not None:
         source_options.append("Imported clone vector")
     source_options.append("Upload or paste plasmid / clone")
+    source_options.append("CloneOne project FASTA")
     source_mode=_mouse_choice(
         "Cloned vector input",source_options,"review_source_mode_v292",
         default=source_options[0],columns=min(2,len(source_options)),
@@ -1688,28 +1905,35 @@ elif active_workflow_tab==TAB_CONSTRUCT:
         if not loaded or (loaded.metadata or {}).get("review_source")!="newly_cloned_ligated_vector":
             st.button("Load imported clone vector",type="primary",use_container_width=True,on_click=_load_newly_cloned_vector_into_review,key="load_new_clone_review_v292")
     else:
-        input_mode=_mouse_choice("Sequence input",["Upload sequence file","Paste DNA sequence"],"review_input_mode_v29",default="Upload sequence file",columns=2)
         loaded_record=None; loaded_seq=""
-        if input_mode=="Upload sequence file":
-            review_upload=st.file_uploader(
-                "Upload plasmid or cloned sequence",
-                type=SEQUENCE_UPLOAD_EXTENSIONS,
-                key="review_upload_v29",
-                help="FASTA, TXT/SEQ, GenBank/ApE, EMBL and native SnapGene .dna are supported.",
+        if source_mode=="CloneOne project FASTA":
+            project_source=_mouse_choice(
+                "Project sequence source",["Cloned sequence","Vector sequence"],"review_project_category_v212",default="Cloned sequence",columns=2
             )
-            loaded_seq,loaded_record=_uploaded_sequence_editor(
-                review_upload,"review_source_file_v29",feature_selection=False,label="Imported plasmid / clone sequence"
-            )
+            category="cloned_sequences_files" if project_source=="Cloned sequence" else "vectors_sequences_files"
+            loaded_seq,loaded_record=_project_file_editor(category,"review_source_file_v29","Select FASTA from active project",feature_selection=False)
         else:
-            pasted=st.text_area("Paste DNA sequence",height=180,key="review_paste_v29",placeholder="ATGC...")
-            loaded_seq="".join((pasted or "").split()).upper()
-            topology_choice=_mouse_choice("Topology",["Circular","Linear"],"review_paste_topology_v29",default="Circular",columns=2)
-            if loaded_seq:
-                loaded_record={
-                    "name":"pasted_sequence","sequence":loaded_seq,"features":[],
-                    "topology":"circular" if topology_choice=="Circular" else "linear",
-                    "format":"Pasted DNA","source_filename":"",
-                }
+            input_mode=_mouse_choice("Sequence input",["Upload sequence file","Paste DNA sequence"],"review_input_mode_v29",default="Upload sequence file",columns=2)
+            if input_mode=="Upload sequence file":
+                review_upload=st.file_uploader(
+                    "Upload plasmid or cloned sequence",
+                    type=SEQUENCE_UPLOAD_EXTENSIONS,
+                    key="review_upload_v29",
+                    help="FASTA, TXT/SEQ, GenBank/ApE, EMBL and native SnapGene .dna are supported.",
+                )
+                loaded_seq,loaded_record=_uploaded_sequence_editor(
+                    review_upload,"review_source_file_v29",feature_selection=False,label="Imported plasmid / clone sequence"
+                )
+            else:
+                pasted=st.text_area("Paste DNA sequence",height=180,key="review_paste_v29",placeholder="ATGC...")
+                loaded_seq="".join((pasted or "").split()).upper()
+                topology_choice=_mouse_choice("Topology",["Circular","Linear"],"review_paste_topology_v29",default="Circular",columns=2)
+                if loaded_seq:
+                    loaded_record={
+                        "name":"pasted_sequence","sequence":loaded_seq,"features":[],
+                        "topology":"circular" if topology_choice=="Circular" else "linear",
+                        "format":"Pasted DNA","source_filename":"",
+                    }
         if loaded_seq and loaded_record:
             try:
                 normalize_strict_dna(loaded_seq)
@@ -1991,6 +2215,13 @@ elif active_workflow_tab==TAB_CONSTRUCT:
         f2.download_button("DNA TXT",seq+"\n",f"{project}_final.txt","text/plain",use_container_width=True,key="review_final_txt_v29")
         f3.download_button("GenBank",gb,f"{project}_final.gb","text/plain",use_container_width=True,key="review_final_gb_v29")
         f4.download_button("6-frame protein FASTA",protein_fasta,f"{project}_six_frame_translation.fasta","text/plain",use_container_width=True,key="review_final_protein_v29")
+        _save_to_cloneone_panel(
+            seq,
+            f"{project}_final_reviewed_vector.fasta",
+            "cloned_sequences_files",
+            "save_final_reviewed_vector",
+            header=f"{project}_final_reviewed_vector",
+        )
         st.button("Continue → Sequenced Vector Confirmation",type="primary",use_container_width=True,on_click=_send_review_to_verification,key="review_to_verification_v29")
 
 
@@ -2002,12 +2233,26 @@ elif active_workflow_tab==TAB_VERIFICATION:
     if not expected or not cr:
         st.markdown("### Expected cloned-vector reference")
         st.info("Transfer the finalized annotated vector from Final Cloned Annotation and Review, or upload an annotated cloned-vector file here.")
-        reference_file=st.file_uploader(
-            "Upload expected annotated cloned vector",
-            type=SEQUENCE_UPLOAD_EXTENSIONS,
-            key="confirmation_reference_upload_v211",
-            help="GenBank or SnapGene is preferred because feature metadata can identify the GOI and vector backbone.",
+        reference_source=_mouse_choice(
+            "Reference input",["Upload annotated vector","CloneOne project FASTA"],"confirmation_reference_source_v212",default="Upload annotated vector",columns=2
         )
+        reference_file=None
+        if reference_source=="Upload annotated vector":
+            reference_file=st.file_uploader(
+                "Upload expected annotated cloned vector",
+                type=SEQUENCE_UPLOAD_EXTENSIONS,
+                key="confirmation_reference_upload_v211",
+                help="GenBank or SnapGene is preferred because feature metadata can identify the GOI and vector backbone.",
+            )
+        else:
+            project=_active_project_name()
+            files=project_list_files(_workspace_root(),project,"cloned_sequences_files",fasta_only=True) if project else []
+            if files:
+                ridx=st.selectbox("Select cloned-vector FASTA from active project",range(len(files)),format_func=lambda i:files[i].name,key="confirmation_reference_project_file_v212")
+                reference_file=project_upload_like(files[int(ridx)])
+                st.caption("Project FASTA provides sequence only. GOI/backbone metadata is available only when carried in the active CloneOne session or supplied by an annotated source file.")
+            else:
+                st.info("No cloned-sequence FASTA files are available in the active project.")
         reference_records=[]
         if reference_file is not None:
             try:
@@ -2539,12 +2784,25 @@ elif active_workflow_tab==TAB_VERIFICATION:
             st.dataframe(pd.DataFrame(ref_rows),use_container_width=True,hide_index=True)
 
             st.markdown("### Sequenced vector input")
-            assembly_file=st.file_uploader(
-                "Upload whole-plasmid sequencing / assembled vector",
-                type=SEQUENCE_UPLOAD_EXTENSIONS,
-                key="assembly_upload_v211",
-                help="Accepted: FASTA, TXT/SEQ, GenBank/ApE, EMBL and native SnapGene .dna.",
+            assembly_source=_mouse_choice(
+                "Sequenced-vector source",["Upload sequence file","CloneOne project FASTA"],"assembly_source_v212",default="Upload sequence file",columns=2
             )
+            assembly_file=None
+            if assembly_source=="Upload sequence file":
+                assembly_file=st.file_uploader(
+                    "Upload whole-plasmid sequencing / assembled vector",
+                    type=SEQUENCE_UPLOAD_EXTENSIONS,
+                    key="assembly_upload_v211",
+                    help="Accepted: FASTA, TXT/SEQ, GenBank/ApE, EMBL and native SnapGene .dna.",
+                )
+            else:
+                project=_active_project_name()
+                files=project_list_files(_workspace_root(),project,"sequenced_data_files",fasta_only=True) if project else []
+                if files:
+                    qidx=st.selectbox("Select sequenced-vector FASTA from active project",range(len(files)),format_func=lambda i:files[i].name,key="assembly_project_file_v212")
+                    assembly_file=project_upload_like(files[int(qidx)])
+                else:
+                    st.info("No FASTA files are stored in sequenced_data_files for the active project.")
             assembly_records=[]
             if assembly_file is not None:
                 try:
@@ -2666,6 +2924,13 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     type="primary",
                     use_container_width=True,
                     key="assembly_confirmation_zip_v211",
+                )
+                _save_to_cloneone_panel(
+                    aligned_query,
+                    f"{query_name}_sequenced_vector.fasta",
+                    "sequenced_data_files",
+                    "save_confirmed_sequenced_vector",
+                    header=f"{query_name}_sequenced_vector",
                 )
                 st.caption("ZIP contents: visual comparison PNG/PDF, line-by-line alignment PDF, confirmation summary CSV, variants CSV, metadata JSON, and expected/sequenced FASTA files.")
 
