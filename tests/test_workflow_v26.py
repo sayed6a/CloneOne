@@ -36,7 +36,7 @@ def test_terminal_cloning_annealing_regions_can_move_away_from_20_nt():
 def test_workflow_has_four_main_tabs_and_primer_views_live_in_final_review():
     root=Path(__file__).resolve().parents[1]
     source=(root/"cloneone"/"ui"/"workbench.py").read_text()
-    assert 'TAB_CONSTRUCT="Final Cloned Vector Review"' in source
+    assert 'TAB_CONSTRUCT="Final Cloned Annotation and Review"' in source
     assert 'WORKFLOW_TABS=[TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION]' in source
     assert 'TAB_CLONING=' not in source
     assert '"Optimized cloning primers","Clone detection primers","Sequencing primers","PCR annealing temperature"' in source

@@ -15,18 +15,20 @@ from sequence_utils import (
     parse_fasta_upload,parse_genbank_bytes,parse_sequence_upload,
     extract_feature_sequence,coding_boundary_summary,remove_terminal_stop_codon,SEQUENCE_UPLOAD_EXTENSIONS,make_genbank
 )
-from enzyme_data import ENZYMES,TYPE_IIS
-from restriction_tools import site_summary, restriction_sites, cut_positions
+from enzyme_data import ENZYMES,TYPE_IIS,conventional_site_addition_names
+from restriction_tools import site_summary, restriction_sites, cut_positions, commercial_site_scan
 from primer_tools import (
     default_annealing_primers, optimize_terminal_annealing_primers, build_cloning_primer, primer_metrics, suggest_ladder,
     validate_ladder, primer_annealing_guidance, design_detection_primers,
     design_sanger_primers, primer_rows_for_export, build_primer_excel,
 )
 from pcr_tools import simulate_pcr
-from cloning_tools import restriction_construct,gibson_design,homology_design,golden_gate_design,edit_replace
+from cloning_tools import ConstructResult, restriction_construct,gibson_design,homology_design,golden_gate_design,edit_replace
 from cloning_workflow_tools import (
     validate_restriction_plan, prepare_insert_with_restriction_sites,
-    digest_restriction_plan, ligate_restriction_plan, design_recombination_construct,
+    verify_prepared_restriction_plan, digest_restriction_plan,
+    ligate_selected_restriction_fragment, selected_fragment_ligation_check,
+    restriction_digest_svg, design_recombination_construct,
 )
 from golden_gate_tools import validate_overhangs,internal_sites
 from sanger_tools import (
@@ -50,32 +52,94 @@ from expression_tools import HOSTS, PREFERRED, optimize_cds, optimize_disfavored
 from expression_architecture import DONOR_GROUPS, EXPRESSION_HOSTS, COMPONENT_LIBRARY, donor_expression_transition, component_options_for_host, resolve_component, design_expression_construct
 from expression_report import build_expression_package
 from expression_visualization import legend_html, final_construct_html, full_design_change_table_rows
+from final_review_tools import (
+    FRAME_LABELS, annotated_plasmid_pdf, annotated_plasmid_raster, annotated_plasmid_svg,
+    apply_review_edit, codon_protein_rows, construct_from_record, merge_features, normalize_strict_dna,
+    prokka_available, run_prokka, six_frame_translations,
+)
 
 st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout="wide")
 st.markdown(cloneone_logo_svg(), unsafe_allow_html=True)
 st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning and verification workbench.")
 
-with st.sidebar:
-    st.session_state["project_name"]=st.text_input("Project","My cloning project")
-    st.markdown(f"**CloneOne {__version__}**")
-    st.markdown("1. Multiple Sanger reads\n2. AB1 chromatograms\n3. Clone-level consensus\n4. Whole-plasmid assembly\n5. Raw FASTQ advanced")
-    if st.button("Clear construct"):
-        for k in list(st.session_state.keys()):
-            if k.startswith(("construct","original","history","expected","sanger","assembly")):
-                st.session_state.pop(k,None)
-        st.rerun()
-
-TAB_EXPRESSION="Expression Design"
-TAB_INPUTS="Construct & Expression Vector/Plasmid"
-TAB_CONSTRUCT="Final Cloned Vector Review"
+TAB_EXPRESSION="Optimize GOI"
+TAB_INPUTS="Clone your GOI"
+TAB_CONSTRUCT="Final Cloned Annotation and Review"
 TAB_VERIFICATION="Verification & Report"
 WORKFLOW_TABS=[TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION]
 
-if st.session_state.get("workflow_tabs") not in WORKFLOW_TABS:
+
+def _clear_state(prefixes=(), exact=()):
+    for key in list(st.session_state.keys()):
+        if key in exact or any(str(key).startswith(prefix) for prefix in prefixes):
+            st.session_state.pop(key,None)
+
+
+def _reset_all_analysis():
+    """Start a genuinely new analysis without carrying scientific state forward."""
+    keep={"project_name":st.session_state.get("project_name","My cloning project")}
+    for key in list(st.session_state.keys()):
+        if key != "project_name":
+            st.session_state.pop(key,None)
+    st.session_state.update(keep)
     st.session_state["workflow_tabs"]=TAB_EXPRESSION
+
+
+def _reset_clone_tab():
+    _clear_state(
+        prefixes=(
+            "vector_","insert_","cloning_","restriction_","gibson_","gg_","recombination_",
+            "homology_","targeting_","prepared_","selected_vector_","primers","detection_","sequencing_",
+            "construct_edit_","construct_last_","review_","sanger","assembly","clone_","ab1_","mutation_",
+        ),
+        exact=("construct","original_construct","history","expected","cloning_method"),
+    )
+    # Preserve the optimized GOI transfer, if one exists, as the natural fresh input.
+    if st.session_state.get("expression_insert_for_cloning"):
+        st.session_state["insert_sequence_input"]=st.session_state["expression_insert_for_cloning"]
+        st.session_state["insert_input_mode"]="Paste / edit sequence"
+
+
+def _reset_final_review():
+    _clear_state(
+        prefixes=("review_","construct_edit_","construct_last_","sanger","assembly","clone_","ab1_","mutation_"),
+        exact=("expected",),
+    )
+
+
+def _reset_verification():
+    _clear_state(prefixes=("sanger","assembly","clone_","ab1_","verification_","mutation_"))
+
 
 def _go_to_workflow_tab(label):
     st.session_state["workflow_tabs"]=label
+
+
+def _set_restriction_step(label):
+    st.session_state["restriction_step_v28"]=label
+
+
+def _invalidate_restriction_ligation_handoff():
+    st.session_state.pop("restriction_ligation_input_v281",None)
+    st.session_state.pop("restriction_ligation_v28",None)
+
+
+def _confirm_digest_for_ligation(next_step):
+    digest=st.session_state.get("restriction_digest_v28")
+    selected=st.session_state.get("selected_vector_fragment_v28")
+    if not digest or not getattr(digest,"success",False) or not selected:
+        return
+    ok,_=selected_fragment_ligation_check(digest,selected)
+    if not ok:
+        return
+    st.session_state["restriction_ligation_input_v281"]={
+        "digest":digest,
+        "fragment_id":selected,
+        "plan_signature":st.session_state.get("restriction_plan_sig_v28",""),
+    }
+    st.session_state.pop("restriction_ligation_v28",None)
+    st.session_state["restriction_step_v28"]=next_step
+
 
 def _send_expression_to_inputs(sequence):
     st.session_state["expression_insert_for_cloning"]=sequence
@@ -83,19 +147,65 @@ def _send_expression_to_inputs(sequence):
     st.session_state["insert_input_mode"]="Paste / edit sequence"
     st.session_state["workflow_tabs"]=TAB_INPUTS
 
-def _send_recombination_to_restriction(sequence):
-    """Transfer a joined targeting construct before the next widget render.
 
-    Streamlit forbids assigning to a widget-backed Session State key after that
-    widget has been instantiated in the same script run.  This function is used
-    as a button callback, so the state update happens before the subsequent rerun
-    recreates the cloning-method radio widget.
-    """
+def _send_recombination_to_restriction(sequence):
     st.session_state["insert_sequence_input"]=sequence
     st.session_state["insert_input_mode"]="Paste / edit sequence"
     st.session_state["cloning_method_v27"]="Restriction cloning"
     st.session_state["cloning_method"]="Restriction cloning"
     st.session_state["workflow_tabs"]=TAB_INPUTS
+
+
+def _load_previous_clone_into_review():
+    src=st.session_state.get("construct")
+    if not src:
+        return
+    review=copy.deepcopy(src)
+    review.metadata=dict(review.metadata or {})
+    review.metadata["review_source"]="previous_cloning_result"
+    st.session_state["review_construct_v29"]=review
+    st.session_state["review_original_v29"]=copy.deepcopy(review)
+    st.session_state["review_history_v29"]=[]
+    st.session_state["review_circular_v29"]=bool(st.session_state.get("cloning_circular",True))
+    st.session_state["review_translation_snapshot_v29"]=review.sequence
+    st.session_state["review_six_frames_v29"]=six_frame_translations(review.sequence)
+    st.session_state["review_translation_stale_v29"]=False
+    st.session_state["review_annotation_stale_v29"]=False
+
+
+def _load_uploaded_record_into_review(record, sequence):
+    review=construct_from_record(record,sequence)
+    if not review.success:
+        return
+    st.session_state["review_construct_v29"]=review
+    st.session_state["review_original_v29"]=copy.deepcopy(review)
+    st.session_state["review_history_v29"]=[]
+    st.session_state["review_circular_v29"]=str(record.get("topology","linear")).lower()=="circular"
+    st.session_state["review_translation_snapshot_v29"]=review.sequence
+    st.session_state["review_six_frames_v29"]=six_frame_translations(review.sequence)
+    st.session_state["review_translation_stale_v29"]=False
+    st.session_state["review_annotation_stale_v29"]=False
+
+
+def _send_review_to_verification():
+    review=st.session_state.get("review_construct_v29")
+    if not review:
+        return
+    st.session_state["construct"]=copy.deepcopy(review)
+    st.session_state["expected"]=review.sequence
+    st.session_state["cloning_circular"]=bool(st.session_state.get("review_circular_v29",True))
+    st.session_state["workflow_tabs"]=TAB_VERIFICATION
+
+
+with st.sidebar:
+    st.session_state["project_name"]=st.text_input("Project","My cloning project")
+    st.markdown(f"**CloneOne {__version__}**")
+    st.caption("A new analysis clears GOI, cloning, review, annotation and verification state and returns to Optimize GOI.")
+    st.button("Start new analysis",type="primary",use_container_width=True,on_click=_reset_all_analysis,key="start_new_analysis_v29")
+    st.markdown("1. Optimize GOI\n2. Clone your GOI\n3. Final annotation & review\n4. Verification & report")
+
+if st.session_state.get("workflow_tabs") not in WORKFLOW_TABS:
+    st.session_state["workflow_tabs"]=TAB_EXPRESSION
 
 def _primer_anatomy_html(ladder, enzyme_name, site, frame_bases, annealing):
     parts = [
@@ -196,6 +306,8 @@ def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,la
     )
     if record.get("description"):
         st.caption(record["description"])
+    if record.get("parse_warning"):
+        st.warning(record["parse_warning"])
 
     snapgene_meta=record.get("snapgene") or {}
     if snapgene_meta.get("native_binary"):
@@ -260,6 +372,28 @@ def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,la
         st.warning("The sequence was edited after importing an annotated file. Source feature coordinates may no longer match the edited sequence.")
     return cleaned,record_view
 
+
+def _sequence_input_control(label,key_prefix,default="",height=140,feature_selection=False):
+    """Paste or upload any supported sequence format, including safe .txt parsing."""
+    mode_key=f"{key_prefix}_mode"
+    text_key=f"{key_prefix}_text"
+    if mode_key not in st.session_state:
+        st.session_state[mode_key]="Paste / edit sequence"
+    if text_key not in st.session_state:
+        st.session_state[text_key]=default or ""
+    mode=st.radio(
+        f"{label} input method",["Paste / edit sequence","Upload sequence file"],
+        horizontal=True,key=mode_key,
+    )
+    if mode=="Upload sequence file":
+        uploaded=st.file_uploader(
+            f"Upload {label}",type=SEQUENCE_UPLOAD_EXTENSIONS,key=f"{key_prefix}_upload",
+            help="Supported: FASTA, .txt/.seq, GenBank/ApE, EMBL and native SnapGene .dna. Mixed-text .txt files are parsed conservatively and non-sequence prose is ignored with a warning.",
+        )
+        seq,_record=_uploaded_sequence_editor(uploaded,f"{key_prefix}_file",feature_selection=feature_selection,label=f"Imported {label} (editable)")
+        return seq
+    return clean_sequence(st.text_area(label,height=height,key=text_key))
+
 te,t1,t2,t3=st.tabs(
     WORKFLOW_TABS,
     key="workflow_tabs",
@@ -267,11 +401,13 @@ te,t1,t2,t3=st.tabs(
 )
 
 with te:
-    st.subheader("Expression Construct Optimization")
-    st.caption("Choose the expression design first. CloneOne then builds and optimizes the final coding sequence in one step.")
+    reset_a,head_a=st.columns([1,5])
+    reset_a.button("Reset Optimize GOI",use_container_width=True,on_click=_reset_all_analysis,key="reset_optimize_goi_v29")
+    st.subheader("GOI Optimization for Expression")
+    st.caption("Input your GOI, select donor/expression hosts, add expression components, and optimize codons for the selected expression host.")
 
     # ------------------------------ INPUT ------------------------------
-    st.markdown("## Input")
+    st.markdown("## Input your GOI")
     top1,top2=st.columns([1.3,1])
     with top1:
         expr_source=st.radio(
@@ -293,14 +429,15 @@ with te:
         else:
             expr_input=clean_sequence(
                 st.text_area(
-                    "Target coding sequence (CDS)",
+                    "Input your GOI",
                     height=180,
                     key="expr_cds",
                     placeholder="Paste DNA sequence or FASTA content here...",
                 )
             )
     with top2:
-        donor_group=st.selectbox("Gene donor",DONOR_GROUPS,key="donor_group")
+        st.markdown("### Select Hosts")
+        donor_group=st.selectbox("GOI donor host",DONOR_GROUPS,key="donor_group")
         expression_host=st.selectbox("Expression host",list(EXPRESSION_HOSTS.keys()),key="expr_host_v22")
         transition=donor_expression_transition(donor_group,expression_host)
         st.info(transition["explanation"])
@@ -341,7 +478,7 @@ with te:
             st.caption("Terminal stop detected." if native_stop_present else "No terminal stop codon detected in the target CDS.")
 
     st.divider()
-    st.markdown("### Tags and expression components")
+    st.markdown("### Add Tags")
 
     host_pref_name = expression_host if expression_host in PREFERRED else (
         "E. coli BL21(DE3)" if EXPRESSION_HOSTS[expression_host]["group"]=="Bacterium"
@@ -385,7 +522,7 @@ with te:
     )
 
     st.divider()
-    st.markdown("### Codon optimization")
+    st.markdown("### Optimized Codons")
     if transition["five_prime_required"]:
         five_prime_enabled=st.checkbox(
             "Adapt the early coding region for the expression host",
@@ -574,7 +711,7 @@ with te:
             )
         with a_next:
             st.button(
-                "Send optimized CDS → Construct & Expression Vector/Plasmid",
+                "Send optimized GOI → Clone your GOI",
                 key="send_v23",
                 type="primary",
                 use_container_width=True,
@@ -584,7 +721,9 @@ with te:
         st.caption("The ZIP contains DNA FASTA, protein FASTA, PDF, modification log, JSON summary, and optional purification guidance.")
 
 with t1:
-    st.subheader("Construct & Expression Vector/Plasmid")
+    reset_b,head_b=st.columns([1,5])
+    reset_b.button("Reset Clone your GOI",use_container_width=True,on_click=_reset_clone_tab,key="reset_clone_goi_v29")
+    st.subheader("GOI Cloning and Assembly")
     st.caption("Choose the cloning/assembly strategy first. CloneOne then asks only for the inputs that method actually requires and exposes the molecular intermediates step by step.")
 
     method=st.radio(
@@ -594,6 +733,7 @@ with t1:
         key="cloning_method_v27",
     )
     st.session_state["cloning_method"]=method
+    st.markdown(f"### {method} workflow")
 
     # Homology/recombination is intentionally independent of plasmid input.
     if method=="Homology / recombination":
@@ -602,20 +742,18 @@ with t1:
         with rt1:
             a,b=st.columns(2)
             with a:
-                left_arm=clean_sequence(st.text_area("Left homology arm",height=150,key="left_homology_arm_v27"))
+                left_arm=_sequence_input_control("Left homology arm","left_homology_arm_v28",height=150)
                 if left_arm:
                     st.caption(f"Left arm: {len(left_arm):,} bp")
             with b:
-                right_arm=clean_sequence(st.text_area("Right homology arm",height=150,key="right_homology_arm_v27"))
+                right_arm=_sequence_input_control("Right homology arm","right_homology_arm_v28",height=150)
                 if right_arm:
                     st.caption(f"Right arm: {len(right_arm):,} bp")
 
-            if "recomb_payload_v27" not in st.session_state:
-                st.session_state["recomb_payload_v27"]=st.session_state.get("expression_insert_for_cloning","")
-            payload=clean_sequence(st.text_area(
-                "Payload / insert sequence (optional)",height=150,key="recomb_payload_v27",
-                help="Sequence to place between the homology arms. Leave empty for a marker-only targeting cassette.",
-            ))
+            payload=_sequence_input_control(
+                "Payload / insert sequence (optional)","recomb_payload_v28",
+                default=st.session_state.get("expression_insert_for_cloning",""),height=150,feature_selection=True,
+            )
 
             selection_mode=st.radio(
                 "Selection design",["Markerless","Include selection marker"],horizontal=True,key="selection_mode_v27"
@@ -628,8 +766,8 @@ with t1:
                     ["Kanamycin resistance","Ampicillin resistance","Chloramphenicol resistance","Other marker"],
                     key="selection_marker_label_v27",
                 )
-                st.caption("CloneOne does not substitute a generic resistance-gene sequence from the marker name. Paste the exact cassette sequence you intend to use, including any required regulatory/FRT elements for your system.")
-                marker_seq=clean_sequence(st.text_area("Selection-marker DNA sequence",height=150,key="selection_marker_sequence_v27"))
+                st.caption("CloneOne does not substitute a generic resistance-gene sequence from the marker name. Provide the exact cassette sequence you intend to use, including any required regulatory/FRT elements for your system.")
+                marker_seq=_sequence_input_control("Selection-marker DNA sequence","selection_marker_sequence_v28",height=150)
 
             overlap_len=st.slider(
                 "Adjacent-fragment overlap/tail length for SOE-PCR primer design",
@@ -781,142 +919,270 @@ with t1:
             st.info("Add a valid vector and insert to configure this cloning strategy.")
         elif method=="Restriction cloning":
             st.markdown("## Restriction-cloning workflow")
-            st.caption("CloneOne now separates recognition-site validation, preparation of a new site-added insert, digestion, and ligation so each molecular intermediate can be reviewed before the final cloned-vector view.")
-            rs1,rs2,rs3,rs4=st.tabs(["1 · Strategy & sites","2 · Prepared insert","3 · Digested sequences","4 · Ligation & clone"])
+            st.caption("Commercial-site detection is powered by Biopython/REBASE. CloneOne performs two restriction-site checks: first on the original vector/GOI, then again after the terminal sites are added to the new GOI before digestion is allowed.")
 
-            with rs1:
-                digest_mode_label=st.radio("Restriction-cloning mode",["Double enzyme — directional","Single enzyme — non-directional"],horizontal=True,key="restriction_mode_v27")
-                digest_mode="double" if digest_mode_label.startswith("Double") else "single"
-                names=list(ENZYMES)
-                if digest_mode=="double":
-                    a,b=st.columns(2)
-                    left=a.selectbox("5′ restriction enzyme",names,index=names.index("NcoI"),key="left_enzyme_v27")
-                    right=b.selectbox("3′ restriction enzyme",names,index=names.index("XhoI"),key="right_enzyme_v27")
-                else:
-                    left=st.selectbox("Restriction enzyme used at both insert ends",names,index=names.index("NdeI"),key="single_enzyme_v27")
-                    right=left
+            steps=["1 · Strategy & sites","2 · Prepared insert","3 · Digested sequences","4 · Ligation & clone"]
+            if st.session_state.get("restriction_step_v28") not in steps:
+                st.session_state["restriction_step_v28"]=steps[0]
+            nav_col,body_col=st.columns([1.15,4.85],gap="large")
+            with nav_col:
+                st.markdown("#### Workflow")
+                restriction_step=st.radio("Restriction-cloning steps",steps,key="restriction_step_v28",label_visibility="collapsed")
+                st.caption("Each generated intermediate appears inline at the bottom of its workflow step, with download and next-step controls.")
 
-                check=validate_restriction_plan(vector,insert,left,right,digest_mode,circular)
-                st.dataframe(pd.DataFrame([
-                    {"Molecule":"Vector","Enzyme":e,"Site":ENZYMES[e]["site"],"Count":check.vector_counts.get(e,0),"Interpretation":"must be exactly 1"}
-                    for e in dict.fromkeys([left,right])
-                ]+[
-                    {"Molecule":"Original insert","Enzyme":e,"Site":ENZYMES[e]["site"],"Count":check.insert_counts.get(e,0),"Interpretation":"must be 0 internally; terminal sites are added next"}
-                    for e in dict.fromkeys([left,right])
-                ]),use_container_width=True,hide_index=True)
-                for msg in check.errors:
-                    st.error(msg)
-                for msg in check.warnings:
-                    st.warning(msg)
-                if check.valid:
-                    st.success("Selected vector restriction site(s) are unique and the unmodified insert has no internal copies of those sites.")
-                    st.caption("The insert does not need to contain the selected terminal sites beforehand; the next step explicitly adds them to create a new prepared-insert sequence.")
+            with body_col:
+                if restriction_step==steps[0]:
+                    st.markdown("### Strategy & restriction sites")
+                    digest_mode_label=st.radio("Restriction-cloning mode",["Double enzyme — directional","Single enzyme — non-directional"],horizontal=True,key="restriction_mode_v28")
+                    digest_mode="double" if digest_mode_label.startswith("Double") else "single"
+                    names=conventional_site_addition_names()
+                    st.caption(f"CloneOne scans against {len(ENZYMES):,} commercially listed enzymes from the installed Biopython/REBASE registry. {len(names):,} enzymes currently meet CloneOne's automatic conventional terminal-site-addition rules; other commercial cutters remain visible in the detection tables.")
+                    if digest_mode=="double":
+                        a,b=st.columns(2)
+                        left=a.selectbox("5′ restriction enzyme",names,index=names.index("NcoI") if "NcoI" in names else 0,key="left_enzyme_v28")
+                        right=b.selectbox("3′ restriction enzyme",names,index=names.index("XhoI") if "XhoI" in names else min(1,len(names)-1),key="right_enzyme_v28")
+                    else:
+                        left=st.selectbox("Restriction enzyme used at both GOI ends",names,index=names.index("NdeI") if "NdeI" in names else 0,key="single_enzyme_v28")
+                        right=left
 
-                plan_sig=hashlib.sha256((vector+"|"+insert+"|"+digest_mode+"|"+left+"|"+right+"|"+str(circular)).encode()).hexdigest()
-                if st.session_state.get("restriction_plan_sig_v27") not in (None,plan_sig):
-                    for k in ["prepared_insert_v27","restriction_digest_v27"]:
-                        st.session_state.pop(k,None)
-                st.session_state["restriction_plan_sig_v27"]=plan_sig
-                st.session_state["restriction_plan_v27"]={"mode":digest_mode,"left":left,"right":right,"valid":check.valid,"signature":plan_sig}
+                    selected=list(dict.fromkeys([left,right]))
+                    selected_rows=[]
+                    for e in selected:
+                        meta=ENZYMES[e]
+                        selected_rows.append({
+                            "Enzyme":e,"Recognition site":meta["site"],"Cut":meta["elucidate"],
+                            "End type":meta["end_type"],"Overhang":meta["overhang"] or ("blunt" if meta["end_type"]=="blunt" else "sequence-dependent"),
+                        })
+                    st.dataframe(pd.DataFrame(selected_rows),use_container_width=True,hide_index=True)
 
-            with rs2:
-                plan=st.session_state.get("restriction_plan_v27",{})
-                if not plan.get("valid"):
-                    st.info("Choose a valid restriction-site plan in step 1 first.")
-                else:
-                    left=plan["left"];right=plan["right"];digest_mode=plan["mode"]
-                    st.markdown("#### Create a new insert sequence with terminal restriction sites")
-                    st.caption("This step represents the engineered insert at the recognition-site level. Primer ladders/clamps remain primer-only additions and are tracked separately.")
-                    if st.button("Add selected restriction site(s) to insert",type="primary",key="prepare_insert_sites_v27"):
-                        prepared=prepare_insert_with_restriction_sites(insert,left,right,digest_mode)
-                        st.session_state["prepared_insert_v27"]=prepared
+                    check=validate_restriction_plan(vector,insert,left,right,digest_mode,circular)
+                    st.markdown("#### First verification — original vector and GOI")
+                    st.dataframe(pd.DataFrame([
+                        {"Molecule":"Vector","Enzyme":e,"Site":ENZYMES[e]["site"],"Count":check.vector_counts.get(e,0),"Required":"exactly 1"}
+                        for e in selected
+                    ]+[
+                        {"Molecule":"Original GOI","Enzyme":e,"Site":ENZYMES[e]["site"],"Count":check.insert_counts.get(e,0),"Required":"0 internal sites"}
+                        for e in selected
+                    ]),use_container_width=True,hide_index=True)
+                    for msg in check.errors: st.error(msg)
+                    for msg in check.warnings: st.warning(msg)
+                    if check.valid:
+                        st.success("First verification passed. The selected vector sites are unique and the original GOI has no internal copies of the selected sites.")
 
+                    with st.expander("All commercially detected restriction sites in the vector and original GOI"):
+                        vs=commercial_site_scan(vector,circular)
+                        ins= commercial_site_scan(insert,False)
+                        vcol,icol=st.columns(2)
+                        with vcol:
+                            st.markdown(f"**Vector — {len(vs)} enzyme(s) detected**")
+                            st.dataframe(pd.DataFrame(vs),use_container_width=True,hide_index=True,height=330)
+                        with icol:
+                            st.markdown(f"**Original GOI — {len(ins)} enzyme(s) detected**")
+                            st.dataframe(pd.DataFrame(ins),use_container_width=True,hide_index=True,height=330)
+                        st.caption("Detection includes commercially listed enzymes with degenerate recognition sequences and enzymes that cut outside their recognition site. Those may be detectable here even when they are not eligible for automatic conventional primer-tail construction.")
+
+                    plan_sig=hashlib.sha256((vector+"|"+insert+"|"+digest_mode+"|"+left+"|"+right+"|"+str(circular)).encode()).hexdigest()
+                    if st.session_state.get("restriction_plan_sig_v28") not in (None,plan_sig):
+                        for k in ["prepared_insert_v28","prepared_check_v28","restriction_digest_v28","selected_vector_fragment_v28","restriction_ligation_input_v281","restriction_ligation_v28"]:
+                            st.session_state.pop(k,None)
+                    st.session_state["restriction_plan_sig_v28"]=plan_sig
+                    st.session_state["restriction_plan_v28"]={"mode":digest_mode,"left":left,"right":right,"valid":check.valid,"signature":plan_sig}
+                    if check.valid:
+                        st.button("Continue → Prepared insert",type="primary",use_container_width=True,on_click=_set_restriction_step,args=(steps[1],),key="restriction_step1_next_v28")
+
+                elif restriction_step==steps[1]:
+                    plan=st.session_state.get("restriction_plan_v28",{})
+                    if not plan.get("valid"):
+                        st.info("Complete a valid Strategy & sites plan first.")
+                    else:
+                        left=plan["left"];right=plan["right"];digest_mode=plan["mode"]
+                        st.markdown("### Add restriction sites to create a new GOI amplification product")
+                        st.caption("CloneOne adds recommended non-editable ladder/clamp bases plus the selected recognition sites. The ladders support end-proximal digestion and are outside the final restriction-cut GOI fragment.")
                         f_ann,r_ann=optimize_terminal_annealing_primers(insert,target_tm=60.0)
                         other_f=[] if digest_mode=="single" else [ENZYMES[right]["site"]]
                         other_r=[] if digest_mode=="single" else [ENZYMES[left]["site"]]
                         l1=suggest_ladder(ENZYMES[left]["site"],other_f,"",f_ann)
                         l2=suggest_ladder(ENZYMES[right]["site"],other_r,"",r_ann)
-                        fp=build_cloning_primer(f_ann,ENZYMES[left]["site"],l1,"")
-                        rp=build_cloning_primer(r_ann,ENZYMES[right]["site"],l2,"")
-                        guidance=primer_annealing_guidance(f_ann,r_ann)
-                        st.session_state["cloning_primer_design_v26"]={
-                            "method":method,
-                            "forward":{"name":"C-For","full":fp,"ladder":l1,"enzyme":left,"site":ENZYMES[left]["site"],"annealing":f_ann},
-                            "reverse":{"name":"C-Rev","full":rp,"ladder":l2,"enzyme":right,"site":ENZYMES[right]["site"],"annealing":r_ann},
-                            "guidance":guidance,
-                        }
-                        st.session_state["cloning_primer_rows"]=[
-                            _cloning_export_row("C-For","Forward",fp,l1,left,ENZYMES[left]["site"],f_ann,guidance,ENZYMES[left].get("note","")),
-                            _cloning_export_row("C-Rev","Reverse",rp,l2,right,ENZYMES[right]["site"],r_ann,guidance,ENZYMES[right].get("note","")),
-                        ]
-                    prepared=st.session_state.get("prepared_insert_v27")
-                    if prepared:
-                        st.success(f"Prepared insert created: {len(prepared):,} bp")
                         st.dataframe(pd.DataFrame([
-                            {"Sequence":"Original insert","Length (bp)":len(insert),"5′ end":insert[:30],"3′ end":insert[-30:]},
-                            {"Sequence":"Prepared insert with restriction sites","Length (bp)":len(prepared),"5′ end":prepared[:30],"3′ end":prepared[-30:]},
+                            {"Primer":"C-For","Recommended ladder":l1,"Restriction enzyme":left,"Site":ENZYMES[left]["site"],"GOI annealing region":f_ann},
+                            {"Primer":"C-Rev","Recommended ladder":l2,"Restriction enzyme":right,"Site":ENZYMES[right]["site"],"GOI annealing region":r_ann},
                         ]),use_container_width=True,hide_index=True)
-                        st.text_area("Prepared insert sequence",prepared,height=180,disabled=True,key="prepared_insert_view_v27")
-
-            with rs3:
-                plan=st.session_state.get("restriction_plan_v27",{})
-                prepared=st.session_state.get("prepared_insert_v27")
-                if not plan.get("valid") or not prepared:
-                    st.info("Create the prepared insert in step 2 before generating the digest preview.")
-                else:
-                    if st.button("Digest vector and prepared insert",type="primary",key="digest_sequences_v27"):
-                        digest=digest_restriction_plan(vector,prepared,plan["left"],plan["right"],plan["mode"],circular)
-                        st.session_state["restriction_digest_v27"]=digest
-                    digest=st.session_state.get("restriction_digest_v27")
-                    if digest:
-                        if digest.success:
-                            st.success(digest.message)
-                            st.write("**Vector cut position(s):** "+", ".join(map(str,digest.vector_cut_positions)))
-                            st.write("**Prepared-insert cut position(s):** "+", ".join(map(str,digest.insert_cut_positions)))
-                            d1,d2=st.columns(2)
-                            with d1:
-                                st.markdown("**Retained / linearized vector backbone**")
-                                st.code(digest.retained_vector,language=None)
-                            with d2:
-                                st.markdown("**Digested insert fragment**")
-                                st.code(digest.digested_insert,language=None)
-                            if digest.removed_vector:
-                                with st.expander("Removed vector fragment"):
-                                    st.code(digest.removed_vector,language=None)
-                            for note in digest.notes:
-                                st.caption(note)
-                        else:
-                            st.error(digest.message)
-
-            with rs4:
-                plan=st.session_state.get("restriction_plan_v27",{})
-                prepared=st.session_state.get("prepared_insert_v27")
-                digest=st.session_state.get("restriction_digest_v27")
-                if not (plan.get("valid") and prepared and digest and digest.success):
-                    st.info("Complete the restriction-site preparation and digest preview before ligation.")
-                else:
-                    st.markdown("#### Ligation model")
-                    st.caption("CloneOne joins the compatible digested vector and insert ends computationally and then sends the resulting expected sequence to Final Cloned Vector Review.")
-                    if st.button("Ligate and create cloned vector",type="primary",key="ligate_clone_v27"):
-                        new=ligate_restriction_plan(vector,prepared,plan["left"],plan["right"],plan["mode"],circular,vector_features)
-                        if new.success:
-                            st.session_state["construct"]=new
-                            st.session_state["original_construct"]=copy.deepcopy(new)
-                            st.session_state["history"]=[]
-                            pdsg=st.session_state.get("cloning_primer_design_v26",{})
-                            st.session_state["primers"]={
-                                "C-For":pdsg.get("forward",{}).get("full",""),
-                                "C-Rev":pdsg.get("reverse",{}).get("full",""),
+                        if st.button("Add selected restriction site(s) to insert",type="primary",key="prepare_insert_sites_v28"):
+                            prepared=prepare_insert_with_restriction_sites(insert,left,right,digest_mode,l1,reverse_complement(l2))
+                            st.session_state["prepared_insert_v28"]=prepared
+                            second=verify_prepared_restriction_plan(vector,prepared,left,right,digest_mode,circular)
+                            st.session_state["prepared_check_v28"]=second
+                            _invalidate_restriction_ligation_handoff()
+                            st.session_state.pop("restriction_digest_v28",None)
+                            st.session_state.pop("selected_vector_fragment_v28",None)
+                            fp=build_cloning_primer(f_ann,ENZYMES[left]["site"],l1,"")
+                            rp=build_cloning_primer(r_ann,ENZYMES[right]["site"],l2,"")
+                            guidance=primer_annealing_guidance(f_ann,r_ann)
+                            st.session_state["cloning_primer_design_v26"]={
+                                "method":method,
+                                "forward":{"name":"C-For","full":fp,"ladder":l1,"enzyme":left,"site":ENZYMES[left]["site"],"annealing":f_ann},
+                                "reverse":{"name":"C-Rev","full":rp,"ladder":l2,"enzyme":right,"site":ENZYMES[right]["site"],"annealing":r_ann},
+                                "guidance":guidance,
                             }
-                            st.session_state["cloning_circular"]=bool(circular)
-                            st.success(f"Expected cloned vector created: {len(new.sequence):,} bp")
+                            st.session_state["cloning_primer_rows"]=[
+                                _cloning_export_row("C-For","Forward",fp,l1,left,ENZYMES[left]["site"],f_ann,guidance,ENZYMES[left].get("note","")),
+                                _cloning_export_row("C-Rev","Reverse",rp,l2,right,ENZYMES[right]["site"],r_ann,guidance,ENZYMES[right].get("note","")),
+                            ]
+                        prepared=st.session_state.get("prepared_insert_v28")
+                        second=st.session_state.get("prepared_check_v28")
+                        if prepared:
+                            st.success(f"New prepared GOI created: {len(prepared):,} bp")
+                            st.text_area("Prepared GOI amplification product",prepared,height=170,disabled=True,key="prepared_insert_view_v28")
+                        if second:
+                            st.markdown("#### Second verification — vector vs new prepared GOI")
+                            selected=list(dict.fromkeys([plan["left"],plan["right"]]))
+                            st.dataframe(pd.DataFrame([
+                                {"Molecule":"Vector","Enzyme":e,"Count":second.vector_counts.get(e,0),"Required":"exactly 1"}
+                                for e in selected
+                            ]+[
+                                {"Molecule":"Prepared GOI","Enzyme":e,"Count":second.prepared_counts.get(e,0),"Required":"2 terminal copies" if plan["mode"]=="single" else "exactly 1 terminal site"}
+                                for e in selected
+                            ]),use_container_width=True,hide_index=True)
+                            for msg in second.errors: st.error(msg)
+                            for msg in second.warnings: st.warning(msg)
+                            if second.valid:
+                                st.success("Second verification passed. Vector and prepared GOI carry the expected matching restriction sites and can proceed to digestion.")
+                            with st.expander("All commercially detected restriction sites in the new prepared GOI"):
+                                prepared_scan=commercial_site_scan(prepared,False)
+                                st.dataframe(pd.DataFrame(prepared_scan),use_container_width=True,hide_index=True,height=320)
+                                st.caption("This full scan is informational. The second verification above specifically checks the selected cloning enzymes and expected copy numbers before digestion is enabled.")
+
+                        st.divider()
+                        st.markdown("#### Output — Prepared GOI")
+                        if not prepared:
+                            st.info("Create the new prepared GOI above to enable downloads and the next step.")
                         else:
-                            st.error(new.message)
-                    if st.session_state.get("construct"):
-                        st.button(
-                            "Continue → Final Cloned Vector Review",type="primary",use_container_width=True,
-                            on_click=_go_to_workflow_tab,args=(TAB_CONSTRUCT,),key="restriction_to_final_v27",
-                        )
+                            project=st.session_state.get("project_name","CloneOne").replace(" ","_")
+                            a,b=st.columns(2)
+                            a.download_button("Download prepared GOI (.fasta)",f">{project}_prepared_GOI\n{prepared}\n",f"{project}_prepared_GOI.fasta","text/plain",use_container_width=True,key="download_prepared_fasta_v28")
+                            b.download_button("Download prepared GOI (.txt)",prepared+"\n",f"{project}_prepared_GOI.txt","text/plain",use_container_width=True,key="download_prepared_txt_v28")
+                            if second and second.valid:
+                                st.button("Continue → Digested sequences",type="primary",use_container_width=True,on_click=_set_restriction_step,args=(steps[2],),key="restriction_step2_next_v28")
+
+                elif restriction_step==steps[2]:
+                    plan=st.session_state.get("restriction_plan_v28",{})
+                    prepared=st.session_state.get("prepared_insert_v28")
+                    second=st.session_state.get("prepared_check_v28")
+                    if not (plan.get("valid") and prepared and second and second.valid):
+                        st.info("Create and pass the second verification of the prepared GOI before digestion.")
+                    else:
+                        st.markdown("### Digest vector and prepared GOI")
+                        if st.button("Digest vector and prepared insert",type="primary",key="digest_sequences_v28"):
+                            digest=digest_restriction_plan(vector,prepared,plan["left"],plan["right"],plan["mode"],circular,vector_features)
+                            st.session_state["restriction_digest_v28"]=digest
+                            _invalidate_restriction_ligation_handoff()
+                            if digest.success:
+                                st.session_state["selected_vector_fragment_v28"]=digest.recommended_fragment_id
+                        digest=st.session_state.get("restriction_digest_v28")
+                        if digest:
+                            if not digest.success:
+                                st.error(digest.message)
+                            else:
+                                st.success(digest.message)
+                                rows=[]
+                                for frag in digest.vector_fragments:
+                                    rows.append({
+                                        "Fragment":frag["id"],"Length (bp)":frag["length"],
+                                        "Start end":frag["start_enzyme"],"End end":frag["end_enzyme"],
+                                        "Origin evidence":"Yes" if frag["ori_hits"] else "No",
+                                        "Retained source features":", ".join(frag["feature_labels"][:6]) or "—",
+                                        "Recommendation":"Recommended" if frag["recommended"] else "Alternative",
+                                    })
+                                st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
+                                ids=[f["id"] for f in digest.vector_fragments]
+                                recommended=digest.recommended_fragment_id
+                                selected=st.radio(
+                                    "Select the digested vector fragment to use for ligation",
+                                    ids,index=ids.index(recommended) if recommended in ids else 0,
+                                    format_func=lambda fid: f"{fid} — {next(f['length'] for f in digest.vector_fragments if f['id']==fid):,} bp" + (" • recommended" if fid==recommended else ""),
+                                    key="selected_vector_fragment_v28",
+                                    on_change=_invalidate_restriction_ligation_handoff,
+                                )
+                                chosen=next(f for f in digest.vector_fragments if f["id"]==selected)
+                                if chosen.get("recommendation_reason"):
+                                    st.info(chosen["recommendation_reason"])
+                                elif selected!=recommended:
+                                    rec=next((f for f in digest.vector_fragments if f["id"]==recommended),None)
+                                    if rec and rec.get("recommendation_reason"): st.caption("CloneOne recommendation: "+rec["recommendation_reason"])
+                                ok,msgs=selected_fragment_ligation_check(digest,selected)
+                                for msg in msgs: st.error(msg)
+                                components.html(restriction_digest_svg(digest,selected,"digest"),height=260)
+                                st.caption("Blue = selected vector fragment; green = digested GOI. The vector is displayed in ligation orientation, so each matching enzyme/end is vertically aligned with the same-colored GOI end.")
+                                with st.expander("View all digested fragment sequences"):
+                                    for frag in digest.vector_fragments:
+                                        st.markdown(f"**Vector {frag['id']} — {frag['length']:,} bp**")
+                                        st.code(frag["sequence"],language=None)
+                                    st.markdown(f"**Digested GOI — {len(digest.digested_insert):,} bp**")
+                                    st.code(digest.digested_insert,language=None)
+                                for note in digest.notes: st.caption(note)
+
+                        st.divider()
+                        st.markdown("#### Output — Digested sequences")
+                        digest=st.session_state.get("restriction_digest_v28")
+                        selected=st.session_state.get("selected_vector_fragment_v28")
+                        if not digest or not digest.success or not selected:
+                            st.info("Run the digest and select a vector fragment above to enable the digest output.")
+                        else:
+                            frag=next(f for f in digest.vector_fragments if f["id"]==selected)
+                            project=st.session_state.get("project_name","CloneOne").replace(" ","_")
+                            digest_fasta=f">{project}_{selected}_digested_vector\n{frag['sequence']}\n>{project}_digested_GOI\n{digest.digested_insert}\n"
+                            st.download_button("Download selected digest fragments (.fasta)",digest_fasta,f"{project}_digested_fragments.fasta","text/plain",use_container_width=True,key="download_digest_fasta_v28")
+                            ok,msgs=selected_fragment_ligation_check(digest,selected)
+                            if ok:
+                                st.button("Confirm digest & continue → Ligation & clone",type="primary",use_container_width=True,on_click=_confirm_digest_for_ligation,args=(steps[3],),key="restriction_step3_next_v281")
+                            else:
+                                st.error("The selected vector fragment does not have compatible ends for the prepared GOI; choose another fragment above.")
+
+                else:
+                    handoff=st.session_state.get("restriction_ligation_input_v281") or {}
+                    digest=handoff.get("digest")
+                    selected=handoff.get("fragment_id")
+                    if not digest or not getattr(digest,"success",False) or not selected:
+                        st.info("Confirm the digested vector fragment in the Digested sequences step before ligation. CloneOne will carry that exact digest selection forward.")
+                    else:
+                        st.markdown("### Ligation & rough cloned-vector model")
+                        ok,msgs=selected_fragment_ligation_check(digest,selected)
+                        if not ok:
+                            for msg in msgs: st.error(msg)
+                        else:
+                            components.html(restriction_digest_svg(digest,selected,"digest"),height=260)
+                            if st.button("Ligate and create cloned vector",type="primary",key="ligate_clone_v28"):
+                                new=ligate_selected_restriction_fragment(digest,selected)
+                                st.session_state["restriction_ligation_v28"]=new
+                                if new.success:
+                                    st.session_state["construct"]=new
+                                    st.session_state["original_construct"]=copy.deepcopy(new)
+                                    st.session_state["history"]=[]
+                                    pdsg=st.session_state.get("cloning_primer_design_v26",{})
+                                    st.session_state["primers"]={"C-For":pdsg.get("forward",{}).get("full",""),"C-Rev":pdsg.get("reverse",{}).get("full","")}
+                                    st.session_state["cloning_circular"]=True
+                            new=st.session_state.get("restriction_ligation_v28")
+                            if new:
+                                if new.success:
+                                    st.success(f"Rough circular ligation generated: {len(new.sequence):,} bp")
+                                    components.html(restriction_digest_svg(digest,selected,"ligation"),height=280)
+                                    st.caption("This is intentionally a rough, unannotated ligation view: blue backbone + green GOI + two matched restriction-site junctions. Annotation remains a separate verification step.")
+                                else:
+                                    st.error(new.message)
+
+                    st.divider()
+                    st.markdown("#### Output — Rough cloned vector")
+                    new=st.session_state.get("restriction_ligation_v28")
+                    if not new or not new.success:
+                        st.info("Generate the rough ligated clone above to enable sequence downloads and final review.")
+                    else:
+                        project=st.session_state.get("project_name","CloneOne").replace(" ","_")
+                        st.text_area("Full rough ligated sequence",new.sequence,height=190,disabled=True,key="rough_ligation_sequence_v28")
+                        a,b=st.columns(2)
+                        a.download_button("Download cloned vector (.fasta)",f">{project}_rough_cloned_vector\n{new.sequence}\n",f"{project}_rough_cloned_vector.fasta","text/plain",use_container_width=True,key="download_ligation_fasta_v28")
+                        b.download_button("Download cloned vector (.txt)",new.sequence+"\n",f"{project}_rough_cloned_vector.txt","text/plain",use_container_width=True,key="download_ligation_txt_v28")
+                        st.success("Recommended next step: annotate and verify the rough ligated construct in Final Cloned Annotation and Review.")
+                        st.button("Recommended → Final Cloned Annotation and Review",type="primary",use_container_width=True,on_click=_go_to_workflow_tab,args=(TAB_CONSTRUCT,),key="restriction_to_final_v28")
 
         elif method=="Gibson Assembly":
             st.markdown("## Gibson Assembly")
@@ -954,7 +1220,7 @@ with t1:
                     st.session_state["cloning_circular"]=bool(circular)
                     st.success(f"Expected Gibson construct created: {len(new.sequence):,} bp")
             if st.session_state.get("construct"):
-                st.button("Continue → Final Cloned Vector Review",type="primary",use_container_width=True,on_click=_go_to_workflow_tab,args=(TAB_CONSTRUCT,),key="gibson_to_final_v27")
+                st.button("Continue → Final Cloned Annotation and Review",type="primary",use_container_width=True,on_click=_go_to_workflow_tab,args=(TAB_CONSTRUCT,),key="gibson_to_final_v27")
 
         elif method=="Golden Gate":
             st.markdown("## Golden Gate")
@@ -988,343 +1254,391 @@ with t1:
                     st.session_state["cloning_circular"]=bool(circular)
                     st.success(f"Expected Golden Gate construct created: {len(new.sequence):,} bp")
             if st.session_state.get("construct"):
-                st.button("Continue → Final Cloned Vector Review",type="primary",use_container_width=True,on_click=_go_to_workflow_tab,args=(TAB_CONSTRUCT,),key="gg_to_final_v27")
+                st.button("Continue → Final Cloned Annotation and Review",type="primary",use_container_width=True,on_click=_go_to_workflow_tab,args=(TAB_CONSTRUCT,),key="gg_to_final_v27")
 
 with t2:
-    cr=st.session_state.get("construct")
-    if not cr:
-        st.info("Create a construct first.")
-    else:
-        seq=cr.sequence
-        st.session_state["expected"]=seq
-        review_circular=bool(st.session_state.get("cloning_circular",True))
-        topology="circular" if review_circular else "linear"
+    reset_c,head_c=st.columns([1.15,5])
+    reset_c.button("Reset final review",use_container_width=True,on_click=_reset_final_review,key="reset_final_review_v29")
+    st.subheader("Final Cloned Annotation and Review")
+    st.caption("Review a clone produced in CloneOne or independently upload a plasmid/clone for sequence editing, translation, annotation and final map export.")
 
-        st.subheader("Construct map")
-        st.caption("Read-only feature overview. → = forward/sense, ← = reverse/antisense; the map updates after saved sequence edits.")
-        if review_circular:
-            components.html(
-                plasmid_svg(len(seq),cr.left_junction,cr.right_junction,cr.features,title=st.session_state.get("project_name","Construct")),
-                height=560,
+    previous_construct=st.session_state.get("construct")
+    source_options=[]
+    if previous_construct:
+        source_options.append("Use previous cloning / ligation result")
+    source_options.append("Upload or paste another plasmid / clone")
+    source_mode=st.radio("Review input",source_options,horizontal=True,key="review_source_mode_v29")
+
+    if source_mode.startswith("Use previous"):
+        st.info(f"Previous result available: {len(previous_construct.sequence):,} bp")
+        if st.button("Load previous result into review",type="primary",use_container_width=True,on_click=_load_previous_clone_into_review,key="load_previous_review_v29"):
+            pass
+    else:
+        input_mode=st.radio("Sequence input method",["Upload sequence file","Paste DNA sequence"],horizontal=True,key="review_input_mode_v29")
+        loaded_record=None; loaded_seq=""
+        if input_mode=="Upload sequence file":
+            review_upload=st.file_uploader(
+                "Upload plasmid or cloned sequence",
+                type=SEQUENCE_UPLOAD_EXTENSIONS,
+                key="review_upload_v29",
+                help="Supported: FASTA family, .txt/.seq, GenBank/ApE, EMBL and native SnapGene .dna. Annotated formats retain features where available.",
+            )
+            loaded_seq,loaded_record=_uploaded_sequence_editor(
+                review_upload,"review_source_file_v29",feature_selection=False,label="Imported plasmid / clone sequence"
             )
         else:
-            components.html(
-                linear_map_svg(len(seq),cr.left_junction,cr.right_junction,features=cr.features),
-                height=210,
-            )
+            pasted=st.text_area("Paste DNA sequence",height=180,key="review_paste_v29",placeholder="ATGC...")
+            loaded_seq="".join((pasted or "").split()).upper()
+            topology_choice=st.radio("Topology",["Circular","Linear"],horizontal=True,key="review_paste_topology_v29")
+            if loaded_seq:
+                loaded_record={
+                    "name":"pasted_sequence","sequence":loaded_seq,"features":[],
+                    "topology":"circular" if topology_choice=="Circular" else "linear",
+                    "format":"Pasted DNA","source_filename":"",
+                }
+        if loaded_seq and loaded_record:
+            try:
+                normalize_strict_dna(loaded_seq)
+                can_load=True
+            except ValueError as exc:
+                st.error(str(exc));can_load=False
+            if st.button("Load sequence into final review",type="primary",use_container_width=True,disabled=not can_load,key="load_uploaded_review_v29"):
+                _load_uploaded_record_into_review(loaded_record,loaded_seq)
+                st.rerun()
+
+    cr=st.session_state.get("review_construct_v29")
+    if not cr:
+        st.info("Load the previous cloning result or upload/paste a sequence to begin final annotation and review.")
+    else:
+        seq=cr.sequence
+        review_circular=bool(st.session_state.get("review_circular_v29",True))
+        source_name=(cr.metadata or {}).get("source_name") or st.session_state.get("project_name","CloneOne clone")
 
         st.divider()
-        st.subheader("Optional primer & PCR views")
-        st.caption("Primer design is kept out of the cloning-input page. Select a view only when you want to inspect or export it.")
-        optional_view=st.segmented_control(
-            "Open optional design view",
-            ["Optimized cloning primers","Clone detection primers","Sequencing primers","PCR annealing temperature"],
-            default=None,
-            key="final_review_optional_view_v26",
-        )
+        st.markdown("## 1 · Imported clone / plasmid")
+        i1,i2,i3,i4=st.columns(4)
+        i1.metric("Length",f"{len(seq):,} bp")
+        i2.metric("Topology","Circular" if review_circular else "Linear")
+        i3.metric("Annotations",len(cr.features or []))
+        i4.metric("Source",str((cr.metadata or {}).get("review_source","CloneOne")))
 
-        review_circular=bool(st.session_state.get("cloning_circular",True))
-        cloning_method=st.session_state.get("cloning_method","Restriction cloning")
+        # Carry the actual restriction-ligation representation into review when available.
+        handoff=st.session_state.get("restriction_ligation_input_v281") or {}
+        digest=handoff.get("digest")
+        selected=handoff.get("fragment_id")
+        if digest and selected and (cr.metadata or {}).get("review_source")=="previous_cloning_result":
+            with st.expander("Carried ligation graphic",expanded=True):
+                components.html(restriction_digest_svg(digest,selected,"ligation"),height=290)
+                st.caption("This graphic is carried from the confirmed ligation result; annotation is handled separately below.")
+
+        if cr.features:
+            components.html(annotated_plasmid_svg(len(seq),cr.features,source_name),height=560)
+        elif review_circular:
+            components.html(plasmid_svg(len(seq),cr.left_junction,cr.right_junction,cr.features,title=source_name),height=560)
+        else:
+            components.html(linear_map_svg(len(seq),cr.left_junction,cr.right_junction,features=cr.features),height=210)
+
+        st.divider()
+        st.markdown("## 2 · DNA and translation review")
+        st.caption("DNA edits are saved first. Protein translation is intentionally not refreshed until you click Update translation.")
+
+        n1,n2,n3=st.columns([1.3,1,1])
+        locus=n1.slider("Move through sequence",1,max(1,len(seq)),min(max(1,int(st.session_state.get("review_locus_v29",1))),max(1,len(seq))),key="review_locus_v29")
+        window_bp=n2.selectbox("DNA edit / view window",[90,180,300,600,900],index=1,key="review_window_v29")
+        frame_label=n3.selectbox("Translation frame",FRAME_LABELS,index=0,key="review_frame_v29")
+        half=int(window_bp)//2
+        view_start=max(0,min(len(seq),int(locus)-1-half))
+        view_end=min(len(seq),view_start+int(window_bp))
+        if view_end-view_start<int(window_bp):
+            view_start=max(0,view_end-int(window_bp))
+
+        edit_next=st.session_state.pop("review_edit_mode_next_v29",None)
+        if edit_next is not None:
+            st.session_state["review_edit_mode_v29"]=edit_next
+        edit_mode=st.segmented_control("DNA mode",["View","Edit"],default="View",key="review_edit_mode_v29") or "View"
+
+        if edit_mode=="View":
+            st.markdown(f"**DNA {view_start+1:,}–{view_end:,}**")
+            components.html(sequence_window_html(seq,view_start,view_end),height=215,scrolling=True)
+        else:
+            st.warning("Edit only A, T, G and C. Insertions, deletions and substitutions are allowed inside the locked window. Protein and Prokka annotations are not refreshed automatically.")
+            active=st.session_state.get("review_edit_window_v29")
+            if not active:
+                st.code(seq[view_start:view_end],language=None)
+                if st.button("Enable editing for this window",type="primary",key="review_unlock_v29"):
+                    st.session_state["review_edit_window_v29"]=(view_start,view_end,seq[view_start:view_end])
+                    st.rerun()
+            else:
+                edit_start,edit_end,edit_original=active
+                edited=st.text_area("Edit DNA (A/T/G/C only)",value=edit_original,height=190,key="review_edit_text_v29")
+                normalized="".join((edited or "").split()).upper()
+                e1,e2,e3=st.columns(3)
+                e1.metric("Original window",f"{len(edit_original):,} bp")
+                e2.metric("Edited window",f"{len(normalized):,} bp")
+                e3.metric("Length change",f"{len(normalized)-len(edit_original):+,} bp")
+                save_col,cancel_col=st.columns(2)
+                if save_col.button("Save DNA edit",type="primary",use_container_width=True,key="review_save_edit_v29"):
+                    try:
+                        if normalized:
+                            normalize_strict_dna(normalized)
+                        resulting_length=len(seq)-(edit_end-edit_start)+len(normalized)
+                        if resulting_length<=0:
+                            raise ValueError("The complete plasmid/clone cannot be deleted.")
+                        st.session_state.setdefault("review_history_v29",[]).append(copy.deepcopy(cr))
+                        updated=apply_review_edit(cr,edit_start,edit_end,normalized)
+                        st.session_state["review_construct_v29"]=updated
+                        st.session_state["review_translation_stale_v29"]=True
+                        st.session_state["review_annotation_stale_v29"]=True
+                        st.session_state.pop("review_edit_window_v29",None)
+                        st.session_state["review_edit_mode_next_v29"]="View"
+                        st.rerun()
+                    except ValueError as exc:
+                        st.error(str(exc))
+                if cancel_col.button("Cancel edit",use_container_width=True,key="review_cancel_edit_v29"):
+                    st.session_state.pop("review_edit_window_v29",None)
+                    st.session_state["review_edit_mode_next_v29"]="View"
+                    st.rerun()
+
+        tr_stale=bool(st.session_state.get("review_translation_stale_v29",False))
+        if tr_stale:
+            st.warning("DNA has changed. The protein view below still represents the last confirmed translation. Click Update translation when the DNA edit is complete.")
+        up1,up2=st.columns([1,2])
+        if up1.button("Update translation",type="primary",use_container_width=True,key="review_update_translation_v29"):
+            st.session_state["review_translation_snapshot_v29"]=cr.sequence
+            st.session_state["review_six_frames_v29"]=six_frame_translations(cr.sequence)
+            st.session_state["review_translation_stale_v29"]=False
+            st.rerun()
+        up2.caption("Six-frame translation is stored as a review snapshot. Forward frames +1/+2/+3 and reverse-complement frames -1/-2/-3 are available.")
+
+        snapshot=st.session_state.get("review_translation_snapshot_v29") or cr.sequence
+        try:
+            rows=codon_protein_rows(snapshot,frame_label,max(0,view_start),window_bp)
+            codon_line=" ".join(rows["codons"])
+            aa_line="  ".join(rows["amino_acids"])
+            st.markdown(f"**Codons — frame {frame_label}**")
+            st.code(codon_line or "No complete codons in this window.",language=None)
+            st.markdown("**Protein**")
+            st.code(aa_line or "No translated amino acids in this window.",language=None)
+        except ValueError as exc:
+            st.error(str(exc))
+
+        undo1,undo2=st.columns(2)
+        if undo1.button("Undo last saved DNA edit",disabled=not st.session_state.get("review_history_v29"),use_container_width=True,key="review_undo_v29"):
+            history=st.session_state.get("review_history_v29",[])
+            st.session_state["review_construct_v29"]=history.pop()
+            st.session_state["review_history_v29"]=history
+            st.session_state["review_translation_stale_v29"]=True
+            st.session_state["review_annotation_stale_v29"]=True
+            st.rerun()
+        if undo2.button("Reset DNA to loaded review source",use_container_width=True,key="review_reset_sequence_v29"):
+            original=st.session_state.get("review_original_v29")
+            if original:
+                st.session_state["review_construct_v29"]=copy.deepcopy(original)
+                st.session_state["review_history_v29"]=[]
+                st.session_state["review_translation_snapshot_v29"]=original.sequence
+                st.session_state["review_six_frames_v29"]=six_frame_translations(original.sequence)
+                st.session_state["review_translation_stale_v29"]=False
+                st.session_state["review_annotation_stale_v29"]=False
+                st.rerun()
+
+        st.divider()
+        st.markdown("## 3 · Annotation")
+        st.caption("Manual annotation & verification — recommended when source annotations are incomplete or after sequence editing.")
+        st.caption("Known annotations from GenBank/SnapGene/CloneOne are carried forward. Prokka can add prokaryotic CDS annotation when it is installed locally; synthetic vector features can still be added or verified manually.")
+        cr=st.session_state.get("review_construct_v29");seq=cr.sequence
+
+        if cr.left_junction is not None and cr.right_junction is not None and not any(str(f.get("label"," ")).lower() in {"goi","insert"} for f in (cr.features or [])):
+            if st.button("Add GOI annotation from verified cloning junctions",key="review_add_goi_v29"):
+                cr.features=merge_features(cr.features or [],[{
+                    "type":"misc_feature","start":int(cr.left_junction),"end":int(cr.right_junction),"strand":1,"label":"GOI",
+                    "parts":[{"start":int(cr.left_junction),"end":int(cr.right_junction),"strand":1}],
+                    "qualifiers":{"note":["Added from verified CloneOne cloning junctions"]},
+                }])
+                st.session_state["review_construct_v29"]=cr
+                st.rerun()
+
+        with st.expander("Add / verify annotation manually",expanded=False):
+            a1,a2=st.columns(2)
+            ann_label=a1.text_input("Feature label",key="review_ann_label_v29")
+            ann_type=a1.selectbox("Feature type",["CDS","misc_feature","promoter","terminator","rep_origin","primer_bind","regulatory"],key="review_ann_type_v29")
+            ann_start=int(a2.number_input("Start (1-based)",1,len(seq),1,key="review_ann_start_v29"))
+            ann_end=int(a2.number_input("End (inclusive)",1,len(seq),len(seq),key="review_ann_end_v29"))
+            ann_strand=a2.selectbox("Direction",["Forward / sense →","Reverse / antisense ←"],key="review_ann_strand_v29")
+            if st.button("Add verified annotation",key="review_add_manual_ann_v29"):
+                if not ann_label.strip():
+                    st.error("Enter a feature label.")
+                elif ann_end<ann_start:
+                    st.error("End must be at or after start.")
+                else:
+                    strand=-1 if ann_strand.startswith("Reverse") else 1
+                    start0=ann_start-1;end0=ann_end
+                    cr.features=merge_features(cr.features or [],[{
+                        "type":ann_type,"start":start0,"end":end0,"strand":strand,"label":ann_label.strip(),
+                        "parts":[{"start":start0,"end":end0,"strand":strand}],"qualifiers":{},
+                    }])
+                    st.session_state["review_construct_v29"]=cr
+                    st.rerun()
+
+        p1,p2=st.columns(2)
+        with p1:
+            st.markdown("#### Prokka on this computer")
+            if prokka_available():
+                st.success("Prokka executable detected.")
+                if st.button("Run Prokka CDS annotation",type="primary",use_container_width=True,key="review_run_prokka_v29"):
+                    result=run_prokka(seq,st.session_state.get("project_name","CloneOne_clone"))
+                    st.session_state["review_prokka_result_v29"]=result
+                    if result.success:
+                        st.session_state["review_annotation_stale_v29"]=False
+                    st.rerun()
+            else:
+                st.warning("Prokka is not installed or is not on PATH. CloneOne will not install it automatically.")
+        with p2:
+            st.markdown("#### Import external annotation")
+            ann_upload=st.file_uploader("Upload Prokka/GenBank annotation (.gb/.gbk/.gbff/.genbank)",type=["gb","gbk","gbff","genbank"],key="review_prokka_upload_v29")
+            if ann_upload:
+                try:
+                    ann_records=parse_sequence_upload(ann_upload)
+                except Exception as exc:
+                    ann_records=[];st.error(f"Could not parse annotation file: {exc}")
+                if ann_records:
+                    ann_rec=ann_records[0]
+                    if ann_rec["sequence"]!=seq:
+                        st.error("The uploaded annotation file sequence does not exactly match the current reviewed DNA. It cannot be merged safely.")
+                    else:
+                        st.success(f"Annotation file matches current DNA and contains {len(ann_rec.get('features',[]))} features.")
+                        if st.button("Use uploaded annotation",use_container_width=True,key="review_use_uploaded_ann_v29"):
+                            st.session_state["review_external_features_v29"]=ann_rec.get("features",[])
+                            st.session_state["review_external_genbank_v29"]=ann_upload.getvalue().decode("utf-8",errors="replace")
+                            st.session_state["review_annotation_stale_v29"]=False
+                            st.rerun()
+
+        prokka_result=st.session_state.get("review_prokka_result_v29")
+        if prokka_result:
+            if prokka_result.success:
+                st.success(prokka_result.message)
+                if st.button("Merge Prokka annotations into reviewed plasmid",use_container_width=True,disabled=bool(st.session_state.get("review_annotation_stale_v29")),key="review_merge_prokka_v29"):
+                    cr.features=merge_features(cr.features or [],prokka_result.features or [])
+                    st.session_state["review_construct_v29"]=cr
+                    st.rerun()
+            else:
+                st.error(prokka_result.message)
+                if prokka_result.stderr:
+                    with st.expander("Prokka error details"):
+                        st.code(prokka_result.stderr)
+
+        external_features=st.session_state.get("review_external_features_v29")
+        if external_features:
+            if st.button("Merge uploaded GenBank annotations into reviewed plasmid",use_container_width=True,disabled=bool(st.session_state.get("review_annotation_stale_v29")),key="review_merge_external_v29"):
+                cr.features=merge_features(cr.features or [],external_features)
+                st.session_state["review_construct_v29"]=cr
+                st.rerun()
+
+        if st.session_state.get("review_annotation_stale_v29"):
+            st.warning("DNA has changed since the last annotation result. Re-run or re-import annotation before treating it as final.")
+
+        if cr.features:
+            st.dataframe(pd.DataFrame([{
+                "Feature":f.get("label",f.get("type","feature")),"Type":f.get("type",""),
+                "Start":int(f.get("start",0))+1,"End":int(f.get("end",0)),
+                "Direction":"←" if int(f.get("strand",0) or 0)<0 else "→",
+            } for f in cr.features]),use_container_width=True,hide_index=True)
+        else:
+            st.info("No annotations are currently attached to this sequence.")
+
+        st.divider()
+        st.markdown("## 4 · Final annotated plasmid map")
+        map1,map2,map3=st.columns([2,1,1])
+        map_title=map1.text_input("Map title",value=st.session_state.get("project_name","Final cloned vector"),key="review_map_title_v29")
+        map_topology=map2.radio("Map topology",["Circular","Linear"],horizontal=False,index=0 if review_circular else 1,key="review_map_topology_v29")
+        dpi=map3.radio("Image resolution",[300,600],index=0,key="review_map_dpi_v29")
+        if map_topology=="Circular":
+            components.html(annotated_plasmid_svg(len(seq),cr.features or [],map_title),height=575)
+        else:
+            components.html(linear_map_svg(len(seq),cr.left_junction,cr.right_junction,features=cr.features),height=220)
+            st.caption("Raster/PDF map export below uses the requested circular plasmid-map renderer. Set topology to Circular for plasmid figure export.")
+
+        if map_topology=="Circular":
+            try:
+                png=annotated_plasmid_raster(len(seq),cr.features or [],map_title,"PNG",dpi)
+                jpg=annotated_plasmid_raster(len(seq),cr.features or [],map_title,"JPEG",dpi)
+                tif=annotated_plasmid_raster(len(seq),cr.features or [],map_title,"TIFF",dpi)
+                pdf=annotated_plasmid_pdf(len(seq),cr.features or [],map_title)
+                d1,d2,d3,d4=st.columns(4)
+                safe_name="".join(c if c.isalnum() or c in "-_" else "_" for c in map_title) or "CloneOne_map"
+                d1.download_button("PNG",png,f"{safe_name}_{dpi}dpi.png","image/png",use_container_width=True,key="review_dl_png_v29")
+                d2.download_button("JPG",jpg,f"{safe_name}_{dpi}dpi.jpg","image/jpeg",use_container_width=True,key="review_dl_jpg_v29")
+                d3.download_button("TIFF",tif,f"{safe_name}_{dpi}dpi.tif","image/tiff",use_container_width=True,key="review_dl_tif_v29")
+                d4.download_button("PDF",pdf,f"{safe_name}.pdf","application/pdf",use_container_width=True,key="review_dl_pdf_v29")
+            except Exception as exc:
+                st.error(f"Could not render map export: {exc}")
+
+        st.divider()
+        st.markdown("## 5 · Optional primer review")
+        optional_view=st.selectbox("Open optional design view",["None","Optimized cloning primers","Clone detection primers","Sequencing primers","PCR annealing temperature"],key="review_optional_primer_v29")
+        cloning_method=st.session_state.get("cloning_method","Unknown")
         cloning_design=st.session_state.get("cloning_primer_design_v26") or {}
         cloning_rows=st.session_state.get("cloning_primer_rows",[])
         detection_default=None
         sequencing_default=None
         if cr.left_junction is not None and cr.right_junction is not None:
-            detection_default=design_detection_primers(
-                cr.sequence,cr.left_junction,cr.right_junction,
-                vector_flank=120,internal_amplicon_target=500,circular=review_circular,
-            )
-            sequencing_default=design_sanger_primers(
-                cr.sequence,cr.left_junction,cr.right_junction,
-                vector_offset=150,walk_spacing=600,long_insert_threshold=900,circular=review_circular,
-            )
-            st.session_state["detection_primer_design"]=detection_default
-            if not st.session_state.get("whole_plasmid_seq_v26"):
-                st.session_state["sequencing_primer_design"]=sequencing_default
+            try:
+                detection_default=design_detection_primers(cr.sequence,cr.left_junction,cr.right_junction,circular=review_circular)
+                sequencing_default=design_sanger_primers(cr.sequence,cr.left_junction,cr.right_junction,circular=review_circular)
+            except Exception:
+                detection_default=None;sequencing_default=None
 
         if optional_view=="Optimized cloning primers":
-            st.markdown("### Cloning primers for construct amplification with restriction sites included")
-            if cloning_method=="Restriction cloning" and cloning_design.get("forward") and cloning_design.get("reverse"):
-                st.caption("The 5′ ladder and restriction site are fixed by the selected cloning strategy. The construct-complementary region is chosen automatically with primer3-backed Tm scoring and may be longer or shorter than 20 nt.")
-                for title,key in (("C-For — forward cloning primer","forward"),("C-Rev — reverse cloning primer","reverse")):
-                    d=cloning_design[key]
-                    st.markdown(f"#### {title}")
-                    st.markdown(
-                        _primer_anatomy_html(d["ladder"],d["enzyme"],d["site"],"",d["annealing"]),
-                        unsafe_allow_html=True,
-                    )
-                    m=primer_metrics(d["full"],d["annealing"])
-                    st.caption(f"Complementary region: {m.annealing_length} nt • Tm {m.tm:.1f} °C • GC {m.gc_ann:.1f}%")
-            elif cloning_rows:
-                st.caption(f"{cloning_method} cloning primers")
+            if cloning_rows:
                 st.dataframe(pd.DataFrame(cloning_rows),use_container_width=True,hide_index=True)
             else:
-                st.info("No separate construct-amplification primer pair is currently stored for this cloning method.")
-
+                st.info("No cloning-primer design is attached to this review source.")
         elif optional_view=="Clone detection primers":
-            st.markdown("### Clone detection / confirmation primers")
-            st.caption("These optional PCRs are designed on the final cloned-vector sequence, not on the unmodified input plasmid.")
-            if not detection_default:
-                st.info("Insertion-junction coordinates are required before detection primers can be designed.")
-            else:
-                dset1,dset2=st.tabs(["Flanking clone check","~500 bp junction check"])
-                with dset1:
-                    ds=detection_default["set1"]
-                    st.write(ds["notes"])
-                    st.dataframe(pd.DataFrame([
-                        {"Primer":"D-For","Direction":"Forward / left","Sequence 5′→3′":ds["forward"].sequence,"Tm (°C)":round(ds["forward"].tm,2),"Position":ds["forward"].position_text},
-                        {"Primer":"D-Rev","Direction":"Reverse / right","Sequence 5′→3′":ds["reverse"].sequence,"Tm (°C)":round(ds["reverse"].tm,2),"Position":ds["reverse"].position_text},
-                    ]),use_container_width=True,hide_index=True)
-                    st.metric("Expected PCR product",f"{ds['amplicon_bp']:,} bp")
-                    if len(cr.insert_segment)<=900:
-                        st.info("For an insert up to ~900 bp, the flanking pair may also be useful for bidirectional Sanger confirmation, depending on sequencing-provider read quality.")
-                with dset2:
-                    ds=detection_default.get("set2")
-                    if not ds:
-                        st.info("The insert is too short for a useful separate ~500 bp vector-to-insert confirmation PCR; use the flanking set.")
-                    else:
-                        st.write(ds["notes"])
-                        st.dataframe(pd.DataFrame([
-                            {"Primer":"D2-For","Direction":"Forward / left","Sequence 5′→3′":ds["forward"].sequence,"Tm (°C)":round(ds["forward"].tm,2),"Position":ds["forward"].position_text},
-                            {"Primer":"D2-Rev","Direction":"Reverse / internal","Sequence 5′→3′":ds["reverse"].sequence,"Tm (°C)":round(ds["reverse"].tm,2),"Position":ds["reverse"].position_text},
-                        ]),use_container_width=True,hide_index=True)
-                        st.metric("Expected PCR product",f"{ds['amplicon_bp']:,} bp")
-
-        elif optional_view=="Sequencing primers":
-            st.markdown("### Sequencing primers")
-            whole_plasmid=st.toggle("Whole-plasmid sequencing planned",value=False,key="whole_plasmid_seq_v26")
-            if whole_plasmid:
-                st.success("No custom Sanger primer is required for a primer-free whole-plasmid sequencing service. Check the provider's sample-preparation requirements.")
-                st.session_state["sequencing_primer_design"]={"primers":[]}
-            elif not sequencing_default:
-                st.info("Insertion-junction coordinates are required before Sanger primers can be designed.")
-            else:
-                with st.expander("Advanced Sanger planning settings",expanded=False):
-                    sc1,sc2,sc3=st.columns(3)
-                    seq_offset=sc1.slider("Vector sequence before/after insert (bp)",80,250,150,10,key="seq_offset_v26")
-                    seq_threshold=sc2.slider("Add internal primers when insert exceeds (bp)",700,1200,900,50,key="seq_threshold_v26")
-                    seq_spacing=sc3.slider("Primer-walk spacing (bp)",500,700,600,25,key="seq_spacing_v26")
-                    sequencing_default=design_sanger_primers(
-                        cr.sequence,cr.left_junction,cr.right_junction,
-                        vector_offset=seq_offset,walk_spacing=seq_spacing,
-                        long_insert_threshold=seq_threshold,circular=review_circular,
-                    )
-                seq_rows=[{
-                    "Primer":p.name,"Direction":p.direction.title(),"Sequence 5′→3′":p.sequence,
-                    "Tm (°C)":round(p.tm,2),"GC (%)":round(p.gc,1),"Template position":p.position_text,"Purpose":p.purpose,
-                } for p in sequencing_default["primers"]]
-                st.dataframe(pd.DataFrame(seq_rows),use_container_width=True,hide_index=True)
-                if sequencing_default["flanking_only"]:
-                    st.info("Upstream and downstream flanking primers are sufficient at the current ~900 bp planning threshold; no internal primer was added.")
-                else:
-                    st.info("The insert exceeds the current Sanger planning threshold, so internal primer-walking primers were added for overlapping coverage.")
-                st.session_state["sequencing_primer_design"]=sequencing_default
-
-        elif optional_view=="PCR annealing temperature":
-            st.markdown("### Suggested PCR annealing temperatures")
-            st.caption("These are starting conditions. Annealing calculations use only the template-complementary part of each primer; 5′ ladders and restriction sites are excluded.")
-            if cloning_method=="Restriction cloning" and cloning_design.get("forward") and cloning_design.get("reverse"):
-                st.markdown("#### Cloning-primer PCR")
-                st.dataframe(
-                    _primer_pair_guidance_table(cloning_design["forward"]["annealing"],cloning_design["reverse"]["annealing"]),
-                    use_container_width=True,hide_index=True,
-                )
-            elif cloning_rows:
-                st.info("Detailed polymerase-specific guidance is currently available when CloneOne can identify the template-complementary cloning-primer regions separately from their 5′ assembly tails.")
             if detection_default:
-                st.markdown("#### Clone-detection PCR — flanking set")
+                ds=detection_default["set1"]
+                st.dataframe(pd.DataFrame([
+                    {"Primer":"D-For","Sequence 5′→3′":ds["forward"].sequence,"Tm (°C)":round(ds["forward"].tm,2),"Position":ds["forward"].position_text},
+                    {"Primer":"D-Rev","Sequence 5′→3′":ds["reverse"].sequence,"Tm (°C)":round(ds["reverse"].tm,2),"Position":ds["reverse"].position_text},
+                ]),use_container_width=True,hide_index=True)
+            else:
+                st.info("Clone-detection primers require known insertion junctions.")
+        elif optional_view=="Sequencing primers":
+            if sequencing_default:
+                st.dataframe(pd.DataFrame([{"Primer":p.name,"Direction":p.direction,"Sequence 5′→3′":p.sequence,"Tm (°C)":round(p.tm,2),"Position":p.position_text} for p in sequencing_default["primers"]]),use_container_width=True,hide_index=True)
+            else:
+                st.info("Sequencing-primer planning requires known insertion junctions.")
+        elif optional_view=="PCR annealing temperature":
+            if cloning_method=="Restriction cloning" and cloning_design.get("forward") and cloning_design.get("reverse"):
+                st.dataframe(_primer_pair_guidance_table(cloning_design["forward"]["annealing"],cloning_design["reverse"]["annealing"]),use_container_width=True,hide_index=True)
+            elif detection_default:
                 ds=detection_default["set1"]
                 st.dataframe(_primer_pair_guidance_table(ds["forward"].sequence,ds["reverse"].sequence),use_container_width=True,hide_index=True)
-                if detection_default.get("set2"):
-                    st.markdown("#### Clone-detection PCR — junction set")
-                    ds=detection_default["set2"]
-                    st.dataframe(_primer_pair_guidance_table(ds["forward"].sequence,ds["reverse"].sequence),use_container_width=True,hide_index=True)
-            st.caption("Use a temperature gradient if amplification is weak or nonspecific.")
-
-        with st.expander("Primer workbook export",expanded=False):
-            sequencing_for_export=st.session_state.get("sequencing_primer_design") or sequencing_default
-            export_rows=primer_rows_for_export(cloning_rows,detection_default,sequencing_for_export)
-            construct_summary={
-                "Project":st.session_state.get("project_name","CloneOne project"),
-                "Cloning method":cloning_method,
-                "Construct length (bp)":len(cr.sequence),
-                "Insert length (bp)":len(cr.insert_segment),
-                "5′ insertion junction (1-based)":None if cr.left_junction is None else cr.left_junction+1,
-                "3′ insertion junction (1-based)":cr.right_junction,
-                "Construct sequence":cr.sequence,
-            }
-            xlsx=build_primer_excel(export_rows,construct_summary)
-            st.download_button(
-                "Download primers & cloned-vector workbook (.xlsx)",xlsx,
-                f"CloneOne_{VERSION_SLUG}_primers_and_cloned_vector.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
-            )
-            st.caption("Primer IDs: C = cloning, D = detection/confirmation, S = sequencing.")
-
+            else:
+                st.info("No primer pair with known annealing regions is attached to this review source.")
 
         st.divider()
-        st.subheader("Linear sequence browser")
-        st.caption("Use the locus box to move through the construct. The blue window in the overview marks the bases shown below.")
-        nav1,nav2,nav3=st.columns([1.3,1,1])
-        locus=nav1.number_input(
-            "Go to locus (bp)",min_value=1,max_value=max(1,len(seq)),
-            value=min(max(1,int(st.session_state.get("construct_locus",cr.left_junction+1 if cr.left_junction is not None else 1))),max(1,len(seq))),
-            step=1,key="construct_locus",
-        )
-        window_bp=nav2.selectbox("Window size",[60,120,180,300,600,900],index=2,key="construct_window_bp")
-        translation_on=nav3.toggle("Translation mode",value=False,key="construct_translation_mode")
-        frame=0
-        if translation_on:
-            frame=st.radio("Translation frame",[1,2,3],horizontal=True,index=0,key="construct_translation_frame")-1
-
-        view_start,view_end=window_bounds(len(seq),int(locus),int(window_bp))
-        tr=translation_window(seq,view_start,view_end,frame) if translation_on else {"signals":[],"codons":[],"protein":""}
-        components.html(
-            linear_map_svg(
-                len(seq),cr.left_junction,cr.right_junction,features=cr.features,
-                viewport_start=view_start,viewport_end=view_end,
-            ),height=205,
-        )
-
-        mode_next=st.session_state.pop("construct_review_mode_next",None)
-        if mode_next is not None:
-            st.session_state["construct_review_mode"]=mode_next
-        mode=st.segmented_control(
-            "Sequence mode",["View","Edit"],default="View",key="construct_review_mode",
-            help="View is read-only. Edit requires an explicit unlock and saves changes back into the construct.",
-        ) or "View"
-
-        if mode=="View":
-            if translation_on:
-                dna_col,protein_col=st.columns([1.55,1])
-                with dna_col:
-                    st.markdown(f"**DNA {view_start+1:,}–{view_end:,}**")
-                    components.html(sequence_window_html(seq,view_start,view_end,tr.get("signals")),height=250,scrolling=True)
-                with protein_col:
-                    st.markdown(f"**Translation — frame {frame+1}**")
-                    components.html(protein_window_html(tr),height=250,scrolling=True)
-                    starts=[x for x in tr.get("signals",[]) if x["kind"]=="start"]
-                    stops=[x for x in tr.get("signals",[]) if x["kind"]=="stop"]
-                    st.caption(
-                        f"Visible start codons: {', '.join(str(x['position']) for x in starts) or 'none'} • "
-                        f"Visible stop codons: {', '.join(str(x['position']) for x in stops) or 'none'}"
-                    )
-            else:
-                st.markdown(f"**DNA {view_start+1:,}–{view_end:,}**")
-                components.html(sequence_window_html(seq,view_start,view_end),height=250,scrolling=True)
-
-            nearby=features_near_locus(cr.features,int(locus))
-            if nearby:
-                st.caption("Feature(s) at selected locus: "+" • ".join(
-                    f"{feature_label(f)} ({'→' if int(f.get('strand',0) or 0)>0 else ('←' if int(f.get('strand',0) or 0)<0 else 'unstranded')})"
-                    for f in nearby[:6]
-                ))
-        else:
-            st.warning("Editing changes the expected construct sequence. Unlock the current window before typing; Save changes returns automatically to View mode.")
-            locked_window=(view_start,view_end,seq[view_start:view_end])
-            active=st.session_state.get("construct_edit_window")
-            if not st.session_state.get("construct_edit_unlocked") or not active:
-                st.code(seq[view_start:view_end],language=None)
-                if st.button("Enable editing for this window",type="primary",key="unlock_construct_edit_v25"):
-                    st.session_state["construct_edit_unlocked"]=True
-                    st.session_state["construct_edit_window"]=locked_window
-                    st.session_state["construct_edit_text"]=seq[view_start:view_end]
-                    st.rerun()
-            else:
-                edit_start,edit_end,edit_original=active
-                st.caption(f"Editing locked window: {edit_start+1:,}–{edit_end:,} ({len(edit_original):,} bp original)")
-                edited=st.text_area(
-                    "Edit DNA directly (A/C/G/T or IUPAC DNA)",
-                    value=st.session_state.get("construct_edit_text",edit_original),
-                    height=190,key="construct_edit_text_area_v25",
-                )
-                normalized=''.join((edited or '').split()).upper()
-                delta=len(normalized)-len(edit_original)
-                e1,e2,e3=st.columns(3)
-                e1.metric("Original window",f"{len(edit_original):,} bp")
-                e2.metric("Edited window",f"{len(normalized):,} bp")
-                e3.metric("Length change",f"{delta:+,} bp")
-                save_col,cancel_col=st.columns(2)
-                if save_col.button("Save changes",type="primary",use_container_width=True,key="save_construct_edit_v25"):
-                    ok,msg=(validate_dna(normalized) if normalized else (True,""))
-                    resulting_length=len(seq)-(edit_end-edit_start)+len(normalized)
-                    if resulting_length<=0:
-                        st.error("The complete construct cannot be deleted.")
-                    elif not ok:
-                        st.error(msg)
-                    else:
-                        st.session_state["history"].append(copy.deepcopy(cr))
-                        updated,ops=apply_window_edit(cr,edit_start,edit_original,normalized,edit_replace)
-                        st.session_state["construct"]=updated
-                        st.session_state["expected"]=updated.sequence
-                        st.session_state["construct_edit_unlocked"]=False
-                        st.session_state.pop("construct_edit_window",None)
-                        st.session_state.pop("construct_edit_text",None)
-                        st.session_state["construct_review_mode_next"]="View"
-                        if ops:
-                            st.session_state["construct_last_edit_summary"]=ops
-                        st.rerun()
-                if cancel_col.button("Cancel edit",use_container_width=True,key="cancel_construct_edit_v25"):
-                    st.session_state["construct_edit_unlocked"]=False
-                    st.session_state.pop("construct_edit_window",None)
-                    st.session_state.pop("construct_edit_text",None)
-                    st.session_state["construct_review_mode_next"]="View"
-                    st.rerun()
-
-        if st.session_state.get("construct_last_edit_summary"):
-            with st.expander("Last saved edit",expanded=False):
-                st.dataframe(pd.DataFrame(st.session_state["construct_last_edit_summary"]),use_container_width=True,hide_index=True)
-
-        with st.expander("Advanced frame and mutation-reference settings",expanded=False):
-            st.markdown("#### Reading-frame check")
-            cds_start=st.number_input("CDS start (1-based)",1,len(seq),1,key="construct_cds_start_v25")
-            rf=st.radio("Frame",[0,1,2],horizontal=True,key="construct_frame_v25")
-            prot=translate(seq[int(cds_start)-1:],rf)
-            lp=(cr.left_junction-(int(cds_start)-1)-rf)%3
-            rp=(cr.right_junction-(int(cds_start)-1)-rf)%3
-            a,b=st.columns(2);a.metric("5′ junction phase",lp);b.metric("3′ junction phase",rp)
-            if "*" in prot[:-1]:st.error("Internal stop codon detected in the selected reference frame.")
-            elif lp==0 and rp==0:st.success("Both junctions are on codon boundaries.")
-            else:st.warning("One or both junctions fall inside a codon.")
-
-            st.markdown("#### Mutation consequence reference CDS")
-            st.caption("These coordinates are used later to classify sequence changes during verification.")
-            mc1,mc2,mc3=st.columns(3)
-            mut_cds_start=mc1.number_input("Mutation-analysis CDS start (1-based)",1,len(seq),int(cds_start),key="mut_cds_start")
-            mut_cds_end=mc2.number_input("Mutation-analysis CDS end (inclusive)",int(mut_cds_start),len(seq),len(seq),key="mut_cds_end")
-            mut_strand=mc3.selectbox("CDS strand",["Forward (+)","Reverse (-)"],key="mut_cds_strand")
-            st.session_state["mutation_cds"]={
-                "start0":int(mut_cds_start)-1,"end0":int(mut_cds_end),
-                "strand":1 if mut_strand=="Forward (+)" else -1,
-            }
-
-        undo_col,reset_col=st.columns(2)
-        if undo_col.button("Undo last saved sequence edit",disabled=not st.session_state.get("history"),use_container_width=True,key="undo_construct_v25"):
-            h=st.session_state["history"]
-            st.session_state["construct"]=h.pop();st.session_state["history"]=h
-            st.session_state["expected"]=st.session_state["construct"].sequence
-            st.rerun()
-        if reset_col.button("Reset construct to cloning result",use_container_width=True,key="reset_construct_v25"):
-            st.session_state["construct"]=copy.deepcopy(st.session_state["original_construct"])
-            st.session_state["history"]=[]
-            st.session_state["expected"]=st.session_state["construct"].sequence
-            st.rerun()
-
-        st.divider()
-        st.markdown("### Export / next step")
-        seq=st.session_state["construct"].sequence
-        fasta=f">CloneOne_expected_construct_{VERSION_SLUG}\n{seq}\n"
-        gb=make_genbank(seq,"expected_construct",topology,st.session_state["construct"].features or [])
-        a,b,c=st.columns(3)
-        a.download_button("Download construct FASTA",fasta,f"CloneOne_{VERSION_SLUG}_expected_construct.fasta","text/plain",use_container_width=True)
-        b.download_button("Download construct GenBank",gb,f"CloneOne_{VERSION_SLUG}_expected_construct.gb","text/plain",use_container_width=True)
-        c.button(
-            "Continue → Verification & Report",type="primary",use_container_width=True,
-            on_click=_go_to_workflow_tab,args=(TAB_VERIFICATION,),key="construct_to_verification_v25",
-        )
+        st.markdown("## 6 · Final files")
+        cr=st.session_state.get("review_construct_v29");seq=cr.sequence
+        topology="circular" if map_topology=="Circular" else "linear"
+        project="".join(c if c.isalnum() or c in "-_" else "_" for c in st.session_state.get("project_name","CloneOne"))
+        fasta=f">{project}_final_reviewed_sequence\n{seq}\n"
+        gb=make_genbank(seq,f"{project}_final",topology,cr.features or [])
+        six=st.session_state.get("review_six_frames_v29") or six_frame_translations(st.session_state.get("review_translation_snapshot_v29") or seq)
+        protein_fasta="".join(f">{project}_frame_{label.replace('+','plus').replace('-','minus')}\n{protein}\n" for label,protein in six.items())
+        f1,f2,f3,f4=st.columns(4)
+        f1.download_button("DNA FASTA",fasta,f"{project}_final.fasta","text/plain",use_container_width=True,key="review_final_fasta_v29")
+        f2.download_button("DNA TXT",seq+"\n",f"{project}_final.txt","text/plain",use_container_width=True,key="review_final_txt_v29")
+        f3.download_button("GenBank",gb,f"{project}_final.gb","text/plain",use_container_width=True,key="review_final_gb_v29")
+        f4.download_button("6-frame protein FASTA",protein_fasta,f"{project}_six_frame_translation.fasta","text/plain",use_container_width=True,key="review_final_protein_v29")
+        if prokka_result and prokka_result.success:
+            q1,q2,q3=st.columns(3)
+            q1.download_button("Prokka GenBank",prokka_result.genbank,f"{project}_prokka.gbk","text/plain",use_container_width=True,key="review_prokka_gbk_v29")
+            q2.download_button("Prokka GFF",prokka_result.gff,f"{project}_prokka.gff","text/plain",use_container_width=True,key="review_prokka_gff_v29")
+            q3.download_button("Prokka proteins",prokka_result.proteins_fasta,f"{project}_prokka.faa","text/plain",use_container_width=True,key="review_prokka_faa_v29")
+        st.button("Continue → Verification & Report",type="primary",use_container_width=True,on_click=_send_review_to_verification,key="review_to_verification_v29")
 
 with t3:
+    reset_d,head_d=st.columns([1,5])
+    reset_d.button("Reset verification",use_container_width=True,on_click=_reset_verification,key="reset_verification_v29")
     st.subheader("Verification & Final Report")
     expected=st.session_state.get("expected","");cr=st.session_state.get("construct")
     if not expected or not cr:
@@ -1859,14 +2173,14 @@ with t3:
         st.markdown("### Workflow navigation")
         vend1,vend2=st.columns(2)
         vend1.button(
-            "← Final Cloned Vector Review",
+            "← Final Cloned Annotation and Review",
             use_container_width=True,
             on_click=_go_to_workflow_tab,
             args=(TAB_CONSTRUCT,),
             key="verification_back_construct_v23",
         )
         vend2.button(
-            "Start / review Expression Design",
+            "Start / review Optimize GOI",
             use_container_width=True,
             on_click=_go_to_workflow_tab,
             args=(TAB_EXPRESSION,),
