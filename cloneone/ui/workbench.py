@@ -1384,32 +1384,36 @@ elif active_workflow_tab==TAB_INPUTS:
         if recomb_section=="construct":
             a,b=st.columns(2)
             with a:
+                st.markdown("**Left homology arm**")
                 left_arm=_sequence_input_control("Left homology arm","left_homology_arm_v28",height=150)
                 if left_arm:
                     st.caption(f"Left arm: {len(left_arm):,} bp")
             with b:
+                st.markdown("**Right homology arm**")
                 right_arm=_sequence_input_control("Right homology arm","right_homology_arm_v28",height=150)
                 if right_arm:
                     st.caption(f"Right arm: {len(right_arm):,} bp")
 
-            payload=_sequence_input_control(
-                "Payload / insert sequence (optional)","recomb_payload_v28",
-                default=st.session_state.get("expression_insert_for_cloning",""),height=150,feature_selection=True,
+            include_internal=st.checkbox(
+                "Include GOI / selection marker inside homology arms",
+                key="include_recomb_internal_v2131",
+                value=bool(st.session_state.get("expression_insert_for_cloning","")),
+                help="Turn this on when a GOI or selection-marker cassette should be placed between the left and right homology arms.",
             )
+            payload=""
+            if include_internal:
+                st.markdown("**GOI / selection marker inside homology arms**")
+                payload=_sequence_input_control(
+                    "GOI / selection marker inside homology arms","recomb_payload_v28",
+                    default=st.session_state.get("expression_insert_for_cloning",""),height=150,feature_selection=True,
+                )
+            else:
+                st.session_state.pop("recomb_payload_v28_text",None)
+                st.session_state.pop("recomb_payload_v28_upload_sig_v2123",None)
+                st.session_state.pop("recomb_payload_v28_file_state",None)
 
-            selection_mode=_mouse_choice(
-                "Selection design",["Markerless","Include selection marker"],"selection_mode_v27",default="Markerless",columns=2
-            )
             marker_seq=""
             marker_label="Selection marker"
-            if selection_mode=="Include selection marker":
-                marker_label=st.selectbox(
-                    "Selection marker label",
-                    ["Kanamycin resistance","Ampicillin resistance","Chloramphenicol resistance","Other marker"],
-                    key="selection_marker_label_v27",
-                )
-                st.caption("CloneOne does not substitute a generic resistance-gene sequence from the marker name. Provide the exact cassette sequence you intend to use, including any required regulatory/FRT elements for your system.")
-                marker_seq=_sequence_input_control("Selection-marker DNA sequence","selection_marker_sequence_v28",height=150)
 
             overlap_len=st.slider(
                 "Adjacent-fragment overlap/tail length for SOE-PCR primer design",

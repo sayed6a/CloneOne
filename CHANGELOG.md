@@ -1,3 +1,11 @@
+## 2.13.1
+
+- Replaced the packaged CloneOne logo with a transparent-background asset.
+- Labeled left and right homology-arm sequence inputs explicitly.
+- Simplified Homology / recombination to one optional **GOI / selection marker inside homology arms** checkbox and sequence input.
+- Removed the separate Markerless / Include selection marker selection controls.
+- Retained the 2.13.0 reset, SnapGene parser robustness, safe TXT/SEQ detection, and startup dependency verification.
+
 # Changelog
 
 ## 2.13.0
