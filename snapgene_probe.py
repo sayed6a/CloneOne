@@ -41,57 +41,94 @@ from pathlib import Path
 DNA_ALLOWED = set("ACGTRYSWKMBDHVN")
 
 
-def iter_snapgene_packets(raw: bytes):
-    """Yield SnapGene packet metadata: type, length, payload start/end, payload."""
+def _packet_at(raw: bytes, pos: int):
+    """Return one bounded TLV packet at *pos*, or ``None`` if it is not valid."""
+    total = len(raw)
+    if pos < 0 or total - pos < 5:
+        return None
+    packet_type = raw[pos]
+    length = struct.unpack(">I", raw[pos + 1 : pos + 5])[0]
+    payload_start = pos + 5
+    payload_end = payload_start + length
+    if payload_end > total:
+        return None
+    return {
+        "type": packet_type,
+        "length": length,
+        "header_start": pos,
+        "payload_start": payload_start,
+        "payload_end": payload_end,
+        "payload": raw[payload_start:payload_end],
+    }
+
+
+_RECOVERY_SIGNATURES = {
+    0x05: (b"<?xml", b"<Primers"),
+    0x06: (b"<?xml", b"<Notes"),
+    0x08: (b"<?xml", b"<AdditionalSequenceProperties"),
+    0x0A: (b"<?xml", b"<Features"),
+}
+
+
+def _looks_like_recoverable_metadata(packet) -> bool:
+    signatures = _RECOVERY_SIGNATURES.get(packet["type"])
+    if not signatures:
+        return False
+    payload = packet["payload"].lstrip()
+    return any(payload.startswith(signature) for signature in signatures)
+
+
+def _find_next_recoverable_packet(raw: bytes, start: int):
+    """Resynchronise after damaged metadata without scanning text as DNA."""
+    for pos in range(max(0, start), max(0, len(raw) - 4)):
+        packet = _packet_at(raw, pos)
+        if packet is not None and _looks_like_recoverable_metadata(packet):
+            return packet
+    return None
+
+
+def iter_snapgene_packets(raw: bytes, strict: bool = False):
+    """Yield TLV packets, tolerating malformed trailing metadata in normal mode."""
     pos = 0
     total = len(raw)
-
     while pos < total:
-        if total - pos < 5:
-            raise ValueError(f"Truncated packet header at byte {pos}.")
-
-        packet_type = raw[pos]
-        length = struct.unpack(">I", raw[pos + 1 : pos + 5])[0]
-        payload_start = pos + 5
-        payload_end = payload_start + length
-
-        if payload_end > total:
-            raise ValueError(
-                f"Packet 0x{packet_type:02X} at byte {pos} declares "
-                f"{length} bytes, but the file ends at byte {total}."
-            )
-
-        yield {
-            "type": packet_type,
-            "length": length,
-            "header_start": pos,
-            "payload_start": payload_start,
-            "payload_end": payload_end,
-            "payload": raw[payload_start:payload_end],
-        }
-        pos = payload_end
+        packet = _packet_at(raw, pos)
+        if packet is None:
+            if strict:
+                if total - pos < 5:
+                    raise ValueError(f"Truncated packet header at byte {pos}.")
+                packet_type = raw[pos]
+                length = struct.unpack(">I", raw[pos + 1 : pos + 5])[0]
+                raise ValueError(
+                    f"Packet 0x{packet_type:02X} at byte {pos} declares "
+                    f"{length} bytes, but the file ends at byte {total}."
+                )
+            recovered = _find_next_recoverable_packet(raw, pos + 1)
+            if recovered is None:
+                return
+            packet = recovered
+        yield packet
+        pos = packet["payload_end"]
 
 
 def validate_cookie(raw: bytes):
-    packets = list(iter_snapgene_packets(raw))
-    if not packets:
+    """Validate the mandatory cookie, then return a tolerant packet inventory."""
+    if not raw:
         raise ValueError("Empty file.")
-
-    first = packets[0]
+    first = _packet_at(raw, 0)
+    if first is None:
+        raise ValueError("Truncated SnapGene cookie packet.")
     if first["type"] != 0x09:
         raise ValueError(
             f"Not a native SnapGene file: first block is 0x{first['type']:02X}, "
             "expected cookie block 0x09."
         )
-
     payload = first["payload"]
     if len(payload) < 8 or payload[:8] != b"SnapGene":
         raise ValueError(
             "Not a native SnapGene file: binary cookie does not begin with 'SnapGene'."
         )
-
-    return packets
-
+    return list(iter_snapgene_packets(raw, strict=False))
 
 def normalize_sequence(seq: str) -> str:
     seq = "".join(seq.split()).upper().replace("U", "T")
@@ -138,7 +175,23 @@ def extract_with_sgffp(raw: bytes):
             "sgffp is not installed. Run: python -m pip install sgffp"
         ) from exc
 
-    sgff = SgffReader.from_bytes(raw)
+    try:
+        sgff = SgffReader.from_bytes(raw)
+    except Exception as full_error:
+        # Isolate sequence extraction from malformed trailing metadata.
+        packets = validate_cookie(raw)
+        cookie = next((p for p in packets if p["type"] == 0x09), None)
+        dna = next((p for p in packets if p["type"] in {0x00, 0x01}), None)
+        if cookie is None or dna is None:
+            raise full_error
+        minimal = (
+            raw[cookie["header_start"] : cookie["payload_end"]]
+            + raw[dna["header_start"] : dna["payload_end"]]
+        )
+        try:
+            sgff = SgffReader.from_bytes(minimal)
+        except Exception:
+            raise full_error
     model = sgff.sequence
 
     sequence = normalize_sequence(str(model.value))

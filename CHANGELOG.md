@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.13.0
+
+- Renamed the four scientific workspaces to GOI Optimization Tool, GOI Cloning Tool, Construct Annotation Tool and Construct Alignment Tool.
+- Reorganized GOI Optimization Tool so host/start-stop/codon/tag/restriction settings appear above a large sequence workspace with sequence metrics and a dedicated OPTIMIZE GOI action.
+- Added two-stage startup verification for supported Python plus executable smoke tests of the scientific dependency stack, with standalone text/JSON environment reports.
+- Added the official CloneOne logo as a packaged application asset.
+- Incorporated reset-time DNA/uploader clearing and tolerant SnapGene sequence-first recovery for malformed trailing metadata.
+- Improved diagnostic output to report dependency versions and subprocess crashes rather than only package presence.
+
 ## CloneOne 2.4.0 - structured cloning, detection and sequencing primer workflow
 
 - Split Cloning Strategy primer work into cloning, detection/confirmation, and sequencing tabs.

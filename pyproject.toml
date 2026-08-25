@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cloneone"
-version = "2.12.6"
+version = "2.13.0"
 description = "CloneOne molecular sequence design, expression, cloning and verification workspace"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -27,6 +27,7 @@ dependencies = [
   "reportlab>=4.2",
   "xlsxwriter>=3.2",
   "Pillow>=10.0",
+    "numpy",
 ]
 
 [project.optional-dependencies]
@@ -47,6 +48,9 @@ py-modules = [
   "pcr_tools", "primer_tools", "project_tools", "report_tools", "restriction_tools",
   "sanger_tools", "sequence_utils", "snapgene_probe", "visualization", "final_review_tools", "verification_export_tools", "project_repository"
 ]
+
+[tool.setuptools.package-data]
+cloneone = ["assets/*.png"]
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -28,7 +28,7 @@ def test_v210_optimize_goi_matches_card_based_frontend_structure():
         "Output · Final coding sequence",
         "Protein expression profile",
         "Download GOI expression report (.zip)",
-        "Send optimized GOI → Clone your GOI",
+        "Send optimized GOI → GOI Cloning Tool",
     ]:
         assert text in source
     assert "GOI already begins with ATG. Selecting ATG as start will not add a second ATG." in source

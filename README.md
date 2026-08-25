@@ -91,3 +91,8 @@ CloneOne 2.4.0 is still a research/development tool. The existing host codon pre
 
 No project-level software license has yet been declared in this source tree. Before public distribution, choose an appropriate project license and review the licenses and redistribution requirements of all dependencies, including `primer3-py`.
 # CloneOne
+
+
+## Installation verification
+
+CloneOne 2.13.0 checks the active Python runtime and scientific dependency stack before launching the UI. Python 3.12 is recommended; Python 3.11–3.13 are supported. Run `cloneone --doctor` for a readable check or `python verify_cloneone.py` to write `CloneOne_environment_report.txt` and `CloneOne_environment_report.json`. If NumPy, pandas, Biopython or another compiled dependency cannot import cleanly, CloneOne stops before UI launch and prints a repair command using the same Python interpreter.

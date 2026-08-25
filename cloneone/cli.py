@@ -9,6 +9,7 @@ import sys
 
 from cloneone import __version__
 from cloneone.platform.capabilities import capability_report
+from cloneone.preflight import environment_report, format_environment_report, ensure_cloneone_ready
 
 
 def workbench_path() -> Path:
@@ -27,25 +28,15 @@ def streamlit_command(*, no_browser: bool = False, port: int | None = None) -> l
 
 
 def doctor_report() -> dict:
-    """Return a lightweight environment report for installation troubleshooting."""
+    """Return a troubleshooting report with runtime and dependency smoke tests."""
     report = capability_report()
-    report.update(
-        {
-            "cloneone_version": __version__,
-            "workbench": str(workbench_path()),
-            "workbench_exists": workbench_path().is_file(),
-            "python_packages": {
-                package: importlib.util.find_spec(module) is not None
-                for package, module in {
-                    "streamlit": "streamlit",
-                    "biopython": "Bio",
-                    "pandas": "pandas",
-                    "primer3-py": "primer3",
-                    "reportlab": "reportlab",
-                }.items()
-            },
-        }
-    )
+    report.update(environment_report())
+    # Backward-compatible package-presence summary retained for existing callers/tests.
+    report["python_packages"] = {
+        name: bool(info.get("present"))
+        for name, info in report.get("packages", {}).items()
+    }
+    report.update({"cloneone_version": __version__, "workbench": str(workbench_path()), "workbench_exists": workbench_path().is_file()})
     return report
 
 
@@ -78,8 +69,11 @@ def main(argv: list[str] | None = None) -> None:
     args = _parser().parse_args(argv)
 
     if args.doctor:
-        print(json.dumps(doctor_report(), indent=2))
+        report = doctor_report()
+        print(format_environment_report(report))
         return
+
+    ensure_cloneone_ready()
 
     workbench = workbench_path()
     if not workbench.is_file():

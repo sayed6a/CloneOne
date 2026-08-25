@@ -73,10 +73,11 @@ st.markdown(cloneone_logo_svg(), unsafe_allow_html=True)
 st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning and verification workbench.")
 
 TAB_PROJECTS="Project Directory"
-TAB_EXPRESSION="Optimize GOI"
-TAB_INPUTS="Clone your GOI"
-TAB_CONSTRUCT="Final Cloned Annotation and Review"
-TAB_VERIFICATION="Sequenced Vector Confirmation"
+TAB_EXPRESSION="GOI Optimization Tool"
+st.caption("Configure the GOI optimization settings first. The sequence workspace is kept below the settings panel for a cleaner tool layout.")
+TAB_INPUTS="GOI Cloning Tool"
+TAB_CONSTRUCT="Construct Annotation Tool"
+TAB_VERIFICATION="Construct Alignment Tool"
 TAB_ABOUT="About CloneOne"
 WORKFLOW_TABS=[TAB_PROJECTS,TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_ABOUT]
 
@@ -289,12 +290,17 @@ def _reset_all_analysis():
 
 
 def _reset_optimize_goi():
-    """Reset Optimize GOI and all downstream workflows; project/workspace settings remain intact."""
+    """Reset GOI Optimization Tool and downstream, including visible input widgets."""
+    epoch=int(st.session_state.get("expr_input_epoch_v2127",0))+1
     _reset_all_analysis()
+    # Explicit widget state prevents the browser from rehydrating the previous DNA.
+    st.session_state["expr_cds"]=""
+    st.session_state["expr_upload_open_v2123"]=False
+    st.session_state["expr_input_epoch_v2127"]=epoch
 
 
 def _reset_clone_tab():
-    """Reset Clone your GOI + downstream while preserving the optimized GOI upstream."""
+    """Reset GOI Cloning Tool + downstream while preserving the optimized GOI upstream."""
     _clear_clone_and_downstream_results()
     # Project-directory GOI selections are widget-backed; clear them explicitly so a reset never reloads the previous project FASTA.
     _clear_state(prefixes=("insert_upload_project", "insert_upload_project_file", "insert_upload_project_record"))
@@ -326,7 +332,7 @@ def _reset_final_review():
 
 
 def _reset_verification():
-    """Reset only Sequenced Vector Confirmation; all upstream reviewed-vector data remain available."""
+    """Reset only Construct Alignment Tool; all upstream reviewed-vector data remain available."""
     _clear_state(prefixes=("sanger","assembly","confirmation_","clone_","ab1_","verification_","mutation_"))
     st.session_state["workflow_tabs"]=TAB_VERIFICATION
     _request_scroll_top()
@@ -915,93 +921,19 @@ if active_workflow_tab==TAB_PROJECTS:
 elif active_workflow_tab==TAB_EXPRESSION:
     title_left,title_mid,title_right=st.columns([1.05,4.2,1.45])
     with title_mid:
-        st.markdown("<h2 style='text-align:center;margin:.15rem 0 .4rem 0;'>Optimize GOI</h2>",unsafe_allow_html=True)
+        st.markdown("<h2 style='text-align:center;margin:.15rem 0 .4rem 0;'>GOI Optimization Tool</h2>",unsafe_allow_html=True)
     with title_right:
-        st.button("Reset Optimize GOI",use_container_width=True,on_click=_reset_optimize_goi,key="reset_optimize_goi_v210")
+        st.button("Reset GOI Optimization Tool",use_container_width=True,on_click=_reset_optimize_goi,key="reset_optimize_goi_v210")
 
-    with st.container(border=True):
-        st.markdown("### GOI optimization for expression")
-        st.write(
-            "Prepare a gene of interest (GOI) for heterologous expression while keeping each design choice traceable. "
-            "CloneOne checks the input CDS, donor/expression-host context, start/stop handling, optional tags, codon-fit choices and restriction sites to avoid."
-        )
-        st.caption("Purpose: create a reviewed expression-ready coding sequence without silently changing the encoded protein.")
-
-    # ------------------------------ INPUT / HOST / START-STOP ------------------------------
-    input_col,host_col,start_col=st.columns([1.35,1.0,1.0],gap="large")
+    # Read the current widget-backed sequence before drawing the settings panel.
+    # Streamlit updates session_state before each rerun, so settings can react to
+    # the current sequence even though the large sequence editor is rendered below.
     _expr_record=None
-    with input_col:
-        with st.container(border=True):
-            st.markdown("### Input your GOI")
-            expr_upload_open=bool(st.session_state.get("expr_upload_open_v2123",False))
-            st.button(
-                "Upload your sequence file",
-                key="expr_upload_toggle_v2123",
-                type="secondary",
-                on_click=_set_state_value,
-                args=("expr_upload_open_v2123",not expr_upload_open),
-            )
-            if expr_upload_open:
-                expr_file=st.file_uploader(
-                    "GOI sequence file",
-                    type=SEQUENCE_UPLOAD_EXTENSIONS,
-                    key="expr_sequence_upload",
-                    label_visibility="collapsed",
-                    help="Supported: FASTA, plain text, GenBank/NCBI flat files, EMBL, and SnapGene .dna.",
-                )
-                file_seq,_expr_record=_uploaded_sequence_editor(
-                    expr_file,"expr_upload",feature_selection=True,label="GOI sequence",editable=False
-                )
-                if expr_file is not None and file_seq:
-                    sig=hashlib.sha1(expr_file.getvalue()).hexdigest()
-                    current_expr=clean_sequence(st.session_state.get("expr_cds", ""))
-                    # Restore the field when it is empty even if Streamlit still holds the same uploaded file/signature.
-                    # This prevents a previously cached uploader signature from blocking a legitimate reload.
-                    if st.session_state.get("expr_upload_loaded_sig_v2123")!=sig or not current_expr:
-                        st.session_state["expr_cds"]=file_seq
-                        st.session_state["expr_upload_loaded_sig_v2123"]=sig
-                    st.session_state["expr_loaded_sequence_v2124"]=file_seq
-                    st.session_state["expr_loaded_record_v2124"]=copy.deepcopy(_expr_record)
-            expr_input=clean_sequence(
-                st.text_area(
-                    "GOI DNA sequence",
-                    height=205,
-                    key="expr_cds",
-                    placeholder="Paste your DNA sequence here...",
-                    label_visibility="collapsed",
-                )
-            )
-            if expr_input:
-                expr_fingerprint=hashlib.sha1(expr_input.encode()).hexdigest()
-                previous_fingerprint=st.session_state.get("expr_input_fingerprint_v2124")
-                if previous_fingerprint and previous_fingerprint!=expr_fingerprint:
-                    _invalidate_expression_results_for_new_input()
-                st.session_state["expr_input_fingerprint_v2124"]=expr_fingerprint
-            if _expr_record and expr_input and expr_input!=_expr_record.get("selected_sequence",_expr_record.get("sequence","")):
-                st.caption("The DNA text was edited after file import; verify source annotations before relying on their coordinates.")
-
-            detected_goi_name=suggested_gene_name(_expr_record)
-            goi_name_sig=hashlib.sha1((expr_input+"|"+detected_goi_name).encode()).hexdigest() if expr_input else ""
-            if goi_name_sig and st.session_state.get("expr_goi_name_sig_v293")!=goi_name_sig:
-                st.session_state["expr_goi_name_v293"]=detected_goi_name
-                st.session_state["expr_goi_name_sig_v293"]=goi_name_sig
-            goi_name=st.text_input(
-                "GOI / gene name",
-                key="expr_goi_name_v293",
-                placeholder="e.g. fliC",
-                help="Metadata is used when available. FASTA/TXT inputs without a useful gene name require a user-entered name.",
-            )
-            if expr_input and not str(goi_name or "").strip():
-                st.warning("No usable GOI name was found in the input metadata. Enter the GOI name before optimization, for example fliC.")
-
-    with host_col:
-        with st.container(border=True):
-            st.markdown("### Select Hosts")
-            st.caption("Choose where the GOI originates and where it will be expressed.")
-            donor_group=st.selectbox("GOI donor host",DONOR_GROUPS,key="donor_group")
-            expression_host=st.selectbox("Expression host",list(EXPRESSION_HOSTS.keys()),key="expr_host_v22")
-            transition=donor_expression_transition(donor_group,expression_host)
-            st.info(transition["explanation"])
+    expr_input=clean_sequence(st.session_state.get("expr_cds",""))
+    cached_record=st.session_state.get("expr_loaded_record_v2124")
+    cached_sequence=st.session_state.get("expr_loaded_sequence_v2124","")
+    if cached_record and expr_input and expr_input==cached_sequence:
+        _expr_record=copy.deepcopy(cached_record)
 
     expr_ok=False
     native_stop_present=False
@@ -1011,8 +943,23 @@ elif active_workflow_tab==TAB_EXPRESSION:
         native_stop_present=expr_input.endswith(("TAA","TAG","TGA"))
         current_start=expr_input[:3] if len(expr_input)>=3 else "—"
 
-    with start_col:
-        with st.container(border=True):
+    # ------------------------------ OPTIMIZATION SETTINGS ------------------------------
+    with st.container(border=True):
+        st.markdown("### GOI optimization for expression")
+        st.caption(
+            "Configure the biological design choices first. All optimization controls stay above the sequence workspace, "
+            "similar to a dedicated codon-optimization instrument while preserving CloneOne's full scientific options."
+        )
+
+        host_col,start_col,codon_col=st.columns([1.15,1.15,1.3],gap="large")
+        with host_col:
+            st.markdown("### Select Hosts")
+            donor_group=st.selectbox("GOI donor host",DONOR_GROUPS,key="donor_group")
+            expression_host=st.selectbox("Expression host",list(EXPRESSION_HOSTS.keys()),key="expr_host_v22")
+            transition=donor_expression_transition(donor_group,expression_host)
+            st.caption(transition["explanation"])
+
+        with start_col:
             st.markdown("### Start / Stop codons")
             start_choice=_mouse_choice(
                 "Start-codon action",
@@ -1036,68 +983,20 @@ elif active_workflow_tab==TAB_EXPRESSION:
                 st.warning(f"The GOI starts with {current_start}, not ATG. Choose ATG as start only when that is intended for the expression construct.")
             if expr_input:
                 st.caption("Terminal stop detected." if native_stop_present else "No terminal stop codon detected.")
-            st.caption("Start/stop changes are applied only when explicitly selected.")
 
-    if expr_input and not expr_ok:
-        st.error("Enter an A/C/G/T coding sequence whose length is divisible by 3.")
+        host_pref_name = expression_host if expression_host in PREFERRED else (
+            "E. coli BL21(DE3)" if EXPRESSION_HOSTS[expression_host]["group"]=="Bacterium"
+            else "Saccharomyces cerevisiae" if EXPRESSION_HOSTS[expression_host]["group"]=="Yeast"
+            else "HEK293" if EXPRESSION_HOSTS[expression_host]["group"]=="Mammal"
+            else "Sf9 / Sf21" if EXPRESSION_HOSTS[expression_host]["group"]=="Insect"
+            else "E. coli BL21(DE3)"
+        )
+        preferred_map=PREFERRED[host_pref_name]
+        n_opts=component_options_for_host(expression_host,"N")
+        c_opts=component_options_for_host(expression_host,"C")
+        component_custom={}
 
-    # ------------------------------ TAGS / CODON OPTIMIZATION ------------------------------
-    tag_col,codon_col=st.columns([1,1],gap="large")
-
-    host_pref_name = expression_host if expression_host in PREFERRED else (
-        "E. coli BL21(DE3)" if EXPRESSION_HOSTS[expression_host]["group"]=="Bacterium"
-        else "Saccharomyces cerevisiae" if EXPRESSION_HOSTS[expression_host]["group"]=="Yeast"
-        else "HEK293" if EXPRESSION_HOSTS[expression_host]["group"]=="Mammal"
-        else "Sf9 / Sf21" if EXPRESSION_HOSTS[expression_host]["group"]=="Insect"
-        else "E. coli BL21(DE3)"
-    )
-    preferred_map=PREFERRED[host_pref_name]
-    n_opts=component_options_for_host(expression_host,"N")
-    c_opts=component_options_for_host(expression_host,"C")
-    component_custom={}
-
-    with tag_col:
-        with st.container(border=True):
-            st.markdown("### Add Tags")
-            t1c,t2c=st.columns(2)
-            n_selected=t1c.multiselect("N-terminal",n_opts,key="n_components_v22")
-            c_selected=t2c.multiselect("C-terminal",c_opts,key="c_components_v22")
-
-            if n_selected:
-                st.caption("For an N-terminal fusion, the translation start belongs to the complete fusion and the GOI's original start is not duplicated internally.")
-            if c_selected and native_stop_present and not remove_terminal_stop:
-                st.warning("A C-terminal tag/fusion requires removal of the GOI terminal stop codon before translation can continue into the tag.")
-
-            all_selected=list(dict.fromkeys(n_selected+c_selected))
-            if all_selected:
-                with st.expander("Optional component sequence details"):
-                    for name in all_selected:
-                        meta=COMPONENT_LIBRARY[name]
-                        st.markdown(f"**{name}** — {meta.get('source_note','')}")
-                        if meta.get("requires_user_sequence"):
-                            caa=st.text_input(f"{name}: verified protein sequence (optional if DNA supplied)",key=f"aa_v22_{name}")
-                            cdna=st.text_area(f"{name}: verified DNA sequence (optional if protein supplied)",height=70,key=f"dna_v22_{name}")
-                            component_custom[name]=(caa,cdna)
-
-            final_stop=_mouse_choice(
-                "Stop codon at the end of the final construct",
-                ["Host preferred","TAA","TAG","TGA","No stop codon"],
-                "final_stop_v22",
-                default="Host preferred",
-                columns=3,
-            )
-
-            st.markdown("#### Restriction-site considerations")
-            st.caption("Avoid selected sites during synonymous recoding where sequence constraints permit.")
-            avoid_sites=st.multiselect(
-                "Restriction sites to avoid",
-                list(RESTRICTION_SITES.keys()),
-                default=["NcoI","NdeI","EcoRI","BamHI","XhoI","NheI","HindIII","BsaI","BsmBI"],
-                key="avoid_v22",
-            )
-
-    with codon_col:
-        with st.container(border=True):
+        with codon_col:
             st.markdown("### Optimize Codons")
             if transition["five_prime_required"]:
                 five_prime_enabled=st.checkbox(
@@ -1137,17 +1036,156 @@ elif active_workflow_tab==TAB_EXPRESSION:
             rare_mode=codon_map[codon_label]
             if codon_label=="Strong optimization":
                 st.warning("Strong optimization makes the largest synonymous change set and should be chosen deliberately rather than used as the default.")
-            st.caption("'Poor-fit' uses CloneOne's host-preference heuristic; it is not a formal rare-codon frequency database.")
             gc_lo,gc_hi=st.slider("Target GC range (%)",20,80,(40,65),key="gc_v22")
 
-    run_design=st.button("Design / optimize expression GOI",type="primary",key="run_expression_v210",use_container_width=True)
+        st.divider()
+        tag_col,restriction_col=st.columns([1.45,1],gap="large")
+        with tag_col:
+            st.markdown("### Add Tags")
+            t1c,t2c=st.columns(2)
+            n_selected=t1c.multiselect("N-terminal",n_opts,key="n_components_v22")
+            c_selected=t2c.multiselect("C-terminal",c_opts,key="c_components_v22")
+            if n_selected:
+                st.caption("For an N-terminal fusion, the translation start belongs to the complete fusion and the GOI's original start is not duplicated internally.")
+            if c_selected and native_stop_present and not remove_terminal_stop:
+                st.warning("A C-terminal tag/fusion requires removal of the GOI terminal stop codon before translation can continue into the tag.")
+
+            all_selected=list(dict.fromkeys(n_selected+c_selected))
+            if all_selected:
+                with st.expander("Optional component sequence details"):
+                    for name in all_selected:
+                        meta=COMPONENT_LIBRARY[name]
+                        st.markdown(f"**{name}** — {meta.get('source_note','')}")
+                        if meta.get("requires_user_sequence"):
+                            caa=st.text_input(f"{name}: verified protein sequence (optional if DNA supplied)",key=f"aa_v22_{name}")
+                            cdna=st.text_area(f"{name}: verified DNA sequence (optional if protein supplied)",height=70,key=f"dna_v22_{name}")
+                            component_custom[name]=(caa,cdna)
+
+            final_stop=_mouse_choice(
+                "Stop codon at the end of the final construct",
+                ["Host preferred","TAA","TAG","TGA","No stop codon"],
+                "final_stop_v22",
+                default="Host preferred",
+                columns=3,
+            )
+
+        with restriction_col:
+            st.markdown("### Restriction sites to avoid")
+            st.caption("Avoid selected recognition sites during synonymous recoding where sequence constraints permit.")
+            avoid_sites=st.multiselect(
+                "Restriction sites to avoid",
+                list(RESTRICTION_SITES.keys()),
+                default=["NcoI","NdeI","EcoRI","BamHI","XhoI","NheI","HindIII","BsaI","BsmBI"],
+                key="avoid_v22",
+            )
+            st.caption("'Poor-fit' uses CloneOne's host-preference heuristic; it is not a formal rare-codon frequency database.")
+
+    # ------------------------------ SEQUENCE WORKSPACE ------------------------------
+    with st.container(border=True):
+        st.markdown("### Input your GOI")
+        st.caption("Paste DNA or load an annotated sequence file. The sequence editor is intentionally below all optimization settings.")
+
+        upload_col,name_col=st.columns([1,1.45],gap="large")
+        with upload_col:
+            expr_upload_open=bool(st.session_state.get("expr_upload_open_v2123",False))
+            st.button(
+                "Upload your sequence file",
+                key="expr_upload_toggle_v2123",
+                type="secondary",
+                use_container_width=True,
+                on_click=_set_state_value,
+                args=("expr_upload_open_v2123",not expr_upload_open),
+            )
+            if expr_upload_open:
+                expr_file=st.file_uploader(
+                    "GOI sequence file",
+                    type=SEQUENCE_UPLOAD_EXTENSIONS,
+                    key=f"expr_sequence_upload_{int(st.session_state.get('expr_input_epoch_v2127',0))}",
+                    label_visibility="collapsed",
+                    help="Supported: FASTA, plain text, GenBank/NCBI flat files, EMBL, and SnapGene .dna.",
+                )
+                file_seq,uploaded_record=_uploaded_sequence_editor(
+                    expr_file,"expr_upload",feature_selection=True,label="GOI sequence",editable=False
+                )
+                if expr_file is not None and file_seq:
+                    sig=hashlib.sha1(expr_file.getvalue()).hexdigest()
+                    current_expr=clean_sequence(st.session_state.get("expr_cds", ""))
+                    if st.session_state.get("expr_upload_loaded_sig_v2123")!=sig or not current_expr:
+                        st.session_state["expr_cds"]=file_seq
+                        st.session_state["expr_upload_loaded_sig_v2123"]=sig
+                        st.session_state["expr_loaded_sequence_v2124"]=file_seq
+                        st.session_state["expr_loaded_record_v2124"]=copy.deepcopy(uploaded_record)
+                        st.rerun()
+                    _expr_record=uploaded_record
+                    st.session_state["expr_loaded_sequence_v2124"]=file_seq
+                    st.session_state["expr_loaded_record_v2124"]=copy.deepcopy(uploaded_record)
+
+        detected_goi_name=suggested_gene_name(_expr_record)
+        goi_name_sig=hashlib.sha1((expr_input+"|"+detected_goi_name).encode()).hexdigest() if expr_input else ""
+        if goi_name_sig and st.session_state.get("expr_goi_name_sig_v293")!=goi_name_sig:
+            st.session_state["expr_goi_name_v293"]=detected_goi_name
+            st.session_state["expr_goi_name_sig_v293"]=goi_name_sig
+
+        with name_col:
+            goi_name=st.text_input(
+                "GOI / gene name",
+                key="expr_goi_name_v293",
+                placeholder="e.g. fliC",
+                help="Metadata is used when available. FASTA/TXT inputs without a useful gene name require a user-entered name.",
+            )
+
+        expr_input=clean_sequence(
+            st.text_area(
+                "GOI DNA sequence",
+                height=320,
+                key="expr_cds",
+                placeholder="Paste your DNA sequence here...",
+            )
+        )
+
+        if expr_input:
+            expr_fingerprint=hashlib.sha1(expr_input.encode()).hexdigest()
+            previous_fingerprint=st.session_state.get("expr_input_fingerprint_v2124")
+            if previous_fingerprint and previous_fingerprint!=expr_fingerprint:
+                _invalidate_expression_results_for_new_input()
+            st.session_state["expr_input_fingerprint_v2124"]=expr_fingerprint
+
+        cached_record=st.session_state.get("expr_loaded_record_v2124")
+        cached_sequence=st.session_state.get("expr_loaded_sequence_v2124","")
+        if cached_record and expr_input==cached_sequence:
+            _expr_record=copy.deepcopy(cached_record)
+        if _expr_record and expr_input and expr_input!=_expr_record.get("selected_sequence",_expr_record.get("sequence","")):
+            st.caption("The DNA text was edited after file import; verify source annotations before relying on their coordinates.")
+        if expr_input and not str(goi_name or "").strip():
+            st.warning("No usable GOI name was found in the input metadata. Enter the GOI name before optimization, for example fliC.")
+
+        expr_ok=False
+        native_stop_present=False
+        current_start="—"
+        if expr_input:
+            expr_ok=(len(expr_input)%3==0 and all(b in "ACGT" for b in expr_input))
+            native_stop_present=expr_input.endswith(("TAA","TAG","TGA"))
+            current_start=expr_input[:3] if len(expr_input)>=3 else "—"
+        gc_now=(100.0*(expr_input.count("G")+expr_input.count("C"))/len(expr_input)) if expr_input else 0.0
+        m1,m2,m3,m4=st.columns(4)
+        m1.metric("Bases",f"{len(expr_input):,}")
+        m2.metric("GC",f"{gc_now:.1f}%" if expr_input else "—")
+        m3.metric("Reading frame","In frame" if expr_input and len(expr_input)%3==0 else ("Check length" if expr_input else "—"))
+        m4.metric("Terminal stop","Detected" if native_stop_present else ("Not detected" if expr_input else "—"))
+        if expr_input and not expr_ok:
+            st.error("Enter an A/C/G/T coding sequence whose length is divisible by 3.")
+
+        action_space,action_col=st.columns([4.2,1.3])
+        with action_col:
+            run_design=st.button("OPTIMIZE GOI",type="primary",key="run_expression_v210",use_container_width=True)
+
     if run_design:
         if not expr_ok:
-            _workflow_error("Enter a valid CDS before running expression design.", "Reset Optimize GOI")
+            _workflow_error("Enter a valid CDS before running expression design.", "Reset GOI Optimization Tool")
         elif not str(goi_name or "").strip():
-            _workflow_error("Enter the GOI / gene name before running expression design.", "Reset Optimize GOI")
+            _workflow_error("Enter the GOI / gene name before running expression design.", "Reset GOI Optimization Tool")
         elif c_selected and native_stop_present and not remove_terminal_stop:
-            _workflow_error("Remove the target stop codon before adding a C-terminal tag/component.", "Reset Optimize GOI")
+            _workflow_error("Remove the target stop codon before adding a C-terminal tag/component.", "Reset GOI Optimization Tool")
         else:
             try:
                 n_components=[]
@@ -1209,7 +1247,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
                     "name":str(goi_name).strip(),"sequence":expr_input,"features":[],"topology":"linear","format":"Pasted DNA","source_filename":""
                 }
             except Exception as exc:
-                _workflow_error(str(exc), "Reset Optimize GOI")
+                _workflow_error(str(exc), "Reset GOI Optimization Tool")
 
     design=st.session_state.get("expr_design_v22")
     opt=st.session_state.get("expr_opt_v22")
@@ -1302,7 +1340,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
             )
         with a_next:
             st.button(
-                "Send optimized GOI → Clone your GOI",
+                "Send optimized GOI → GOI Cloning Tool",
                 key="send_v210",
                 type="primary",
                 use_container_width=True,
@@ -1320,7 +1358,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
 
 elif active_workflow_tab==TAB_INPUTS:
     reset_b,head_b=st.columns([1,5])
-    reset_b.button("Reset Clone your GOI",use_container_width=True,on_click=_reset_clone_tab,key="reset_clone_goi_v29")
+    reset_b.button("Reset GOI Cloning Tool",use_container_width=True,on_click=_reset_clone_tab,key="reset_clone_goi_v29")
     st.markdown("## Choose Cloning Method to Proceed")
 
     method=_mouse_choice(
@@ -1904,8 +1942,8 @@ elif active_workflow_tab==TAB_INPUTS:
                             "save_restriction_clone",
                             header=f"{str(st.session_state.get('insert_name_v293') or project)}_cloned_vector",
                         )
-                        st.success("Recommended next step: annotate and verify the rough ligated construct in Final Cloned Annotation and Review.")
-                        st.button("Recommended → Final Cloned Annotation and Review",type="primary",use_container_width=True,on_click=_send_current_clone_to_final_review,key="restriction_to_final_v28")
+                        st.success("Recommended next step: annotate and verify the rough ligated construct in Construct Annotation Tool.")
+                        st.button("Recommended → Construct Annotation Tool",type="primary",use_container_width=True,on_click=_send_current_clone_to_final_review,key="restriction_to_final_v28")
 
         elif method=="Gibson Assembly":
             st.markdown("## Gibson Assembly")
@@ -1944,7 +1982,7 @@ elif active_workflow_tab==TAB_INPUTS:
                     st.session_state["cloning_circular"]=bool(circular)
                     st.success(f"Expected Gibson construct created: {len(new.sequence):,} bp")
             if st.session_state.get("construct"):
-                st.button("Continue → Final Cloned Annotation and Review",type="primary",use_container_width=True,on_click=_send_current_clone_to_final_review,key="gibson_to_final_v27")
+                st.button("Continue → Construct Annotation Tool",type="primary",use_container_width=True,on_click=_send_current_clone_to_final_review,key="gibson_to_final_v27")
 
         elif method=="Golden Gate":
             st.markdown("## Golden Gate")
@@ -1979,12 +2017,12 @@ elif active_workflow_tab==TAB_INPUTS:
                     st.session_state["cloning_circular"]=bool(circular)
                     st.success(f"Expected Golden Gate construct created: {len(new.sequence):,} bp")
             if st.session_state.get("construct"):
-                st.button("Continue → Final Cloned Annotation and Review",type="primary",use_container_width=True,on_click=_send_current_clone_to_final_review,key="gg_to_final_v27")
+                st.button("Continue → Construct Annotation Tool",type="primary",use_container_width=True,on_click=_send_current_clone_to_final_review,key="gg_to_final_v27")
 
 elif active_workflow_tab==TAB_CONSTRUCT:
     reset_c,head_c=st.columns([1.15,5])
     reset_c.button("Reset final review",use_container_width=True,on_click=_reset_final_review,key="reset_final_review_v29")
-    st.subheader("Final Cloned Annotation and Review")
+    st.subheader("Construct Annotation Tool")
 
     incoming=st.session_state.get("review_incoming_construct_v292")
     source_options=[]
@@ -2344,17 +2382,17 @@ elif active_workflow_tab==TAB_CONSTRUCT:
         f2.download_button("DNA TXT",seq+"\n",f"{project}_final.txt","text/plain",use_container_width=True,key="review_final_txt_v29")
         f3.download_button("GenBank",gb,f"{project}_final.gb","text/plain",use_container_width=True,key="review_final_gb_v29")
         f4.download_button("6-frame protein FASTA",protein_fasta,f"{project}_six_frame_translation.fasta","text/plain",use_container_width=True,key="review_final_protein_v29")
-        st.button("Continue → Sequenced Vector Confirmation",type="primary",use_container_width=True,on_click=_send_review_to_verification,key="review_to_verification_v29")
+        st.button("Continue → Construct Alignment Tool",type="primary",use_container_width=True,on_click=_send_review_to_verification,key="review_to_verification_v29")
 
 
 elif active_workflow_tab==TAB_VERIFICATION:
     reset_d,head_d=st.columns([1,5])
     reset_d.button("Reset confirmation",use_container_width=True,on_click=_reset_verification,key="reset_verification_v29")
-    st.subheader("Sequenced Vector Confirmation")
+    st.subheader("Construct Alignment Tool")
     expected=st.session_state.get("expected","");cr=st.session_state.get("construct")
     if not expected or not cr:
         st.markdown("### Expected cloned-vector reference")
-        st.info("Transfer the finalized annotated vector from Final Cloned Annotation and Review, or upload an annotated cloned-vector file here.")
+        st.info("Transfer the finalized annotated vector from Construct Annotation Tool, or upload an annotated cloned-vector file here.")
         reference_file=st.file_uploader(
             "Upload expected annotated cloned vector",
             type=SEQUENCE_UPLOAD_EXTENSIONS,
@@ -2950,7 +2988,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                         oriented=orient_query_by_backbone(expected,query_seq,regions)
                         cmp=oriented.get("comparison") or compare_sequences(expected,oriented["sequence"])
                         meta={
-                            "reference_source":"Final Cloned Annotation and Review",
+                            "reference_source":"Construct Annotation Tool",
                             "reference_name":ref_name,
                             "sequenced_name":query_name,
                             "sequenced_source":str((assembly_record or {}).get("source_filename") or "pasted DNA"),
@@ -3025,7 +3063,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     expected,aligned_query,result,regions,ref_name,query_name,metadata,dpi=dpi
                 )
                 st.download_button(
-                    "Download complete Sequenced Vector Confirmation (.zip)",
+                    "Download complete Construct Alignment Tool (.zip)",
                     zip_bytes,
                     f"{query_name}_CloneOne_confirmation.zip",
                     "application/zip",

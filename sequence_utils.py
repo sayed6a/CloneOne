@@ -335,30 +335,57 @@ def _parse_snapgene_with_sgffp(raw: bytes, fallback_name: str):
         return None,f"sgffp parser error: {exc}"
 
 
+def _repaired_snapgene_metadata_record(raw: bytes, packets, fallback_name: str):
+    """Build a small valid SnapGene stream from recoverable annotation packets."""
+    keep_types={0x09,0x00,0x05,0x06,0x0A}
+    selected=[p for p in packets if p.get("type") in keep_types]
+    if not any(p.get("type")==0x00 for p in selected):
+        return None
+    repaired=b"".join(raw[p["header_start"]:p["payload_end"]] for p in selected)
+    try:
+        return SeqIO.read(io.BytesIO(repaired),"snapgene")
+    except Exception:
+        return None
+
+
 def _parse_snapgene_upload(raw: bytes, fallback_name: str):
-    """Parse a native SnapGene file using the verified probe extraction path.
+    """Recover SnapGene DNA before independently attempting optional metadata.
 
-    The standalone :mod:`snapgene_probe` was validated against a real SnapGene
-    plasmid and is therefore the authoritative sequence boundary layer.  It
-    validates the binary cookie/TLV packet table and extracts sequence only from
-    the SnapGene DNA block (block 0 directly or block 1 through ``sgffp``).
-    Notes, Features, Primers, History and other packets are metadata only.
-
-    Annotation parsing is intentionally separate: Biopython is preferred for its
-    mature feature model when compatible; otherwise sgffp annotations are used
-    where available.  Annotation failure must never change the recovered DNA.
+    A valid cookie plus DNA block is sufficient to recover the molecule. Broken
+    Notes/History/property packets later in the file must never invalidate that
+    sequence. Uncompressed block 0 is decoded directly; compressed block 1 is
+    delegated to sgffp with a cookie+DNA-only fallback.
     """
     if not raw or len(raw)<13 or raw[0]!=0x09 or raw[5:13]!=b"SnapGene":
         raise ValueError(
             "Not a native SnapGene .dna file: the SnapGene binary cookie packet is missing."
         )
+
     packets=_probe_validate_cookie(raw)
     packet_types=[p["type"] for p in packets]
 
-    authoritative=None
-    probe_warning=""
-    try:
-        probe=_probe_extract_with_sgffp(raw)
+    block0=_probe_extract_uncompressed_block0(packets)
+    if block0 is not None:
+        authoritative={
+            "sequence":block0["sequence"],
+            "topology":block0["topology"],
+            "packet_types":packet_types,
+            "packet_count":len(packet_types),
+            "dna_packet_length":len(block0["sequence"]),
+            "parser":"native block 0",
+            "extraction_source":"snapgene_probe",
+        }
+    else:
+        try:
+            probe=_probe_extract_with_sgffp(raw)
+        except Exception as exc:
+            if 0x01 in packet_types:
+                raise ValueError(
+                    "This SnapGene file uses compressed DNA storage (block type 1), "
+                    "but the sequence could not be decoded. Reinstall CloneOne dependencies "
+                    "and retry with sgffp>=0.21."
+                ) from exc
+            raise ValueError("No recoverable SnapGene DNA block 0 or 1 was found.") from exc
         authoritative={
             "sequence":probe["sequence"],
             "topology":probe["topology"],
@@ -368,37 +395,26 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
             "parser":"sgffp",
             "extraction_source":"snapgene_probe",
         }
-    except Exception as exc:
-        probe_warning=f"sgffp sequence parser warning: {exc}"
-        block0=_probe_extract_uncompressed_block0(packets)
-        if block0 is None:
-            if 0x01 in packet_types:
-                raise ValueError(
-                    "This SnapGene file uses compressed DNA storage (block type 1), "
-                    "but sgffp could not decode it. Reinstall CloneOne dependencies "
-                    "and retry with sgffp>=0.21."
-                ) from exc
-            raise ValueError("No SnapGene DNA block 0 or 1 was found.") from exc
-        authoritative={
-            "sequence":block0["sequence"],
-            "topology":block0["topology"],
-            "packet_types":packet_types,
-            "packet_count":len(packet_types),
-            "dna_packet_length":len(block0["sequence"]),
-            "parser":"native/Biopython",
-            "extraction_source":"snapgene_probe",
-        }
 
-    # Parse annotations independently.  Never let annotation parsing replace the
-    # authoritative sequence returned by the probe.
     sgff_result,sgff_error=_parse_snapgene_with_sgffp(raw,fallback_name)
     sgff_rec=sgff_result[0] if sgff_result is not None else None
-
+    warnings=[]
     try:
         rec=SeqIO.read(io.BytesIO(raw),"snapgene")
-    except Exception as exc:
-        if sgff_rec is not None:
+    except Exception as bio_exc:
+        repaired=_repaired_snapgene_metadata_record(raw,packets,fallback_name)
+        if repaired is not None:
+            rec=repaired
+            warnings.append(
+                f"Biopython full-container parser warning: {bio_exc}; "
+                "recoverable SnapGene feature/primer/notes packets were parsed independently."
+            )
+        elif sgff_rec is not None:
             rec=sgff_rec
+            warnings.append(
+                f"Biopython annotation parser warning: {bio_exc}; "
+                "sgffp annotations were used where available."
+            )
         else:
             rec=SeqRecord(
                 Seq(authoritative["sequence"]),
@@ -408,26 +424,14 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
             )
             rec.annotations["molecule_type"]="DNA"
             rec.annotations["topology"]=authoritative["topology"]
-        warnings=[]
-        if probe_warning:
-            warnings.append(probe_warning)
+            warnings.append(f"Biopython annotation parser warning: {bio_exc}")
         if sgff_error:
             warnings.append(sgff_error)
-        warnings.append(
-            f"Biopython annotation parser warning: {exc}; "
-            "sgffp annotations were used where available."
-        )
-        parser_warning="; ".join(warnings)
-    else:
-        parser_warning=probe_warning
 
-    # Enforce the exact sequence/topology from the verified probe after all
-    # annotation parsing so metadata can never contaminate or replace it.
     rec.seq=Seq(authoritative["sequence"])
     rec.annotations["molecule_type"]="DNA"
     rec.annotations["topology"]=authoritative["topology"]
-    return rec,authoritative,parser_warning
-
+    return rec,authoritative,"; ".join(warnings)
 
 def parse_sequence_upload(uploaded_file):
     """Parse common molecular-sequence uploads into annotation-aware records.
