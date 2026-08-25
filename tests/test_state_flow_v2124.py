@@ -9,7 +9,7 @@ def _source():
 def test_reset_chain_is_directional_and_upstream_preserving():
     source=_source()
     assert 'def _reset_optimize_goi():' in source
-    assert 'Reset Optimize GOI",use_container_width=True,on_click=_reset_optimize_goi' in source
+    assert 'Reset GOI Optimization Tool",use_container_width=True,on_click=_reset_optimize_goi' in source
 
     clone=source[source.index('def _reset_clone_tab():'):source.index('def _reset_final_review():')]
     assert 'expression_insert_for_cloning' in clone
@@ -44,4 +44,14 @@ def test_new_nonempty_goi_invalidates_stale_results_and_downstream_only():
 def test_actionable_state_recovery_message_is_present():
     source=_source()
     assert 'If this window appears out of sync or an input does not refresh' in source
-    assert '_workflow_error("Enter a valid CDS before running expression design.", "Reset Optimize GOI")' in source
+    assert '_workflow_error("Enter a valid CDS before running expression design.", "Reset GOI Optimization Tool")' in source
+
+
+
+def test_optimize_reset_clears_visible_dna_and_rotates_uploader_identity():
+    source=_source()
+    block=source[source.index('def _reset_optimize_goi():'):source.index('def _reset_clone_tab():')]
+    assert 'st.session_state["expr_cds"]=""' in block
+    assert 'expr_input_epoch_v2127' in block
+    assert 'expr_upload_open_v2123' in block
+    assert 'key=f"expr_sequence_upload_' in source

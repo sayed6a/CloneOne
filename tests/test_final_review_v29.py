@@ -68,17 +68,17 @@ def test_annotated_plasmid_map_exports_svg_and_png():
 def test_v29_workflow_labels_upload_and_resets_are_present():
     root = Path(__file__).resolve().parents[1]
     source = (root / "cloneone" / "ui" / "workbench.py").read_text()
-    assert 'TAB_EXPRESSION="Optimize GOI"' in source
-    assert 'TAB_INPUTS="Clone your GOI"' in source
-    assert 'TAB_CONSTRUCT="Final Cloned Annotation and Review"' in source
+    assert 'TAB_EXPRESSION="GOI Optimization Tool"' in source
+    assert 'TAB_INPUTS="GOI Cloning Tool"' in source
+    assert 'TAB_CONSTRUCT="Construct Annotation Tool"' in source
     assert 'GOI optimization for expression' in source
     assert 'st.markdown("### Input your GOI")' in source
     assert 'st.markdown("### Add Tags")' in source
     assert 'st.markdown("### Optimize Codons")' in source
     assert 'type=SEQUENCE_UPLOAD_EXTENSIONS' in source
     assert '"Start new analysis"' in source
-    assert '"Reset Optimize GOI"' in source
-    assert '"Reset Clone your GOI"' in source
+    assert '"Reset GOI Optimization Tool"' in source
+    assert '"Reset GOI Cloning Tool"' in source
     assert '"Reset final review"' in source
     assert '"Update translation"' in source
 

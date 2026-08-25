@@ -245,3 +245,41 @@ def test_genbank_preserves_record_metadata_compound_location_and_reverse_strand(
     assert wrap["is_compound"] is True
     assert wrap["operator"]=="join"
     assert [(p["start"],p["end"],p["strand"]) for p in wrap["parts"]]==[(1100,1200,1),(0,75,1)]
+
+
+
+def test_snapgene_malformed_trailing_packet_does_not_block_sequence_or_recoverable_features():
+    import struct
+
+    sequence="ATG" + "A"*120 + "TAA"
+    cookie=struct.pack(">8sHHH", b"SnapGene", 1, 15, 19)
+    dna=bytes([1]) + sequence.encode("ascii")
+    opaque=_snapgene_packet(0x03,b"legacy-binary")
+    malformed=bytes([0x07])+struct.pack(">I",99999999)+b"broken"
+    features=(
+        b'<?xml version="1.0"?><Features nextValidID="2">'
+        b'<Feature name="test CDS" type="CDS" directionality="1">'
+        b'<Segment range="1-30" type="standard"/></Feature></Features>'
+    )
+    notes=b"<Notes><Type>Synthetic</Type><Comments>recoverable plasmid</Comments></Notes>"
+    raw=(
+        _snapgene_packet(0x09,cookie)+_snapgene_packet(0x00,dna)+opaque+malformed+
+        _snapgene_packet(0x0A,features)+_snapgene_packet(0x06,notes)
+    )
+    rec=parse_sequence_upload(Upload("legacy_recoverable.dna",raw))[0]
+    assert rec["sequence"]==sequence
+    assert rec["topology"]=="circular"
+    assert any(f.get("label")=="test CDS" for f in rec["features"])
+    assert "full-container parser warning" in rec["snapgene"]["annotation_warning"]
+
+
+def test_snapgene_uncompressed_sequence_path_does_not_require_sgffp(monkeypatch):
+    import struct, sys
+    sequence="ATGCGTACGTAA"
+    cookie=struct.pack(">8sHHH", b"SnapGene", 1, 15, 19)
+    dna=bytes([0])+sequence.encode("ascii")
+    raw=_snapgene_packet(0x09,cookie)+_snapgene_packet(0x00,dna)
+    monkeypatch.setitem(sys.modules,"sgffp",None)
+    rec=parse_sequence_upload(Upload("block0.dna",raw))[0]
+    assert rec["sequence"]==sequence
+    assert rec["snapgene"]["parser"]=="native block 0"
