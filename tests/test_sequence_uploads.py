@@ -208,3 +208,40 @@ def test_cloneone_uses_same_sequence_as_standalone_snapgene_probe():
     assert "SNAP" not in rec["sequence"]
     assert "," not in rec["sequence"]
     assert rec["snapgene"]["extraction_source"]=="snapgene_probe"
+
+
+def test_genbank_preserves_record_metadata_compound_location_and_reverse_strand():
+    from Bio import SeqIO
+    from Bio.Seq import Seq
+    from Bio.SeqRecord import SeqRecord
+    from Bio.SeqFeature import SeqFeature, FeatureLocation, CompoundLocation
+    import io
+
+    rec=SeqRecord(Seq("A"*1200),id="PTEST.2",name="pTEST",description="annotated circular plasmid")
+    rec.annotations["molecule_type"]="DNA"
+    rec.annotations["topology"]="circular"
+    rec.annotations["organism"]="synthetic construct"
+    rec.annotations["date"]="25-AUG-2026"
+    rec.dbxrefs=["Project:CloneOne-test"]
+    rec.features=[
+        SeqFeature(FeatureLocation(100,350,strand=-1),type="CDS",qualifiers={"gene":["revA"],"product":["reverse protein"]}),
+        SeqFeature(
+            CompoundLocation([FeatureLocation(1100,1200,strand=1),FeatureLocation(0,75,strand=1)],operator="join"),
+            type="misc_feature",qualifiers={"label":["origin_spanning_feature"]},
+        ),
+    ]
+    handle=io.StringIO(); SeqIO.write(rec,handle,"genbank")
+    parsed=parse_sequence_upload(Upload("pTEST.gb",handle.getvalue()))[0]
+
+    assert parsed["record_id"]=="PTEST.2"
+    assert parsed["record_name"]=="pTEST"
+    assert parsed["description"]=="annotated circular plasmid"
+    assert parsed["annotations"]["organism"]=="synthetic construct"
+    assert parsed["dbxrefs"]==["Project:CloneOne-test"]
+    reverse=next(f for f in parsed["features"] if f["label"]=="revA")
+    assert reverse["strand"]==-1
+    assert "(-)" in reverse["location"]
+    wrap=next(f for f in parsed["features"] if f["label"]=="origin_spanning_feature")
+    assert wrap["is_compound"] is True
+    assert wrap["operator"]=="join"
+    assert [(p["start"],p["end"],p["strand"]) for p in wrap["parts"]]==[(1100,1200,1),(0,75,1)]

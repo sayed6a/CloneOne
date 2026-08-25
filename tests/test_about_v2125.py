@@ -13,22 +13,25 @@ def test_about_cloneone_is_main_left_navigation_workspace():
     assert 'elif active_workflow_tab==TAB_ABOUT:' in source
 
 
-def test_about_page_is_explicit_about_no_runtime_ai_or_machine_learning():
+def test_about_page_is_concise_and_explicit_about_no_runtime_ai_or_ml():
     source=_source()
-    assert 'AI and machine learning' in source
-    assert 'does not use a large language model' in source
-    assert 'TensorFlow, PyTorch, scikit-learn, transformers' in source
-    assert 'same sequence and settings are intended to produce the' in source
-    assert 'same result.' in source
+    about=source[source.index('elif active_workflow_tab==TAB_ABOUT:'):]
+    assert 'does not use generative AI or a machine-learning model' in about
+    assert 'same input sequence and settings are intended to produce the same computational result' in about
+    # Public About copy should describe behavior, not reveal dependency or module implementation details.
+    for internal in ('Biopython + CloneOne sequence modules','primer3-py / Primer3','sgffp + CloneOne binary validation','TensorFlow, PyTorch'):
+        assert internal not in about
 
 
-def test_about_page_has_accuracy_performance_and_fair_competitor_scope():
+def test_about_page_has_reliability_performance_and_competitor_scope_without_wide_dataframes():
     source=_source()
-    assert 'Accuracy and scientific limits' in source
-    assert "does not claim one universal 'accuracy percentage'" in source
-    assert 'Performance' in source
-    assert 'Benchling' in source and 'Geneious Prime' in source
-    assert 'not a claim that one product is universally superior' in source
+    about=source[source.index('elif active_workflow_tab==TAB_ABOUT:'):]
+    assert 'Scientific reliability' in about
+    assert 'claim a single universal accuracy percentage' in about
+    assert 'Performance' in about
+    assert 'Benchling' in about and 'Geneious Prime' in about
+    assert 'scope rather than declaring one platform universally superior' in about
+    assert 'st.dataframe' not in about
 
 
 def test_runtime_dependencies_do_not_include_ai_ml_frameworks():

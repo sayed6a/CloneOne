@@ -54,7 +54,7 @@ from ab1_tools import parse_ab1_bytes, quality_summary, suggested_trim, trace_wi
 from project_tools import build_project_package
 from project_repository import (
     PROJECT_SUBFOLDERS, CATEGORY_LABELS, default_workspace_root, ensure_workspace, list_projects,
-    create_project, rename_project, list_files as project_list_files, upload_like as project_upload_like,
+    create_project, list_files as project_list_files, upload_like as project_upload_like,
     proposed_fasta_path, save_fasta as save_project_fasta, project_summary,
 )
 from mutation_tools import consequences_from_comparison, consequences_to_rows, consequence_summary, mutation_visual_html
@@ -561,27 +561,6 @@ def _active_project_name():
     return current
 
 
-def _sync_project_rename(old_name,new_name):
-    """Rename the active project before widget rendering and propagate the new name to cached selectors."""
-    info=rename_project(_workspace_root(),old_name,new_name)
-    st.session_state["active_project_name_v212"]=info.name
-    st.session_state["project_name"]=info.name
-    st.session_state["sidebar_project_selector_v212"]=info.name
-    for state_key in list(st.session_state.keys()):
-        if str(state_key).endswith("_save_project_v212"):
-            st.session_state[state_key]=info.name
-    st.session_state["project_notice_v212"]=("success",f"Project renamed to {info.name}")
-
-
-def _rename_project_callback():
-    old=str(st.session_state.get("active_project_name_v212","") or "")
-    new=str(st.session_state.get("rename_project_name_v212","") or "")
-    try:
-        _sync_project_rename(old,new)
-    except Exception as exc:
-        st.session_state["project_notice_v212"]=("error",str(exc))
-
-
 def _project_file_editor(category,key_prefix,label,feature_selection=False):
     project=_active_project_name()
     if not project:
@@ -895,34 +874,19 @@ if active_workflow_tab==TAB_PROJECTS:
     if selected_root_notice:
         st.write(f"New directory is: `{selected_root_notice}`")
 
-    create_col,rename_col=st.columns(2,gap="large")
-    with create_col:
-        with st.container(border=True):
-            st.markdown("### Create new project")
-            new_project=st.text_input("Project name",key="new_project_name_v212",placeholder="e.g. fliC_clone",max_chars=15,help="Maximum 15 characters.")
-            if st.button("Create project",type="primary",use_container_width=True,key="create_project_v212"):
-                try:
-                    info=create_project(_workspace_root(),new_project)
-                    st.session_state["active_project_name_v212"]=info.name
-                    st.session_state["project_name"]=info.name
-                    st.session_state.pop("sidebar_project_selector_v212",None)
-                    st.success(f"Project created: {info.name}")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(str(exc))
-    with rename_col:
-        with st.container(border=True):
-            st.markdown("### Rename project")
-            active_project=_active_project_name()
-            if active_project:
-                st.caption(f"Selected project: {active_project}")
-                renamed=st.text_input("New project name",value=active_project,key="rename_project_name_v212",max_chars=15,help="Maximum 15 characters.")
-                st.button(
-                    "Rename project",use_container_width=True,key="rename_project_v212",
-                    on_click=_rename_project_callback,
-                )
-            else:
-                st.info("Create a project first.")
+    with st.container(border=True):
+        st.markdown("### Create new project")
+        new_project=st.text_input("Project name",key="new_project_name_v212",placeholder="e.g. fliC_clone",max_chars=15,help="Maximum 15 characters.")
+        if st.button("Create project",type="primary",use_container_width=True,key="create_project_v212"):
+            try:
+                info=create_project(_workspace_root(),new_project)
+                st.session_state["active_project_name_v212"]=info.name
+                st.session_state["project_name"]=info.name
+                st.session_state.pop("sidebar_project_selector_v212",None)
+                st.success(f"Project created: {info.name}")
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
 
     with st.expander("All directory",expanded=True):
         projects=_available_projects()
@@ -2268,12 +2232,33 @@ elif active_workflow_tab==TAB_CONSTRUCT:
                 st.warning("DNA changed after annotation. Recheck feature coordinates before finalizing the map.")
 
             cr=st.session_state.get("review_construct_v29")
+            source_meta=dict((cr.metadata or {}).get("source_annotations") or {})
+            source_description=str((cr.metadata or {}).get("source_description") or "").strip()
+            source_id=str((cr.metadata or {}).get("source_record_id") or "").strip()
+            source_dbxrefs=list((cr.metadata or {}).get("source_dbxrefs") or [])
+            if source_meta or source_description or source_id or source_dbxrefs:
+                with st.expander("Source record metadata",expanded=False):
+                    if source_id:
+                        st.markdown(f"**Record ID:** `{html.escape(source_id)}`")
+                    if source_description:
+                        st.markdown(f"**Description:** {html.escape(source_description)}")
+                    if source_dbxrefs:
+                        st.markdown(f"**Database references:** {html.escape('; '.join(source_dbxrefs))}")
+                    for key,value in source_meta.items():
+                        if str(value).strip():
+                            st.markdown(f"**{html.escape(str(key))}:** {html.escape(str(value))}")
+
             if cr.features:
-                st.dataframe(pd.DataFrame([{
-                    "Feature":f.get("label",f.get("type","feature")),"Type":f.get("type",""),
-                    "Start":int(f.get("start",0))+1,"End":int(f.get("end",0)),
-                    "Direction":"←" if int(f.get("strand",0) or 0)<0 else "→",
-                } for f in cr.features]),use_container_width=True,hide_index=True)
+                feature_rows=[]
+                for f in cr.features:
+                    strand=int(f.get("strand",0) or 0)
+                    feature_rows.append({
+                        "Feature":f.get("label") or f.get("type","feature"),
+                        "Type":f.get("type",""),
+                        "Location":f.get("location") or _feature_range_text(f),
+                        "Direction":"← antisense" if strand<0 else ("→ sense" if strand>0 else "mixed / unspecified"),
+                    })
+                st.dataframe(pd.DataFrame(feature_rows),use_container_width=True,hide_index=True)
             else:
                 st.info("No annotations are attached to this sequence yet.")
 
@@ -2285,7 +2270,7 @@ elif active_workflow_tab==TAB_CONSTRUCT:
             dpi_choice=_mouse_choice("Image resolution",["300 dpi","600 dpi"],"review_map_dpi_choice_v2101",default="300 dpi",columns=2)
             dpi=600 if str(dpi_choice).startswith("600") else 300
             if map_topology=="Circular":
-                components.html(annotated_plasmid_svg(len(seq),cr.features or [],map_title),height=575)
+                components.html(annotated_plasmid_svg(len(seq),cr.features or [],map_title),height=660)
                 try:
                     png=annotated_plasmid_raster(len(seq),cr.features or [],map_title,"PNG",dpi)
                     jpg=annotated_plasmid_raster(len(seq),cr.features or [],map_title,"JPEG",dpi)
@@ -3060,100 +3045,57 @@ elif active_workflow_tab==TAB_VERIFICATION:
 elif active_workflow_tab==TAB_ABOUT:
     st.subheader("About CloneOne")
     st.write(
-        "CloneOne is a focused molecular sequence design, cloning and verification workbench built to keep "
-        "the path from gene-of-interest preparation to a sequence-confirmed construct explicit and traceable. "
-        "It is designed for plasmid-scale molecular-biology work where the user wants to see the sequence "
-        "intermediates, cloning logic and verification results rather than treating the workflow as a black box."
+        "CloneOne is a focused molecular-cloning workbench for preparing a gene of interest, planning common "
+        "cloning strategies, reviewing the resulting construct and comparing the designed vector with sequencing data. "
+        "Its purpose is to keep the sequence changes and cloning intermediates visible in one connected workflow."
     )
 
-    st.markdown("### What CloneOne does")
+    st.markdown("### What CloneOne provides")
+    st.markdown("""
+- GOI preparation and expression-oriented sequence design.
+- Restriction cloning, Gibson Assembly, Golden Gate and homology/recombination workflows.
+- Annotated final-vector review with strand-aware plasmid maps.
+- Primer planning and expected-versus-sequenced vector confirmation.
+- Local project storage for selected FASTA outputs.
+""")
+
+    st.markdown("### How it works")
     st.write(
-        "The current workflow connects GOI expression design, restriction/Gibson/Golden Gate or homology-based "
-        "cloning, final construct review and annotation, primer planning, and comparison of the expected cloned "
-        "vector with Sanger or whole-plasmid sequencing data. CloneOne also preserves source metadata when it is "
-        "available and supports common sequence formats including FASTA, GenBank/ApE, EMBL and native SnapGene .dna."
+        "CloneOne performs its current scientific calculations locally using established deterministic sequence-analysis "
+        "methods. The same input sequence and settings are intended to produce the same computational result. The current "
+        "release does not use generative AI or a machine-learning model to design, modify or approve DNA sequences."
     )
 
-    st.markdown("### How CloneOne runs")
-    runtime_rows=[
-        {"Layer":"Application","Implementation":"Python package with a Streamlit desktop/browser interface","Role":"Runs the guided CloneOne workflow locally."},
-        {"Layer":"Sequence biology","Implementation":"Biopython + CloneOne sequence modules","Role":"Parsing, translation, restriction-site logic, feature handling and sequence transformations."},
-        {"Layer":"Restriction enzymes","Implementation":"Biopython Restriction / REBASE-derived enzyme data","Role":"Commercial enzyme recognition and cut-site analysis."},
-        {"Layer":"Primer design","Implementation":"primer3-py / Primer3","Role":"Primer thermodynamics and sequence-aware primer design."},
-        {"Layer":"SnapGene input","Implementation":"sgffp + CloneOne binary validation","Role":"Reads native SnapGene DNA sequence blocks without treating metadata as DNA."},
-        {"Layer":"Reports and data","Implementation":"pandas, ReportLab, XlsxWriter and Pillow","Role":"Tables, PDF/Excel reports and publication-ready sequence/confirmation exports."},
-        {"Layer":"Cloning and verification","Implementation":"CloneOne deterministic Python algorithms","Role":"Restriction/Gibson/Golden Gate/recombination planning, construct assembly and sequence confirmation."},
-    ]
-    st.dataframe(pd.DataFrame(runtime_rows),use_container_width=True,hide_index=True)
-    st.caption(
-        "Core calculations are local and do not require a cloud service. Internet access is not required for the "
-        "routine design, cloning and verification calculations included in CloneOne."
-    )
-
-    st.markdown("### AI and machine learning")
-    st.info(
-        "CloneOne currently does not use a large language model, generative AI service or machine-learning model "
-        "at runtime. It does not send sequences to OpenAI, Anthropic, Google or another AI provider. The current "
-        "application is algorithmic and deterministic: the same sequence and settings are intended to produce the "
-        "same result."
-    )
+    st.markdown("### Scientific reliability")
     st.write(
-        "The installed scientific stack does not depend on TensorFlow, PyTorch, scikit-learn, transformers or an "
-        "LLM API. Primer3 and Biopython are scientific algorithms/libraries, not generative-AI systems. Future AI "
-        "features, if ever added, should be clearly identified and optional rather than silently changing sequence "
-        "design decisions."
-    )
-
-    st.markdown("### Accuracy and scientific limits")
-    accuracy_rows=[
-        {"Operation":"DNA parsing, translation and exact motif/restriction-site checks","Interpretation":"Deterministic relative to the supplied sequence and implemented rules.","Important limitation":"Incorrect or incomplete input metadata can still lead to an incorrect biological interpretation."},
-        {"Operation":"Primer design","Interpretation":"Uses Primer3-backed thermodynamic calculations plus CloneOne cloning constraints.","Important limitation":"In-silico primer quality cannot guarantee PCR success in a specific wet-lab system."},
-        {"Operation":"Codon/expression optimization","Interpretation":"Rule- and codon-usage-based sequence design with explicit start/stop/tag handling.","Important limitation":"It predicts sequence suitability; it does not guarantee protein expression, folding or yield."},
-        {"Operation":"Cloning simulation","Interpretation":"Checks sequence architecture, sites, overhangs, homology and assembled products computationally.","Important limitation":"It cannot model every experimental failure mode such as DNA quality, enzyme performance or transformation efficiency."},
-        {"Operation":"Sequenced-vector confirmation","Interpretation":"Reports computational matches, mismatches and indels against the expected reference and separates backbone/GOI where metadata permit.","Important limitation":"Its conclusion is only as reliable as the reference and sequencing/assembly supplied by the user."},
-    ]
-    st.dataframe(pd.DataFrame(accuracy_rows),use_container_width=True,hide_index=True)
-    st.write(
-        "CloneOne therefore does not claim one universal 'accuracy percentage'. It is regression-tested with an "
-        "automated test suite, but software tests are not a substitute for experimental validation. CloneOne is a "
-        "research design and analysis tool, not a clinical or diagnostic system."
+        "Exact sequence operations such as translation, motif matching, restriction-site checks and sequence comparison "
+        "are deterministic for the supplied input. Design outputs such as primers, codon optimization and cloning plans "
+        "remain in-silico predictions and should be verified against the experimental system. CloneOne therefore does not "
+        "claim a single universal accuracy percentage and is not a diagnostic or clinical system."
     )
 
     st.markdown("### Performance")
     st.write(
-        "CloneOne is optimized for interactive CDS- and plasmid-scale work. Most core operations execute locally "
-        "without network latency, so routine sequence checks, cloning simulations and report generation are designed "
-        "to complete during the interactive session. Runtime depends on sequence length, number of reads/features and "
-        "the comparison being performed; CloneOne is not intended to replace dedicated high-throughput NGS pipelines "
-        "for genome-scale datasets."
+        "CloneOne is designed for interactive CDS- and plasmid-scale work. Routine sequence analysis and cloning simulations "
+        "run locally and are intended to respond during the working session. It is not intended to replace dedicated "
+        "high-throughput genome or NGS analysis pipelines."
     )
 
-    st.markdown("### How CloneOne compares")
-    comparison_rows=[
-        {"Area":"Primary focus","CloneOne":"Focused GOI → cloning → final construct → sequence confirmation workflow.","Benchling":"Cloud R&D platform spanning molecular design, ELN, registry, inventory, workflows and collaboration.","Geneious Prime":"Mature desktop molecular-biology and bioinformatics suite with broad sequence-analysis coverage."},
-        {"Area":"Runtime model","CloneOne":"Local Python application; core analysis can run offline.","Benchling":"Cloud-centered collaborative platform.","Geneious Prime":"Desktop application with local/shared data and command-line/workflow options."},
-        {"Area":"AI / ML","CloneOne":"No AI or ML runtime in the current release; deterministic algorithms.","Benchling":"Publicly offers integrated AI assistants, connectors and scientific/structure-prediction models.","Geneious Prime":"Prime is presented primarily around established bioinformatics algorithms, plugins and sequence-analysis tools rather than a general AI assistant."},
-        {"Area":"Cloning","CloneOne":"Restriction, Gibson, Golden Gate and homology/recombination with explicit intermediates and project handoffs.","Benchling":"Restriction, Gibson and Golden Gate assembly within a broader molecular-design platform.","Geneious Prime":"Restriction, Gibson, Golden Gate, Gateway and other cloning simulations with mature sequence tools."},
-        {"Area":"Sequencing analysis","CloneOne":"Targeted Sanger/AB1 and expected-vs-whole-plasmid construct confirmation.","Benchling":"Alignment/analysis integrated with structured R&D data; not primarily a desktop NGS suite.","Geneious Prime":"Much broader Sanger, NGS, mapping, de-novo assembly, variant analysis and multiple-alignment capabilities."},
-        {"Area":"Where CloneOne is especially useful","CloneOne":"Transparent, lightweight, customizable and cloning-focused; useful when sequence logic and handoffs should remain explicit and local.","Benchling":"Stronger for enterprise collaboration, governed data, ELN/registry/inventory and integrated AI.","Geneious Prime":"Stronger for broad bioinformatics, NGS, phylogenetics, CRISPR and an established plugin ecosystem."},
+    st.markdown("### Scope compared with established platforms")
+    comparisons=[
+        ("CloneOne",
+         "Focused, local workflow for GOI preparation, cloning intermediates, final construct review and sequence confirmation."),
+        ("Benchling",
+         "Broader cloud R&D environment with collaboration, ELN, registry, inventory and organization-scale data workflows."),
+        ("Geneious Prime",
+         "Broader desktop molecular-biology and bioinformatics environment with extensive sequence-analysis and genomics capabilities."),
     ]
-    st.dataframe(pd.DataFrame(comparison_rows),use_container_width=True,hide_index=True)
-    st.caption(
-        "This is a scope comparison, not a claim that one product is universally superior. Benchling and Geneious "
-        "Prime are larger commercial platforms with capabilities outside CloneOne's current scope. Vendor features "
-        "change over time; this summary reflects public product information reviewed in August 2026."
-    )
-    st.markdown(
-        "Official product context: [Benchling Molecular Biology](https://www.benchling.com/molecular-biology) · "
-        "[Benchling AI](https://www.benchling.com/ai) · "
-        "[Geneious Prime](https://www.geneious.com/features/prime)"
-    )
+    for name,description in comparisons:
+        st.markdown(f"**{name}**")
+        st.write(description)
 
-    st.markdown("### Design principle")
-    st.write(
-        "CloneOne's main advantage is not that it tries to contain every bioinformatics capability. Its goal is to "
-        "make a common molecular-cloning path coherent: preserve the input, expose sequence changes, show the cloning "
-        "intermediates, retain useful metadata, and end with a direct comparison between the designed construct and "
-        "the experimentally sequenced vector."
+    st.caption(
+        "The comparison describes product scope rather than declaring one platform universally superior. CloneOne is intended "
+        "to remain lightweight and cloning-focused, while Benchling and Geneious Prime cover substantially broader use cases."
     )
 

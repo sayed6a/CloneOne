@@ -65,7 +65,8 @@ def test_clone_reset_explicitly_clears_project_goi_selection():
     assert 'previous project FASTA' in reset
 
 
-def test_project_rename_syncs_cached_save_project_selectors():
+def test_project_directory_does_not_offer_project_renaming():
     source=_source()
-    assert 'endswith("_save_project_v212")' in source
-    assert 'st.session_state[state_key]=info.name' in source
+    assert '### Rename project' not in source
+    assert 'Rename project' not in source
+    assert '_rename_project_callback' not in source

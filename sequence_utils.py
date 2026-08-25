@@ -109,33 +109,70 @@ def _meaningful_record_name(rec, fallback):
 
 
 def _record_features(rec):
-    """Normalize annotated features without discarding compound/circular locations."""
+    """Normalize annotated features while preserving GenBank/SnapGene semantics.
+
+    Biopython already interprets ``complement()``, ``join()`` and circular
+    feature locations.  CloneOne keeps those ordered parts and their strand
+    instead of reducing every feature to a single start/end pair.  Qualifiers
+    are retained as text lists so labels and source metadata survive round trips.
+    """
     features=[]
     for f in getattr(rec, "features", []) or []:
-        qualifiers={k:(list(v) if isinstance(v,(list,tuple)) else [v]) for k,v in (f.qualifiers or {}).items()}
+        qualifiers={}
+        for key,value in (getattr(f,"qualifiers",{}) or {}).items():
+            values=value if isinstance(value,(list,tuple)) else [value]
+            qualifiers[str(key)]=[str(v) for v in values if v is not None]
+
         label=""
-        for key in ("label","name","gene","locus_tag","product","note"):
+        for key in (
+            "label","gene","locus_tag","name","product","bound_moiety",
+            "regulatory_class","mobile_element_type","note",
+        ):
             vals=qualifiers.get(key) or []
             if vals and str(vals[0]).strip():
                 label=str(vals[0]).strip()
                 break
-        location=f.location
-        raw_parts=getattr(location,"parts",None) or [location]
+        if not label and str(getattr(f,"type","")).lower()=="source":
+            for key in ("organism","strain","plasmid"):
+                vals=qualifiers.get(key) or []
+                if vals and str(vals[0]).strip():
+                    label=str(vals[0]).strip()
+                    break
+
+        location=getattr(f,"location",None)
+        if location is None:
+            continue
+        raw_parts=list(getattr(location,"parts",None) or [location])
         parts=[]
         for part in raw_parts:
             parts.append({
                 "start":int(part.start),
                 "end":int(part.end),
                 "strand":getattr(part,"strand",None),
+                "ref":getattr(part,"ref",None),
+                "ref_db":getattr(part,"ref_db",None),
+                "location":str(part),
             })
+
+        strand=getattr(location,"strand",None)
+        if strand not in (-1,1):
+            strands={x.get("strand") for x in parts if x.get("strand") in (-1,1)}
+            strand=next(iter(strands)) if len(strands)==1 else None
+
+        operator=getattr(location,"operator",None)
+        starts=[x["start"] for x in parts]
+        ends=[x["end"] for x in parts]
         features.append({
-            "type":f.type,
-            "start":min((x["start"] for x in parts),default=int(location.start)),
-            "end":max((x["end"] for x in parts),default=int(location.end)),
-            "strand":getattr(location,"strand",None),
+            "type":str(getattr(f,"type","") or "misc_feature"),
+            "start":min(starts) if starts else int(location.start),
+            "end":max(ends) if ends else int(location.end),
+            "strand":strand,
             "label":label,
             "parts":parts,
             "qualifiers":qualifiers,
+            "location":str(location),
+            "operator":operator,
+            "is_compound":len(parts)>1,
         })
     return features
 
@@ -414,13 +451,16 @@ def parse_sequence_upload(uploaded_file):
         record_name=_meaningful_record_name(rec,name)
         return {
             "name":record_name,
+            "record_id":str(getattr(rec,"id","") or ""),
+            "record_name":str(getattr(rec,"name","") or ""),
             "description":description if not description.startswith("<unknown") else "",
             "sequence":str(rec.seq).upper(),
             "features":_record_features(rec),
-            "topology":topology,
+            "topology":str(topology or "linear").lower(),
             "format":fmt,
             "source_filename":name,
-            "annotations":{k:_as_text(v) for k,v in annotations.items()},
+            "dbxrefs":[str(x) for x in (getattr(rec,"dbxrefs",[]) or [])],
+            "annotations":{str(k):_as_text(v) for k,v in annotations.items()},
         }
 
     if ext=="dna":

@@ -10,7 +10,7 @@ def test_project_directory_uses_compact_path_selector_and_all_directory_view():
     source=_source()
     assert '"Project directory path"' in source
     assert 'st.button("Select",use_container_width=True,key="use_workspace_root_v212")' in source
-    assert 'type="primary"' not in source[source.index('path_col,select_col='):source.index('create_col,rename_col=')]
+    assert 'type="primary"' not in source[source.index('path_col,select_col='):source.index('with st.container(border=True):',source.index('path_col,select_col='))]
     assert 'Change this path only if you want CloneOne projects stored in a different directory.' in source
     assert 'New directory is:' in source
     assert 'with st.expander("All directory",expanded=True)' in source

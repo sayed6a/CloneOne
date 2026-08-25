@@ -81,3 +81,33 @@ def test_v29_workflow_labels_upload_and_resets_are_present():
     assert '"Reset Clone your GOI"' in source
     assert '"Reset final review"' in source
     assert '"Update translation"' in source
+
+
+def test_final_review_construct_keeps_uploaded_record_metadata():
+    record={
+        "name":"pMeta","record_id":"PMETA.1","record_name":"pMeta",
+        "description":"annotated plasmid","sequence":"ATGC"*100,"topology":"circular",
+        "format":"GenBank","source_filename":"pMeta.gb","features":[],
+        "annotations":{"organism":"synthetic construct","date":"25-AUG-2026"},
+        "dbxrefs":["Project:demo"],
+    }
+    cr=construct_from_record(record)
+    assert cr.metadata["source_record_id"]=="PMETA.1"
+    assert cr.metadata["source_description"]=="annotated plasmid"
+    assert cr.metadata["source_annotations"]["organism"]=="synthetic construct"
+    assert cr.metadata["source_dbxrefs"]==["Project:demo"]
+
+
+def test_circular_map_separates_sense_antisense_and_uses_external_leader_lines():
+    features=[
+        {"type":"CDS","start":100,"end":650,"strand":1,"label":"forward_feature"},
+        {"type":"CDS","start":700,"end":1150,"strand":-1,"label":"reverse_feature"},
+        {"type":"source","start":0,"end":2000,"strand":1,"label":"synthetic construct"},
+    ]
+    svg=annotated_plasmid_svg(2000,features,"strand test")
+    assert "outer track = sense (+)" in svg
+    assert "inner track = antisense" in svg
+    assert "forward_feature" in svg and "reverse_feature" in svg
+    assert "polyline" in svg
+    # Whole-plasmid source metadata stays out of the feature ring to avoid obscuring useful annotations.
+    assert "synthetic construct" not in svg
