@@ -24,8 +24,10 @@ def test_v2101_clone_input_uses_compact_scientific_summary_table():
 
 def test_v2101_final_review_is_streamlined_to_three_analysis_sections():
     source=_source()
-    assert '"Cloned vector input"' in source
-    assert 'source_options.append("Imported clone vector")' in source
+    assert 'Input Cloned Construct / plasmid' in source
+    assert 'Another plasmid / clone' not in source
+    assert 'Load imported clone vector' in source
+    assert 'Another plasmid / clone' not in source
     assert '("dna","Translate cloned vector and verify")' in source
     assert '("annotate","Annotate final Vector")' in source
     assert '("primers","Suggested Cloning Primers")' in source

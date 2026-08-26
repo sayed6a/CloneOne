@@ -16,7 +16,8 @@ def _workbench_source():
 def test_final_review_prioritizes_only_explicitly_transferred_clone_source():
     source = _workbench_source()
     assert 'if incoming is not None:' in source
-    assert 'source_options.append("Imported clone vector")' in source
+    assert 'Load imported clone vector' in source
+    assert 'Another plasmid / clone' not in source
     assert 'Use previous cloning / ligation result' not in source
     assert '_send_current_clone_to_final_review' in source
     assert 'on_click=_send_current_clone_to_final_review' in source
@@ -33,7 +34,7 @@ def test_final_review_sections_are_clickable_tabs_and_outputs_remain_inline():
         assert label in source
     assert '## Final output files' in source
     assert '1 · Imported clone / plasmid' not in source
-    assert 'Cloned vector input' in source
+    assert 'Input Cloned Construct / plasmid' in source
 
 
 def test_annotation_uses_manual_and_metadata_auto_annotation_without_prokka():

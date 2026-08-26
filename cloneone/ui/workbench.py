@@ -69,7 +69,17 @@ from final_review_tools import (
 )
 
 st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout="wide")
-st.markdown(cloneone_logo_svg(), unsafe_allow_html=True)
+st.markdown(
+    """
+    <style id="cloneone-compact-header-v2132">
+    [data-testid="stMainBlockContainer"] {
+        padding-top: 0.55rem !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+st.markdown(cloneone_logo_svg(width=300), unsafe_allow_html=True)
 st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning and verification workbench.")
 
 TAB_PROJECTS="Project Directory"
@@ -162,14 +172,52 @@ def _request_scroll_top():
 
 
 def _scroll_to_top_if_requested():
+    """Scroll the actual Streamlit viewport to the CloneOne header after main-window navigation."""
     if not st.session_state.pop("scroll_top_requested_v2101",False):
         return
     components.html(
         """<script>
-        try {
-          const w = window.parent;
-          w.requestAnimationFrame(() => w.scrollTo({top: 0, left: 0, behavior: 'instant'}));
-        } catch (e) {}
+        (() => {
+          try {
+            const w = window.parent;
+            const d = w.document;
+            const marker = "cloneoneMainScrollTopV2132";
+
+            const scrollTop = () => {
+              const candidates = [
+                d.querySelector('[data-testid="stMain"]'),
+                d.querySelector('section.main'),
+                d.querySelector('[data-testid="stAppViewContainer"]'),
+                d.scrollingElement,
+                d.documentElement,
+                d.body,
+              ].filter(Boolean);
+
+              const visited = new Set();
+              for (const el of candidates) {
+                if (visited.has(el)) continue;
+                visited.add(el);
+                try {
+                  el.scrollTop = 0;
+                  if (typeof el.scrollTo === "function") {
+                    el.scrollTo({top: 0, left: 0, behavior: "auto"});
+                  }
+                } catch (_) {}
+              }
+
+              try {
+                w.scrollTo({top: 0, left: 0, behavior: "auto"});
+                w.scrollTo(0, 0);
+              } catch (_) {}
+            };
+
+            d.documentElement.dataset.cloneoneMainScrollTop = marker;
+
+            scrollTop();
+            [25, 80, 180, 320].forEach((delay) => w.setTimeout(scrollTop, delay));
+            w.requestAnimationFrame(scrollTop);
+          } catch (_) {}
+        })();
         </script>""",
         height=0,
     )
@@ -277,10 +325,11 @@ def _invalidate_expression_results_for_new_input():
 def _reset_all_analysis():
     """Start a new analysis while preserving the selected local project workspace."""
     keep={
-        "project_name":st.session_state.get("project_name","My cloning project"),
         "cloneone_workspace_root_v212":st.session_state.get("cloneone_workspace_root_v212",str(default_workspace_root())),
         "active_project_name_v212":st.session_state.get("active_project_name_v212",""),
     }
+    if st.session_state.get("project_name"):
+        keep["project_name"]=st.session_state["project_name"]
     for key in list(st.session_state.keys()):
         if key not in keep:
             st.session_state.pop(key,None)
@@ -556,13 +605,15 @@ def _available_projects():
 
 
 def _active_project_name():
+    """Return only an explicitly selected project; never auto-select the first project."""
     projects=_available_projects()
     names=[p.name for p in projects]
     current=str(st.session_state.get("active_project_name_v212","") or "")
     if current not in names:
-        current=names[0] if names else ""
-        st.session_state["active_project_name_v212"]=current
-    if current:
+        current=""
+        st.session_state["active_project_name_v212"]=""
+        st.session_state.pop("project_name",None)
+    elif current:
         st.session_state["project_name"]=current
     return current
 
@@ -590,19 +641,47 @@ def _save_to_cloneone_panel(sequence,suggested_filename,category,key_prefix,head
     if not sequence:
         return
     st.markdown("#### Save to CloneOne")
+
     projects=_available_projects()
-    if not projects:
-        st.info("Create a project in Project Directory to save this FASTA inside CloneOne.")
-        st.button("Open Project Directory",key=f"{key_prefix}_open_projects_v212",on_click=_go_to_workflow_tab,args=(TAB_PROJECTS,))
-        return
     names=[p.name for p in projects]
     current=_active_project_name()
-    default_index=names.index(current) if current in names else 0
+    untitled="Untitled"
+
+    if current in names:
+        options=[current]+[name for name in names if name!=current]
+        default_project=current
+    else:
+        options=[untitled]+[name for name in names if name!=untitled]
+        default_project=untitled
+        st.caption(
+            "No active project is selected. Save to CloneOne will use the Untitled project "
+            "unless you choose an existing project here."
+        )
+
     save_key=f"{key_prefix}_save_project_v212"
-    if st.session_state.get(save_key) not in names:
-        st.session_state[save_key]=current if current in names else names[0]
-    chosen=st.selectbox("Project",names,index=default_index,key=save_key)
-    target=proposed_fasta_path(_workspace_root(),chosen,category,suggested_filename)
+    if st.session_state.get(save_key) not in options:
+        st.session_state[save_key]=default_project
+
+    chosen=st.selectbox(
+        "Project",
+        options,
+        index=options.index(st.session_state.get(save_key,default_project)),
+        key=save_key,
+    )
+
+    chosen_exists=chosen in names
+    target=proposed_fasta_path(_workspace_root(),chosen,category,suggested_filename) if chosen_exists else None
+
+    if target is None:
+        st.caption(f"Destination: {chosen}/ (project will be created when you save)")
+        if st.button("Save FASTA to CloneOne",type="primary",key=f"{key_prefix}_save_v212",use_container_width=True):
+            saved=save_project_fasta(
+                _workspace_root(),chosen,category,suggested_filename,sequence,
+                header=header,collision="error",
+            )
+            st.success(f"Saved: {saved.name}")
+        return
+
     st.caption(f"Destination: {chosen}/{target.name}")
     if target.exists():
         st.warning(f"{target.name} already exists in this project.")
@@ -624,14 +703,31 @@ with st.sidebar:
     projects=_available_projects()
     if projects:
         names=[p.name for p in projects]
+        none_label="— No project selected —"
+        options=[none_label]+names
         current=_active_project_name()
-        idx=names.index(current) if current in names else 0
-        selected_project=st.selectbox("Active project",names,index=idx,key="sidebar_project_selector_v212")
-        st.session_state["active_project_name_v212"]=selected_project
-        st.session_state["project_name"]=selected_project
+        selected_default=current if current in names else none_label
+        selector_key="sidebar_project_selector_v212"
+        if st.session_state.get(selector_key) not in options:
+            st.session_state[selector_key]=selected_default
+        selected_project=st.selectbox(
+            "Active project",
+            options,
+            index=options.index(st.session_state.get(selector_key,selected_default)),
+            key=selector_key,
+        )
+        if selected_project==none_label:
+            st.session_state["active_project_name_v212"]=""
+            st.session_state.pop("project_name",None)
+            st.caption("No CloneOne project selected.")
+        else:
+            st.session_state["active_project_name_v212"]=selected_project
+            st.session_state["project_name"]=selected_project
     else:
+        st.session_state["active_project_name_v212"]=""
+        st.session_state.pop("project_name",None)
         st.caption("No CloneOne project selected.")
-    st.caption("Start new analysis clears scientific state but keeps the selected CloneOne project.")
+    st.caption("Start new analysis clears scientific state but keeps an explicitly selected CloneOne project.")
     st.button("Start new analysis",type="primary",use_container_width=True,on_click=_reset_all_analysis,key="start_new_analysis_v29")
 
 if st.session_state.get("workflow_tabs") not in WORKFLOW_TABS:
@@ -702,6 +798,39 @@ def _feature_range_text(feature):
     return "; ".join(ranges)
 
 
+def _show_sequence_import_warning(record):
+    """Show only actionable sequence-import warnings to end users.
+
+    Verified native SnapGene files can legitimately need an internal fallback
+    parser for legacy/cache packets.  Those diagnostics are useful for tests and
+    debugging, but they should not be shown when the DNA and annotations were
+    recovered successfully.  Keep a concise warning only when metadata recovery
+    is genuinely incomplete.
+    """
+    snapgene_meta=(record or {}).get("snapgene") or {}
+    is_native_snapgene=bool(snapgene_meta.get("native_binary"))
+
+    parse_warning=str((record or {}).get("parse_warning") or "").strip()
+    if parse_warning and not is_native_snapgene:
+        st.warning(parse_warning)
+
+    if not is_native_snapgene:
+        return
+
+    annotation_warning=str(snapgene_meta.get("annotation_warning") or "").strip()
+    if not annotation_warning:
+        return
+
+    serious_markers=(
+        "some/all SnapGene metadata could not be recovered",
+        "annotations could not be decoded",
+    )
+    if any(marker in annotation_warning for marker in serious_markers):
+        st.warning(
+            "DNA sequence loaded correctly, but some source annotations could not be recovered."
+        )
+
+
 def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,label="Imported sequence",editable=True):
     if uploaded_file is None:
         return "",None
@@ -736,21 +865,7 @@ def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,la
     )
     if record.get("description"):
         st.caption(record["description"])
-    if record.get("parse_warning"):
-        st.warning(record["parse_warning"])
-
-    snapgene_meta=record.get("snapgene") or {}
-    if snapgene_meta.get("native_binary"):
-        st.caption(
-            f"Native SnapGene container verified • DNA sequence: {int(snapgene_meta.get('dna_packet_length',len(record['sequence']))):,} bp • "
-            f"parser: {snapgene_meta.get('parser','SnapGene')} • {int(snapgene_meta.get('packet_count',0))} binary packets. "
-            "Only the SnapGene DNA sequence block is used as sequence; Notes/Features/Primers/History blocks remain metadata."
-        )
-        if snapgene_meta.get("annotation_warning"):
-            st.warning(
-                "The plasmid DNA sequence was recovered correctly, but some SnapGene annotations could not be decoded by the installed parser. "
-                + str(snapgene_meta["annotation_warning"])
-            )
+    _show_sequence_import_warning(record)
 
     if features:
         with st.expander(f"Source annotations ({len(features)})"):
@@ -870,6 +985,7 @@ if active_workflow_tab==TAB_PROJECTS:
                 new_root=ensure_workspace(root_value)
                 st.session_state["cloneone_workspace_root_v212"]=str(new_root)
                 st.session_state["active_project_name_v212"]=""
+                st.session_state.pop("project_name",None)
                 st.session_state.pop("sidebar_project_selector_v212",None)
                 st.session_state["workspace_path_notice_v2122"]=str(new_root)
                 st.rerun()
@@ -2029,77 +2145,73 @@ elif active_workflow_tab==TAB_CONSTRUCT:
     st.subheader("Construct Annotation Tool")
 
     incoming=st.session_state.get("review_incoming_construct_v292")
-    source_options=[]
-    if incoming is not None:
-        source_options.append("Imported clone vector")
-    source_options.append("Another plasmid / clone")
-    source_mode=_mouse_choice(
-        "Cloned vector input",source_options,"review_source_mode_v292",
-        default=source_options[0],columns=min(2,len(source_options)),
-    )
+    st.markdown("#### Input Cloned Construct / plasmid")
 
-    if source_mode=="Imported clone vector":
+    # Keep the upstream transfer convenient without presenting a confusing
+    # source-mode tab. Independent plasmid/construct upload remains available
+    # directly below, so every valid input route is visible without an extra choice.
+    if incoming is not None:
         loaded=st.session_state.get("review_construct_v29")
         if not loaded or (loaded.metadata or {}).get("review_source")!="newly_cloned_ligated_vector":
             st.button("Load imported clone vector",type="primary",use_container_width=True,on_click=_load_newly_cloned_vector_into_review,key="load_new_clone_review_v292")
-    else:
-        loaded_record=None; loaded_seq=""
-        review_upload_open=bool(st.session_state.get("review_upload_open_v2123",False))
-        st.button(
-            "Upload your sequence file",key="review_upload_toggle_v2123",type="secondary",
-            on_click=_set_state_value,args=("review_upload_open_v2123",not review_upload_open),
-        )
-        if review_upload_open:
-            review_upload=st.file_uploader(
-                "Plasmid or cloned sequence",
-                type=SEQUENCE_UPLOAD_EXTENSIONS,
-                key="review_upload_v29",
-                label_visibility="collapsed",
-                help="FASTA, TXT/SEQ, GenBank/ApE, EMBL and native SnapGene .dna are supported.",
-            )
-            file_review,loaded_record=_uploaded_sequence_editor(
-                review_upload,"review_source_file_v29",feature_selection=False,label="Cloned-vector sequence",editable=False
-            )
-            if review_upload is not None and file_review:
-                sig=hashlib.sha1(review_upload.getvalue()).hexdigest()
-                if st.session_state.get("review_upload_loaded_sig_v2123")!=sig:
-                    st.session_state["review_paste_v29"]=file_review
-                    st.session_state["review_upload_loaded_sig_v2123"]=sig
-        pasted=st.text_area(
-            "Cloned vector DNA",height=180,key="review_paste_v29",
-            placeholder="Paste your DNA sequence here...",label_visibility="collapsed"
-        )
-        loaded_seq="".join((pasted or "").split()).upper()
-        topology_choice=_mouse_choice("Topology",["Circular","Linear"],"review_paste_topology_v29",default="Circular",columns=2)
-        if loaded_seq:
-            if loaded_record:
-                loaded_record=copy.deepcopy(loaded_record)
-                if loaded_seq!=loaded_record.get("selected_sequence",loaded_record.get("sequence","")) and loaded_record.get("features"):
-                    st.caption("The DNA was edited after import; source feature coordinates should be rechecked.")
-                loaded_record["sequence"]=loaded_seq
-            else:
-                loaded_record={
-                    "name":"pasted_sequence","sequence":loaded_seq,"features":[],
-                    "topology":"circular" if topology_choice=="Circular" else "linear",
-                    "format":"Pasted DNA","source_filename":"",
-                }
 
-        if loaded_seq and loaded_record:
-            try:
-                normalize_strict_dna(loaded_seq)
-                can_load=True
-            except ValueError as exc:
-                st.error(str(exc));can_load=False
-            if st.button("Load cloned vector",type="primary",use_container_width=True,disabled=not can_load,key="load_uploaded_review_v29"):
-                _load_uploaded_record_into_review(loaded_record,loaded_seq)
-                st.rerun()
+    loaded_record=None; loaded_seq=""
+    review_upload_open=bool(st.session_state.get("review_upload_open_v2123",False))
+    st.button(
+        "Upload your sequence file",key="review_upload_toggle_v2123",type="secondary",
+        on_click=_set_state_value,args=("review_upload_open_v2123",not review_upload_open),
+    )
+    if review_upload_open:
+        review_upload=st.file_uploader(
+            "Plasmid or cloned sequence",
+            type=SEQUENCE_UPLOAD_EXTENSIONS,
+            key=f"review_upload_v29_{int(st.session_state.get('review_input_epoch_v2127',0))}",
+            label_visibility="collapsed",
+            help="FASTA, TXT/SEQ, GenBank/ApE, EMBL and native SnapGene .dna are supported.",
+        )
+        file_review,loaded_record=_uploaded_sequence_editor(
+            review_upload,"review_source_file_v29",feature_selection=False,label="Cloned-vector sequence",editable=False
+        )
+        if review_upload is not None and file_review:
+            sig=hashlib.sha1(review_upload.getvalue()).hexdigest()
+            if st.session_state.get("review_upload_loaded_sig_v2123")!=sig:
+                st.session_state["review_paste_v29"]=file_review
+                st.session_state["review_upload_loaded_sig_v2123"]=sig
+    pasted=st.text_area(
+        "Cloned vector DNA",height=180,key="review_paste_v29",
+        placeholder="Paste your DNA sequence here...",label_visibility="collapsed"
+    )
+    loaded_seq="".join((pasted or "").split()).upper()
+    topology_choice=_mouse_choice("Topology",["Circular","Linear"],"review_paste_topology_v29",default="Circular",columns=2)
+    if loaded_seq:
+        if loaded_record:
+            loaded_record=copy.deepcopy(loaded_record)
+            if loaded_seq!=loaded_record.get("selected_sequence",loaded_record.get("sequence","")) and loaded_record.get("features"):
+                st.caption("The DNA was edited after import; source feature coordinates should be rechecked.")
+            loaded_record["sequence"]=loaded_seq
+        else:
+            loaded_record={
+                "name":"pasted_sequence","sequence":loaded_seq,"features":[],
+                "topology":"circular" if topology_choice=="Circular" else "linear",
+                "format":"Pasted DNA","source_filename":"",
+            }
+
+    if loaded_seq and loaded_record:
+        try:
+            normalize_strict_dna(loaded_seq)
+            can_load=True
+        except ValueError as exc:
+            st.error(str(exc));can_load=False
+        if st.button("Load cloned vector",type="primary",use_container_width=True,disabled=not can_load,key="load_uploaded_review_v29"):
+            _load_uploaded_record_into_review(loaded_record,loaded_seq)
+            st.rerun()
 
     cr=st.session_state.get("review_construct_v29")
     if not cr:
         if incoming is None:
             st.info("Provide a plasmid or cloned-vector sequence to begin review.")
         else:
-            st.info("Load the imported clone vector or provide another plasmid/clone sequence.")
+            st.info("Load the imported clone vector or upload/paste a cloned construct or plasmid.")
     else:
         seq=cr.sequence
         review_circular=bool(st.session_state.get("review_circular_v29",True))
@@ -2961,8 +3073,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                         labels=[f"{r.get('name','record')} — {len(r.get('sequence','')):,} bp" for r in assembly_records]
                         idx=st.selectbox("Sequence record",range(len(labels)),format_func=lambda i:labels[i],key="assembly_record_v211")
                         assembly_record=assembly_records[int(idx)]
-                    if assembly_record.get("parse_warning"):
-                        st.warning(assembly_record["parse_warning"])
+                    _show_sequence_import_warning(assembly_record)
                     if assembly_file is not None and assembly_record.get("sequence"):
                         sig=hashlib.sha1(assembly_file.getvalue()).hexdigest()
                         if st.session_state.get("assembly_upload_loaded_sig_v2123")!=sig:
