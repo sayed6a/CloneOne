@@ -1,5 +1,12 @@
-## 2.13.1
+## 2.13.3
 
+### Maintenance
+
+- Removed obsolete version-specific CloneOne launcher scripts.
+- Removed the redundant `run_cloneone.py` source launcher.
+- Removed the bundled `get-pip.py` bootstrap script.
+- Retained the supported `cloneone`, `python -m cloneone`, and Streamlit development launch paths.
+- No scientific workflow or sequence-analysis behavior changed.
 - Replaced the packaged CloneOne logo with a transparent-background asset.
 - Labeled left and right homology-arm sequence inputs explicitly.
 - Simplified Homology / recombination to one optional **GOI / selection marker inside homology arms** checkbox and sequence input.
