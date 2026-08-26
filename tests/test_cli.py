@@ -1,3 +1,4 @@
+from cloneone import __version__
 from cloneone.cli import doctor_report, streamlit_command, workbench_path
 
 
@@ -18,6 +19,6 @@ def test_streamlit_command_targets_packaged_workbench():
 
 def test_doctor_report_has_release_and_workbench():
     report = doctor_report()
-    assert report["cloneone_version"] == "2.13.1"
+    assert report["cloneone_version"] == __version__
     assert report["workbench_exists"] is True
     assert "python_packages" in report

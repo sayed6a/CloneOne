@@ -7,7 +7,8 @@ from Bio.SeqRecord import SeqRecord
 from Bio.SeqFeature import SeqFeature, FeatureLocation
 
 from snapgene_probe import (
-    validate_cookie as _probe_validate_cookie,
+    validate_signature as _probe_validate_signature,
+    scan_snapgene_packets as _probe_scan_snapgene_packets,
     extract_with_sgffp as _probe_extract_with_sgffp,
     extract_uncompressed_block0 as _probe_extract_uncompressed_block0,
 )
@@ -60,6 +61,117 @@ def find_motif(seq,motif,circular=False):
     return out
 
 
+
+
+def _native_snapgene_offset(raw: bytes) -> int | None:
+    """Return the start offset of a verified SnapGene cookie packet.
+
+    Native SnapGene normally starts at byte 0 with packet type 0x09 and a
+    14-byte cookie payload beginning ``SnapGene``.  Some mail/text handling
+    programs can prepend only a UTF-8 BOM or whitespace when a binary file is
+    renamed ``.txt``.  We tolerate only that harmless prefix; arbitrary bytes
+    before the cookie are never skipped.
+    """
+    if not raw:
+        return None
+    signature=b"\x09\x00\x00\x00\x0eSnapGene"
+    candidates=[]
+    if raw.startswith(signature):
+        candidates.append(0)
+    pos=raw.find(signature,1,64)
+    if pos>=0:
+        candidates.append(pos)
+    for pos in candidates:
+        prefix=raw[:pos]
+        if prefix and prefix not in {b"\xef\xbb\xbf", b"\n", b"\r\n", b" ", b"\t"}:
+            # Only tolerate BOM/ASCII whitespace combinations.
+            cleaned=prefix.replace(b"\xef\xbb\xbf",b"").strip(b" \t\r\n")
+            if cleaned:
+                continue
+        candidate=raw[pos:]
+        try:
+            _probe_validate_signature(candidate)
+        except Exception:
+            continue
+        return pos
+    return None
+
+
+def _has_native_snapgene_cookie(raw: bytes) -> bool:
+    """Content-based SnapGene detection, independent of filename extension."""
+    return _native_snapgene_offset(raw) is not None
+
+
+def _snapgene_text_marker(text: str) -> str | None:
+    """Identify text that explicitly claims SnapGene/Snap provenance.
+
+    This is a *routing hint*, never proof that arbitrary surrounding letters are
+    DNA.  ``SnapGene`` is high-confidence; standalone ``snap`` is accepted only
+    as a word and is still handled defensively.
+    """
+    head=(text or "")[:65536]
+    if re.search(r"(?i)\bsnapgene\b",head):
+        return "SnapGene"
+    if re.search(r"(?i)\bsnap\b",head):
+        return "Snap"
+    return None
+
+
+def _parse_snapgene_text_export(text: str, name: str):
+    """Parse only explicit sequence fields from SnapGene-labelled text.
+
+    We intentionally do not scan all prose/XML/cache text for IUPAC letters.
+    Supported textual representations are FASTA, GenBank, and an explicit
+    ``<Sequence>...</Sequence>`` or ``Sequence: ...`` field.
+    """
+    stripped=(text or "").lstrip("\ufeff \t\r\n")
+    if stripped.startswith(">"):
+        records=list(SeqIO.parse(io.StringIO(stripped),"fasta"))
+        if records:
+            return records,"FASTA/SnapGene text"
+    upper=stripped.upper()
+    if upper.startswith("LOCUS") and "ORIGIN" in upper:
+        records=list(SeqIO.parse(io.StringIO(stripped),"genbank"))
+        if records:
+            return records,"GenBank/SnapGene text"
+
+    m=re.search(r"(?is)<Sequence(?:\s+[^>]*)?>(.*?)</Sequence>",stripped)
+    if m:
+        seq=re.sub(r"[^A-Za-z]","",m.group(1)).upper()
+        ok,msg=validate_dna(seq)
+        if ok:
+            rec=SeqRecord(Seq(seq),id=Path(name).stem,name=Path(name).stem,description="SnapGene-labelled text sequence")
+            rec.annotations["molecule_type"]="DNA"
+            rec.annotations["topology"]="linear"
+            return [rec],"SnapGene text"
+
+    # Explicit single/multiline Sequence: field. Stop at the next labelled field.
+    m=re.search(r"(?ims)^\s*sequence\s*[:=]\s*([A-Za-z0-9\s.-]+?)(?=^\s*[A-Za-z][A-Za-z _-]{1,40}\s*[:=]|\Z)",stripped)
+    if m:
+        seq=re.sub(r"[^A-Za-z]","",m.group(1)).upper()
+        ok,msg=validate_dna(seq)
+        if ok:
+            rec=SeqRecord(Seq(seq),id=Path(name).stem,name=Path(name).stem,description="SnapGene-labelled text sequence")
+            rec.annotations["molecule_type"]="DNA"
+            rec.annotations["topology"]="linear"
+            return [rec],"SnapGene text"
+    return [],None
+
+
+def _looks_like_binary_data(raw: bytes) -> bool:
+    """Conservatively identify non-text bytes before plain-text parsing.
+
+    This prevents arbitrary binary metadata from being decoded with replacement
+    characters and then mined for IUPAC-looking letter runs.  Native SnapGene
+    content is detected separately before this guard.
+    """
+    if not raw:
+        return False
+    sample=raw[:8192]
+    if b"\x00" in sample:
+        return True
+    controls=sum(1 for b in sample if b < 9 or 13 < b < 32 or b == 127)
+    return controls > max(2, len(sample)//100)
 
 
 def _parse_plain_text_dna_safely(text: str):
@@ -205,52 +317,24 @@ def _iter_snapgene_packets(raw: bytes):
 
 
 def _parse_snapgene_native(raw: bytes):
-    """Extract the exact native SnapGene DNA packet and basic container metadata.
+    """Extract an uncompressed native SnapGene DNA packet defensively.
 
-    This deliberately does not infer sequence from printable text in the file.
-    The literal ``SnapGene`` string belongs to the mandatory cookie packet, not
-    to the nucleotide sequence.  The sequence is the bytes after the flag byte
-    in the single ``0x00`` DNA packet.
+    The cookie and DNA packet are authoritative.  Trailing cache/annotation
+    irregularities are reported separately and never interpreted as sequence.
     """
-    if not raw:
-        raise ValueError("Empty SnapGene file.")
-    # Native SnapGene starts with packet type 0x09, a 4-byte length, and a
-    # cookie payload beginning with the eight ASCII bytes ``SnapGene``.  Check
-    # this before interpreting arbitrary text as packet lengths.
-    if len(raw) < 13 or raw[0] != 0x09 or raw[5:13] != b"SnapGene":
-        raise ValueError(
-            "Not a native SnapGene .dna file: the SnapGene binary cookie packet is missing."
-        )
-    packets=list(_iter_snapgene_packets(raw))
-    first_type,first_data=packets[0]
-    if first_type != 0x09 or len(first_data) < 8 or first_data[:8] != b"SnapGene":
-        raise ValueError(
-            "Not a native SnapGene .dna file: the SnapGene binary cookie packet is missing."
-        )
-    dna_packets=[payload for packet_type,payload in packets if packet_type==0x00]
-    if len(dna_packets) != 1:
-        raise ValueError(
-            f"Expected exactly one SnapGene DNA packet, found {len(dna_packets)}."
-        )
-    payload=dna_packets[0]
-    if len(payload) < 2:
-        raise ValueError("SnapGene DNA packet does not contain a nucleotide sequence.")
-    flags=payload[0]
-    try:
-        sequence=payload[1:].decode("ascii").upper()
-    except UnicodeDecodeError as exc:
-        raise ValueError("SnapGene DNA packet is not ASCII nucleotide data.") from exc
-    ok,msg=validate_dna(sequence)
-    if not ok:
-        raise ValueError(f"Invalid nucleotide data in SnapGene DNA packet: {msg}")
+    _probe_validate_signature(raw)
+    packets,container_warning=_probe_scan_snapgene_packets(raw)
+    block0=_probe_extract_uncompressed_block0(packets)
+    if block0 is None:
+        raise ValueError("No uncompressed SnapGene DNA block 0 was found.")
     return {
-        "sequence":sequence,
-        "topology":"circular" if flags & 0x01 else "linear",
+        "sequence":block0["sequence"],
+        "topology":block0["topology"],
         "packet_count":len(packets),
-        "packet_types":[packet_type for packet_type,_payload in packets],
-        "dna_packet_length":len(sequence),
+        "packet_types":[p["type"] for p in packets],
+        "dna_packet_length":len(block0["sequence"]),
+        "container_warning":container_warning,
     }
-
 
 def _sgff_feature_to_seqfeature(feature, sequence_length: int, topology: str):
     """Convert the stable sgffp feature surface into a Biopython feature."""
@@ -336,9 +420,17 @@ def _parse_snapgene_with_sgffp(raw: bytes, fallback_name: str):
 
 
 def _repaired_snapgene_metadata_record(raw: bytes, packets, fallback_name: str):
-    """Build a small valid SnapGene stream from recoverable annotation packets."""
+    """Parse recoverable annotations from a minimal, structurally valid stream.
+
+    Auto-generated/cache blocks are intentionally omitted.  Only the cookie,
+    explicit block-0 DNA and annotation packets understood by Biopython are kept.
+    The resulting record is used for metadata only; its sequence is overwritten
+    by the independently recovered authoritative sequence before returning.
+    """
     keep_types={0x09,0x00,0x05,0x06,0x0A}
     selected=[p for p in packets if p.get("type") in keep_types]
+    if not any(p.get("type")==0x09 for p in selected):
+        return None
     if not any(p.get("type")==0x00 for p in selected):
         return None
     repaired=b"".join(raw[p["header_start"]:p["payload_end"]] for p in selected)
@@ -349,43 +441,31 @@ def _repaired_snapgene_metadata_record(raw: bytes, packets, fallback_name: str):
 
 
 def _parse_snapgene_upload(raw: bytes, fallback_name: str):
-    """Recover SnapGene DNA before independently attempting optional metadata.
+    """Parse native SnapGene DNA defensively with sequence/metadata separation.
 
-    A valid cookie plus DNA block is sufficient to recover the molecule. Broken
+    1. Verify only the native SnapGene cookie.
+    2. Prefer sgffp for the authoritative sequence when it can parse the file.
+    3. Fall back to the explicit uncompressed block-0 sequence packet.
+    4. Parse annotations independently via Biopython/sgffp/recovered TLV suffixes.
+
+    No whole-file nucleotide-letter scan is used anywhere in this path.
+
+    Broken
     Notes/History/property packets later in the file must never invalidate that
-    sequence. Uncompressed block 0 is decoded directly; compressed block 1 is
-    delegated to sgffp with a cookie+DNA-only fallback.
+    sequence.
     """
-    if not raw or len(raw)<13 or raw[0]!=0x09 or raw[5:13]!=b"SnapGene":
-        raise ValueError(
-            "Not a native SnapGene .dna file: the SnapGene binary cookie packet is missing."
-        )
-
-    packets=_probe_validate_cookie(raw)
+    _probe_validate_signature(raw)
+    packets,container_warning=_probe_scan_snapgene_packets(raw)
     packet_types=[p["type"] for p in packets]
 
-    block0=_probe_extract_uncompressed_block0(packets)
-    if block0 is not None:
-        authoritative={
-            "sequence":block0["sequence"],
-            "topology":block0["topology"],
-            "packet_types":packet_types,
-            "packet_count":len(packet_types),
-            "dna_packet_length":len(block0["sequence"]),
-            "parser":"native block 0",
-            "extraction_source":"snapgene_probe",
-        }
-    else:
-        try:
-            probe=_probe_extract_with_sgffp(raw)
-        except Exception as exc:
-            if 0x01 in packet_types:
-                raise ValueError(
-                    "This SnapGene file uses compressed DNA storage (block type 1), "
-                    "but the sequence could not be decoded. Reinstall CloneOne dependencies "
-                    "and retry with sgffp>=0.21."
-                ) from exc
-            raise ValueError("No recoverable SnapGene DNA block 0 or 1 was found.") from exc
+    warnings=[]
+    if container_warning:
+        warnings.append(container_warning)
+
+    authoritative=None
+    sgff_sequence_error=""
+    try:
+        probe=_probe_extract_with_sgffp(raw)
         authoritative={
             "sequence":probe["sequence"],
             "topology":probe["topology"],
@@ -395,10 +475,34 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
             "parser":"sgffp",
             "extraction_source":"snapgene_probe",
         }
+    except Exception as exc:
+        sgff_sequence_error=f"sgffp sequence parser warning: {exc}"
+        block0=_probe_extract_uncompressed_block0(packets)
+        if block0 is None:
+            if 0x01 in packet_types:
+                raise ValueError(
+                    "This SnapGene file uses compressed DNA storage (block type 1), "
+                    "but sgffp could not decode it. Reinstall CloneOne dependencies "
+                    "and retry with sgffp>=0.21,<0.22."
+                ) from exc
+            raise ValueError("No recoverable SnapGene DNA block 0 or 1 was found.") from exc
+        authoritative={
+            "sequence":block0["sequence"],
+            "topology":block0["topology"],
+            "packet_types":packet_types,
+            "packet_count":len(packet_types),
+            "dna_packet_length":len(block0["sequence"]),
+            "parser":"native block 0",
+            "extraction_source":"snapgene_probe",
+        }
+        warnings.append(sgff_sequence_error)
 
+    # Parse metadata separately.  sgffp is useful when Biopython cannot handle a
+    # modern block, but Biopython's feature model is preferred when the original
+    # or repaired container is readable.
     sgff_result,sgff_error=_parse_snapgene_with_sgffp(raw,fallback_name)
     sgff_rec=sgff_result[0] if sgff_result is not None else None
-    warnings=[]
+
     try:
         rec=SeqIO.read(io.BytesIO(raw),"snapgene")
     except Exception as bio_exc:
@@ -407,7 +511,8 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
             rec=repaired
             warnings.append(
                 f"Biopython full-container parser warning: {bio_exc}; "
-                "recoverable SnapGene feature/primer/notes packets were parsed independently."
+                "sequence was recovered independently and valid feature/primer/notes "
+                "packets were parsed from a repaired metadata-only stream."
             )
         elif sgff_rec is not None:
             rec=sgff_rec
@@ -424,14 +529,23 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
             )
             rec.annotations["molecule_type"]="DNA"
             rec.annotations["topology"]=authoritative["topology"]
-            warnings.append(f"Biopython annotation parser warning: {bio_exc}")
-        if sgff_error:
-            warnings.append(sgff_error)
+            warnings.append(
+                f"Biopython annotation parser warning: {bio_exc}; "
+                "the DNA sequence is valid but some/all SnapGene metadata could not be recovered."
+            )
+            if sgff_error:
+                warnings.append(sgff_error)
+    else:
+        # A successful full Biopython parse means no additional annotation warning
+        # is needed.  A prior sgffp *sequence* fallback warning is still retained.
+        pass
 
+    # Enforce the authoritative molecule after metadata parsing so annotations can
+    # never replace or contaminate DNA.
     rec.seq=Seq(authoritative["sequence"])
     rec.annotations["molecule_type"]="DNA"
     rec.annotations["topology"]=authoritative["topology"]
-    return rec,authoritative,"; ".join(warnings)
+    return rec,authoritative,"; ".join(dict.fromkeys(w for w in warnings if w))
 
 def parse_sequence_upload(uploaded_file):
     """Parse common molecular-sequence uploads into annotation-aware records.
@@ -467,11 +581,9 @@ def parse_sequence_upload(uploaded_file):
             "annotations":{str(k):_as_text(v) for k,v in annotations.items()},
         }
 
-    if ext=="dna":
-        # Native SnapGene files are binary packet containers.  The sequence is
-        # read exclusively from the 0x00 DNA packet; all later packets are
-        # metadata/annotations and can never contribute nucleotide characters.
-        rec,native,parser_warning=_parse_snapgene_upload(raw,name)
+    def pack_snapgene(snap_raw=None):
+        snap_raw=raw if snap_raw is None else snap_raw
+        rec,native,parser_warning=_parse_snapgene_upload(snap_raw,name)
         packed=pack(rec,"SnapGene DNA")
         packed["snapgene"]={
             "native_binary":True,
@@ -482,9 +594,54 @@ def parse_sequence_upload(uploaded_file):
             "extraction_source":native.get("extraction_source","snapgene_probe"),
             "annotation_warning":parser_warning,
         }
+        return packed
+
+    snap_offset=_native_snapgene_offset(raw)
+    if snap_offset is not None:
+        snap_raw=raw[snap_offset:]
+        packed=pack_snapgene(snap_raw)
+        if ext!="dna" or snap_offset:
+            prefix_note=(
+                " A harmless BOM/whitespace prefix was removed before parsing."
+                if snap_offset else ""
+            )
+            packed["parse_warning"]=(
+                f"Verified native SnapGene binary content was detected although the filename "
+                f"ends with '.{ext}'. CloneOne used the SnapGene molecule packet rather than "
+                f"the plain-text parser.{prefix_note} Rename the file back to .dna when possible."
+            )
         return [packed]
 
+    if ext=="dna":
+        # A .dna extension alone is never enough: fake/plain text renamed .dna
+        # must still fail the native-cookie validation.
+        return [pack_snapgene()]
+
+    if _looks_like_binary_data(raw):
+        raise ValueError(
+            "This upload contains binary data, not a supported plain-text DNA sequence. "
+            "Use the file's correct format/extension instead of parsing binary bytes as TXT/SEQ."
+        )
+
     text=raw.decode("utf-8",errors="replace")
+    marker=_snapgene_text_marker(text) if ext in {"txt","seq"} else None
+    if marker:
+        snap_text_records,snap_text_format=_parse_snapgene_text_export(text,name)
+        if snap_text_records:
+            packed_records=[pack(rec,snap_text_format) for rec in snap_text_records]
+            for item in packed_records:
+                item["parse_warning"]=(
+                    f"{marker}-labelled text was detected. CloneOne parsed only an explicit "
+                    "sequence field/standard sequence section and ignored other text metadata."
+                )
+            return packed_records
+        raise ValueError(
+            f"{marker}-labelled text was detected, but no verified native SnapGene cookie or "
+            "explicit FASTA/GenBank/<Sequence>/Sequence: DNA field was found. CloneOne will not "
+            "mine arbitrary SnapGene text or metadata for A/T/G/C letters. Export the molecule "
+            "from SnapGene as native .dna, GenBank, or FASTA."
+        )
+
     if ext in {"gb","gbk","gbff","genbank","ape"}:
         return [pack(rec,"GenBank") for rec in SeqIO.parse(io.StringIO(text),"genbank")]
     if ext=="embl":
