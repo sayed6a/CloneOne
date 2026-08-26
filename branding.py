@@ -32,7 +32,7 @@ def cloneone_logo_svg(width=360, height=None):
     )
 
 
-# >>> CloneOne official logo v2.13.2 >>>
+# >>> CloneOne official logo >>>
 def _cloneone_official_logo_data_uri_v2132() -> str:
     import base64
     from pathlib import Path
@@ -57,4 +57,4 @@ def cloneone_logo_svg(width=360, height=None):
         'style="display:block;max-width:100%;height:auto;background:transparent;" />'
         '</div>'
     )
-# <<< CloneOne official logo v2.13.2 <<<
+# <<< CloneOne official logo <<<
