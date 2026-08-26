@@ -9,9 +9,10 @@ def _source():
 def test_main_workflows_include_vertical_project_directory_navigation():
     source=_source()
     assert 'TAB_PROJECTS="Project Directory"' in source
-    assert 'WORKFLOW_TABS=[TAB_PROJECTS,TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_ABOUT]' in source
+    assert '("Select directory",(TAB_PROJECTS,))' in source
+    assert '("Tools",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_AI_REVIEW))' in source
+    assert '("CloneOne",(TAB_TUTORIAL,TAB_ABOUT))' in source
     assert 'with st.sidebar:' in source
-    assert '### CloneOne workspace' in source
     assert 'cols=st.columns(len(WORKFLOW_TABS))' not in source
 
 

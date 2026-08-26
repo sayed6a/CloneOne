@@ -1,3 +1,28 @@
+# Changelog
+
+## 2.13.4
+
+### Tutorial and downloads
+
+- Added Tutorial views for Getting started, How to install, Tool tutorials and the complete workflow.
+- Added shared web, Windows, macOS, Linux and source download choices to Tutorial and About.
+- Kept unpublished release links visible but disabled instead of presenting broken downloads.
+- Added version and local system information under About CloneOne.
+
+### Manual AI Review foundation
+
+- Added a separate AI Review workspace for optional advisory review requests.
+- Added manually selected biological models: Evo 2, ESM, DNABERT-2, Nucleotide Transformer, AlphaGenome and ProGen2.
+- Added manually selected OpenAI, Claude and DeepSeek general reviewers with explicit model identifiers.
+- Added manual data-sharing levels, explicit consent and a downloadable request preview.
+- This release performs no external AI calls, stores no API keys and never transmits sequence data.
+
+### Maintenance
+
+- Grouped sidebar navigation into Select directory, Tools and CloneOne.
+- Corrected stale README version references and reorganized the 2.13.x changelog headings.
+- Preserved the 2.13.3 cleanup and all deterministic scientific/parser behavior.
+
 ## 2.13.3
 
 ### Maintenance
@@ -7,13 +32,17 @@
 - Removed the bundled `get-pip.py` bootstrap script.
 - Retained the supported `cloneone`, `python -m cloneone`, and Streamlit development launch paths.
 - No scientific workflow or sequence-analysis behavior changed.
+
+## 2.13.2
+
 - Replaced the packaged CloneOne logo with a transparent-background asset.
+
+## 2.13.1
+
 - Labeled left and right homology-arm sequence inputs explicitly.
 - Simplified Homology / recombination to one optional **GOI / selection marker inside homology arms** checkbox and sequence input.
 - Removed the separate Markerless / Include selection marker selection controls.
 - Retained the 2.13.0 reset, SnapGene parser robustness, safe TXT/SEQ detection, and startup dependency verification.
-
-# Changelog
 
 ## 2.13.0
 

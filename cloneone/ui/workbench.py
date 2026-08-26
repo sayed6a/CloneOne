@@ -2,11 +2,18 @@ from __future__ import annotations
 import copy
 import hashlib
 import html
+import json
+import platform
+import sys
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
 from cloneone import __version__
+from cloneone.ai import BIOLOGICAL_MODELS, GENERAL_REVIEWERS, ReviewRequestError, build_review_request
+from cloneone.ai.registry import labels as ai_option_labels
+from cloneone.ai.requests import DATA_LEVELS
+from cloneone.distribution import configured_downloads
 
 VERSION_SLUG = "v" + __version__.replace(".", "_")
 
@@ -88,8 +95,19 @@ st.caption("Configure the GOI optimization settings first. The sequence workspac
 TAB_INPUTS="GOI Cloning Tool"
 TAB_CONSTRUCT="Construct Annotation Tool"
 TAB_VERIFICATION="Construct Alignment Tool"
+TAB_AI_REVIEW="AI Review"
+TAB_TUTORIAL="Tutorial"
 TAB_ABOUT="About CloneOne"
-WORKFLOW_TABS=[TAB_PROJECTS,TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_ABOUT]
+WORKFLOW_TABS=[
+    TAB_PROJECTS,
+    TAB_EXPRESSION,
+    TAB_INPUTS,
+    TAB_CONSTRUCT,
+    TAB_VERIFICATION,
+    TAB_AI_REVIEW,
+    TAB_TUTORIAL,
+    TAB_ABOUT,
+]
 
 # Mouse-first interaction styling. Workflow/review navigation is rendered with
 # buttons instead of Streamlit tab widgets so arrow keys cannot switch sections.
@@ -252,19 +270,27 @@ def _mouse_choice(label,options,key,default=None,columns=None,help_text=None):
 
 
 def _workflow_nav():
-    """Render the main CloneOne workflow vertically in the left sidebar."""
+    """Render grouped CloneOne navigation vertically in the left sidebar."""
     active=st.session_state.get("workflow_tabs",TAB_EXPRESSION)
     with st.sidebar:
-        st.markdown("### CloneOne workspace")
-        for i,label in enumerate(WORKFLOW_TABS):
-            st.button(
-                label,
-                key=f"workflow_nav_{i}_{VERSION_SLUG}",
-                type="primary" if active==label else "secondary",
-                use_container_width=True,
-                on_click=_go_to_workflow_tab,
-                args=(label,),
-            )
+        groups=(
+            ("Select directory",(TAB_PROJECTS,)),
+            ("Tools",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_AI_REVIEW)),
+            ("CloneOne",(TAB_TUTORIAL,TAB_ABOUT)),
+        )
+        item_index=0
+        for heading,items in groups:
+            st.markdown(f"### {heading}")
+            for label in items:
+                st.button(
+                    label,
+                    key=f"workflow_nav_{item_index}_{VERSION_SLUG}",
+                    type="primary" if active==label else "secondary",
+                    use_container_width=True,
+                    on_click=_go_to_workflow_tab,
+                    args=(label,),
+                )
+                item_index+=1
     return st.session_state.get("workflow_tabs",active)
 
 
@@ -286,6 +312,77 @@ def _section_nav(items,key,default):
             args=(key,sid),
         )
     return active
+
+
+def _render_download_panel():
+    """Render the same configured releases in Tutorial and About."""
+    for item in configured_downloads():
+        with st.container(border=True):
+            st.markdown(f"**{item['label']}**")
+            st.caption(str(item["artifact"]))
+            st.link_button(
+                "Open download",
+                str(item["url"]),
+                disabled=not bool(item["available"]),
+                width="stretch",
+                icon=":material/download:",
+            )
+            if not item["available"]:
+                st.caption("Coming soon — the release link has not been published yet.")
+
+
+def _render_install_guide():
+    """Render platform instructions with the shared download choices."""
+    st.markdown("### How to install CloneOne")
+    st.write("Choose your platform manually. Download links are enabled only after an official release is configured.")
+    platform_choice=_section_nav(
+        [
+            ("windows","Windows"),
+            ("macos","macOS"),
+            ("linux","Linux"),
+            ("python","Python / pip"),
+            ("source","Run from source"),
+        ],
+        "tutorial_install_platform_v2134",
+        "windows",
+    )
+    relevant={
+        "windows":{"windows"},
+        "macos":{"mac-apple","mac-intel"},
+        "linux":{"linux"},
+        "python":{"source"},
+        "source":{"source"},
+    }[platform_choice]
+    for item in configured_downloads():
+        if item["identifier"] not in relevant:
+            continue
+        with st.container(border=True):
+            st.markdown(f"**{item['label']}**")
+            st.caption(str(item["artifact"]))
+            st.link_button(
+                "Open download",
+                str(item["url"]),
+                disabled=not bool(item["available"]),
+                width="stretch",
+                icon=":material/download:",
+            )
+            if not item["available"]:
+                st.caption("Coming soon — the official package has not been published yet.")
+    if platform_choice=="windows":
+        st.markdown("1. Download the signed `.exe` installer.\n2. Open it and follow the setup wizard.\n3. Launch CloneOne from the Start menu.")
+    elif platform_choice=="macos":
+        st.markdown("1. Choose Apple silicon for M1–M4 Macs, or Intel for older Macs.\n2. Open the `.dmg`.\n3. Drag CloneOne to Applications and launch it there.")
+    elif platform_choice=="linux":
+        st.markdown("1. Download the `.AppImage`.\n2. Mark it executable.\n3. Open the package from your applications menu or terminal.")
+    elif platform_choice=="python":
+        st.code("python -m pip install cloneone\ncloneone",language="bash")
+        st.caption("The pip command becomes available after CloneOne is published to a Python package index.")
+    else:
+        st.code(
+            "python -m venv .venv\nsource .venv/bin/activate\npython -m pip install -e .\ncloneone",
+            language="bash",
+        )
+        st.caption("On Windows, activate with `.venv\\Scripts\\activate`.")
 
 
 def _clear_state(prefixes=(), exact=()):
@@ -3195,60 +3292,222 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 "The recommended routine cloning workflow is Sanger FASTA alignment or direct whole-plasmid assembly comparison."
             )
 
+elif active_workflow_tab==TAB_AI_REVIEW:
+    st.subheader("AI Review")
+    st.info(
+        "AI Review is an optional, user-initiated advisory layer. CloneOne never selects a provider, "
+        "model, task or data-sharing level automatically. Version 2.13.4 creates a request preview only "
+        "and does not contact an external service."
+    )
+    st.markdown("### Prepare a manual review")
+    with st.form("ai_review_request_v2134"):
+        tasks=st.multiselect(
+            "Review tasks",
+            [
+                "Genomic sequence assessment",
+                "Protein sequence assessment",
+                "Cloning-strategy review",
+                "Codon-optimization review",
+                "Mutation-effect assessment",
+                "Construct annotation review",
+                "Alignment interpretation",
+                "Scientific explanation or report",
+            ],
+            default=[],
+            placeholder="Select one or more tasks",
+        )
+        biological_models=st.multiselect(
+            "Biological AI models",
+            ai_option_labels(BIOLOGICAL_MODELS),
+            default=[],
+            placeholder="No biological model selected",
+        )
+        general_reviewers=st.multiselect(
+            "General AI reviewers",
+            ai_option_labels(GENERAL_REVIEWERS),
+            default=[],
+            placeholder="No general reviewer selected",
+        )
+        st.caption("Enter a model identifier only for each general reviewer you select.")
+        openai_model=st.text_input("OpenAI model identifier",placeholder="Enter the exact provider model identifier")
+        claude_model=st.text_input("Claude model identifier",placeholder="Enter the exact provider model identifier")
+        deepseek_model=st.text_input("DeepSeek model identifier",placeholder="Enter the exact provider model identifier")
+        data_level=st.selectbox(
+            "Data-sharing level",
+            DATA_LEVELS,
+            index=None,
+            placeholder="Select what may be included",
+        )
+        content=st.text_area(
+            "Sequence, calculated result or review context",
+            height=220,
+            placeholder="Paste only the information you intend to include in the preview.",
+        )
+        consent=st.checkbox(
+            "I reviewed these choices and understand that a future connected provider may receive the selected data."
+        )
+        preview_submitted=st.form_submit_button(
+            "Create request preview",
+            type="primary",
+            icon=":material/preview:",
+            width="stretch",
+        )
+
+    if preview_submitted:
+        reviewer_ids={"OpenAI":openai_model,"Claude":claude_model,"DeepSeek":deepseek_model}
+        try:
+            st.session_state["ai_review_preview_v2134"]=build_review_request(
+                tasks=tasks,
+                biological_models=biological_models,
+                general_reviewers=general_reviewers,
+                reviewer_model_ids=reviewer_ids,
+                data_level=data_level,
+                content=content,
+                consent=consent,
+            )
+        except ReviewRequestError as exc:
+            st.error(str(exc))
+
+    preview=st.session_state.get("ai_review_preview_v2134")
+    if preview:
+        st.markdown("### Request preview")
+        st.json(preview)
+        st.download_button(
+            "Download request preview",
+            json.dumps(preview,indent=2).encode("utf-8"),
+            "CloneOne_AI_review_request_preview.json",
+            "application/json",
+            icon=":material/download:",
+            width="stretch",
+        )
+        st.warning(
+            "This preview has not been sent. AI output must not overwrite deterministic CloneOne results "
+            "or be presented as experimental validation."
+        )
+
+elif active_workflow_tab==TAB_TUTORIAL:
+    st.subheader("Tutorial")
+    tutorial_section=_section_nav(
+        [
+            ("getting-started","Getting started"),
+            ("install","How to install"),
+            ("tools","Tool tutorials"),
+            ("workflow","Complete workflow"),
+        ],
+        "tutorial_section_v2134",
+        "getting-started",
+    )
+    if tutorial_section=="getting-started":
+        st.markdown("### Getting started")
+        st.write("Use CloneOne in a browser when a hosted release is available, or install it locally for desktop-scale work.")
+        for item in configured_downloads():
+            if item["identifier"]=="web":
+                st.link_button(
+                    "Open CloneOne Web",
+                    str(item["url"]),
+                    disabled=not bool(item["available"]),
+                    width="stretch",
+                    icon=":material/language:",
+                )
+        st.button(
+            "How to install CloneOne",
+            type="primary",
+            icon=":material/install_desktop:",
+            width="stretch",
+            on_click=_set_state_value,
+            args=("tutorial_section_v2134","install"),
+        )
+        st.markdown(
+            "1. Create or select a project directory.\n"
+            "2. Prepare the GOI.\n"
+            "3. Plan cloning.\n"
+            "4. Review the annotated construct.\n"
+            "5. Compare the expected construct with sequencing data."
+        )
+    elif tutorial_section=="install":
+        _render_install_guide()
+    elif tutorial_section=="tools":
+        st.markdown("### Tool tutorials")
+        st.markdown(
+            "- **GOI Optimization Tool:** prepare an expression-oriented CDS and inspect every change.\n"
+            "- **GOI Cloning Tool:** plan restriction cloning, Gibson Assembly, Golden Gate or recombination.\n"
+            "- **Construct Annotation Tool:** review features, reading frames and plasmid maps.\n"
+            "- **Construct Alignment Tool:** compare the expected construct with sequencing results.\n"
+            "- **AI Review:** manually prepare an optional advisory review request."
+        )
+    else:
+        st.markdown("### Complete workflow")
+        st.write(
+            "The recommended order is GOI optimization → cloning design → construct annotation → "
+            "sequence alignment. AI Review is optional and remains separate from deterministic validation."
+        )
+
 elif active_workflow_tab==TAB_ABOUT:
     st.subheader("About CloneOne")
-    st.write(
-        "CloneOne is a focused molecular-cloning workbench for preparing a gene of interest, planning common "
-        "cloning strategies, reviewing the resulting construct and comparing the designed vector with sequencing data. "
-        "Its purpose is to keep the sequence changes and cloning intermediates visible in one connected workflow."
+    about_section=_section_nav(
+        [("about","About"),("download","Download"),("system","Version & system information")],
+        "about_section_v2134",
+        "about",
     )
-
-    st.markdown("### What CloneOne provides")
-    st.markdown("""
+    if about_section=="download":
+        st.markdown("### Download CloneOne")
+        st.write("Choose an official web, desktop or source release. Installation guidance is available under Tutorial → How to install.")
+        _render_download_panel()
+    elif about_section=="system":
+        st.markdown("### Version & system information")
+        st.code(
+            f"CloneOne {__version__}\n"
+            f"Python {platform.python_version()}\n"
+            f"Operating system: {platform.system()} {platform.release()}\n"
+            f"Architecture: {platform.machine()}\n"
+            f"Executable: {sys.executable}",
+            language=None,
+        )
+        st.caption("Use `cloneone --doctor` for the complete dependency and startup report.")
+    else:
+        st.write(
+            "CloneOne is a focused molecular-cloning workbench for preparing a gene of interest, planning common "
+            "cloning strategies, reviewing the resulting construct and comparing the designed vector with sequencing data. "
+            "Its purpose is to keep sequence changes and cloning intermediates visible in one connected workflow."
+        )
+        st.markdown("### What CloneOne provides")
+        st.markdown("""
 - GOI preparation and expression-oriented sequence design.
 - Restriction cloning, Gibson Assembly, Golden Gate and homology/recombination workflows.
 - Annotated final-vector review with strand-aware plasmid maps.
 - Primer planning and expected-versus-sequenced vector confirmation.
 - Local project storage for selected FASTA outputs.
+- Optional, manually configured AI-review request previews.
 """)
-
-    st.markdown("### How it works")
-    st.write(
-        "CloneOne performs its current scientific calculations locally using established deterministic sequence-analysis "
-        "methods. The same input sequence and settings are intended to produce the same computational result. The current "
-        "release does not use generative AI or a machine-learning model to design, modify or approve DNA sequences."
-    )
-
-    st.markdown("### Scientific reliability")
-    st.write(
-        "Exact sequence operations such as translation, motif matching, restriction-site checks and sequence comparison "
-        "are deterministic for the supplied input. Design outputs such as primers, codon optimization and cloning plans "
-        "remain in-silico predictions and should be verified against the experimental system. CloneOne therefore does not "
-        "claim a single universal accuracy percentage and is not a diagnostic or clinical system."
-    )
-
-    st.markdown("### Performance")
-    st.write(
-        "CloneOne is designed for interactive CDS- and plasmid-scale work. Routine sequence analysis and cloning simulations "
-        "run locally and are intended to respond during the working session. It is not intended to replace dedicated "
-        "high-throughput genome or NGS analysis pipelines."
-    )
-
-    st.markdown("### Scope compared with established platforms")
-    comparisons=[
-        ("CloneOne",
-         "Focused, local workflow for GOI preparation, cloning intermediates, final construct review and sequence confirmation."),
-        ("Benchling",
-         "Broader cloud R&D environment with collaboration, ELN, registry, inventory and organization-scale data workflows."),
-        ("Geneious Prime",
-         "Broader desktop molecular-biology and bioinformatics environment with extensive sequence-analysis and genomics capabilities."),
-    ]
-    for name,description in comparisons:
-        st.markdown(f"**{name}**")
-        st.write(description)
-
-    st.caption(
-        "The comparison describes product scope rather than declaring one platform universally superior. CloneOne is intended "
-        "to remain lightweight and cloning-focused, while Benchling and Geneious Prime cover substantially broader use cases."
-    )
-
+        st.markdown("### How it works")
+        st.write(
+            "CloneOne performs its scientific calculations locally using established deterministic sequence-analysis "
+            "methods. The same input sequence and settings are intended to produce the same computational result. "
+            "AI Review is separate, optional and manual; it cannot modify or approve a sequence automatically."
+        )
+        st.markdown("### Scientific reliability")
+        st.write(
+            "Exact sequence operations such as translation, motif matching, restriction-site checks and sequence comparison "
+            "are deterministic for the supplied input. Design outputs such as primers, codon optimization and cloning plans "
+            "remain in-silico predictions and should be verified against the experimental system. CloneOne therefore does not "
+            "claim a single universal accuracy percentage and is not a diagnostic or clinical system."
+        )
+        st.markdown("### Performance")
+        st.write(
+            "CloneOne is designed for interactive CDS- and plasmid-scale work. Routine sequence analysis and cloning simulations "
+            "run locally and are intended to respond during the working session. It is not intended to replace dedicated "
+            "high-throughput genome or NGS analysis pipelines."
+        )
+        st.markdown("### Scope compared with established platforms")
+        comparisons=[
+            ("CloneOne","Focused, local workflow for GOI preparation, cloning intermediates, final construct review and sequence confirmation."),
+            ("Benchling","Broader cloud R&D environment with collaboration, ELN, registry, inventory and organization-scale data workflows."),
+            ("Geneious Prime","Broader desktop molecular-biology and bioinformatics environment with extensive sequence-analysis and genomics capabilities."),
+        ]
+        for name,description in comparisons:
+            st.markdown(f"**{name}**")
+            st.write(description)
+        st.caption(
+            "The comparison describes product scope rather than declaring one platform universally superior. CloneOne is intended "
+            "to remain lightweight and cloning-focused, while Benchling and Geneious Prime cover substantially broader use cases."
+        )
