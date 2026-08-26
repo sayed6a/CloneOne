@@ -1,6 +1,6 @@
-# CloneOne 2.4.0
+# CloneOne 2.13.4
 
-CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.4.0 adds structured cloning, confirmation and Sanger primer design with safe 6-base restriction-enzyme clamps, polymerase-aware annealing guidance, and an Excel primer/construct workbook while retaining the v2.3.1 annotated-plasmid and expression-boundary fixes.
+CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.4 adds installation/download guidance and a manual, preview-only AI Review foundation while preserving deterministic scientific calculations.
 
 ## Highlights
 
@@ -21,6 +21,9 @@ CloneOne is a molecular sequence design, expression, cloning and verification wo
 - Restriction-cloning primer anatomy with a 6-base 5′ ladder/clamp, labeled enzyme site, optional frame bases, and construct-complementary region.
 - C-For/C-Rev, D-For/D-Rev and sequencing-primer naming plus a downloadable Excel primer/construct workbook.
 - Circular-plasmid-aware flanking primer placement, including designs that cross the linearized plasmid origin.
+- Tutorial pages for installation and the connected CloneOne workflow.
+- Configurable web and desktop release links shared by Tutorial and About.
+- Manual AI Review request previews with no automatic provider selection or data transmission.
 
 ## Quick start
 
@@ -63,6 +66,21 @@ python -m pytest -q
 
 See [`DEVELOPMENT.md`](DEVELOPMENT.md) for VS Code, GitHub and cross-platform development instructions and [`CHANGELOG.md`](CHANGELOG.md) for the release history.
 
+## Download-link configuration
+
+Tutorial and About read official release links from environment variables. Unconfigured links remain disabled and display **Coming soon**.
+
+```text
+CLONEONE_WEB_URL
+CLONEONE_DOWNLOAD_WINDOWS_URL
+CLONEONE_DOWNLOAD_MAC_APPLE_URL
+CLONEONE_DOWNLOAD_MAC_INTEL_URL
+CLONEONE_DOWNLOAD_LINUX_URL
+CLONEONE_SOURCE_URL
+```
+
+Only HTTP and HTTPS links are enabled.
+
 ## Architecture
 
 ```text
@@ -85,7 +103,7 @@ Source code, tests, documentation and small example sequences belong in Git. Loc
 
 ## Scientific status
 
-CloneOne 2.4.0 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations.
+CloneOne 2.13.4 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
 
 ## Licensing note
 
