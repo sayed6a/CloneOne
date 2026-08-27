@@ -1,12 +1,14 @@
-# CloneOne 2.13.5
+# CloneOne 2.13.6
 
-CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.5 reorganizes project directories and public information, adds a login-first access gate, and preserves the preview-only AI Review foundation and deterministic scientific calculations.
+CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.6 adds a shared scientific architecture foundation while preserving the complete 2.13.5 interface and its deterministic scientific calculations.
 
 ## Highlights
 
 - Installable `cloneone` Python package.
 - Streamlit workbench under `cloneone/ui/`.
 - Streamlit-independent core/service/storage/platform layers.
+- Canonical sequence, source-provenance, coordinate, evidence and result contracts.
+- Compatibility adapters that preserve existing parser and scientific-engine outputs.
 - Cross-platform CLI and environment diagnostics.
 - Python 3.11–3.13 support; Python 3.12 recommended for development.
 - Automated tests/builds prepared for Windows, macOS and Linux.
@@ -120,7 +122,7 @@ Source code, tests, documentation and small example sequences belong in Git. Loc
 
 ## Scientific status
 
-CloneOne 2.13.5 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
+CloneOne 2.13.6 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
 
 ## Licensing note
 

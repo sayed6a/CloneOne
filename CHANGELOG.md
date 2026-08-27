@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.13.6
+
+### Shared scientific architecture foundation
+
+- Added canonical sequence documents with molecule type, topology, original-content retention, parser findings, and source provenance.
+- Added explicit 0-based half-open coordinate contracts with 1-based inclusive display conversions and circular-origin interval support.
+- Added evidence, reference, validation-finding, and result-envelope contracts for future tool hand-offs and exports.
+- Added Streamlit-independent upload and project-file adapters around the existing validated sequence parser.
+- Added compatibility result adapters for six-frame translation, protein properties, primer metrics, restriction scans, and sequence maps.
+- Added parity tests confirming that compatibility adapters return the same scientific values as the existing engines.
+- Preserved the complete 2.13.5 interface and made no change to visible workflows, authentication, or scientific calculations.
+
 ## 2.13.5
 
 ### Project and navigation structure
