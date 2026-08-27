@@ -6,15 +6,14 @@ def _source():
     return (root/"cloneone"/"ui"/"workbench.py").read_text()
 
 
-def test_project_directory_uses_compact_path_selector_and_all_directory_view():
+def test_select_directory_owns_workspace_selector_and_directory_view():
     source=_source()
-    assert '"Project directory path"' in source
-    assert 'st.button("Select",use_container_width=True,key="use_workspace_root_v212")' in source
-    assert 'type="primary"' not in source[source.index('path_col,select_col='):source.index('with st.container(border=True):',source.index('path_col,select_col='))]
-    assert 'Change this path only if you want CloneOne projects stored in a different directory.' in source
-    assert 'New directory is:' in source
-    assert 'with st.expander("All directory",expanded=True)' in source
-    assert 'Save generated FASTA files to a CloneOne project by selecting the project name' in source
+    select_page=source[source.index('elif active_workflow_tab==TAB_SELECT_DIRECTORY:'):source.index('elif active_workflow_tab==TAB_EXPRESSION:')]
+    assert '"Workspace directory path"' in select_page
+    assert 'st.button("Select",use_container_width=True,key="use_workspace_root_v2135")' in select_page
+    assert 'type="primary"' not in select_page[select_page.index('path_col,select_col='):select_page.index('st.markdown("### Select an existing project directory")')]
+    assert 'with st.expander("All project directories",expanded=True)' in select_page
+    assert 'Use selected directory' in select_page
 
 
 def test_clone_goi_frontend_removes_repeated_input_headings_and_explanatory_text():

@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.13.5
+
+### Project and navigation structure
+
+- Split project management into separate Create Project Directory and Select Directory workspaces.
+- Moved active-project selection out of the sidebar and into Select Directory.
+- Removed the global Start new analysis button while preserving the tool-specific reset controls.
+- Reorganized the sidebar into Project Directory, Tools, Resources, and Company.
+
+### Resources and company pages
+
+- Made Tutorial, Download, and FAQ & Comments separate Resources pages.
+- Moved How to install under Download and removed download controls from Tutorial.
+- Added fixed right-column spaces for Google Ads and Newsletter & blog content on Tutorial.
+- Added Company pages for About CloneOne, Premium & Pricing, and Contact & Support.
+- Added local comments, support-request drafts, and bug-report storage outside visible project directories.
+
+### Authentication and branding
+
+- Added a login-first OpenID Connect gate before project creation, directory selection, or scientific-tool use.
+- Added the exact Free use — login required message and a temporary first-display login card.
+- Added an explicit development-only authentication bypass for local testing.
+- Reduced the logo to 260 px and increased the top spacing so the full mark remains visible.
+
 ## 2.13.4
 
 ### Tutorial and downloads

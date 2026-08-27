@@ -3,6 +3,7 @@ import copy
 import hashlib
 import html
 import json
+import os
 import platform
 import sys
 import pandas as pd
@@ -13,7 +14,14 @@ from cloneone import __version__
 from cloneone.ai import BIOLOGICAL_MODELS, GENERAL_REVIEWERS, ReviewRequestError, build_review_request
 from cloneone.ai.registry import labels as ai_option_labels
 from cloneone.ai.requests import DATA_LEVELS
+from cloneone.auth import configured_auth_provider, development_auth_bypass
 from cloneone.distribution import configured_downloads
+from cloneone.support_feedback import (
+    load_comments,
+    save_bug_report,
+    save_comment,
+    save_support_request,
+)
 
 VERSION_SLUG = "v" + __version__.replace(".", "_")
 
@@ -78,18 +86,19 @@ from final_review_tools import (
 st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout="wide")
 st.markdown(
     """
-    <style id="cloneone-compact-header-v2132">
+    <style id="cloneone-compact-header-v2135">
     [data-testid="stMainBlockContainer"] {
-        padding-top: 0.55rem !important;
+        padding-top: 1.05rem !important;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
-st.markdown(cloneone_logo_svg(width=300), unsafe_allow_html=True)
+st.markdown(cloneone_logo_svg(width=260), unsafe_allow_html=True)
 st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning and verification workbench.")
 
-TAB_PROJECTS="Project Directory"
+TAB_PROJECTS="Create Project Directory"
+TAB_SELECT_DIRECTORY="Select Directory"
 TAB_EXPRESSION="GOI Optimization Tool"
 st.caption("Configure the GOI optimization settings first. The sequence workspace is kept below the settings panel for a cleaner tool layout.")
 TAB_INPUTS="GOI Cloning Tool"
@@ -97,16 +106,25 @@ TAB_CONSTRUCT="Construct Annotation Tool"
 TAB_VERIFICATION="Construct Alignment Tool"
 TAB_AI_REVIEW="AI Review"
 TAB_TUTORIAL="Tutorial"
+TAB_DOWNLOAD="Download"
+TAB_FAQ="FAQ & Comments"
 TAB_ABOUT="About CloneOne"
+TAB_PRICING="Premium & Pricing"
+TAB_CONTACT="Contact & Support"
 WORKFLOW_TABS=[
     TAB_PROJECTS,
+    TAB_SELECT_DIRECTORY,
     TAB_EXPRESSION,
     TAB_INPUTS,
     TAB_CONSTRUCT,
     TAB_VERIFICATION,
     TAB_AI_REVIEW,
     TAB_TUTORIAL,
+    TAB_DOWNLOAD,
+    TAB_FAQ,
     TAB_ABOUT,
+    TAB_PRICING,
+    TAB_CONTACT,
 ]
 
 # Mouse-first interaction styling. Workflow/review navigation is rendered with
@@ -269,14 +287,90 @@ def _mouse_choice(label,options,key,default=None,columns=None,help_text=None):
     return st.session_state.get(key)
 
 
+def _auth_is_configured():
+    try:
+        return bool(st.secrets.get("auth"))
+    except Exception:
+        return False
+
+
+def _is_authenticated():
+    if development_auth_bypass():
+        return True
+    try:
+        return bool(st.user.is_logged_in)
+    except Exception:
+        return False
+
+
+def _current_user_label():
+    if development_auth_bypass():
+        return "Local development user"
+    for key in ("name","email"):
+        try:
+            value=st.user.get(key)
+        except Exception:
+            value=None
+        if value:
+            return str(value)
+    return "Signed-in user"
+
+
+def _render_login_landing():
+    """Render the minimal first display until the full landing page is designed."""
+    left,center,right=st.columns([1.15,2.7,1.15])
+    with center:
+        with st.container(border=True):
+            st.markdown("## Welcome to CloneOne")
+            st.markdown("### Free use — login required")
+            st.write(
+                "Sign in before creating or selecting a project directory and before running "
+                "any CloneOne scientific tool."
+            )
+            if _auth_is_configured():
+                if st.button(
+                    "Log in to CloneOne",
+                    type="primary",
+                    icon=":material/login:",
+                    use_container_width=True,
+                    key="cloneone_login_v2135",
+                ):
+                    try:
+                        provider=configured_auth_provider()
+                        if provider:
+                            st.login(provider)
+                        else:
+                            st.login()
+                    except Exception as exc:
+                        st.error(f"Login could not be started: {exc}")
+            else:
+                st.button(
+                    "Log in to CloneOne",
+                    type="primary",
+                    icon=":material/login:",
+                    use_container_width=True,
+                    disabled=True,
+                    key="cloneone_login_unconfigured_v2135",
+                )
+                st.info(
+                    "Secure sign-in has not been connected in this installation yet. "
+                    "Configure an OpenID Connect provider before public use."
+                )
+            st.caption(
+                "This is the temporary login-first display. The public landing-page design can be "
+                "added later without changing the authentication gate."
+            )
+
+
 def _workflow_nav():
     """Render grouped CloneOne navigation vertically in the left sidebar."""
-    active=st.session_state.get("workflow_tabs",TAB_EXPRESSION)
+    active=st.session_state.get("workflow_tabs",TAB_PROJECTS)
     with st.sidebar:
         groups=(
-            ("Select directory",(TAB_PROJECTS,)),
+            ("Project Directory",(TAB_PROJECTS,TAB_SELECT_DIRECTORY)),
             ("Tools",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_AI_REVIEW)),
-            ("CloneOne",(TAB_TUTORIAL,TAB_ABOUT)),
+            ("Resources",(TAB_TUTORIAL,TAB_DOWNLOAD,TAB_FAQ)),
+            ("Company",(TAB_ABOUT,TAB_PRICING,TAB_CONTACT)),
         )
         item_index=0
         for heading,items in groups:
@@ -420,7 +514,7 @@ def _invalidate_expression_results_for_new_input():
 
 
 def _reset_all_analysis():
-    """Start a new analysis while preserving the selected local project workspace."""
+    """Clear scientific state while preserving the selected local project workspace."""
     keep={
         "cloneone_workspace_root_v212":st.session_state.get("cloneone_workspace_root_v212",str(default_workspace_root())),
         "active_project_name_v212":st.session_state.get("active_project_name_v212",""),
@@ -795,40 +889,28 @@ def _save_to_cloneone_panel(sequence,suggested_filename,category,key_prefix,head
             st.success(f"Saved: {saved.name}")
 
 
+if not _is_authenticated():
+    _render_login_landing()
+    st.stop()
+
 with st.sidebar:
     st.markdown(f"**CloneOne {__version__}**")
-    projects=_available_projects()
-    if projects:
-        names=[p.name for p in projects]
-        none_label="— No project selected —"
-        options=[none_label]+names
-        current=_active_project_name()
-        selected_default=current if current in names else none_label
-        selector_key="sidebar_project_selector_v212"
-        if st.session_state.get(selector_key) not in options:
-            st.session_state[selector_key]=selected_default
-        selected_project=st.selectbox(
-            "Active project",
-            options,
-            index=options.index(st.session_state.get(selector_key,selected_default)),
-            key=selector_key,
-        )
-        if selected_project==none_label:
-            st.session_state["active_project_name_v212"]=""
-            st.session_state.pop("project_name",None)
-            st.caption("No CloneOne project selected.")
-        else:
-            st.session_state["active_project_name_v212"]=selected_project
-            st.session_state["project_name"]=selected_project
-    else:
-        st.session_state["active_project_name_v212"]=""
-        st.session_state.pop("project_name",None)
-        st.caption("No CloneOne project selected.")
-    st.caption("Start new analysis clears scientific state but keeps an explicitly selected CloneOne project.")
-    st.button("Start new analysis",type="primary",use_container_width=True,on_click=_reset_all_analysis,key="start_new_analysis_v29")
+    st.caption(f"Signed in as {_current_user_label()}")
+    current_project=_active_project_name()
+    st.caption(f"Active project: {current_project or 'None selected'}")
+    if development_auth_bypass():
+        st.caption("Development authentication bypass is active.")
+    elif st.button(
+        "Log out",
+        icon=":material/logout:",
+        use_container_width=True,
+        key="cloneone_logout_v2135",
+    ):
+        st.logout()
+    st.divider()
 
 if st.session_state.get("workflow_tabs") not in WORKFLOW_TABS:
-    st.session_state["workflow_tabs"]=TAB_EXPRESSION
+    st.session_state["workflow_tabs"]=TAB_PROJECTS
 
 def _primer_anatomy_html(ladder, enzyme_name, site, frame_bases, annealing):
     parts = [
@@ -1060,76 +1142,139 @@ active_workflow_tab=_workflow_nav()
 _scroll_to_top_if_requested()
 
 if active_workflow_tab==TAB_PROJECTS:
-    st.subheader("Project Directory")
-    notice=st.session_state.pop("project_notice_v212",None)
+    st.subheader("Create Project Directory")
+    st.caption("Create a new CloneOne project inside the currently selected workspace directory.")
+    st.markdown("**Current workspace directory**")
+    st.code(str(_workspace_root()),language=None)
+    with st.container(border=True):
+        st.markdown("### New project directory")
+        new_project=st.text_input("Project name",key="new_project_name_v212",placeholder="e.g. fliC_clone",max_chars=15,help="Maximum 15 characters.")
+        if st.button("Create project directory",type="primary",use_container_width=True,key="create_project_v212"):
+            try:
+                info=create_project(_workspace_root(),new_project)
+                st.session_state["active_project_name_v212"]=info.name
+                st.session_state["project_name"]=info.name
+                st.session_state["project_notice_v2135"]=("success",f"Project directory created and selected: {info.name}")
+                st.session_state["workflow_tabs"]=TAB_SELECT_DIRECTORY
+                _request_scroll_top()
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
+    st.caption("To use another workspace or activate an existing project, open Select Directory.")
+
+elif active_workflow_tab==TAB_SELECT_DIRECTORY:
+    st.subheader("Select Directory")
+    notice=st.session_state.pop("project_notice_v2135",None)
     if notice:
         (st.success if notice[0]=="success" else st.error)(notice[1])
 
-    # Compact workspace selector: the path is primary; Select is intentionally a
-    # small secondary button so changing storage location does not look like a
-    # routine workflow action.
-    st.markdown("**Project directory path**")
+    st.markdown("### Workspace directory")
+    st.caption("Choose the parent directory that contains your CloneOne project directories.")
     current_root=str(_workspace_root())
     path_col,select_col=st.columns([6.4,1.0],gap="small",vertical_alignment="bottom")
     with path_col:
         root_value=st.text_input(
-            "Project directory path",value=current_root,key="workspace_root_input_v212",
+            "Workspace directory path",
+            value=current_root,
+            key="workspace_root_input_v2135",
             label_visibility="collapsed",
         )
     with select_col:
-        if st.button("Select",use_container_width=True,key="use_workspace_root_v212"):
+        if st.button("Select",use_container_width=True,key="use_workspace_root_v2135"):
             try:
                 new_root=ensure_workspace(root_value)
                 st.session_state["cloneone_workspace_root_v212"]=str(new_root)
                 st.session_state["active_project_name_v212"]=""
                 st.session_state.pop("project_name",None)
-                st.session_state.pop("sidebar_project_selector_v212",None)
-                st.session_state["workspace_path_notice_v2122"]=str(new_root)
+                st.session_state["project_notice_v2135"]=("success",f"Workspace selected: {new_root}")
                 st.rerun()
             except Exception as exc:
                 st.error(f"Could not use this directory: {exc}")
-    st.caption("Change this path only if you want CloneOne projects stored in a different directory.")
-    selected_root_notice=st.session_state.pop("workspace_path_notice_v2122",None)
-    if selected_root_notice:
-        st.write(f"New directory is: `{selected_root_notice}`")
 
-    with st.container(border=True):
-        st.markdown("### Create new project")
-        new_project=st.text_input("Project name",key="new_project_name_v212",placeholder="e.g. fliC_clone",max_chars=15,help="Maximum 15 characters.")
-        if st.button("Create project",type="primary",use_container_width=True,key="create_project_v212"):
-            try:
-                info=create_project(_workspace_root(),new_project)
-                st.session_state["active_project_name_v212"]=info.name
-                st.session_state["project_name"]=info.name
-                st.session_state.pop("sidebar_project_selector_v212",None)
-                st.success(f"Project created: {info.name}")
-                st.rerun()
-            except Exception as exc:
-                st.error(str(exc))
+    st.markdown("### Select an existing project directory")
+    projects=_available_projects()
+    names=[project.name for project in projects]
+    if not names:
+        st.info("No CloneOne project directories were found in this workspace.")
+        st.button(
+            "Create a project directory",
+            type="primary",
+            use_container_width=True,
+            on_click=_go_to_workflow_tab,
+            args=(TAB_PROJECTS,),
+            key="select_directory_create_project_v2135",
+        )
+    else:
+        placeholder="— Select a project directory —"
+        selected=st.selectbox(
+            "Project directory",
+            [placeholder]+names,
+            index=0,
+            key="project_directory_selector_v2135",
+        )
+        activate_col,clear_col=st.columns(2)
+        if activate_col.button(
+            "Use selected directory",
+            type="primary",
+            use_container_width=True,
+            disabled=selected==placeholder,
+            key="activate_project_directory_v2135",
+        ):
+            st.session_state["active_project_name_v212"]=selected
+            st.session_state["project_name"]=selected
+            st.session_state["project_notice_v2135"]=("success",f"Active project directory: {selected}")
+            st.rerun()
+        if clear_col.button(
+            "Clear selection",
+            use_container_width=True,
+            disabled=not bool(_active_project_name()),
+            key="clear_project_directory_v2135",
+        ):
+            st.session_state["active_project_name_v212"]=""
+            st.session_state.pop("project_name",None)
+            st.session_state["project_notice_v2135"]=("success","Active project directory cleared.")
+            st.rerun()
 
-    with st.expander("All directory",expanded=True):
-        projects=_available_projects()
+    with st.expander("All project directories",expanded=True):
         if not projects:
-            st.caption("No CloneOne projects saved in this directory yet.")
+            st.caption("No CloneOne project directories are available in this workspace.")
         else:
-            directory_rows=[]
-            for project in projects:
-                files=project_list_files(_workspace_root(),project.name,None,fasta_only=False)
-                if files:
-                    for file_path in files:
-                        directory_rows.append({
-                            "Project":project.name,
-                            "File":file_path.name,
-                            "Size":f"{file_path.stat().st_size:,} bytes",
-                            "Path":str(file_path),
-                        })
-                else:
-                    directory_rows.append({
-                        "Project":project.name,"File":"—","Size":"—","Path":str(project.path),
-                    })
-            st.dataframe(pd.DataFrame(directory_rows),use_container_width=True,hide_index=True)
+            st.dataframe(
+                pd.DataFrame([
+                    {
+                        "Project directory":project.name,
+                        "Files":len(project_list_files(_workspace_root(),project.name,None,fasta_only=False)),
+                        "Path":str(project.path),
+                    }
+                    for project in projects
+                ]),
+                use_container_width=True,
+                hide_index=True,
+            )
 
-    st.caption("Save generated FASTA files to a CloneOne project by selecting the project name in the relevant Save to CloneOne control.")
+    active_name=_active_project_name()
+    if active_name:
+        st.markdown("### Active project directory")
+        active_path=_workspace_root()/active_name
+        st.code(str(active_path),language=None)
+        files=project_list_files(_workspace_root(),active_name,None,fasta_only=False)
+        if files:
+            st.dataframe(
+                pd.DataFrame([
+                    {
+                        "File":file_path.name,
+                        "Size":f"{file_path.stat().st_size:,} bytes",
+                        "Path":str(file_path),
+                    }
+                    for file_path in files
+                ]),
+                use_container_width=True,
+                hide_index=True,
+            )
+        else:
+            st.caption("This project directory does not contain saved files yet.")
+    else:
+        st.caption("No active project directory is selected.")
 
 elif active_workflow_tab==TAB_EXPRESSION:
     title_left,title_mid,title_right=st.columns([1.05,4.2,1.45])
@@ -3296,7 +3441,7 @@ elif active_workflow_tab==TAB_AI_REVIEW:
     st.subheader("AI Review")
     st.info(
         "AI Review is an optional, user-initiated advisory layer. CloneOne never selects a provider, "
-        "model, task or data-sharing level automatically. Version 2.13.4 creates a request preview only "
+        "model, task or data-sharing level automatically. This release creates a request preview only "
         "and does not contact an external service."
     )
     st.markdown("### Prepare a manual review")
@@ -3387,73 +3532,261 @@ elif active_workflow_tab==TAB_AI_REVIEW:
 
 elif active_workflow_tab==TAB_TUTORIAL:
     st.subheader("Tutorial")
-    tutorial_section=_section_nav(
-        [
-            ("getting-started","Getting started"),
-            ("install","How to install"),
-            ("tools","Tool tutorials"),
-            ("workflow","Complete workflow"),
-        ],
-        "tutorial_section_v2134",
-        "getting-started",
+    tutorial_main,tutorial_side=st.columns([3.7,1.15],gap="large")
+    with tutorial_main:
+        tutorial_section=_section_nav(
+            [
+                ("getting-started","Getting started"),
+                ("tools","Tool tutorials"),
+                ("workflow","Complete workflow"),
+            ],
+            "tutorial_section_v2135",
+            "getting-started",
+        )
+        if tutorial_section=="getting-started":
+            st.markdown("### Getting started")
+            st.markdown(
+                "1. Log in to CloneOne.\n"
+                "2. Create a new project directory or explicitly select an existing one.\n"
+                "3. Prepare and optimize the GOI when needed.\n"
+                "4. Design the cloning strategy.\n"
+                "5. Review the annotated construct.\n"
+                "6. Compare the expected construct with sequencing data."
+            )
+            st.info("Installation and download information is kept in the separate Download resource.")
+        elif tutorial_section=="tools":
+            st.markdown("### Tool tutorials")
+            st.markdown(
+                "- **GOI Optimization Tool:** prepare an expression-oriented CDS and inspect every change.\n"
+                "- **GOI Cloning Tool:** plan restriction cloning, Gibson Assembly, Golden Gate or recombination.\n"
+                "- **Construct Annotation Tool:** review features, reading frames and plasmid maps.\n"
+                "- **Construct Alignment Tool:** compare the expected construct with sequencing results.\n"
+                "- **AI Review:** manually prepare an optional advisory review request."
+            )
+        else:
+            st.markdown("### Complete workflow")
+            st.write(
+                "The recommended order is project directory → GOI optimization → cloning design → "
+                "construct annotation → sequence alignment. AI Review is optional and remains "
+                "separate from deterministic validation."
+            )
+    with tutorial_side:
+        st.markdown("#### Advertisement")
+        with st.container(border=True):
+            st.markdown("### Google Ads")
+            st.caption("Reserved advertisement space")
+            st.write("This fixed right-column area will not cover tutorial text or navigation.")
+        st.markdown("#### CloneOne updates")
+        with st.container(border=True):
+            st.markdown("**Newsletter & blog**")
+            st.caption("Release notes, workflow articles and new tutorials will appear here.")
+            st.text_input(
+                "Newsletter email",
+                placeholder="Newsletter signup coming soon",
+                disabled=True,
+                key="tutorial_newsletter_email_v2135",
+            )
+            st.button(
+                "Subscribe — coming soon",
+                disabled=True,
+                use_container_width=True,
+                key="tutorial_newsletter_button_v2135",
+            )
+
+elif active_workflow_tab==TAB_DOWNLOAD:
+    st.subheader("Download")
+    download_section=_section_nav(
+        [("downloads","CloneOne downloads"),("install","How to install")],
+        "download_section_v2135",
+        "downloads",
     )
-    if tutorial_section=="getting-started":
-        st.markdown("### Getting started")
-        st.write("Use CloneOne in a browser when a hosted release is available, or install it locally for desktop-scale work.")
-        for item in configured_downloads():
-            if item["identifier"]=="web":
-                st.link_button(
-                    "Open CloneOne Web",
-                    str(item["url"]),
-                    disabled=not bool(item["available"]),
-                    width="stretch",
-                    icon=":material/language:",
-                )
-        st.button(
-            "How to install CloneOne",
-            type="primary",
-            icon=":material/install_desktop:",
-            width="stretch",
-            on_click=_set_state_value,
-            args=("tutorial_section_v2134","install"),
-        )
-        st.markdown(
-            "1. Create or select a project directory.\n"
-            "2. Prepare the GOI.\n"
-            "3. Plan cloning.\n"
-            "4. Review the annotated construct.\n"
-            "5. Compare the expected construct with sequencing data."
-        )
-    elif tutorial_section=="install":
+    if download_section=="install":
         _render_install_guide()
-    elif tutorial_section=="tools":
-        st.markdown("### Tool tutorials")
-        st.markdown(
-            "- **GOI Optimization Tool:** prepare an expression-oriented CDS and inspect every change.\n"
-            "- **GOI Cloning Tool:** plan restriction cloning, Gibson Assembly, Golden Gate or recombination.\n"
-            "- **Construct Annotation Tool:** review features, reading frames and plasmid maps.\n"
-            "- **Construct Alignment Tool:** compare the expected construct with sequencing results.\n"
-            "- **AI Review:** manually prepare an optional advisory review request."
-        )
     else:
-        st.markdown("### Complete workflow")
-        st.write(
-            "The recommended order is GOI optimization → cloning design → construct annotation → "
-            "sequence alignment. AI Review is optional and remains separate from deterministic validation."
-        )
+        st.markdown("### Download CloneOne")
+        st.write("Choose an official web, desktop or source release.")
+        _render_download_panel()
+
+elif active_workflow_tab==TAB_FAQ:
+    st.subheader("FAQ & Comments")
+    faq_section=_section_nav(
+        [
+            ("faq","FAQ"),
+            ("comment","Ask / Comment"),
+            ("previous","Previous Comments & Review"),
+        ],
+        "faq_section_v2135",
+        "faq",
+    )
+    if faq_section=="faq":
+        with st.expander("Do I have to use the tools in order?",expanded=True):
+            st.write("No. Each scientific tool can be used independently; the Tutorial shows the recommended connected workflow.")
+        with st.expander("Why is no project selected when CloneOne starts?"):
+            st.write("CloneOne never silently selects an old project. Open Select Directory and choose one explicitly.")
+        with st.expander("Where are installation instructions?"):
+            st.write("Open Resources → Download → How to install.")
+        with st.expander("Which sequence files can I import?"):
+            st.write("CloneOne supports the formats listed beside each uploader, including FASTA/text and supported annotated plasmid formats.")
+    elif faq_section=="comment":
+        st.markdown("### Ask a question or leave a comment")
+        st.caption("Comments are saved in this CloneOne workspace and are not transmitted to a remote service.")
+        with st.form("cloneone_comment_form_v2135",clear_on_submit=True):
+            comment_title=st.text_input("Title",placeholder="Short topic")
+            comment_text=st.text_area("Question or comment",height=150)
+            rating=st.select_slider("Review rating (optional)",options=["Not rated",1,2,3,4,5],value="Not rated")
+            submit_comment=st.form_submit_button("Save comment",type="primary")
+        if submit_comment:
+            try:
+                save_comment(
+                    _workspace_root(),
+                    title=comment_title or "Untitled comment",
+                    message=comment_text,
+                    rating=None if rating=="Not rated" else int(rating),
+                )
+                st.success("Your comment was saved locally.")
+            except Exception as exc:
+                st.error(str(exc))
+    else:
+        st.markdown("### Previous Comments & Review")
+        comments=load_comments(_workspace_root())
+        if not comments:
+            st.info("No comments or reviews have been saved yet.")
+        else:
+            for entry in comments:
+                with st.expander(entry.get("title") or entry.get("name","Comment")):
+                    st.text(entry.get("text",""))
 
 elif active_workflow_tab==TAB_ABOUT:
     st.subheader("About CloneOne")
-    about_section=_section_nav(
-        [("about","About"),("download","Download"),("system","Version & system information")],
-        "about_section_v2134",
-        "about",
+    st.write(
+        "CloneOne is a focused molecular-cloning workbench for preparing a gene of interest, planning common "
+        "cloning strategies, reviewing the resulting construct and comparing the designed vector with sequencing data. "
+        "Its purpose is to keep sequence changes and cloning intermediates visible in one connected workflow."
     )
-    if about_section=="download":
-        st.markdown("### Download CloneOne")
-        st.write("Choose an official web, desktop or source release. Installation guidance is available under Tutorial → How to install.")
-        _render_download_panel()
-    elif about_section=="system":
+    st.markdown("### What CloneOne provides")
+    st.markdown("""
+- GOI preparation and expression-oriented sequence design.
+- Restriction cloning, Gibson Assembly, Golden Gate and homology/recombination workflows.
+- Annotated final-vector review with strand-aware plasmid maps.
+- Primer planning and expected-versus-sequenced vector confirmation.
+- Local project storage for selected FASTA outputs.
+- Optional, manually configured AI-review request previews.
+""")
+    st.markdown("### How it works")
+    st.write(
+        "CloneOne performs its scientific calculations locally using established deterministic sequence-analysis "
+        "methods. The same input sequence and settings are intended to produce the same computational result. "
+        "AI Review is separate, optional and manual; it cannot modify or approve a sequence automatically."
+    )
+    st.markdown("### Scientific reliability")
+    st.write(
+        "Exact sequence operations such as translation, motif matching, restriction-site checks and sequence comparison "
+        "are deterministic for the supplied input. Design outputs such as primers, codon optimization and cloning plans "
+        "remain in-silico predictions and should be verified against the experimental system. CloneOne therefore does not "
+        "claim a single universal accuracy percentage and is not a diagnostic or clinical system."
+    )
+    st.markdown("### Performance")
+    st.write(
+        "CloneOne is designed for interactive CDS- and plasmid-scale work. Routine sequence analysis and cloning simulations "
+        "run locally and are intended to respond during the working session. It is not intended to replace dedicated "
+        "high-throughput genome or NGS analysis pipelines."
+    )
+    st.markdown("### Scope compared with established platforms")
+    comparisons=[
+        ("CloneOne","Focused, local workflow for GOI preparation, cloning intermediates, final construct review and sequence confirmation."),
+        ("Benchling","Broader cloud R&D environment with collaboration, ELN, registry, inventory and organization-scale data workflows."),
+        ("Geneious Prime","Broader desktop molecular-biology and bioinformatics environment with extensive sequence-analysis and genomics capabilities."),
+    ]
+    for name,description in comparisons:
+        st.markdown(f"**{name}**")
+        st.write(description)
+    st.caption(
+        "The comparison describes product scope rather than declaring one platform universally superior. CloneOne is intended "
+        "to remain lightweight and cloning-focused, while Benchling and Geneious Prime cover substantially broader use cases."
+    )
+
+elif active_workflow_tab==TAB_PRICING:
+    st.subheader("Premium & Pricing")
+    free_col,premium_col=st.columns(2,gap="large")
+    with free_col:
+        with st.container(border=True):
+            st.markdown("### Free use")
+            st.markdown("## €0")
+            st.markdown("**Login required**")
+            st.write("Access the current CloneOne scientific tools, project directories, resources and preview-only AI Review foundation.")
+    with premium_col:
+        with st.container(border=True):
+            st.markdown("### CloneOne Premium")
+            st.markdown("## Coming soon")
+            st.write("Premium features and pricing have not been published. No payment or subscription is collected in this release.")
+
+elif active_workflow_tab==TAB_CONTACT:
+    st.subheader("Contact & Support")
+    contact_section=_section_nav(
+        [
+            ("contact","Contact support"),
+            ("bug","Report a bug"),
+            ("system","Version & system information"),
+        ],
+        "contact_section_v2135",
+        "contact",
+    )
+    if contact_section=="contact":
+        support_url=str(os.getenv("CLONEONE_SUPPORT_URL","") or "").strip()
+        support_email=str(os.getenv("CLONEONE_SUPPORT_EMAIL","") or "").strip()
+        if support_url.startswith(("https://","http://")):
+            st.link_button("Open official support",support_url,icon=":material/support_agent:")
+        if support_email:
+            st.write(f"Support email: {support_email}")
+        if not support_url and not support_email:
+            st.info("The official online contact channel has not been published yet.")
+        st.markdown("### Prepare a support request")
+        st.caption("This form saves a local draft only; it does not send an email or upload data.")
+        with st.form("cloneone_support_form_v2135",clear_on_submit=True):
+            support_subject=st.text_input("Subject")
+            support_contact=st.text_input("Reply email (optional)")
+            support_message=st.text_area("How can we help?",height=160)
+            submit_support=st.form_submit_button("Save support request",type="primary")
+        if submit_support:
+            try:
+                path=save_support_request(
+                    _workspace_root(),
+                    subject=support_subject,
+                    message=support_message,
+                    contact=support_contact,
+                )
+                st.success(f"Support request saved locally: {path.name}")
+            except Exception as exc:
+                st.error(str(exc))
+    elif contact_section=="bug":
+        st.markdown("### Report a bug")
+        st.caption("Bug reports are saved locally for developer review and are not transmitted automatically.")
+        with st.form("cloneone_bug_form_v2135",clear_on_submit=True):
+            bug_summary=st.text_input("Bug summary",placeholder="Short description of the problem")
+            bug_window=st.selectbox(
+                "Where did it happen?",
+                [
+                    TAB_PROJECTS,TAB_SELECT_DIRECTORY,TAB_EXPRESSION,TAB_INPUTS,
+                    TAB_CONSTRUCT,TAB_VERIFICATION,TAB_AI_REVIEW,TAB_TUTORIAL,
+                    TAB_DOWNLOAD,TAB_FAQ,TAB_ABOUT,TAB_PRICING,TAB_CONTACT,"Other",
+                ],
+            )
+            bug_description=st.text_area("What happened?",height=150)
+            bug_steps=st.text_area("Steps to reproduce (optional)",height=120)
+            submit_bug=st.form_submit_button("Save bug report",type="primary")
+        if submit_bug:
+            try:
+                path=save_bug_report(
+                    _workspace_root(),
+                    summary=bug_summary,
+                    description=bug_description,
+                    steps=bug_steps,
+                    window=bug_window,
+                )
+                st.success(f"Bug report saved locally: {path.name}")
+            except Exception as exc:
+                st.error(str(exc))
+    else:
         st.markdown("### Version & system information")
         st.code(
             f"CloneOne {__version__}\n"
@@ -3464,50 +3797,3 @@ elif active_workflow_tab==TAB_ABOUT:
             language=None,
         )
         st.caption("Use `cloneone --doctor` for the complete dependency and startup report.")
-    else:
-        st.write(
-            "CloneOne is a focused molecular-cloning workbench for preparing a gene of interest, planning common "
-            "cloning strategies, reviewing the resulting construct and comparing the designed vector with sequencing data. "
-            "Its purpose is to keep sequence changes and cloning intermediates visible in one connected workflow."
-        )
-        st.markdown("### What CloneOne provides")
-        st.markdown("""
-- GOI preparation and expression-oriented sequence design.
-- Restriction cloning, Gibson Assembly, Golden Gate and homology/recombination workflows.
-- Annotated final-vector review with strand-aware plasmid maps.
-- Primer planning and expected-versus-sequenced vector confirmation.
-- Local project storage for selected FASTA outputs.
-- Optional, manually configured AI-review request previews.
-""")
-        st.markdown("### How it works")
-        st.write(
-            "CloneOne performs its scientific calculations locally using established deterministic sequence-analysis "
-            "methods. The same input sequence and settings are intended to produce the same computational result. "
-            "AI Review is separate, optional and manual; it cannot modify or approve a sequence automatically."
-        )
-        st.markdown("### Scientific reliability")
-        st.write(
-            "Exact sequence operations such as translation, motif matching, restriction-site checks and sequence comparison "
-            "are deterministic for the supplied input. Design outputs such as primers, codon optimization and cloning plans "
-            "remain in-silico predictions and should be verified against the experimental system. CloneOne therefore does not "
-            "claim a single universal accuracy percentage and is not a diagnostic or clinical system."
-        )
-        st.markdown("### Performance")
-        st.write(
-            "CloneOne is designed for interactive CDS- and plasmid-scale work. Routine sequence analysis and cloning simulations "
-            "run locally and are intended to respond during the working session. It is not intended to replace dedicated "
-            "high-throughput genome or NGS analysis pipelines."
-        )
-        st.markdown("### Scope compared with established platforms")
-        comparisons=[
-            ("CloneOne","Focused, local workflow for GOI preparation, cloning intermediates, final construct review and sequence confirmation."),
-            ("Benchling","Broader cloud R&D environment with collaboration, ELN, registry, inventory and organization-scale data workflows."),
-            ("Geneious Prime","Broader desktop molecular-biology and bioinformatics environment with extensive sequence-analysis and genomics capabilities."),
-        ]
-        for name,description in comparisons:
-            st.markdown(f"**{name}**")
-            st.write(description)
-        st.caption(
-            "The comparison describes product scope rather than declaring one platform universally superior. CloneOne is intended "
-            "to remain lightweight and cloning-focused, while Benchling and Geneious Prime cover substantially broader use cases."
-        )

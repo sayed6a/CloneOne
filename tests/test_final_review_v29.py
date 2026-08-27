@@ -76,7 +76,7 @@ def test_v29_workflow_labels_upload_and_resets_are_present():
     assert 'st.markdown("### Add Tags")' in source
     assert 'st.markdown("### Optimize Codons")' in source
     assert 'type=SEQUENCE_UPLOAD_EXTENSIONS' in source
-    assert '"Start new analysis"' in source
+    assert '"Start new analysis"' not in source
     assert '"Reset GOI Optimization Tool"' in source
     assert '"Reset GOI Cloning Tool"' in source
     assert '"Reset final review"' in source

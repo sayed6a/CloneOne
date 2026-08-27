@@ -31,14 +31,16 @@ def test_only_http_release_links_are_enabled(monkeypatch):
     assert rows["linux"]["available"] is False
 
 
-def test_tutorial_and_about_share_installation_download_configuration():
+def test_download_owns_installation_and_tutorial_has_no_download_controls():
     source=_source()
-    tutorial=source[source.index('elif active_workflow_tab==TAB_TUTORIAL:'):source.index('elif active_workflow_tab==TAB_ABOUT:')]
-    about=source[source.index('elif active_workflow_tab==TAB_ABOUT:'):]
-    assert '"How to install"' in tutorial
-    assert '_render_install_guide()' in tutorial
-    assert '"Download"' in about
-    assert '_render_download_panel()' in about
+    tutorial=source[source.index('elif active_workflow_tab==TAB_TUTORIAL:'):source.index('elif active_workflow_tab==TAB_DOWNLOAD:')]
+    download=source[source.index('elif active_workflow_tab==TAB_DOWNLOAD:'):source.index('elif active_workflow_tab==TAB_FAQ:')]
+    assert '_render_install_guide()' not in tutorial
+    assert '_render_download_panel()' not in tutorial
+    assert 'configured_downloads()' not in tutorial
+    assert '"How to install"' in download
+    assert '_render_install_guide()' in download
+    assert '_render_download_panel()' in download
 
 
 def test_ai_ui_has_no_defaults_and_no_provider_execution():

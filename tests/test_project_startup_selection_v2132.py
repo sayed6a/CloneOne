@@ -13,10 +13,11 @@ def test_project_is_not_auto_selected_on_startup():
     assert 'st.session_state["active_project_name_v212"]=""' in active
     assert 'st.session_state.pop("project_name",None)' in active
 
-    sidebar=source[source.index("with st.sidebar:"):source.index('if st.session_state.get("workflow_tabs")',source.index("with st.sidebar:"))]
-    assert "— No project selected —" in sidebar
-    assert "options=[none_label]+names" in sidebar
-    assert "selected_project==none_label" in sidebar
+    select_page=source[source.index("elif active_workflow_tab==TAB_SELECT_DIRECTORY:"):source.index("elif active_workflow_tab==TAB_EXPRESSION:")]
+    assert "— Select a project directory —" in select_page
+    assert "[placeholder]+names" in select_page
+    assert 'index=0' in select_page
+    assert 'Use selected directory' in select_page
 
 
 def test_unselected_save_defaults_to_lazy_untitled_project():
@@ -31,6 +32,6 @@ def test_unselected_save_defaults_to_lazy_untitled_project():
 
 def test_workspace_change_clears_stale_project_identity():
     source=_source()
-    project_tab=source[source.index("if active_workflow_tab==TAB_PROJECTS:"):source.index("elif active_workflow_tab==TAB_EXPRESSION:")]
+    project_tab=source[source.index("elif active_workflow_tab==TAB_SELECT_DIRECTORY:"):source.index("elif active_workflow_tab==TAB_EXPRESSION:")]
     assert 'st.session_state["active_project_name_v212"]=""' in project_tab
     assert 'st.session_state.pop("project_name",None)' in project_tab

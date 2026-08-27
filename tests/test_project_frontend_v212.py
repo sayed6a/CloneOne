@@ -8,10 +8,12 @@ def _source():
 
 def test_main_workflows_include_vertical_project_directory_navigation():
     source=_source()
-    assert 'TAB_PROJECTS="Project Directory"' in source
-    assert '("Select directory",(TAB_PROJECTS,))' in source
+    assert 'TAB_PROJECTS="Create Project Directory"' in source
+    assert 'TAB_SELECT_DIRECTORY="Select Directory"' in source
+    assert '("Project Directory",(TAB_PROJECTS,TAB_SELECT_DIRECTORY))' in source
     assert '("Tools",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_AI_REVIEW))' in source
-    assert '("CloneOne",(TAB_TUTORIAL,TAB_ABOUT))' in source
+    assert '("Resources",(TAB_TUTORIAL,TAB_DOWNLOAD,TAB_FAQ))' in source
+    assert '("Company",(TAB_ABOUT,TAB_PRICING,TAB_CONTACT))' in source
     assert 'with st.sidebar:' in source
     assert 'cols=st.columns(len(WORKFLOW_TABS))' not in source
 
@@ -19,7 +21,7 @@ def test_main_workflows_include_vertical_project_directory_navigation():
 def test_project_directory_is_flat_and_limits_project_name_length():
     source=_source()
     assert 'max_chars=15' in source
-    assert 'All directory' in source
+    assert 'All project directories' in source
     assert 'Project files ·' not in source
     assert 'Fixed folders:' not in source
 

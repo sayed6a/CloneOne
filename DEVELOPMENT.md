@@ -2,6 +2,27 @@
 
 CloneOne is designed to use the same repository on macOS, Windows and Linux. Python 3.12 is the recommended development version; the package metadata supports Python 3.11–3.13.
 
+## Authentication during development
+
+CloneOne 2.13.5 requires login before project-directory or scientific-tool access. Configure a real OpenID Connect provider from `.streamlit/secrets.toml.example` when testing authentication. Never commit `.streamlit/secrets.toml`.
+
+For local interface development only, start CloneOne with the explicit development bypass.
+
+macOS/Linux:
+
+```bash
+CLONEONE_AUTH_MODE=development cloneone
+```
+
+Windows PowerShell:
+
+```powershell
+$env:CLONEONE_AUTH_MODE="development"
+cloneone
+```
+
+Do not set `CLONEONE_AUTH_MODE=development` in a public or shared deployment.
+
 ## 1. Use one stable working directory
 
 Do not develop inside a ZIP archive and do not keep changing the working-folder name for every release. Keep one repository directory named `CloneOne`; Git records the versions.

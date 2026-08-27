@@ -1,6 +1,6 @@
-# CloneOne 2.13.4
+# CloneOne 2.13.5
 
-CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.4 adds installation/download guidance and a manual, preview-only AI Review foundation while preserving deterministic scientific calculations.
+CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.5 reorganizes project directories and public information, adds a login-first access gate, and preserves the preview-only AI Review foundation and deterministic scientific calculations.
 
 ## Highlights
 
@@ -21,8 +21,11 @@ CloneOne is a molecular sequence design, expression, cloning and verification wo
 - Restriction-cloning primer anatomy with a 6-base 5′ ladder/clamp, labeled enzyme site, optional frame bases, and construct-complementary region.
 - C-For/C-Rev, D-For/D-Rev and sequencing-primer naming plus a downloadable Excel primer/construct workbook.
 - Circular-plasmid-aware flanking primer placement, including designs that cross the linearized plasmid origin.
-- Tutorial pages for installation and the connected CloneOne workflow.
-- Configurable web and desktop release links shared by Tutorial and About.
+- Separate Create Project Directory and Select Directory workspaces.
+- Resources for Tutorial, Download, and FAQ & Comments.
+- Company pages for About CloneOne, Premium & Pricing, and Contact & Support.
+- Login required before project-directory or scientific-tool access.
+- Configurable web and desktop release links in the Download resource.
 - Manual AI Review request previews with no automatic provider selection or data transmission.
 
 ## Quick start
@@ -66,9 +69,21 @@ python -m pytest -q
 
 See [`DEVELOPMENT.md`](DEVELOPMENT.md) for VS Code, GitHub and cross-platform development instructions and [`CHANGELOG.md`](CHANGELOG.md) for the release history.
 
+## Authentication configuration
+
+CloneOne uses Streamlit's OpenID Connect login support. Authentication is required by default. Provider credentials belong in `.streamlit/secrets.toml` or the deployment secret manager and must never be committed to Git.
+
+For local UI development and automated tests only, an explicit bypass is available:
+
+```text
+CLONEONE_AUTH_MODE=development
+```
+
+Do not enable that mode in a public deployment. `CLONEONE_AUTH_PROVIDER` can select a named provider when multiple OIDC providers are configured.
+
 ## Download-link configuration
 
-Tutorial and About read official release links from environment variables. Unconfigured links remain disabled and display **Coming soon**.
+The Download resource reads official release links from environment variables. Unconfigured links remain disabled and display **Coming soon**.
 
 ```text
 CLONEONE_WEB_URL
@@ -80,6 +95,8 @@ CLONEONE_SOURCE_URL
 ```
 
 Only HTTP and HTTPS links are enabled.
+
+The Contact & Support page can additionally read `CLONEONE_SUPPORT_URL` and `CLONEONE_SUPPORT_EMAIL`. If neither is configured, it clearly shows that the official contact channel is not yet published.
 
 ## Architecture
 
@@ -103,7 +120,7 @@ Source code, tests, documentation and small example sequences belong in Git. Loc
 
 ## Scientific status
 
-CloneOne 2.13.4 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
+CloneOne 2.13.5 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
 
 ## Licensing note
 
