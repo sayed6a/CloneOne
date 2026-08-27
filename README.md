@@ -1,6 +1,6 @@
-# CloneOne 2.13.6
+# CloneOne 2.13.7
 
-CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.6 adds a shared scientific architecture foundation while preserving the complete 2.13.5 interface and its deterministic scientific calculations.
+CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.7 adds the Stage 2 public showcase, consolidated Project Directory, and unified Basic Tools shell while preserving the existing Cloning Tools and deterministic scientific calculations.
 
 ## Highlights
 
@@ -9,6 +9,10 @@ CloneOne is a molecular sequence design, expression, cloning and verification wo
 - Streamlit-independent core/service/storage/platform layers.
 - Canonical sequence, source-provenance, coordinate, evidence and result contracts.
 - Compatibility adapters that preserve existing parser and scientific-engine outputs.
+- Public Home, Tools, Resources and Support showcase navigation.
+- Home Overview/About and explicit Basic Tools/Cloning Tools workspace choices.
+- One consolidated Project Directory with editable creation workspace and read-only saved paths.
+- Unified Basic Tools sidebar with scientifically disabled placeholders for later validated stages.
 - Cross-platform CLI and environment diagnostics.
 - Python 3.11–3.13 support; Python 3.12 recommended for development.
 - Automated tests/builds prepared for Windows, macOS and Linux.
@@ -23,10 +27,8 @@ CloneOne is a molecular sequence design, expression, cloning and verification wo
 - Restriction-cloning primer anatomy with a 6-base 5′ ladder/clamp, labeled enzyme site, optional frame bases, and construct-complementary region.
 - C-For/C-Rev, D-For/D-Rev and sequencing-primer naming plus a downloadable Excel primer/construct workbook.
 - Circular-plasmid-aware flanking primer placement, including designs that cross the linearized plasmid origin.
-- Separate Create Project Directory and Select Directory workspaces.
-- Resources for Tutorial, Download, and FAQ & Comments.
-- Company pages for About CloneOne, Premium & Pricing, and Contact & Support.
-- Login required before project-directory or scientific-tool access.
+- Public Resources for Tutorial and Downloads, plus public Contact & Support and FAQ.
+- Login required before project-directory or scientific-tool access; public showcase pages remain available.
 - Configurable web and desktop release links in the Download resource.
 - Manual AI Review request previews with no automatic provider selection or data transmission.
 
@@ -73,7 +75,7 @@ See [`DEVELOPMENT.md`](DEVELOPMENT.md) for VS Code, GitHub and cross-platform de
 
 ## Authentication configuration
 
-CloneOne uses Streamlit's OpenID Connect login support. Authentication is required by default. Provider credentials belong in `.streamlit/secrets.toml` or the deployment secret manager and must never be committed to Git.
+CloneOne uses Streamlit's OpenID Connect login support. Public showcase pages do not require login, while project directories and scientific workspaces do. Provider credentials belong in `.streamlit/secrets.toml` or the deployment secret manager and must never be committed to Git. CloneOne does not store passwords; account creation, verification, password policy and recovery remain with the configured identity provider.
 
 For local UI development and automated tests only, an explicit bypass is available:
 
@@ -114,7 +116,7 @@ Core data models
 Project storage / database adapter
 ```
 
-The scientific service layer is intentionally separated from Streamlit. Transitional scientific modules remain top-level modules so the current workbench continues to function while functionality is progressively migrated into the `cloneone` package.
+The Stage 2 application router keeps the public showcase, Basic Tools shell and consolidated Project Directory in separate UI modules. The scientific service layer remains separated from Streamlit, and transitional scientific modules remain top-level modules so the established Cloning Tools workbench continues to function while capabilities are progressively migrated into the `cloneone` package.
 
 ## Repository/data policy
 
@@ -122,7 +124,7 @@ Source code, tests, documentation and small example sequences belong in Git. Loc
 
 ## Scientific status
 
-CloneOne 2.13.6 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
+CloneOne 2.13.7 is still a research/development tool. Basic Tools entries are navigation placeholders only and intentionally perform no scientific calculations in Stage 2. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
 
 ## Licensing note
 

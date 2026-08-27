@@ -6,22 +6,26 @@ def _source():
     return (root/"cloneone"/"ui"/"workbench.py").read_text()
 
 
+def _project_source():
+    root=Path(__file__).resolve().parents[1]
+    return (root/"cloneone"/"ui"/"project_directory.py").read_text()
+
+
 def test_main_workflows_include_vertical_project_directory_navigation():
     source=_source()
-    assert 'TAB_PROJECTS="Create Project Directory"' in source
-    assert 'TAB_SELECT_DIRECTORY="Select Directory"' in source
-    assert '("Project Directory",(TAB_PROJECTS,TAB_SELECT_DIRECTORY))' in source
+    assert 'TAB_PROJECTS="Project Directory"' in source
+    assert '("Project",(TAB_PROJECTS,))' in source
     assert '("Tools",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_AI_REVIEW))' in source
-    assert '("Resources",(TAB_TUTORIAL,TAB_DOWNLOAD,TAB_FAQ))' in source
-    assert '("Company",(TAB_ABOUT,TAB_PRICING,TAB_CONTACT))' in source
+    assert '("Resources",(TAB_TUTORIAL,TAB_DOWNLOAD,TAB_FAQ))' not in source
+    assert '("Company",(TAB_ABOUT,TAB_PRICING,TAB_CONTACT))' not in source
     assert 'with st.sidebar:' in source
     assert 'cols=st.columns(len(WORKFLOW_TABS))' not in source
 
 
 def test_project_directory_is_flat_and_limits_project_name_length():
-    source=_source()
+    source=_project_source()
     assert 'max_chars=15' in source
-    assert 'All project directories' in source
+    assert 'Saved Project Directories' in source
     assert 'Project files ·' not in source
     assert 'Fixed folders:' not in source
 
@@ -69,7 +73,7 @@ def test_clone_reset_explicitly_clears_project_goi_selection():
 
 
 def test_project_directory_does_not_offer_project_renaming():
-    source=_source()
+    source=_project_source()
     assert '### Rename project' not in source
     assert 'Rename project' not in source
     assert '_rename_project_callback' not in source

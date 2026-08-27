@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.13.7
+
+### Stage 2 showcase and workspace shell
+
+- Added a public showcase with Home, Tools, Resources and Support navigation.
+- Added Home sections for CloneOne Overview and About.
+- Added explicit Basic Tools and Cloning Tools workspace choices.
+- Added Resources sections for Tutorial, Downloads and installation guidance.
+- Added public Contact & Support and FAQ content.
+- Added smooth rounded blue hover states for showcase navigation and outlined login/account actions.
+- Kept project directories and scientific workspaces behind the managed OpenID Connect gate while leaving showcase content public.
+
+### Project Directory and Basic Tools
+
+- Consolidated project description, creation, existing-project selection and saved directories into one Project Directory panel.
+- Made the creation workspace editable while keeping selected saved-project paths read-only.
+- Kept explicit project selection, lazy Untitled creation on Save and stale-project clearing after workspace changes.
+- Added the approved unified Basic Tools sidebar with twelve reserved tools plus Project Directory.
+- Kept every Stage 2 Basic Tool scientifically disabled until its later evidence and validation gate.
+
+### Compatibility
+
+- Routed the CLI and source launcher through a thin application shell.
+- Preserved the established Cloning Tools workspace, navigation order and scientific engines.
+- Added authenticated, unauthenticated, navigation, project-state and UI smoke tests.
+
 ## 2.13.6
 
 ### Shared scientific architecture foundation

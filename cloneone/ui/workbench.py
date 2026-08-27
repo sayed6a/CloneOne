@@ -22,6 +22,12 @@ from cloneone.support_feedback import (
     save_comment,
     save_support_request,
 )
+from cloneone.ui.project_directory import (
+    active_project_name as shared_active_project_name,
+    available_projects as shared_available_projects,
+    render_project_directory,
+    workspace_root as shared_workspace_root,
+)
 
 VERSION_SLUG = "v" + __version__.replace(".", "_")
 
@@ -83,21 +89,23 @@ from final_review_tools import (
     metadata_auto_annotations, suggested_gene_name, six_frame_translations,
 )
 
-st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout="wide")
-st.markdown(
-    """
-    <style id="cloneone-compact-header-v2135">
-    [data-testid="stMainBlockContainer"] {
-        padding-top: 1.05rem !important;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-st.markdown(cloneone_logo_svg(width=260), unsafe_allow_html=True)
-st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning and verification workbench.")
+EMBEDDED_SHELL = bool(globals().get("CLONEONE_EMBEDDED_SHELL", False))
+if not EMBEDDED_SHELL:
+    st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout="wide")
+    st.markdown(
+        """
+        <style id="cloneone-compact-header-v2135">
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 1.05rem !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(cloneone_logo_svg(width=260), unsafe_allow_html=True)
+    st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning and verification workbench.")
 
-TAB_PROJECTS="Create Project Directory"
+TAB_PROJECTS="Project Directory"
 TAB_SELECT_DIRECTORY="Select Directory"
 TAB_EXPRESSION="GOI Optimization Tool"
 st.caption("Configure the GOI optimization settings first. The sequence workspace is kept below the settings panel for a cleaner tool layout.")
@@ -113,18 +121,11 @@ TAB_PRICING="Premium & Pricing"
 TAB_CONTACT="Contact & Support"
 WORKFLOW_TABS=[
     TAB_PROJECTS,
-    TAB_SELECT_DIRECTORY,
     TAB_EXPRESSION,
     TAB_INPUTS,
     TAB_CONSTRUCT,
     TAB_VERIFICATION,
     TAB_AI_REVIEW,
-    TAB_TUTORIAL,
-    TAB_DOWNLOAD,
-    TAB_FAQ,
-    TAB_ABOUT,
-    TAB_PRICING,
-    TAB_CONTACT,
 ]
 
 # Mouse-first interaction styling. Workflow/review navigation is rendered with
@@ -201,6 +202,11 @@ components.html(
 
 def _set_state_value(key,value):
     st.session_state[key]=value
+
+
+def _return_to_showcase():
+    st.session_state["cloneone_surface_v2137"]="showcase"
+    st.session_state["showcase_top_nav_v2137"]="Tools"
 
 
 def _request_scroll_top():
@@ -367,10 +373,8 @@ def _workflow_nav():
     active=st.session_state.get("workflow_tabs",TAB_PROJECTS)
     with st.sidebar:
         groups=(
-            ("Project Directory",(TAB_PROJECTS,TAB_SELECT_DIRECTORY)),
+            ("Project",(TAB_PROJECTS,)),
             ("Tools",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_AI_REVIEW)),
-            ("Resources",(TAB_TUTORIAL,TAB_DOWNLOAD,TAB_FAQ)),
-            ("Company",(TAB_ABOUT,TAB_PRICING,TAB_CONTACT)),
         )
         item_index=0
         for heading,items in groups:
@@ -779,34 +783,16 @@ def _send_review_to_verification():
 
 
 def _workspace_root():
-    raw=st.session_state.get("cloneone_workspace_root_v212",str(default_workspace_root()))
-    try:
-        root=ensure_workspace(raw)
-    except Exception:
-        root=ensure_workspace(default_workspace_root())
-        st.session_state["cloneone_workspace_root_v212"]=str(root)
-    return root
+    return shared_workspace_root()
 
 
 def _available_projects():
-    try:
-        return list_projects(_workspace_root())
-    except Exception:
-        return []
+    return shared_available_projects()
 
 
 def _active_project_name():
     """Return only an explicitly selected project; never auto-select the first project."""
-    projects=_available_projects()
-    names=[p.name for p in projects]
-    current=str(st.session_state.get("active_project_name_v212","") or "")
-    if current not in names:
-        current=""
-        st.session_state["active_project_name_v212"]=""
-        st.session_state.pop("project_name",None)
-    elif current:
-        st.session_state["project_name"]=current
-    return current
+    return shared_active_project_name()
 
 
 def _project_file_editor(category,key_prefix,label,feature_selection=False):
@@ -895,6 +881,7 @@ if not _is_authenticated():
 
 with st.sidebar:
     st.markdown(f"**CloneOne {__version__}**")
+    st.caption("Cloning Tools workspace")
     st.caption(f"Signed in as {_current_user_label()}")
     current_project=_active_project_name()
     st.caption(f"Active project: {current_project or 'None selected'}")
@@ -907,6 +894,14 @@ with st.sidebar:
         key="cloneone_logout_v2135",
     ):
         st.logout()
+    if EMBEDDED_SHELL:
+        st.button(
+            "Back to showcase",
+            icon=":material/arrow_back:",
+            use_container_width=True,
+            key="cloning_tools_back_v2137",
+            on_click=_return_to_showcase,
+        )
     st.divider()
 
 if st.session_state.get("workflow_tabs") not in WORKFLOW_TABS:
@@ -1142,25 +1137,7 @@ active_workflow_tab=_workflow_nav()
 _scroll_to_top_if_requested()
 
 if active_workflow_tab==TAB_PROJECTS:
-    st.subheader("Create Project Directory")
-    st.caption("Create a new CloneOne project inside the currently selected workspace directory.")
-    st.markdown("**Current workspace directory**")
-    st.code(str(_workspace_root()),language=None)
-    with st.container(border=True):
-        st.markdown("### New project directory")
-        new_project=st.text_input("Project name",key="new_project_name_v212",placeholder="e.g. fliC_clone",max_chars=15,help="Maximum 15 characters.")
-        if st.button("Create project directory",type="primary",use_container_width=True,key="create_project_v212"):
-            try:
-                info=create_project(_workspace_root(),new_project)
-                st.session_state["active_project_name_v212"]=info.name
-                st.session_state["project_name"]=info.name
-                st.session_state["project_notice_v2135"]=("success",f"Project directory created and selected: {info.name}")
-                st.session_state["workflow_tabs"]=TAB_SELECT_DIRECTORY
-                _request_scroll_top()
-                st.rerun()
-            except Exception as exc:
-                st.error(str(exc))
-    st.caption("To use another workspace or activate an existing project, open Select Directory.")
+    render_project_directory()
 
 elif active_workflow_tab==TAB_SELECT_DIRECTORY:
     st.subheader("Select Directory")

@@ -2,19 +2,18 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 from cloneone import __version__
 from cloneone.platform.capabilities import capability_report
-from cloneone.preflight import environment_report, format_environment_report, ensure_cloneone_ready
+from cloneone.preflight import ensure_cloneone_ready, environment_report, format_environment_report
 
 
 def workbench_path() -> Path:
-    """Return the packaged Streamlit workbench path."""
-    return Path(__file__).resolve().parent / "ui" / "workbench.py"
+    """Return the packaged Streamlit application entry point."""
+    return Path(__file__).resolve().parent / "ui" / "application.py"
 
 
 def streamlit_command(*, no_browser: bool = False, port: int | None = None) -> list[str]:

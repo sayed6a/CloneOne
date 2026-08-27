@@ -8,6 +8,11 @@ def _source():
     return (root/"cloneone"/"ui"/"workbench.py").read_text(encoding="utf-8")
 
 
+def _showcase_source():
+    root=Path(__file__).resolve().parents[1]
+    return (root/"cloneone"/"ui"/"showcase.py").read_text(encoding="utf-8")
+
+
 def test_authentication_is_required_by_default_and_bypass_is_explicit():
     assert auth_mode({})=="required"
     assert development_auth_bypass({}) is False
@@ -28,18 +33,20 @@ def test_login_gate_precedes_sidebar_navigation_and_project_operations():
     assert 'st.logout()' in source
 
 
-def test_requested_resource_and_company_navigation_is_present():
-    source=_source()
-    assert '("Resources",(TAB_TUTORIAL,TAB_DOWNLOAD,TAB_FAQ))' in source
-    assert '("Company",(TAB_ABOUT,TAB_PRICING,TAB_CONTACT))' in source
-    assert 'TAB_PRICING="Premium & Pricing"' in source
-    assert 'TAB_CONTACT="Contact & Support"' in source
+def test_stage2_showcase_navigation_is_present():
+    source=_showcase_source()
+    assert 'TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")' in source
+    assert '(("overview", "CloneOne Overview"), ("about", "About"))' in source
+    assert '"Basic Tools"' in source
+    assert '"Cloning Tools"' in source
+    assert '(("tutorial", "Tutorial"), ("downloads", "Downloads"))' in source
+    assert '(("contact", "Contact & Support"), ("faq", "FAQ & Comments"))' in source
 
 
 def test_tutorial_uses_a_non_overlapping_right_column_for_ad_and_blog_spaces():
-    source=_source()
-    tutorial=source[source.index('elif active_workflow_tab==TAB_TUTORIAL:'):source.index('elif active_workflow_tab==TAB_DOWNLOAD:')]
-    assert 'tutorial_main,tutorial_side=st.columns([3.7,1.15],gap="large")' in tutorial
+    source=_showcase_source()
+    tutorial=source[source.index('def _render_tutorial()'):source.index('def _render_install_guide()')]
+    assert 'tutorial_main, tutorial_side = st.columns([3.7, 1.15], gap="large")' in tutorial
     assert 'Google Ads' in tutorial
     assert 'Newsletter & blog' in tutorial
 
@@ -52,6 +59,6 @@ def test_sidebar_has_no_active_project_selector_or_global_new_analysis_button():
 
 
 def test_logo_is_smaller_and_has_safe_top_spacing():
-    source=_source()
-    assert 'cloneone_logo_svg(width=260)' in source
-    assert 'padding-top: 1.05rem !important;' in source
+    source=_showcase_source()
+    assert 'cloneone_logo_svg(width=205)' in source
+    assert 'padding-top: 1.35rem !important;' in source
