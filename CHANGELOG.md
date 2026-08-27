@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.13.8
+
+### Stage 3 low-risk shared sequence tools
+
+- Activated Complement and Reverse as the first scientific Basic Tool.
+- Added independent complement, reverse and reverse-complement actions with no operation selected by default.
+- Added complete IUPAC DNA complement handling, including ambiguous R/Y, S/W, K/M, B/V and D/H symbols.
+- Added the shared Paste, Upload and Active project input surface with multi-record selection, molecule detection, validation, annotations and source provenance.
+- Added FASTA and text downloads, native copy controls, explicit project saving and lazy Untitled creation only on Save.
+- Added typed sequence handoffs with parent provenance and explicit coordinate transforms.
+- Kept internal coordinates 0-based half-open and documented UI/export coordinates as 1-based inclusive.
+- Preserved the public showcase, managed OIDC gate, Project Directory and existing Cloning Tools behavior.
+
 ## 2.13.7
 
 ### Stage 2 showcase and workspace shell

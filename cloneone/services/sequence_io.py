@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
@@ -18,6 +19,8 @@ from cloneone.core.contracts import (
 from sequence_utils import parse_sequence_upload
 
 IUPAC_DNA = frozenset("ACGTRYSWKMBDHVN")
+IUPAC_RNA = frozenset("ACGURYSWKMBDHVN")
+IUPAC_PROTEIN = frozenset("ABCDEFGHIKLMNPQRSTVWXYZ*OUJ")
 
 
 class _UploadBytes(BytesIO):
@@ -51,6 +54,73 @@ def _warning_findings(record: dict) -> list[ValidationFinding]:
     return findings
 
 
+def detect_molecule_type(sequence: str) -> MoleculeType:
+    """Classify a normalized biological sequence without guessing mixed content."""
+    symbols = set(str(sequence or "").upper())
+    if not symbols:
+        return MoleculeType.UNKNOWN
+    if symbols <= IUPAC_DNA and "U" not in symbols:
+        return MoleculeType.DNA
+    if symbols <= IUPAC_RNA and "T" not in symbols:
+        return MoleculeType.RNA
+    if {"T", "U"} <= symbols <= (IUPAC_DNA | IUPAC_RNA):
+        return MoleculeType.UNKNOWN
+    if symbols <= IUPAC_PROTEIN:
+        return MoleculeType.PROTEIN
+    return MoleculeType.UNKNOWN
+
+
+def _annotated_molecule_type(record: dict) -> MoleculeType:
+    annotation = str((record.get("annotations") or {}).get("molecule_type") or "").lower()
+    if "protein" in annotation or "peptide" in annotation:
+        return MoleculeType.PROTEIN
+    if "rna" in annotation:
+        return MoleculeType.RNA
+    if "dna" in annotation:
+        return MoleculeType.DNA
+    return detect_molecule_type(str(record.get("sequence") or ""))
+
+
+def _symbol_findings(
+    sequence: str,
+    molecule_type: MoleculeType,
+) -> tuple[tuple[str, ...], list[ValidationFinding]]:
+    canonical = {
+        MoleculeType.DNA: set("ACGTN"),
+        MoleculeType.RNA: set("ACGUN"),
+        MoleculeType.PROTEIN: set("ACDEFGHIKLMNPQRSTVWY*"),
+    }
+    supported = {
+        MoleculeType.DNA: IUPAC_DNA,
+        MoleculeType.RNA: IUPAC_RNA,
+        MoleculeType.PROTEIN: IUPAC_PROTEIN,
+    }
+    symbols = tuple(sorted(set(sequence) - canonical.get(molecule_type, set())))
+    findings: list[ValidationFinding] = []
+    invalid = tuple(sorted(set(sequence) - supported.get(molecule_type, frozenset())))
+    if molecule_type is MoleculeType.UNKNOWN:
+        findings.append(
+            ValidationFinding(
+                code="unknown_molecule_type",
+                message="CloneOne could not classify this content as DNA, RNA or protein.",
+                severity=FindingSeverity.ERROR,
+                symbols=tuple(sorted(set(sequence))),
+            )
+        )
+    elif symbols:
+        label = molecule_type.value
+        findings.append(
+            ValidationFinding(
+                code=f"ambiguous_{label.lower()}_symbols",
+                message=f"The sequence contains ambiguous {label} symbols.",
+                severity=(FindingSeverity.ERROR if invalid else FindingSeverity.INFO),
+                symbols=symbols,
+                metadata={"unsupported_symbols": list(invalid)},
+            )
+        )
+    return symbols, findings
+
+
 def document_from_legacy_record(
     record: dict,
     *,
@@ -60,19 +130,10 @@ def document_from_legacy_record(
 ) -> SequenceDocument:
     """Convert an existing parser record without changing its scientific content."""
     sequence = str(record.get("sequence") or "").upper()
-    symbols = tuple(sorted(set(sequence) - set("ACGTN")))
+    molecule_type = _annotated_molecule_type(record)
+    symbols, symbol_findings = _symbol_findings(sequence, molecule_type)
     findings = _warning_findings(record)
-    unsupported = tuple(symbol for symbol in symbols if symbol not in IUPAC_DNA)
-    if symbols:
-        findings.append(
-            ValidationFinding(
-                code="ambiguous_dna_symbols",
-                message="The sequence contains ambiguous nucleotide symbols.",
-                severity=(FindingSeverity.ERROR if unsupported else FindingSeverity.INFO),
-                symbols=symbols,
-                metadata={"unsupported_symbols": list(unsupported)},
-            )
-        )
+    findings.extend(symbol_findings)
 
     filename = str(record.get("source_filename") or "")
     source_metadata = {}
@@ -93,7 +154,7 @@ def document_from_legacy_record(
     return SequenceDocument(
         name=str(record.get("name") or Path(filename).stem or "sequence"),
         sequence=sequence,
-        molecule_type=MoleculeType.DNA,
+        molecule_type=molecule_type,
         topology=str(record.get("topology") or "linear"),
         source=source,
         description=str(record.get("description") or ""),
@@ -117,7 +178,7 @@ def parse_uploaded_sequences(
         return []
     raw = _content_bytes(uploaded_file)
     records = parse_sequence_upload(uploaded_file)
-    return [
+    documents = [
         document_from_legacy_record(
             record,
             original_content=raw,
@@ -126,6 +187,26 @@ def parse_uploaded_sequences(
         )
         for record in records
     ]
+    filename = str(getattr(uploaded_file, "name", "sequence") or "sequence")
+    extension = Path(filename).suffix.lower()
+    if not documents and extension in {".txt", ".seq", ""}:
+        fallback = parse_pasted_sequences(
+            raw.decode("utf-8", errors="replace"),
+            name=Path(filename).stem or "sequence",
+        )
+        for document in fallback:
+            document.source = SourceProvenance(
+                method=source_method,
+                filename=filename,
+                format="Plain biological sequence",
+                parser="CloneOne strict pasted-sequence parser",
+                parser_version=__version__,
+                sha256=hashlib.sha256(raw).hexdigest(),
+                size_bytes=len(raw),
+                project_name=project_name,
+            )
+        return fallback
+    return documents
 
 
 def parse_project_sequence(path: str | Path, *, project_name: str = "") -> list[SequenceDocument]:
@@ -150,19 +231,9 @@ def document_from_sequence(
 ) -> SequenceDocument:
     """Create a canonical in-memory document for future non-file inputs."""
     normalized = "".join(str(sequence or "").split()).upper()
-    symbols = tuple(sorted(set(normalized) - set("ACGTN")))
-    unsupported = tuple(symbol for symbol in symbols if symbol not in IUPAC_DNA)
-    findings = []
-    if symbols:
-        findings.append(
-            ValidationFinding(
-                code="ambiguous_dna_symbols",
-                message="The sequence contains ambiguous nucleotide symbols.",
-                severity=(FindingSeverity.ERROR if unsupported else FindingSeverity.INFO),
-                symbols=symbols,
-                metadata={"unsupported_symbols": list(unsupported)},
-            )
-        )
+    if molecule_type is MoleculeType.UNKNOWN:
+        molecule_type = detect_molecule_type(normalized)
+    symbols, findings = _symbol_findings(normalized, molecule_type)
     return SequenceDocument(
         name=name,
         sequence=normalized,
@@ -172,3 +243,35 @@ def document_from_sequence(
         ambiguous_symbols=symbols,
         findings=findings,
     )
+
+
+def parse_pasted_sequences(text: str, *, name: str = "pasted_sequence") -> list[SequenceDocument]:
+    """Parse pasted FASTA or a strictly delimited raw biological sequence."""
+    raw_text = str(text or "")
+    if not raw_text.strip():
+        return []
+    raw = raw_text.encode("utf-8")
+    if raw_text.lstrip().startswith(">"):
+        return parse_uploaded_sequences(
+            _UploadBytes(raw, f"{name or 'pasted_sequence'}.fasta"),
+            source_method="pasted_sequence",
+        )
+
+    normalized = re.sub(r"[\s\d]", "", raw_text).upper()
+    molecule_type = detect_molecule_type(normalized)
+    document = document_from_sequence(
+        normalized,
+        name=name or "pasted_sequence",
+        molecule_type=molecule_type,
+        source_method="pasted_sequence",
+    )
+    document.original_content = raw
+    document.source = SourceProvenance(
+        method="pasted_sequence",
+        format="Pasted text",
+        parser="CloneOne strict pasted-sequence parser",
+        parser_version=__version__,
+        sha256=hashlib.sha256(raw).hexdigest(),
+        size_bytes=len(raw),
+    )
+    return [document]

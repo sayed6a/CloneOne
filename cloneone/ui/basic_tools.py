@@ -9,6 +9,7 @@ import streamlit as st
 from cloneone import __version__
 from cloneone.auth import development_auth_bypass
 from cloneone.ui.auth_ui import current_user_label
+from cloneone.ui.complement_reverse import render_complement_reverse_tool
 from cloneone.ui.project_directory import active_project_name, render_project_directory
 
 PROJECT_DIRECTORY = "Project Directory"
@@ -121,11 +122,15 @@ def render_basic_tools_workspace() -> None:
     if active == PROJECT_DIRECTORY:
         render_project_directory()
         return
+    if active == "Complement and Reverse":
+        render_complement_reverse_tool()
+        return
 
     st.subheader(active)
     st.info(
         f"{active} is reserved in the unified Basic Tools workspace and is scheduled for "
-        f"{TOOL_STAGE[active]}. No scientific calculation is enabled in this Stage 2 shell."
+        f"{TOOL_STAGE[active]}. No scientific calculation is enabled in this Stage 2 shell "
+        "for this reserved tool yet."
     )
     with st.container(border=True):
         st.markdown("### Planned capability")

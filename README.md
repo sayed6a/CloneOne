@@ -1,6 +1,6 @@
-# CloneOne 2.13.7
+# CloneOne 2.13.8
 
-CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.7 adds the Stage 2 public showcase, consolidated Project Directory, and unified Basic Tools shell while preserving the existing Cloning Tools and deterministic scientific calculations.
+CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.8 activates the first low-risk Basic Tool: deterministic IUPAC complement, reverse and reverse-complement operations with shared sequence input, provenance, downloads, project saving and typed handoffs. The public showcase, login gate, Project Directory and existing Cloning Tools remain intact.
 
 ## Highlights
 
@@ -12,7 +12,7 @@ CloneOne is a molecular sequence design, expression, cloning and verification wo
 - Public Home, Tools, Resources and Support showcase navigation.
 - Home Overview/About and explicit Basic Tools/Cloning Tools workspace choices.
 - One consolidated Project Directory with editable creation workspace and read-only saved paths.
-- Unified Basic Tools sidebar with scientifically disabled placeholders for later validated stages.
+- Unified Basic Tools sidebar with active Complement and Reverse plus disabled placeholders for later validated stages.
 - Cross-platform CLI and environment diagnostics.
 - Python 3.11–3.13 support; Python 3.12 recommended for development.
 - Automated tests/builds prepared for Windows, macOS and Linux.
@@ -124,7 +124,7 @@ Source code, tests, documentation and small example sequences belong in Git. Loc
 
 ## Scientific status
 
-CloneOne 2.13.7 is still a research/development tool. Basic Tools entries are navigation placeholders only and intentionally perform no scientific calculations in Stage 2. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
+CloneOne 2.13.8 is still a research/development tool. Complement and Reverse is the only active Basic Tool in Stage 3; the remaining Basic Tools entries are intentionally disabled until their own validation stages. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
 
 ## Licensing note
 
