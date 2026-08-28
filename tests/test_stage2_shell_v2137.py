@@ -34,6 +34,7 @@ def test_basic_tools_sidebar_exposes_only_validated_tools():
         "ORF Finder",
         "Translate",
         "Complement and Reverse",
+        "Design Primers",
         "Restriction Mapper",
         "Plasmid Mapper",
     ):

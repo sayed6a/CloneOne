@@ -2,7 +2,7 @@
 
 This repository checklist incorporates the recommendations captured from
 `CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-2.14.1 Stage 5 public-beta requirements.
+2.14.2 Stage 6 public-beta requirements.
 
 ## 1. Must be completed before making the app public
 
@@ -22,7 +22,7 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.14.1.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.14.2.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -54,11 +54,11 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 2.14.1 commit to the intended GitHub deployment branch.
+- [ ] Push the reviewed 2.14.2 commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
-- [ ] Do not enter authentication secrets; 2.14.1 uses none.
+- [ ] Do not enter authentication secrets; 2.14.2 uses none.
 - [ ] Choose the final `*.streamlit.app` subdomain.
 - [ ] Confirm install logs complete without undeclared OS packages.
 - [ ] Confirm the showcase renders before opening tools.
@@ -69,6 +69,18 @@ Do not publish while any item above is unresolved.
 - [ ] ORF Finder opens and completes a synthetic six-frame fixture.
 - [ ] Translate opens directly and through ORF Finder hand-off.
 - [ ] Complement and Reverse handles ambiguous IUPAC DNA.
+- [ ] Design Primers completes detection and cloning designs and reports
+      Primer3-backed Tm, GC, hairpin, homodimer and heterodimer values.
+- [ ] qPCR defaults to a 100–150 bp amplicon range and **TaqMan strategy only**
+      places an internal labelled probe inside the selected amplicon.
+- [ ] Sanger and long-read primer workflows report coverage/context limitations
+      and do not guess current platform adapter or index sequences.
+- [ ] Target-only specificity uses the required no-alternative-site wording; a
+      genome/background claim appears only after a FASTA is explicitly uploaded.
+- [ ] Local specificity reports both strands, coordinates, identity, mismatches,
+      3′ mismatches and plausible facing primer-pair products.
+- [ ] Primer FASTA/CSV/JSON and expanded Excel downloads contain expected
+      synthetic results and method notes.
 - [ ] Restriction Mapper finds expected unique/multiple/non-cutters on synthetic
       linear and circular fixtures and confirms fragment-length conservation.
 - [ ] Plasmid Mapper preserves compound/reverse/circular-origin features through

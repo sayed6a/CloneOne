@@ -1,4 +1,4 @@
-# CloneOne 2.14.1
+# CloneOne 2.14.2
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -9,8 +9,8 @@ is unavailable.
 ## Public beta behavior
 
 - No login, user account, payment, subscription, billing or advertising.
-- ORF Finder, Translate, Complement and Reverse, Restriction Mapper, Plasmid
-  Mapper, and the established Cloning Tools open directly.
+- ORF Finder, Translate, Complement and Reverse, Design Primers, Restriction
+  Mapper, Plasmid Mapper, and the established Cloning Tools open directly.
 - Tools that have not passed their scientific validation stage remain disabled.
 - Project Directory, project-file selection and project saving are disabled.
 - User sequences and calculated results are not intentionally written to disk,
@@ -39,6 +39,10 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 - Frame-aware Translate with ambiguous-codon handling and method-labelled
   protein properties.
 - Deterministic IUPAC complement, reverse and reverse-complement operations.
+- Primer3-backed detection, cloning, qPCR, optional **TaqMan strategy only**,
+  Sanger and platform-aware long-read primer workflows with explicit coordinates,
+  structure/repeat checks and local-only specificity analysis against the target
+  plus an optional user-supplied background FASTA.
 - Commercial REBASE-backed restriction-site mapping with explicit cutter/end
   filters, linear/circular maps, conserved in-silico digests and CSV/FASTA/JSON/SVG
   exports.

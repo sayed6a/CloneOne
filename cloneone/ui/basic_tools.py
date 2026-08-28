@@ -9,6 +9,7 @@ import streamlit as st
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.ui.complement_reverse import render_complement_reverse_tool
+from cloneone.ui.design_primers import render_design_primers_tool
 from cloneone.ui.orf_finder import render_orf_finder_tool
 from cloneone.ui.plasmid_mapper import render_plasmid_mapper_tool
 from cloneone.ui.restriction_mapper import render_restriction_mapper_tool
@@ -35,6 +36,7 @@ IMPLEMENTED_TOOLS = frozenset(
         "ORF Finder",
         "Translate",
         "Complement and Reverse",
+        "Design Primers",
         "Restriction Mapper",
         "Plasmid Mapper",
     }
@@ -137,7 +139,8 @@ def _render_sidebar() -> str:
                         "Project storage is disabled in the public beta."
                         if label == PROJECT_DIRECTORY
                         else (
-                            None if label in IMPLEMENTED_TOOLS
+                            None
+                            if label in IMPLEMENTED_TOOLS
                             else f"Scheduled for {TOOL_STAGE[label]} after scientific validation."
                         )
                     ),
@@ -158,6 +161,9 @@ def render_basic_tools_workspace() -> None:
         return
     if active == "Translate":
         render_translate_tool()
+        return
+    if active == "Design Primers":
+        render_design_primers_tool()
         return
     if active == "Restriction Mapper":
         render_restriction_mapper_tool()

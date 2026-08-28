@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.14.2
+
+### Stage 6 primer design
+
+- Activated Design Primers with adaptive detection, cloning, qPCR, optional
+  **TaqMan strategy only**, Sanger and platform-aware long-read workflows.
+- Added Primer3-backed annealing-region Tm, GC, hairpin, homodimer, heterodimer,
+  repeat, low-complexity and 3′ composition reporting with explicit limitations.
+- Added target-region selection, cloning-primer component anatomy, commercial
+  restriction-enzyme validation, protective-base ladders, codon controls,
+  linker/addition fields, internal-site screening and frame warnings.
+- Added qPCR pair ΔTm reporting and internal TaqMan probe placement with explicit
+  reporter/quencher labels and MIQE 2.0 method references.
+- Added Sanger coverage/gap reporting and long-read workflow guidance without
+  guessing changing platform adapter, tail or index sequences.
+- Added target-first, both-strand local specificity against optional submitted
+  multi-record background FASTA, including mismatch and 3′ mismatch positions,
+  >79% identity flagging and plausible facing primer-pair products.
+- Added primer FASTA, table CSV, auditable JSON and expanded Excel exports with
+  Input, Target, Primers, Probes when applicable, Amplicons, Off-targets,
+  Settings, Warnings and Methods sheets.
+- Preserved the open, ad-free, no-login, memory/session-only public deployment;
+  Project Directory and result persistence remain unavailable, and all existing
+  upload/privacy limits remain unchanged.
+
 ## 2.14.1
 
 ### Stage 5 restriction and plasmid mapping
