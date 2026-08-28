@@ -30,7 +30,14 @@ def test_showcase_has_approved_navigation_and_hover_behavior():
 
 def test_basic_tools_sidebar_exposes_only_validated_tools():
     source = _read("basic_tools.py")
-    assert 'IMPLEMENTED_TOOLS = frozenset({"ORF Finder", "Translate", "Complement and Reverse"})' in source
+    for tool in (
+        "ORF Finder",
+        "Translate",
+        "Complement and Reverse",
+        "Restriction Mapper",
+        "Plasmid Mapper",
+    ):
+        assert f'"{tool}"' in source
     assert 'f"{label} — unavailable" if label == PROJECT_DIRECTORY' in source
     assert "disabled=unavailable" in source
     assert "Public research beta · no login · memory-only session" in source

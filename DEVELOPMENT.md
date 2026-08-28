@@ -4,7 +4,7 @@ CloneOne is designed to use the same repository on macOS, Windows and Linux. Pyt
 
 ## Public access model
 
-CloneOne 2.14.0 has no authentication flow, account store or development login
+CloneOne 2.14.1 has no authentication flow, account store or development login
 bypass. The implemented tools open directly. Project Directory and server-side
 project saving are disabled in the public interface. Do not add authentication
 secrets to Streamlit Community Cloud for this release.
@@ -132,7 +132,7 @@ Then, from the `CloneOne` folder:
 git init -b main
 git status
 git add .
-git commit -m "Release CloneOne 2.14.0 public Streamlit beta"
+git commit -m "Release CloneOne 2.14.1 Stage 5 public Streamlit beta"
 git remote add origin <YOUR-GITHUB-REPOSITORY-URL>
 git push -u origin main
 ```

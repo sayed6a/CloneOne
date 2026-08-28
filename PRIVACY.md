@@ -2,7 +2,7 @@
 
 Last reviewed: 28 August 2026
 
-This draft describes CloneOne 2.14.0 as configured for Streamlit Community
+This draft describes CloneOne 2.14.1 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact

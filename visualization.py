@@ -1,5 +1,9 @@
 from __future__ import annotations
-import math,html
+
+import html
+import math
+import re
+
 from construct_review_tools import feature_label
 
 COLORS={"backbone":"#8B95A1","insert":"#2F80ED","restriction":"#EB5757","junction":"#9B51E0","feature":"#27AE60","variant":"#D35400"}
@@ -33,6 +37,13 @@ def _feature_parts(f,length):
     return out
 
 
+def _feature_color(f):
+    explicit=str(f.get("color") or "")
+    if re.fullmatch(r"#[0-9A-Fa-f]{6}",explicit):
+        return explicit.upper()
+    return FEATURE_COLORS.get(_feature_category(f),FEATURE_COLORS["other"])
+
+
 def plasmid_svg(length,insert_start=None,insert_end=None,features=None,size=520,title="Construct"):
     """Read-only SnapGene-inspired circular feature map with directional feature arrows."""
     if length<=0:return "<div>No sequence</div>"
@@ -61,7 +72,7 @@ def plasmid_svg(length,insert_start=None,insert_end=None,features=None,size=520,
     # largest first gives small features a chance to sit visibly above them
     fs.sort(key=lambda f:-(int(f.get("end",0))-int(f.get("start",0))))
     for idx,f in enumerate(fs):
-        cat=_feature_category(f);color=FEATURE_COLORS.get(cat,FEATURE_COLORS["other"]);strand=int(f.get("strand",0) or 0)
+        color=_feature_color(f);strand=int(f.get("strand",0) or 0)
         rad=r + (idx%3-1)*13
         parts=_feature_parts(f,length)
         for pi,(s,e,pstrand) in enumerate(parts):
@@ -103,7 +114,7 @@ def linear_map_svg(length,insert_start=None,insert_end=None,variant_positions=No
 
     rendered=[]
     for i,f in enumerate(fs):
-        cat=_feature_category(f);color=FEATURE_COLORS.get(cat,FEATURE_COLORS["other"]);strand=int(f.get("strand",0) or 0)
+        color=_feature_color(f);strand=int(f.get("strand",0) or 0)
         parts=_feature_parts(f,length)
         for s,e,pstrand in parts:
             st=pstrand or strand; xs=x0+s*scale;xe=x0+e*scale

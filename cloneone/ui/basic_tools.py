@@ -10,6 +10,8 @@ from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.ui.complement_reverse import render_complement_reverse_tool
 from cloneone.ui.orf_finder import render_orf_finder_tool
+from cloneone.ui.plasmid_mapper import render_plasmid_mapper_tool
+from cloneone.ui.restriction_mapper import render_restriction_mapper_tool
 from cloneone.ui.translate import render_translate_tool
 
 PROJECT_DIRECTORY = "Project Directory"
@@ -28,7 +30,15 @@ BASIC_TOOL_GROUPS = (
     ("Database", ("Biological Parts Database",)),
 )
 BASIC_TOOL_ITEMS = tuple(item for _, items in BASIC_TOOL_GROUPS for item in items)
-IMPLEMENTED_TOOLS = frozenset({"ORF Finder", "Translate", "Complement and Reverse"})
+IMPLEMENTED_TOOLS = frozenset(
+    {
+        "ORF Finder",
+        "Translate",
+        "Complement and Reverse",
+        "Restriction Mapper",
+        "Plasmid Mapper",
+    }
+)
 
 TOOL_STAGE = {
     "ORF Finder": "Stage 4",
@@ -148,6 +158,12 @@ def render_basic_tools_workspace() -> None:
         return
     if active == "Translate":
         render_translate_tool()
+        return
+    if active == "Restriction Mapper":
+        render_restriction_mapper_tool()
+        return
+    if active == "Plasmid Mapper":
+        render_plasmid_mapper_tool()
         return
 
     st.subheader(active)

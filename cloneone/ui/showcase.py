@@ -252,7 +252,7 @@ def _render_tutorial() -> None:
         "5. Download any result you want to keep before resetting or closing the app."
     )
     st.info(
-        "CloneOne 2.14.0 does not provide project directories or permanent storage. "
+        f"CloneOne {__version__} does not provide project directories or permanent storage. "
         "Resetting a tool clears its inputs and results."
     )
     st.caption("Installation instructions and release files are kept in Resources → Downloads.")

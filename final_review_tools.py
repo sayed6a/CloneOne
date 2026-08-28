@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 from pathlib import Path
 from typing import Iterable
 
@@ -222,6 +223,9 @@ PALETTE = [
 
 
 def feature_color(feature: dict) -> str:
+    explicit=str(feature.get("color") or "")
+    if re.fullmatch(r"#[0-9A-Fa-f]{6}",explicit):
+        return explicit.upper()
     token = f"{feature.get('type','')}|{feature.get('label','')}"
     return PALETTE[sum(ord(c) for c in token) % len(PALETTE)]
 

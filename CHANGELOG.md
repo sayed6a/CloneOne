@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.14.1
+
+### Stage 5 restriction and plasmid mapping
+
+- Activated Restriction Mapper with searchable commercial enzymes, popular and
+  manual sets, cutter/end filters, explicit site and cut-boundary coordinates,
+  linear/circular maps and evidence-labelled REBASE/Biopython provenance.
+- Added deterministic single/multiple in-silico digestion with physical fragment
+  sequences, terminal-end metadata, circular-origin logic, exact reconstruction
+  and total-length conservation checks.
+- Added restriction tables and digest downloads in CSV, FASTA, JSON and SVG.
+- Activated Plasmid Mapper with circular/linear maps, explicit metadata-presence
+  reporting, editable names/categories/colours/coordinates/directions and manual
+  feature creation.
+- Preserved reverse-strand and compound/circular-origin feature parts, qualifiers,
+  topology, description and cross-references in annotated GenBank round trips.
+- Added SVG, annotated GenBank, feature-table CSV, report JSON and 300/600 dpi PNG
+  exports with explicit source-annotation versus direct-calculation evidence.
+- Kept the no-login, ad-free, memory/session-only Streamlit deployment model,
+  disabled Project Directory and all 2.14.0 upload/privacy limits unchanged.
+
 ## 2.14.0
 
 ### Public Streamlit deployment
