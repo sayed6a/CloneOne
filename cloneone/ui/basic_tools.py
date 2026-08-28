@@ -10,7 +10,9 @@ from cloneone import __version__
 from cloneone.auth import development_auth_bypass
 from cloneone.ui.auth_ui import current_user_label
 from cloneone.ui.complement_reverse import render_complement_reverse_tool
+from cloneone.ui.orf_finder import render_orf_finder_tool
 from cloneone.ui.project_directory import active_project_name, render_project_directory
+from cloneone.ui.translate import render_translate_tool
 
 PROJECT_DIRECTORY = "Project Directory"
 BASIC_TOOL_GROUPS = (
@@ -124,6 +126,12 @@ def render_basic_tools_workspace() -> None:
         return
     if active == "Complement and Reverse":
         render_complement_reverse_tool()
+        return
+    if active == "ORF Finder":
+        render_orf_finder_tool()
+        return
+    if active == "Translate":
+        render_translate_tool()
         return
 
     st.subheader(active)

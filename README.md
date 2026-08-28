@@ -1,6 +1,6 @@
-# CloneOne 2.13.8
+# CloneOne 2.13.9
 
-CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.8 activates the first low-risk Basic Tool: deterministic IUPAC complement, reverse and reverse-complement operations with shared sequence input, provenance, downloads, project saving and typed handoffs. The public showcase, login gate, Project Directory and existing Cloning Tools remain intact.
+CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.9 activates ORF Finder and Translate on one shared six-frame analysis engine, adds codon-aligned inspection and method-labelled protein properties, and retains the Stage 3 IUPAC sequence operations. The public showcase, login gate, Project Directory and existing Cloning Tools remain intact.
 
 ## Highlights
 
@@ -12,7 +12,12 @@ CloneOne is a molecular sequence design, expression, cloning and verification wo
 - Public Home, Tools, Resources and Support showcase navigation.
 - Home Overview/About and explicit Basic Tools/Cloning Tools workspace choices.
 - One consolidated Project Directory with editable creation workspace and read-only saved paths.
-- Unified Basic Tools sidebar with active Complement and Reverse plus disabled placeholders for later validated stages.
+- Unified Basic Tools sidebar with active ORF Finder, Translate and Complement and Reverse tools plus disabled placeholders for later validated stages.
+- Shared +1, +2, +3, −1, −2 and −3 ORF analysis with explicit complete/partial status, genetic-code and start-codon controls, ranked candidates and exact coordinate contracts.
+- Metadata-only Auto sequence classification with explicit Prokaryotic, Eukaryotic and Viral/phage choices when metadata is insufficient.
+- Evidence-labelled annotated, promoter/initiation-context and terminator findings that distinguish source annotations, predictions and motif-only matches.
+- Translate hand-offs that reuse the exact ORF result, with codon-aligned tables, ambiguity handling, protein FASTA/report exports and explicit project saving.
+- ProtParam-style molecular weight, pI, composition, atomic formula, extinction, N-end half-life context, instability, aliphatic-index and GRAVY estimates with assumptions and limitations.
 - Cross-platform CLI and environment diagnostics.
 - Python 3.11–3.13 support; Python 3.12 recommended for development.
 - Automated tests/builds prepared for Windows, macOS and Linux.
@@ -124,7 +129,7 @@ Source code, tests, documentation and small example sequences belong in Git. Loc
 
 ## Scientific status
 
-CloneOne 2.13.8 is still a research/development tool. Complement and Reverse is the only active Basic Tool in Stage 3; the remaining Basic Tools entries are intentionally disabled until their own validation stages. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
+CloneOne 2.13.9 is still a research/development tool. ORF boundaries and translations are deterministic sequence calculations, while ORF ranking and regulatory-context findings are labelled predictions or motif matches and do not confirm gene expression. Protein properties are sequence-derived estimates, not experimental measurements. Basic Tools scheduled after Stage 4 remain disabled until their own validation stages. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
 
 ## Licensing note
 

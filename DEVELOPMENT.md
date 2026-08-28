@@ -4,7 +4,7 @@ CloneOne is designed to use the same repository on macOS, Windows and Linux. Pyt
 
 ## Authentication during development
 
-CloneOne 2.13.8 keeps the public showcase available before login and requires authentication before project-directory or scientific-tool access. Configure a real OpenID Connect provider from `.streamlit/secrets.toml.example` when testing authentication. Never commit `.streamlit/secrets.toml`.
+CloneOne 2.13.9 keeps the public showcase available before login and requires authentication before project-directory or scientific-tool access. Configure a real OpenID Connect provider from `.streamlit/secrets.toml.example` when testing authentication. Never commit `.streamlit/secrets.toml`.
 
 For local interface development only, start CloneOne with the explicit development bypass.
 

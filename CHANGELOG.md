@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.13.9
+
+### Stage 4 ORF Finder and Translate
+
+- Activated ORF Finder and Translate on one shared, Streamlit-independent six-frame ORF engine.
+- Added +1, +2, +3, −1, −2 and −3 candidate enumeration with complete/partial status, reverse-coordinate mapping, alternative starts, ambiguity handling and selectable NCBI genetic codes.
+- Added metadata-only Auto classification plus explicit Prokaryotic, Eukaryotic and Viral/phage choices.
+- Added ranked candidates, annotation overlap, evidence-labelled regulatory context, sequence highlighting, manual selection, full-frame inspection and CSV/JSON/FASTA exports.
+- Added a typed ORF Finder-to-Translate hand-off that preserves the source document, candidate identity and 0-based half-open coordinates without reranking.
+- Added codon-aligned translation with upstream/start/CDS/stop/downstream regions and unresolved ambiguous codons represented as `X`.
+- Added method-labelled protein length, molecular weight, theoretical pI, amino-acid and atomic composition, extinction coefficients, N-end half-life context, instability index, aliphatic index and GRAVY.
+- Added explicit DNA/protein project saving with lazy Untitled creation only when the user presses Save.
+- Added exact-boundary synthetic benchmark, cross-tool parity, scientific edge-case and Streamlit hand-off tests.
+- Preserved the public showcase, OIDC gate, Project Directory, Stage 3 sequence operations and existing Cloning Tools engines.
+
 ## 2.13.8
 
 ### Stage 3 low-risk shared sequence tools
