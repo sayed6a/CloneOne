@@ -16,8 +16,6 @@ def test_final_review_shows_preserved_source_record_metadata_and_feature_locatio
     assert '→ sense' in source
 
 
-def test_project_directory_has_create_but_no_rename_control():
+def test_project_directory_ui_is_not_shipped_in_public_beta():
     root=Path(__file__).resolve().parents[1]
-    project=(root/"cloneone"/"ui"/"project_directory.py").read_text()
-    assert 'Create project directory' in project
-    assert 'Rename project' not in project
+    assert not (root/"cloneone"/"ui"/"project_directory.py").exists()

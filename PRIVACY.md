@@ -1,0 +1,69 @@
+# CloneOne public beta privacy information
+
+Last reviewed: 28 August 2026
+
+This draft describes CloneOne 2.14.0 as configured for Streamlit Community
+Cloud. It requires final review and the operator address before public launch.
+
+## Operator and contact
+
+- Intended operator: Hira Ahmad
+- Website: cloneone.de
+- Support/privacy contact: support@cloneone.de
+- Legally serviceable address: **TO BE CONFIRMED BEFORE PUBLICATION**
+
+## Data CloneOne asks users to provide
+
+CloneOne has no account, login, billing or advertising system. The application
+does not ask for a name, email address, billing address or password. Users may
+paste or upload biological sequence files to an analysis tool.
+
+## Processing and storage
+
+Sequence inputs and calculated results are processed within the current
+Streamlit session. The public interface does not intentionally save them to
+persistent project storage, a database, a shared application cache or an
+application log. Download controls transfer a result to the user's browser only
+after the user chooses the download.
+
+Tool reset, **Clear all session data**, switching out of an isolated Basic Tool
+and returning to the showcase remove CloneOne's references to corresponding
+session values. Closing or disconnecting the browser ends the connection;
+server-side cleanup follows Streamlit's configured disconnected-session expiry.
+These controls do not constitute a guarantee of cryptographic erasure from
+physical memory.
+
+## Hosting and technical data
+
+The public application is intended to run on Streamlit Community Cloud. The
+hosting platform may process connection, security, diagnostic and usage data
+under its own terms and privacy policies. Community Cloud currently hosts apps
+in the United States. CloneOne adds no analytics, advertising trackers or
+marketing cookies of its own in this release.
+
+## Data users must not submit
+
+Do not submit identifiable human genetic information, patient information,
+clinical records, regulated health data, confidential research data, trade
+secrets, proprietary sequences or material you are not authorized to process.
+
+## File limits
+
+- Plasmid/vector: 1 MB per file
+- Gene of interest/insert: 1 MB per file
+- Genome: 25 MB per file
+- Total uploaded files: 30 MB per browser session
+
+Compressed archives are not accepted in the initial public beta.
+
+## Support email
+
+Email sent to `support@cloneone.de` is outside the sequence-analysis session and
+will be handled by the email provider used for that domain. Users must not attach
+sequence data, credentials, patient data or confidential project files to a
+support message.
+
+## Changes
+
+Material changes to data handling should be reflected in this notice before the
+changed application is deployed.

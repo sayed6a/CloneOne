@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
+from cloneone.deployment import clear_keys
 from cloneone.services.orf_analysis import OrfSelectionHandoff, analyze_orfs
 from cloneone.services.protein_analysis import HALF_LIFE_CONTEXTS
 from cloneone.services.translation import translation_from_orf_analysis
@@ -19,10 +20,14 @@ from cloneone.ui.orf_common import (
     render_candidate_table,
     render_orf_settings,
     render_six_frames,
-    save_candidate_sequence,
 )
 from cloneone.ui.orf_finder import ORF_HANDOFF_KEY
-from cloneone.ui.sequence_input import render_shared_sequence_input, set_shared_input
+from cloneone.ui.sequence_input import (
+    INPUT_DOCS_KEY,
+    INPUT_SOURCE_KEY,
+    render_shared_sequence_input,
+    set_shared_input,
+)
 
 RESULT_KEY = "translate_result_v2139"
 ANALYSIS_KEY = "translate_orf_analysis_v2139"
@@ -30,21 +35,39 @@ INPUT_KEY = "translate_input_v2139"
 NOTICE_KEY = "translate_notice_v2139"
 
 
+def _reset_tool() -> None:
+    clear_keys(
+        st.session_state,
+        prefixes=("translate_", "orf_selection_"),
+        exact=(
+            INPUT_DOCS_KEY,
+            INPUT_SOURCE_KEY,
+            RESULT_KEY,
+            ANALYSIS_KEY,
+            INPUT_KEY,
+            NOTICE_KEY,
+            ORF_HANDOFF_KEY,
+        ),
+    )
+
+
 def _property_rows(properties: dict) -> list[dict]:
     atomic = properties.get("atomic_composition") or {}
-    display = lambda value: "Not assessable" if value is None else str(value)
-    return [
-        {"Property": "Protein length", "Value": display(properties.get("protein_length_aa")), "Unit/note": "aa"},
-        {"Property": "Molecular weight", "Value": display(properties.get("molecular_weight_kda")), "Unit/note": "kDa; average isotopic masses"},
-        {"Property": "Theoretical pI", "Value": display(properties.get("theoretical_pi")), "Unit/note": "Sequence-derived"},
-        {"Property": "Atomic formula", "Value": display(atomic.get("formula")), "Unit/note": "Unmodified polypeptide"},
-        {"Property": "Extinction coefficient — reduced", "Value": display(properties.get("extinction_coefficient_reduced_molar")), "Unit/note": "M⁻¹ cm⁻¹ at 280 nm"},
-        {"Property": "Extinction coefficient — disulfides", "Value": display(properties.get("extinction_coefficient_disulfide_molar")), "Unit/note": "M⁻¹ cm⁻¹ at 280 nm"},
-        {"Property": "Estimated half-life", "Value": display(properties.get("estimated_half_life")), "Unit/note": properties.get("half_life_context")},
-        {"Property": "Instability index", "Value": display(properties.get("instability_index")), "Unit/note": properties.get("instability_interpretation")},
-        {"Property": "Aliphatic index", "Value": display(properties.get("aliphatic_index")), "Unit/note": "Ikai composition formula"},
-        {"Property": "GRAVY", "Value": display(properties.get("gravy")), "Unit/note": "Kyte–Doolittle average"},
+    rows = [
+        {"Property": "Protein length", "Value": properties.get("protein_length_aa"), "Unit/note": "aa"},
+        {"Property": "Molecular weight", "Value": properties.get("molecular_weight_kda"), "Unit/note": "kDa; average isotopic masses"},
+        {"Property": "Theoretical pI", "Value": properties.get("theoretical_pi"), "Unit/note": "Sequence-derived"},
+        {"Property": "Atomic formula", "Value": atomic.get("formula"), "Unit/note": "Unmodified polypeptide"},
+        {"Property": "Extinction coefficient — reduced", "Value": properties.get("extinction_coefficient_reduced_molar"), "Unit/note": "M⁻¹ cm⁻¹ at 280 nm"},
+        {"Property": "Extinction coefficient — disulfides", "Value": properties.get("extinction_coefficient_disulfide_molar"), "Unit/note": "M⁻¹ cm⁻¹ at 280 nm"},
+        {"Property": "Estimated half-life", "Value": properties.get("estimated_half_life"), "Unit/note": properties.get("half_life_context")},
+        {"Property": "Instability index", "Value": properties.get("instability_index"), "Unit/note": properties.get("instability_interpretation")},
+        {"Property": "Aliphatic index", "Value": properties.get("aliphatic_index"), "Unit/note": "Ikai composition formula"},
+        {"Property": "GRAVY", "Value": properties.get("gravy"), "Unit/note": "Kyte–Doolittle average"},
     ]
+    for row in rows:
+        row["Value"] = "" if row["Value"] is None else str(row["Value"])
+    return rows
 
 
 def _render_codon_blocks(rows: list[dict]) -> None:
@@ -99,21 +122,16 @@ def _consume_handoff() -> None:
     )
 
 
-def _save_protein(document: SequenceDocument, candidate: dict) -> None:
-    project, filename = save_candidate_sequence(
-        document,
-        candidate,
-        molecule_type=MoleculeType.PROTEIN,
-    )
-    st.session_state[NOTICE_KEY] = (
-        "success",
-        f"Saved translated protein to project '{project}' as {filename}.",
-    )
-
-
 def render_translate_tool() -> None:
     _consume_handoff()
-    st.subheader("Translate")
+    title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
+    title.subheader("Translate")
+    reset.button(
+        "Reset tool",
+        width="stretch",
+        key="reset_translate_v2140",
+        on_click=_reset_tool,
+    )
     st.write(
         "Run the same shared six-frame ORF analysis used by ORF Finder, select a candidate, "
         "inspect every codon in its frame and calculate method-labelled protein properties."
@@ -257,7 +275,7 @@ def render_translate_tool() -> None:
         for limitation in properties.get("limitations", []):
             st.markdown(f"- {limitation}")
 
-    st.markdown("### 7. Download and save")
+    st.markdown("### 7. Downloads")
     export_columns = st.columns(4)
     export_columns[0].download_button(
         "Protein FASTA",
@@ -291,21 +309,13 @@ def render_translate_tool() -> None:
         width="stretch",
         key="translate_properties_csv_v2139",
     )
-    action_columns = st.columns(2)
-    action_columns[0].download_button(
+    st.download_button(
         "Codon alignment CSV",
         data=pd.DataFrame(rows).to_csv(index=False),
         file_name=f"{result_input.name}_{candidate['frame']}_codon_alignment.csv",
         mime="text/csv",
         width="stretch",
         key="translate_codon_csv_v2139",
-    )
-    action_columns[1].button(
-        "Save protein to project",
-        width="stretch",
-        key="translate_save_protein_v2139",
-        on_click=_save_protein,
-        args=(result_input, candidate),
     )
     render_six_frames(analysis, key_prefix="translate_v2139")
 

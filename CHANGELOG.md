@@ -1,19 +1,29 @@
 # Changelog
 
-## 2.13.9
+## 2.14.0
 
-### Stage 4 ORF Finder and Translate
+### Public Streamlit deployment
 
-- Activated ORF Finder and Translate on one shared, Streamlit-independent six-frame ORF engine.
-- Added +1, +2, +3, −1, −2 and −3 candidate enumeration with complete/partial status, reverse-coordinate mapping, alternative starts, ambiguity handling and selectable NCBI genetic codes.
-- Added metadata-only Auto classification plus explicit Prokaryotic, Eukaryotic and Viral/phage choices.
-- Added ranked candidates, annotation overlap, evidence-labelled regulatory context, sequence highlighting, manual selection, full-frame inspection and CSV/JSON/FASTA exports.
-- Added a typed ORF Finder-to-Translate hand-off that preserves the source document, candidate identity and 0-based half-open coordinates without reranking.
-- Added codon-aligned translation with upstream/start/CDS/stop/downstream regions and unresolved ambiguous codons represented as `X`.
-- Added method-labelled protein length, molecular weight, theoretical pI, amino-acid and atomic composition, extinction coefficients, N-end half-life context, instability index, aliphatic index and GRAVY.
-- Added explicit DNA/protein project saving with lazy Untitled creation only when the user presses Save.
-- Added exact-boundary synthetic benchmark, cross-tool parity, scientific edge-case and Streamlit hand-off tests.
-- Preserved the public showcase, OIDC gate, Project Directory, Stage 3 sequence operations and existing Cloning Tools engines.
+- Removed the login/account gate and authentication dependency; all currently
+  validated tools now open directly.
+- Removed the OIDC secrets template and all public-interface password, billing,
+  pricing, subscription and advertising surfaces.
+- Disabled Project Directory, project-file selection and project saving in the
+  public interface.
+- Added memory-only session lifecycle controls, tool reset, full-session clear,
+  return-to-showcase cleanup and a short disconnected-session expiry.
+- Enforced 1 MB plasmid/vector, 1 MB GOI/insert, 25 MB genome and 30 MB total
+  session upload limits before scientific parsing.
+- Routed every Streamlit upload through one validated upload wrapper and retained
+  only filename/category/size metadata for cumulative-limit accounting.
+- Added public Privacy, Terms, Impressum and scientific-disclaimer pages.
+- Identified Hira Ahmad as intended operator and retained an explicit launch
+  warning until a legally serviceable operator address is confirmed.
+- Added Streamlit Community Cloud hardening configuration, deployment checklist,
+  security policy and public-data restrictions.
+- Activated the Stage 4 ORF Finder and Translate routes while preserving their
+  verified shared scientific engine and Stage 3 functionality.
+- Updated release metadata from the unfinished 2.13.8 Stage 4 source to 2.14.0.
 
 ## 2.13.8
 

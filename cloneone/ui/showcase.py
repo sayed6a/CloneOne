@@ -8,8 +8,9 @@ import streamlit as st
 
 from branding import cloneone_logo_svg
 from cloneone import __version__
+from cloneone.deployment import clear_all_session_data
 from cloneone.distribution import configured_downloads
-from cloneone.ui.auth_ui import auth_is_configured, is_authenticated, start_login
+from cloneone.legal import OPERATOR_ADDRESS, OPERATOR_NAME, SUPPORT_EMAIL
 
 TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")
 
@@ -19,6 +20,7 @@ def _set_state(key: str, value: str) -> None:
 
 
 def _open_surface(surface: str) -> None:
+    clear_all_session_data(st.session_state, preserve_navigation=False)
     st.session_state["cloneone_surface_v2137"] = surface
 
 
@@ -47,7 +49,7 @@ def _showcase_css() -> None:
             background: #0065bd !important;
             border-color: #0065bd !important;
         }
-        [class*="st-key-showcase_auth_"] button {
+        [class*="st-key-showcase_launch_"] button {
             color: #0065bd !important;
             background: transparent !important;
             border: 1.5px solid #0065bd !important;
@@ -55,7 +57,7 @@ def _showcase_css() -> None:
             min-height: 2.65rem;
             font-weight: 650;
         }
-        [class*="st-key-showcase_auth_"] button:hover {
+        [class*="st-key-showcase_launch_"] button:hover {
             color: #ffffff !important;
             background: #0065bd !important;
         }
@@ -74,7 +76,7 @@ def _render_header() -> str:
         active = "Home"
         st.session_state["showcase_top_nav_v2137"] = active
 
-    brand_col, nav_col, auth_col = st.columns(
+    brand_col, nav_col, launch_col = st.columns(
         [1.35, 4.25, 1.65],
         gap="medium",
         vertical_alignment="center",
@@ -88,37 +90,20 @@ def _render_header() -> str:
             nav_columns[index].button(
                 label,
                 type="primary" if active == label else "secondary",
-                use_container_width=True,
+                width="stretch",
                 key=f"showcase_top_{label.lower()}_v2137",
                 on_click=_set_state,
                 args=("showcase_top_nav_v2137", label),
             )
-    with auth_col:
-        if is_authenticated():
-            st.button(
-                "Open Cloning Tools",
-                use_container_width=True,
-                key="showcase_auth_open_v2137",
-                on_click=_open_surface,
-                args=("cloning",),
-            )
-        else:
-            login_col, signup_col = st.columns(2, gap="small")
-            login_col.button(
-                "Log in",
-                use_container_width=True,
-                disabled=not auth_is_configured(),
-                key="showcase_auth_login_v2137",
-                on_click=start_login,
-            )
-            signup_col.button(
-                "Sign up",
-                use_container_width=True,
-                disabled=not auth_is_configured(),
-                key="showcase_auth_signup_v2137",
-                on_click=start_login,
-                help="Account creation is handled by the configured identity provider.",
-            )
+    with launch_col:
+        st.button(
+            "Open Basic Tools",
+            width="stretch",
+            key="showcase_launch_basic_v2140",
+            on_click=_open_surface,
+            args=("basic",),
+            help="No account is required. Inputs remain in the current browser session only.",
+        )
     st.divider()
     return st.session_state.get("showcase_top_nav_v2137", active)
 
@@ -133,7 +118,7 @@ def _section_nav(items: tuple[tuple[str, str], ...], *, key: str, default: str) 
         columns[index].button(
             label,
             type="primary" if active == identifier else "secondary",
-            use_container_width=True,
+            width="stretch",
             key=f"{key}_{identifier}_button_v2137",
             on_click=_set_state,
             args=(key, identifier),
@@ -191,7 +176,7 @@ def _render_about() -> None:
         "- Restriction cloning, Gibson Assembly, Golden Gate and homology/recombination workflows.\n"
         "- Annotated final-vector review with strand-aware plasmid maps.\n"
         "- Primer planning and expected-versus-sequenced vector confirmation.\n"
-        "- Local project storage for selected outputs.\n"
+        "- Memory-only input processing with explicit result downloads.\n"
         "- Optional, manually configured AI-review request previews."
     )
     st.markdown("### Scientific reliability")
@@ -227,13 +212,12 @@ def _workspace_card(title: str, description: str, surface: str, button_label: st
         st.button(
             button_label,
             type="primary",
-            use_container_width=True,
+            width="stretch",
             key=f"showcase_open_{surface}_v2137",
             on_click=_open_surface,
             args=(surface,),
         )
-        if not is_authenticated():
-            st.caption("Free use — login required before opening project directories or tools.")
+        st.caption("Free, advertising-free and open without login. Inputs are not saved by CloneOne.")
 
 
 def _render_tools() -> None:
@@ -259,31 +243,19 @@ def _render_tools() -> None:
 
 
 def _render_tutorial() -> None:
-    tutorial_main, tutorial_side = st.columns([3.7, 1.15], gap="large")
-    with tutorial_main:
-        st.markdown("## Tutorial")
-        st.markdown(
-            "1. Explore CloneOne from the public showcase.\n"
-            "2. Log in and choose Basic Tools or Cloning Tools.\n"
-            "3. Create or explicitly select a project directory.\n"
-            "4. Open the required scientific tool.\n"
-            "5. Review, export or save results to the active project."
-        )
-        st.info("Installation instructions and release files are kept in Resources → Downloads.")
-    with tutorial_side:
-        with st.container(border=True):
-            st.markdown("### Google Ads")
-            st.caption("Reserved advertisement space")
-            st.write("This right-column area does not overlap tutorial text or navigation.")
-        with st.container(border=True):
-            st.markdown("### Newsletter & blog")
-            st.caption("Release notes, tutorials and research-oriented workflow articles.")
-            st.text_input(
-                "Newsletter email",
-                placeholder="Newsletter signup coming soon",
-                disabled=True,
-                key="showcase_newsletter_v2137",
-            )
+    st.markdown("## Tutorial")
+    st.markdown(
+        "1. Choose Basic Tools or Cloning Tools.\n"
+        "2. Paste a sequence or upload an accepted file.\n"
+        "3. Select the scientific settings manually.\n"
+        "4. Run the calculation and review its evidence and limitations.\n"
+        "5. Download any result you want to keep before resetting or closing the app."
+    )
+    st.info(
+        "CloneOne 2.14.0 does not provide project directories or permanent storage. "
+        "Resetting a tool clears its inputs and results."
+    )
+    st.caption("Installation instructions and release files are kept in Resources → Downloads.")
 
 
 def _render_install_guide() -> None:
@@ -325,7 +297,7 @@ def _render_downloads() -> None:
                 "Open download",
                 str(item["url"]),
                 disabled=not bool(item["available"]),
-                use_container_width=True,
+                width="stretch",
                 icon=":material/download:",
             )
             if not item["available"]:
@@ -347,13 +319,10 @@ def _render_resources() -> None:
 def _render_contact() -> None:
     st.markdown("## Contact & Support")
     support_url = str(os.getenv("CLONEONE_SUPPORT_URL", "") or "").strip()
-    support_email = str(os.getenv("CLONEONE_SUPPORT_EMAIL", "") or "").strip()
+    support_email = str(os.getenv("CLONEONE_SUPPORT_EMAIL", SUPPORT_EMAIL) or SUPPORT_EMAIL).strip()
     if support_url.startswith(("https://", "http://")):
         st.link_button("Open official support", support_url, icon=":material/support_agent:")
-    if support_email:
-        st.write(f"Support email: {support_email}")
-    if not support_url and not support_email:
-        st.info("The official online contact channel has not been published yet.")
+    st.markdown(f"Email: [{support_email}](mailto:{support_email})")
     st.caption(
         "Do not include passwords, API keys, unpublished sequences or confidential project files in "
         "a support request."
@@ -361,25 +330,109 @@ def _render_contact() -> None:
 
 
 def _render_faq() -> None:
-    st.markdown("## FAQ & Comments")
+    st.markdown("## FAQ")
     with st.expander("Do I have to use the tools in order?", expanded=True):
         st.write("No. Each scientific tool remains independently usable.")
-    with st.expander("Why is no project selected when CloneOne starts?"):
-        st.write("CloneOne requires the user to create or select a project explicitly.")
+    with st.expander("Where is Project Directory?"):
+        st.write(
+            "Project Directory is disabled in the public beta. CloneOne does not save uploaded "
+            "files or calculated results; download anything you want to keep."
+        )
     with st.expander("Where are the installation instructions?"):
         st.write("Open Resources → Downloads → How to install.")
-    with st.expander("Does CloneOne store my password?"):
-        st.write("No. Login and account security are handled by the configured identity provider.")
+    with st.expander("Do I need an account?"):
+        st.write("No. The public beta has no login, user account, payment or advertising system.")
+    with st.expander("What are the upload limits?"):
+        st.write(
+            "Gene/insert and plasmid/vector files are limited to 1 MB each; genome files are "
+            "limited to 25 MB; all uploaded files together are limited to 30 MB per session."
+        )
+
+
+def _render_impressum() -> None:
+    st.markdown("## Legal notice / Impressum")
+    st.write(f"Operator: **{OPERATOR_NAME}**")
+    if OPERATOR_ADDRESS:
+        st.write(OPERATOR_ADDRESS)
+    else:
+        st.warning(
+            "The legally serviceable operator address must be confirmed and added before this "
+            "application is made public."
+        )
+    st.markdown(f"Email: [{SUPPORT_EMAIL}](mailto:{SUPPORT_EMAIL})")
+
+
+def _render_privacy() -> None:
+    st.markdown("## Privacy information")
+    st.markdown(
+        "- CloneOne provides no user accounts, advertising, payments or operator-added analytics.\n"
+        "- Uploaded files and pasted sequences are processed in the current Streamlit session.\n"
+        "- CloneOne does not intentionally write user sequences or results to persistent storage.\n"
+        "- Tool reset and Clear all session data remove the application's references to those values.\n"
+        "- Streamlit Community Cloud currently hosts the application in the United States and may "
+        "process technical connection information under its own policies.\n"
+        "- Do not upload identifiable human genetic, patient, clinical, confidential or proprietary data."
+    )
+    st.caption(
+        "Closing the browser disconnects the session. Server-side cleanup occurs after the configured "
+        "disconnected-session expiry and is not a cryptographic erasure guarantee for physical memory."
+    )
+
+
+def _render_terms() -> None:
+    st.markdown("## Terms of use")
+    st.markdown(
+        "- CloneOne is a free research beta.\n"
+        "- Users must have the right to process every submitted sequence.\n"
+        "- The service must not be used for clinical diagnosis, patient management or regulated decisions.\n"
+        "- Users are responsible for reviewing calculations and validating experimental designs.\n"
+        "- Availability is not guaranteed; inactive Community Cloud apps may sleep and sessions may end."
+    )
+
+
+def _render_scientific_disclaimer() -> None:
+    st.markdown("## Scientific disclaimer")
+    st.write(
+        "Exact sequence transformations are deterministic for the supplied input. ORF ranking, motif "
+        "matches, primer designs, cloning plans and protein-property calculations remain in-silico "
+        "results with method-specific assumptions. They do not establish biological function, expression, "
+        "safety, efficacy or experimental success."
+    )
+
+
+def _render_legal() -> None:
+    section = _section_nav(
+        (
+            ("impressum", "Impressum"),
+            ("privacy", "Privacy"),
+            ("terms", "Terms"),
+            ("science", "Scientific disclaimer"),
+        ),
+        key="showcase_legal_section_v2140",
+        default="impressum",
+    )
+    {
+        "impressum": _render_impressum,
+        "privacy": _render_privacy,
+        "terms": _render_terms,
+        "science": _render_scientific_disclaimer,
+    }[section]()
 
 
 def _render_support() -> None:
     section = _section_nav(
-        (("contact", "Contact & Support"), ("faq", "FAQ & Comments")),
+        (
+            ("contact", "Contact & Support"),
+            ("faq", "FAQ"),
+            ("legal", "Legal & Privacy"),
+        ),
         key="showcase_support_section_v2137",
         default="contact",
     )
     if section == "faq":
         _render_faq()
+    elif section == "legal":
+        _render_legal()
     else:
         _render_contact()
 

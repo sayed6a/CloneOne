@@ -35,4 +35,4 @@ def test_clone_inputs_keep_one_sequence_field_and_optional_file_actions():
     assert 'st.markdown("### Plasmid / Vector")' in source
     assert 'st.markdown("### Insert / GOI")' in source
     assert 'placeholder="Paste your DNA sequence here..."' in source
-    assert '"Select GOI from CloneOne project"' in source
+    assert '"Select GOI from CloneOne project"' not in source

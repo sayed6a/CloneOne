@@ -26,13 +26,13 @@ def test_stage3_activates_only_complement_reverse_in_basic_tools():
     assert source.count("render_complement_reverse_tool()") == 1
 
 
-def test_shared_sequence_component_exposes_all_three_input_sources():
+def test_shared_sequence_component_exposes_public_memory_only_sources():
     source = _read("cloneone/ui/sequence_input.py")
-    assert '("Paste sequence", "Upload file", "Active project")' in source
+    assert '("Paste sequence", "Upload file")' in source
     assert "parse_pasted_sequences" in source
     assert "parse_uploaded_sequences" in source
-    assert "parse_project_sequence" in source
-    assert "Multi-record files remain separate" in source
+    assert "parse_project_sequence" not in source
+    assert "Files are processed in memory and are not saved" in source
 
 
 def test_complement_tool_starts_manual_and_runs_selected_iupac_actions():

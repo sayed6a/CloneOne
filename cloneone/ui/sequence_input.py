@@ -5,18 +5,21 @@ from __future__ import annotations
 import streamlit as st
 
 from cloneone.core.contracts import FindingSeverity, SequenceDocument
+from cloneone.deployment import MEBIBYTE, session_upload_bytes, upload_role_limit
 from cloneone.services.sequence_io import (
     parse_pasted_sequences,
-    parse_project_sequence,
     parse_uploaded_sequences,
 )
-from cloneone.ui.project_directory import active_project_name, workspace_root
-from project_repository import list_files
+from cloneone.ui.upload_controls import limited_file_uploader
 from sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS
 
 INPUT_DOCS_KEY = "shared_sequence_documents_v2138"
 INPUT_SOURCE_KEY = "shared_sequence_source_v2138"
-SUPPORTED_SUFFIXES = frozenset(f".{item.lower()}" for item in SEQUENCE_UPLOAD_EXTENSIONS)
+INPUT_CATEGORIES = {
+    "Gene of interest / insert — 1 MB": "insert",
+    "Plasmid / vector — 1 MB": "plasmid",
+    "Genome — 25 MB": "genome",
+}
 
 
 def set_shared_input(documents: list[SequenceDocument], *, source_label: str) -> None:
@@ -31,9 +34,16 @@ def _load_documents(documents: list[SequenceDocument], source_label: str) -> Non
 
 
 def _render_source_controls(key_prefix: str) -> None:
+    category_label = st.selectbox(
+        "Input category",
+        tuple(INPUT_CATEGORIES),
+        key=f"{key_prefix}_input_category_v2140",
+        help="The selected category determines the strict per-file and pasted-input limit.",
+    )
+    role = INPUT_CATEGORIES[category_label]
     method = st.radio(
         "Sequence source",
-        ("Paste sequence", "Upload file", "Active project"),
+        ("Paste sequence", "Upload file"),
         horizontal=True,
         key=f"{key_prefix}_source_method",
     )
@@ -54,17 +64,26 @@ def _render_source_controls(key_prefix: str) -> None:
         if st.button(
             "Load pasted sequence",
             type="primary",
-            use_container_width=True,
+            width="stretch",
             key=f"{key_prefix}_load_paste",
         ):
             try:
+                pasted_size = len(str(pasted or "").encode("utf-8"))
+                role_limit = upload_role_limit(role)
+                if pasted_size > role_limit:
+                    raise ValueError(
+                        f"{category_label.split(' —', 1)[0]} input is limited to "
+                        f"{role_limit // MEBIBYTE} MB."
+                    )
                 _load_documents(parse_pasted_sequences(pasted, name=name), "Pasted sequence")
             except Exception as exc:  # noqa: BLE001 - parser errors are user-facing validation.
                 st.error(str(exc))
 
-    elif method == "Upload file":
-        uploaded = st.file_uploader(
+    else:
+        uploaded = limited_file_uploader(
             "Upload a sequence file",
+            role=role,
+            slot=f"{key_prefix}_sequence_upload_v2140",
             type=SEQUENCE_UPLOAD_EXTENSIONS,
             key=f"{key_prefix}_upload",
             help="FASTA, multi-record FASTA, GenBank/ApE, EMBL, TXT/SEQ and SnapGene .dna.",
@@ -72,7 +91,7 @@ def _render_source_controls(key_prefix: str) -> None:
         if st.button(
             "Load uploaded file",
             type="primary",
-            use_container_width=True,
+            width="stretch",
             disabled=uploaded is None,
             key=f"{key_prefix}_load_upload",
         ):
@@ -80,40 +99,11 @@ def _render_source_controls(key_prefix: str) -> None:
                 _load_documents(parse_uploaded_sequences(uploaded), "Uploaded file")
             except Exception as exc:  # noqa: BLE001 - parser errors are user-facing validation.
                 st.error(str(exc))
-
-    else:
-        project_name = active_project_name()
-        if not project_name:
-            st.info("Select an active project in Project Directory before using project input.")
-            return
-        files = [
-            path
-            for path in list_files(workspace_root(), project_name, None, fasta_only=False)
-            if path.suffix.lower() in SUPPORTED_SUFFIXES
-        ]
-        if not files:
-            st.info(f"No compatible sequence files are saved in project '{project_name}'.")
-            return
-        labels = {f"{path.name} — {path.stat().st_size:,} bytes": path for path in files}
-        selected_label = st.selectbox(
-            "Project sequence file",
-            tuple(labels),
-            key=f"{key_prefix}_project_file",
-        )
-        if st.button(
-            "Load project sequence",
-            type="primary",
-            use_container_width=True,
-            key=f"{key_prefix}_load_project",
-        ):
-            try:
-                selected_path = labels[selected_label]
-                _load_documents(
-                    parse_project_sequence(selected_path, project_name=project_name),
-                    f"Active project: {project_name}",
-                )
-            except Exception as exc:  # noqa: BLE001 - parser errors are user-facing validation.
-                st.error(str(exc))
+    used = session_upload_bytes(st.session_state)
+    st.caption(
+        f"Session upload use: {used / MEBIBYTE:.2f} of 30 MB. "
+        "Files are processed in memory and are not saved by CloneOne."
+    )
 
 
 def _render_findings(document: SequenceDocument) -> None:

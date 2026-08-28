@@ -5,6 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
+from cloneone.deployment import clear_keys
 from cloneone.services.orf_analysis import (
     OrfSettings,
     analyze_orfs,
@@ -20,15 +21,35 @@ from cloneone.ui.orf_common import (
     render_candidate_table,
     render_orf_settings,
     render_six_frames,
-    save_candidate_sequence,
 )
-from cloneone.ui.sequence_input import render_shared_sequence_input, set_shared_input
+from cloneone.ui.sequence_input import (
+    INPUT_DOCS_KEY,
+    INPUT_SOURCE_KEY,
+    render_shared_sequence_input,
+    set_shared_input,
+)
 
 RESULT_KEY = "orf_finder_result_v2139"
 INPUT_KEY = "orf_finder_input_v2139"
 SETTINGS_KEY = "orf_finder_settings_v2139"
 NOTICE_KEY = "orf_finder_notice_v2139"
 ORF_HANDOFF_KEY = "orf_selection_handoff_v2139"
+
+
+def _reset_tool() -> None:
+    clear_keys(
+        st.session_state,
+        prefixes=("orf_finder_", "orf_selection_"),
+        exact=(
+            INPUT_DOCS_KEY,
+            INPUT_SOURCE_KEY,
+            RESULT_KEY,
+            INPUT_KEY,
+            SETTINGS_KEY,
+            NOTICE_KEY,
+            ORF_HANDOFF_KEY,
+        ),
+    )
 
 
 def _send_to_translate(
@@ -53,20 +74,15 @@ def _send_to_translate(
     st.session_state["basic_tools_active_v2137"] = "Translate"
 
 
-def _save_candidate(document: SequenceDocument, candidate: dict, molecule_type: MoleculeType) -> None:
-    project, filename = save_candidate_sequence(
-        document,
-        candidate,
-        molecule_type=molecule_type,
-    )
-    st.session_state[NOTICE_KEY] = (
-        "success",
-        f"Saved {molecule_type.value} result to project '{project}' as {filename}.",
-    )
-
-
 def render_orf_finder_tool() -> None:
-    st.subheader("ORF Finder")
+    title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
+    title.subheader("ORF Finder")
+    reset.button(
+        "Reset tool",
+        width="stretch",
+        key="reset_orf_finder_v2140",
+        on_click=_reset_tool,
+    )
     st.write(
         "Enumerate candidate open reading frames across +1, +2, +3, −1, −2 and −3. "
         "ORF boundaries are direct calculations; ranking and regulatory context do not confirm gene expression."
@@ -135,7 +151,7 @@ def render_orf_finder_tool() -> None:
         st.code(candidate["protein_sequence"], language=None, wrap_lines=True)
     st.caption("Each sequence box includes Streamlit's native copy control.")
 
-    st.markdown("### 5. Download, save and hand-off")
+    st.markdown("### 5. Download and hand-off")
     export_columns = st.columns(4)
     export_columns[0].download_button(
         "ORF table CSV",
@@ -169,22 +185,7 @@ def render_orf_finder_tool() -> None:
         width="stretch",
         key="orf_selected_protein_v2139",
     )
-    action_columns = st.columns(3)
-    action_columns[0].button(
-        "Save selected DNA",
-        width="stretch",
-        key="orf_save_dna_v2139",
-        on_click=_save_candidate,
-        args=(result_input, candidate, MoleculeType.DNA),
-    )
-    action_columns[1].button(
-        "Save selected protein",
-        width="stretch",
-        key="orf_save_protein_v2139",
-        on_click=_save_candidate,
-        args=(result_input, candidate, MoleculeType.PROTEIN),
-    )
-    action_columns[2].button(
+    st.button(
         "Send selection to Translate",
         type="primary",
         width="stretch",

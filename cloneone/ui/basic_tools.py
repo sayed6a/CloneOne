@@ -7,11 +7,9 @@ import hashlib
 import streamlit as st
 
 from cloneone import __version__
-from cloneone.auth import development_auth_bypass
-from cloneone.ui.auth_ui import current_user_label
+from cloneone.deployment import clear_all_session_data
 from cloneone.ui.complement_reverse import render_complement_reverse_tool
 from cloneone.ui.orf_finder import render_orf_finder_tool
-from cloneone.ui.project_directory import active_project_name, render_project_directory
 from cloneone.ui.translate import render_translate_tool
 
 PROJECT_DIRECTORY = "Project Directory"
@@ -30,6 +28,7 @@ BASIC_TOOL_GROUPS = (
     ("Database", ("Biological Parts Database",)),
 )
 BASIC_TOOL_ITEMS = tuple(item for _, items in BASIC_TOOL_GROUPS for item in items)
+IMPLEMENTED_TOOLS = frozenset({"ORF Finder", "Translate", "Complement and Reverse"})
 
 TOOL_STAGE = {
     "ORF Finder": "Stage 4",
@@ -62,13 +61,23 @@ TOOL_DESCRIPTIONS = {
 }
 
 
-def _set_state(key: str, value: str) -> None:
-    st.session_state[key] = value
-
-
 def _return_to_showcase() -> None:
+    clear_all_session_data(st.session_state, preserve_navigation=False)
     st.session_state["cloneone_surface_v2137"] = "showcase"
     st.session_state["showcase_top_nav_v2137"] = "Tools"
+
+
+def _select_tool(label: str) -> None:
+    if st.session_state.get("basic_tools_active_v2137") != label:
+        clear_all_session_data(st.session_state, preserve_navigation=True)
+    st.session_state["basic_tools_active_v2137"] = label
+
+
+def _clear_session() -> None:
+    clear_all_session_data(st.session_state, preserve_navigation=True)
+    st.session_state["cloneone_session_notice_v2140"] = (
+        "All uploaded files, pasted sequences and calculated results were cleared from this session."
+    )
 
 
 def _tool_key(label: str) -> str:
@@ -76,54 +85,61 @@ def _tool_key(label: str) -> str:
 
 
 def _render_sidebar() -> str:
-    active = st.session_state.get("basic_tools_active_v2137", PROJECT_DIRECTORY)
-    if active not in BASIC_TOOL_ITEMS:
-        active = PROJECT_DIRECTORY
+    active = st.session_state.get("basic_tools_active_v2137", "ORF Finder")
+    if active not in IMPLEMENTED_TOOLS:
+        active = "ORF Finder"
         st.session_state["basic_tools_active_v2137"] = active
 
     with st.sidebar:
         st.markdown(f"## CloneOne {__version__}")
         st.caption("Basic Tools workspace")
-        st.caption(f"Signed in as {current_user_label()}")
-        st.caption(f"Active project: {active_project_name() or 'None selected'}")
-        if development_auth_bypass():
-            st.caption("Development authentication bypass is active.")
-        else:
-            st.button(
-                "Log out",
-                icon=":material/logout:",
-                use_container_width=True,
-                key="basic_tools_logout_v2137",
-                on_click=st.logout,
-            )
+        st.caption("Public research beta · no login · memory-only session")
         st.button(
             "Back to showcase",
             icon=":material/arrow_back:",
-            use_container_width=True,
+            width="stretch",
             key="basic_tools_back_v2137",
             on_click=_return_to_showcase,
+        )
+        st.button(
+            "Clear all session data",
+            icon=":material/delete_sweep:",
+            width="stretch",
+            key="basic_tools_clear_session_v2140",
+            on_click=_clear_session,
+            help="Clears pasted/uploaded sequences, calculations and download data from this browser session.",
         )
         st.divider()
 
         for heading, items in BASIC_TOOL_GROUPS:
             st.markdown(f"### {heading}")
             for label in items:
+                unavailable = label == PROJECT_DIRECTORY or label not in IMPLEMENTED_TOOLS
                 st.button(
-                    label,
+                    f"{label} — unavailable" if label == PROJECT_DIRECTORY else label,
                     type="primary" if active == label else "secondary",
-                    use_container_width=True,
+                    width="stretch",
                     key=f"basic_tool_nav_{_tool_key(label)}_v2137",
-                    on_click=_set_state,
-                    args=("basic_tools_active_v2137", label),
+                    on_click=_select_tool,
+                    args=(label,),
+                    disabled=unavailable,
+                    help=(
+                        "Project storage is disabled in the public beta."
+                        if label == PROJECT_DIRECTORY
+                        else (
+                            None if label in IMPLEMENTED_TOOLS
+                            else f"Scheduled for {TOOL_STAGE[label]} after scientific validation."
+                        )
+                    ),
                 )
     return st.session_state.get("basic_tools_active_v2137", active)
 
 
 def render_basic_tools_workspace() -> None:
+    notice = st.session_state.pop("cloneone_session_notice_v2140", None)
+    if notice:
+        st.success(notice)
     active = _render_sidebar()
-    if active == PROJECT_DIRECTORY:
-        render_project_directory()
-        return
     if active == "Complement and Reverse":
         render_complement_reverse_tool()
         return
@@ -136,18 +152,17 @@ def render_basic_tools_workspace() -> None:
 
     st.subheader(active)
     st.info(
-        f"{active} is reserved in the unified Basic Tools workspace and is scheduled for "
-        f"{TOOL_STAGE[active]}. No scientific calculation is enabled in this Stage 2 shell "
-        "for this reserved tool yet."
+        f"{active} is scheduled for {TOOL_STAGE[active]} and remains unavailable until its "
+        "scientific implementation and validation gate are complete."
     )
     with st.container(border=True):
         st.markdown("### Planned capability")
         st.write(TOOL_DESCRIPTIONS[active])
-        st.markdown("### Stage 2 status")
+        st.markdown("### Public beta status")
         st.markdown(
             "- Navigation and workspace placement are active.\n"
             "- Scientific inputs, calculations and exports are intentionally disabled.\n"
-            "- Later stages will use the shared sequence and result contracts introduced in 2.13.6."
+            "- Later stages will continue using the shared sequence and result contracts introduced in 2.13.6."
         )
     st.caption(
         "CloneOne will not present placeholder output as a scientific result. Each tool becomes active "

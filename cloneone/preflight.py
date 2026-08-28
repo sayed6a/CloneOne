@@ -13,7 +13,6 @@ RECOMMENDED = (3, 12)
 
 PACKAGE_SMOKE_TESTS = {
     "streamlit": ("streamlit", "import streamlit as st; print(st.__version__)"),
-    "authlib": ("authlib", "import authlib; print(authlib.__version__)"),
     "numpy": ("numpy", "import numpy as np; a=np.array([1,2,3]); assert int(a.sum())==6; print(np.__version__)"),
     "pandas": ("pandas", "import pandas as pd; df=pd.DataFrame({'x':[1,2]}); assert int(df['x'].sum())==3; print(pd.__version__)"),
     "biopython": ("Bio", "import Bio; from Bio.Seq import Seq; assert str(Seq('ATG').translate())=='M'; print(Bio.__version__)"),
@@ -125,7 +124,6 @@ def format_environment_report(report: dict) -> str:
             pkg = {
                 'numpy': 'numpy', 'pandas': 'pandas', 'biopython': 'biopython',
                 'streamlit': 'streamlit', 'primer3-py': 'primer3-py',
-                'authlib': 'authlib',
                 'reportlab': 'reportlab', 'xlsxwriter': 'XlsxWriter',
                 'pillow': 'pillow', 'sgffp': 'sgffp',
             }.get(name, name)

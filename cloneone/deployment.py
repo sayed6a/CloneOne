@@ -1,0 +1,191 @@
+"""Public-deployment limits and session-data lifecycle helpers.
+
+CloneOne's public Streamlit release keeps user inputs in the current Streamlit
+session only.  This module intentionally contains no filesystem persistence,
+database connection, account identifier, or user-data logging.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, MutableMapping
+from dataclasses import dataclass
+from typing import Any
+
+MEBIBYTE = 1024 * 1024
+
+PLASMID_FILE_LIMIT_BYTES = 1 * MEBIBYTE
+INSERT_FILE_LIMIT_BYTES = 1 * MEBIBYTE
+GENOME_FILE_LIMIT_BYTES = 25 * MEBIBYTE
+SESSION_FILE_LIMIT_BYTES = 30 * MEBIBYTE
+
+UPLOAD_REGISTRY_KEY = "cloneone_public_upload_registry_v2140"
+UPLOAD_EPOCH_KEY = "cloneone_public_upload_epoch_v2140"
+
+UPLOAD_ROLES = {
+    "plasmid": ("Plasmid / vector", PLASMID_FILE_LIMIT_BYTES),
+    "insert": ("Gene of interest / insert", INSERT_FILE_LIMIT_BYTES),
+    "genome": ("Genome", GENOME_FILE_LIMIT_BYTES),
+}
+
+NAVIGATION_STATE_KEYS = frozenset(
+    {
+        "cloneone_surface_v2137",
+        "showcase_top_nav_v2137",
+        "showcase_home_section_v2137",
+        "showcase_resources_section_v2137",
+        "showcase_download_section_v2137",
+        "showcase_install_platform_v2137",
+        "showcase_support_section_v2137",
+        "showcase_legal_section_v2140",
+        "basic_tools_active_v2137",
+        "workflow_tabs",
+    }
+)
+
+
+@dataclass(frozen=True)
+class UploadSummary:
+    """Validated metadata retained without retaining file contents."""
+
+    name: str
+    size: int
+    role: str
+
+
+def upload_role_limit(role: str) -> int:
+    """Return the per-file byte limit for an approved upload role."""
+    normalized = str(role or "").strip().lower()
+    if normalized not in UPLOAD_ROLES:
+        raise ValueError(f"Unknown upload category: {role}")
+    return UPLOAD_ROLES[normalized][1]
+
+
+def _as_files(uploaded: Any) -> list[Any]:
+    if uploaded is None:
+        return []
+    if isinstance(uploaded, (list, tuple)):
+        return [item for item in uploaded if item is not None]
+    return [uploaded]
+
+
+def _file_size(uploaded: Any) -> int:
+    size = getattr(uploaded, "size", None)
+    if size is not None:
+        return int(size)
+    if hasattr(uploaded, "getvalue"):
+        return len(uploaded.getvalue())
+    raise ValueError("The uploaded file size could not be determined safely.")
+
+
+def validate_uploads(
+    uploaded: Any,
+    *,
+    role: str,
+    existing_session_bytes: int = 0,
+) -> tuple[UploadSummary, ...]:
+    """Validate per-file and total-session limits before parsing file content."""
+    normalized = str(role or "").strip().lower()
+    limit = upload_role_limit(normalized)
+    label = UPLOAD_ROLES[normalized][0]
+    summaries: list[UploadSummary] = []
+    for item in _as_files(uploaded):
+        size = _file_size(item)
+        name = str(getattr(item, "name", "uploaded_file") or "uploaded_file")
+        if size > limit:
+            raise ValueError(
+                f"{label} files are limited to {limit // MEBIBYTE} MB. "
+                f"'{name}' is {size / MEBIBYTE:.2f} MB."
+            )
+        summaries.append(UploadSummary(name=name, size=size, role=normalized))
+    prospective_total = int(existing_session_bytes) + sum(item.size for item in summaries)
+    if prospective_total > SESSION_FILE_LIMIT_BYTES:
+        raise ValueError(
+            "Uploaded files are limited to 30 MB in total for one browser session. "
+            f"The current selection would use {prospective_total / MEBIBYTE:.2f} MB."
+        )
+    return tuple(summaries)
+
+
+def register_uploads(
+    state: MutableMapping[str, Any],
+    *,
+    slot: str,
+    uploaded: Any,
+    role: str,
+) -> tuple[UploadSummary, ...]:
+    """Register only upload metadata so the 30 MB session limit is enforceable."""
+    registry = dict(state.get(UPLOAD_REGISTRY_KEY, {}))
+    registry.pop(slot, None)
+    existing = sum(
+        int(item.get("size", 0))
+        for values in registry.values()
+        for item in values
+    )
+    summaries = validate_uploads(uploaded, role=role, existing_session_bytes=existing)
+    if summaries:
+        registry[slot] = [
+            {"name": item.name, "size": item.size, "role": item.role}
+            for item in summaries
+        ]
+    state[UPLOAD_REGISTRY_KEY] = registry
+    return summaries
+
+
+def unregister_upload_slot(state: MutableMapping[str, Any], slot: str) -> None:
+    registry = dict(state.get(UPLOAD_REGISTRY_KEY, {}))
+    registry.pop(slot, None)
+    if registry:
+        state[UPLOAD_REGISTRY_KEY] = registry
+    else:
+        state.pop(UPLOAD_REGISTRY_KEY, None)
+
+
+def session_upload_bytes(state: MutableMapping[str, Any]) -> int:
+    registry = state.get(UPLOAD_REGISTRY_KEY, {})
+    return sum(
+        int(item.get("size", 0))
+        for values in registry.values()
+        for item in values
+    )
+
+
+def _next_upload_epoch(state: MutableMapping[str, Any]) -> int:
+    epoch = int(state.get(UPLOAD_EPOCH_KEY, 0)) + 1
+    state[UPLOAD_EPOCH_KEY] = epoch
+    return epoch
+
+
+def clear_keys(
+    state: MutableMapping[str, Any],
+    *,
+    prefixes: Iterable[str] = (),
+    exact: Iterable[str] = (),
+) -> None:
+    """Remove selected session values and rotate upload-widget identity."""
+    prefix_values = tuple(str(value) for value in prefixes)
+    exact_values = frozenset(str(value) for value in exact)
+    for key in list(state.keys()):
+        key_text = str(key)
+        if key_text in exact_values or any(key_text.startswith(prefix) for prefix in prefix_values):
+            state.pop(key, None)
+    state.pop(UPLOAD_REGISTRY_KEY, None)
+    _next_upload_epoch(state)
+
+
+def clear_all_session_data(
+    state: MutableMapping[str, Any],
+    *,
+    preserve_navigation: bool = True,
+) -> None:
+    """Remove all user-derived data while optionally retaining the current page."""
+    preserved = {
+        key: state[key]
+        for key in NAVIGATION_STATE_KEYS
+        if preserve_navigation and key in state
+    }
+    next_epoch = int(state.get(UPLOAD_EPOCH_KEY, 0)) + 1
+    for key in list(state.keys()):
+        state.pop(key, None)
+    state.update(preserved)
+    state[UPLOAD_EPOCH_KEY] = next_epoch
+

@@ -1,0 +1,100 @@
+# CloneOne Streamlit Community Cloud deployment checklist
+
+This repository checklist incorporates the recommendations captured from
+`CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
+2.14.0 public-beta requirements.
+
+## 1. Must be completed before making the app public
+
+- [ ] Confirm the legally serviceable operator address for Hira Ahmad.
+- [ ] Confirm whether the home/apartment address may be used under the tenancy,
+      local residence rules and applicable German legal requirements.
+- [ ] Confirm `support@cloneone.de` receives mail and is monitored.
+- [ ] Obtain final Privacy, Terms, Impressum and scientific-disclaimer approval.
+- [ ] Decide and document the source/software licence before public source or
+      binary distribution. A private GitHub deployment does not by itself add a
+      licence.
+- [ ] Replace `STREAMLIT_HOST` in `cloneone/legal.py` if the final subdomain is
+      not `cloneone.streamlit.app`.
+
+Do not publish while any item above is unresolved.
+
+## 2. Repository readiness
+
+- [ ] Root entrypoint is `app.py`.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.14.0.
+- [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
+- [ ] Streamlit is pinned to the verified release.
+- [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
+      credentials are committed.
+- [ ] No virtual environment, cache, build product, generated report, uploaded
+      data or local project directory is committed.
+- [ ] CI and local tests pass from a clean checkout.
+- [ ] `cloneone --doctor` reports `READY TO RUN`.
+
+## 3. Public-data safeguards
+
+- [ ] No login/account, payment, billing, subscription or advertising code is
+      reachable in the public application.
+- [ ] Project Directory is disabled in Basic Tools and Cloning Tools.
+- [ ] Project-file selectors and server-side result-saving controls are absent.
+- [ ] Every upload uses the shared size-validating wrapper.
+- [ ] Plasmid/vector is limited to 1 MB per file.
+- [ ] GOI/insert is limited to 1 MB per file.
+- [ ] Genome is limited to 25 MB per file.
+- [ ] Total uploads are limited to 30 MB per session.
+- [ ] Compressed archives are rejected.
+- [ ] Reset clears the active tool's inputs, files and results.
+- [ ] **Clear all session data** clears user-derived state.
+- [ ] Returning to the showcase clears user-derived state.
+- [ ] A disconnected session expires after 60 seconds.
+- [ ] User sequence contents are absent from logs and shared caches.
+- [ ] Privacy/Terms clearly prohibit identifiable human, patient, clinical,
+      confidential and proprietary input data.
+
+## 4. Streamlit Community Cloud setup
+
+- [ ] Push the reviewed 2.14.0 commit to the intended GitHub deployment branch.
+- [ ] Create a Community Cloud app from the correct repository and branch.
+- [ ] Set entrypoint to `app.py`.
+- [ ] Select Python 3.12.
+- [ ] Do not enter authentication secrets; 2.14.0 uses none.
+- [ ] Choose the final `*.streamlit.app` subdomain.
+- [ ] Confirm install logs complete without undeclared OS packages.
+- [ ] Confirm the showcase renders before opening tools.
+- [ ] Confirm Basic Tools and Cloning Tools open without login.
+
+## 5. Functional deployment smoke test
+
+- [ ] ORF Finder opens and completes a synthetic six-frame fixture.
+- [ ] Translate opens directly and through ORF Finder hand-off.
+- [ ] Complement and Reverse handles ambiguous IUPAC DNA.
+- [ ] Existing GOI optimization and cloning workbench open without exceptions.
+- [ ] Disabled tools cannot be activated.
+- [ ] Project Directory cannot be activated.
+- [ ] A 1 MB plasmid/vector file is accepted; 1 MB + 1 byte is rejected.
+- [ ] A 1 MB GOI/insert file is accepted; 1 MB + 1 byte is rejected.
+- [ ] A 25 MB genome is accepted; 25 MB + 1 byte is rejected.
+- [ ] A selection taking total uploads over 30 MB is rejected.
+- [ ] Downloaded FASTA/CSV/JSON/TXT files contain expected synthetic results.
+- [ ] Reset and Clear all session data remove prior synthetic inputs/results.
+- [ ] Reconnect after the disconnected-session expiry does not restore prior
+      application session values.
+
+## 6. Public website and domain
+
+- [ ] `cloneone.de` uses HTTPS.
+- [ ] The domain shows an Impressum, Privacy, Terms and support contact.
+- [ ] The domain launch button links to the final `*.streamlit.app` URL.
+- [ ] The domain does not claim that Community Cloud is hosted in Germany.
+- [ ] Public wording says free and ad-free; it does not advertise pricing,
+      accounts, premium plans or storage.
+
+## 7. Post-deployment operations
+
+- [ ] Record the deployed commit SHA, tag, deployment date and Streamlit URL.
+- [ ] Monitor Community Cloud logs for exceptions without logging sequences.
+- [ ] Re-run smoke tests after dependency or Streamlit upgrades.
+- [ ] Review Privacy/Terms before adding analytics, accounts, persistence,
+      external AI execution or any commercial feature.
+- [ ] Maintain a rollback tag/commit and test rollback before announcing launch.

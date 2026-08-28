@@ -9,7 +9,7 @@ def _source():
 def test_reset_chain_is_directional_and_upstream_preserving():
     source=_source()
     assert 'def _reset_optimize_goi():' in source
-    assert 'Reset GOI Optimization Tool",use_container_width=True,on_click=_reset_optimize_goi' in source
+    assert 'Reset GOI Optimization Tool",width="stretch",on_click=_reset_optimize_goi' in source
 
     clone=source[source.index('def _reset_clone_tab():'):source.index('def _reset_final_review():')]
     assert 'expression_insert_for_cloning' in clone

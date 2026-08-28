@@ -6,24 +6,31 @@ import pandas as pd
 import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
-from cloneone.services.project_results import save_iupac_fasta
+from cloneone.deployment import clear_keys
 from cloneone.services.sequence_operations import (
     SequenceOperation,
     build_sequence_handoff,
     fasta_export,
     run_sequence_operations,
 )
-from cloneone.ui.project_directory import (
-    ACTIVE_PROJECT_KEY,
-    LEGACY_PROJECT_KEY,
-    active_project_name,
-    workspace_root,
+from cloneone.ui.sequence_input import (
+    INPUT_DOCS_KEY,
+    INPUT_SOURCE_KEY,
+    render_shared_sequence_input,
+    set_shared_input,
 )
-from cloneone.ui.sequence_input import render_shared_sequence_input, set_shared_input
 
 RESULT_KEY = "complement_reverse_result_v2138"
 RESULT_INPUT_KEY = "complement_reverse_result_input_v2138"
 NOTICE_KEY = "complement_reverse_notice_v2138"
+
+
+def _reset_tool() -> None:
+    clear_keys(
+        st.session_state,
+        prefixes=("complement_reverse_",),
+        exact=(INPUT_DOCS_KEY, INPUT_SOURCE_KEY, RESULT_KEY, RESULT_INPUT_KEY, NOTICE_KEY),
+    )
 
 
 def _filename_stem(document: SequenceDocument, operation: SequenceOperation) -> str:
@@ -50,31 +57,6 @@ def _store_as_input(
     )
 
 
-def _save_result(
-    document: SequenceDocument,
-    operation: SequenceOperation,
-    output_sequence: str,
-) -> None:
-    active = active_project_name()
-    project_name = active or "Untitled"
-    target = save_iupac_fasta(
-        workspace_root(),
-        project_name,
-        _filename_stem(document, operation),
-        output_sequence,
-        record_name=document.name,
-        operation=operation,
-        collision="copy",
-    )
-    if not active:
-        st.session_state[ACTIVE_PROJECT_KEY] = project_name
-        st.session_state[LEGACY_PROJECT_KEY] = project_name
-    st.session_state[NOTICE_KEY] = (
-        "success",
-        f"Saved to project '{project_name}' as {target.name}.",
-    )
-
-
 def _render_result_row(
     document: SequenceDocument,
     envelope: ResultEnvelope,
@@ -96,13 +78,13 @@ def _render_result_row(
             st.markdown("**Output sequence**")
             st.code(output, language=None, wrap_lines=True)
         st.caption("Each sequence box includes Streamlit's native copy control.")
-        download_fasta, download_text, save_column, handoff_column = st.columns(4)
+        download_fasta, download_text, handoff_column = st.columns(3)
         download_fasta.download_button(
             "Download FASTA",
             data=fasta_export(document.name, operation, output),
             file_name=f"{stem}.fasta",
             mime="text/plain",
-            use_container_width=True,
+            width="stretch",
             key=f"download_fasta_{operation.name}_v2138",
         )
         download_text.download_button(
@@ -110,26 +92,12 @@ def _render_result_row(
             data=output + "\n",
             file_name=f"{stem}.txt",
             mime="text/plain",
-            use_container_width=True,
+            width="stretch",
             key=f"download_text_{operation.name}_v2138",
         )
-        if save_column.button(
-            "Save to project",
-            use_container_width=True,
-            key=f"save_project_{operation.name}_v2138",
-            help=(
-                "Saves to the active project. If none is selected, CloneOne creates Untitled "
-                "only after you click this button."
-            ),
-        ):
-            try:
-                _save_result(document, operation, output)
-                st.rerun()
-            except Exception as exc:  # noqa: BLE001 - project errors are user-facing.
-                st.error(f"Could not save this result: {exc}")
         handoff_column.button(
             "Use as new input",
-            use_container_width=True,
+            width="stretch",
             key=f"handoff_{operation.name}_v2138",
             on_click=_store_as_input,
             args=(document, envelope, operation),
@@ -138,7 +106,14 @@ def _render_result_row(
 
 
 def render_complement_reverse_tool() -> None:
-    st.subheader("Complement and Reverse")
+    title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
+    title.subheader("Complement and Reverse")
+    reset.button(
+        "Reset tool",
+        width="stretch",
+        key="reset_complement_reverse_v2140",
+        on_click=_reset_tool,
+    )
     st.write(
         "Create a complement, reverse, or reverse-complement sequence using exact IUPAC "
         "nucleotide rules. Select one or more operations; none runs automatically."
@@ -168,7 +143,7 @@ def render_complement_reverse_tool() -> None:
         if st.button(
             "Run selected operations",
             type="primary",
-            use_container_width=True,
+            width="stretch",
             disabled=not valid_input or not selected_labels,
             key="run_complement_reverse_v2138",
         ):
@@ -202,7 +177,7 @@ def render_complement_reverse_tool() -> None:
                 for row in rows
             ]
         ),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
     for row in rows:
