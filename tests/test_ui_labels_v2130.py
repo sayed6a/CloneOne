@@ -7,7 +7,8 @@ def test_workbench_uses_updated_tab_labels():
     for label in [
         'GOI Optimization Tool',
         'GOI Cloning Tool',
-        'Construct Annotation Tool',
-        'Construct Alignment Tool',
+        'Final Construct Validation',
+        'Suggested Cloning Primers',
+        'Sequenced Construct Validation',
     ]:
         assert label in text

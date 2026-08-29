@@ -1,4 +1,4 @@
-# CloneOne 2.14.5
+# CloneOne 2.15.0
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -73,8 +73,15 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
   organism-aware integration approaches and six Cas9/Cas12a/Cas13 system
   profiles. Only the already validated native SpCas9, SaCas9, AsCas12a and
   LbCas12a rules link to DNA-guide design; Cas13 content is educational only.
-- Existing GOI optimization, cloning design, construct annotation, construct
-  alignment and preview-only AI Review workflows.
+- A connected Cloning Workflow comprising GOI Optimization, GOI Cloning,
+  Final Construct Validation, Suggested Cloning Primers and preview-only AI
+  Review, followed by Sequenced Construct Validation under Post-application
+  Tools.
+- A one-page Home overview with direct cards for tools, resources, databases,
+  guides, learning and About CloneOne, plus 19 source-linked molecular-biology
+  learning tracks.
+- Suggested Cloning Primers reuses the validated Primer3 service and exports
+  detailed primer, amplicon, construct, annotation, map and report artifacts.
 
 CloneOne is an in-silico research tool, not a diagnostic, clinical or regulated
 decision system. Results must be reviewed and experimentally validated.

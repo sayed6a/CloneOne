@@ -1,7 +1,8 @@
-"""Public CloneOne showcase and navigation interface."""
+"""Public CloneOne showcase and unified Tools entry interface."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 
 import streamlit as st
@@ -10,59 +11,71 @@ from branding import cloneone_logo_svg
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.distribution import configured_downloads
+from cloneone.learning import COURSE_TRACKS, CourseTrack, get_course
 from cloneone.legal import OPERATOR_ADDRESS, OPERATOR_NAME, SUPPORT_EMAIL
 
 TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")
+
+HOME_SECTIONS = (
+    ("cloning", "Cloning Tools", "Move from GOI preparation through cloning, final-construct validation, primers and optional AI review."),
+    ("basic", "Basic Tools", "Analyze sequences, design primers, map constructs and plan molecular designs with validated engines."),
+    ("resources", "Resources", "Use the public tutorial, installation guidance and official release downloads."),
+    ("databases", "Databases", "Inspect curated, versioned biological-part records and their provenance and evidence status."),
+    ("guides", "Scientific Guides", "Compare cloning, genome-integration and CRISPR systems with evidence-labelled limitations."),
+    ("learning", "Learning & Courses", "Follow structured molecular-biology learning tracks from sequence retrieval to construct confirmation."),
+    ("about", "About CloneOne", "Understand CloneOne's scientific scope, public-service model and validation boundaries."),
+)
+
+
+def _stable_key(value: str) -> str:
+    return hashlib.sha1(value.encode("utf-8")).hexdigest()[:10]
 
 
 def _set_state(key: str, value: str) -> None:
     st.session_state[key] = value
 
 
-def _open_surface(surface: str) -> None:
+def _open_tools(workspace: str, target: str = "") -> None:
+    """Open one contextual view inside the single public Tools surface."""
     clear_all_session_data(st.session_state, preserve_navigation=False)
-    st.session_state["cloneone_surface_v2137"] = surface
+    st.session_state["cloneone_surface_v2137"] = "tools"
+    st.session_state["cloneone_tools_workspace_v2150"] = workspace
+    if workspace == "basic":
+        st.session_state["basic_tools_active_v2137"] = target or "ORF Finder"
+    elif target:
+        st.session_state["workflow_tabs"] = target
 
 
 def _showcase_css() -> None:
     st.markdown(
         """
-        <style id="cloneone-showcase-v2137">
-        [data-testid="stMainBlockContainer"] {
-            padding-top: 1.35rem !important;
-        }
+        <style id="cloneone-showcase-v2150">
+        [data-testid="stMainBlockContainer"] { padding-top: 1.35rem !important; }
         [class*="st-key-showcase_top_"] button {
-            border: 1px solid transparent !important;
-            background: transparent;
-            border-radius: 12px !important;
-            min-height: 2.65rem;
-            font-weight: 650;
+            border: 1px solid transparent !important; background: transparent;
+            border-radius: 12px !important; min-height: 2.65rem; font-weight: 650;
             transition: color .18s ease, background-color .18s ease, border-color .18s ease;
         }
-        [class*="st-key-showcase_top_"] button:hover {
-            color: #ffffff !important;
-            background: #0065bd !important;
-            border-color: #0065bd !important;
-        }
+        [class*="st-key-showcase_top_"] button:hover,
         [class*="st-key-showcase_top_"] button[kind="primary"] {
-            color: #ffffff !important;
-            background: #0065bd !important;
-            border-color: #0065bd !important;
+            color: #ffffff !important; background: #0065bd !important; border-color: #0065bd !important;
         }
-        [class*="st-key-showcase_launch_"] button {
-            color: #0065bd !important;
-            background: transparent !important;
-            border: 1.5px solid #0065bd !important;
-            border-radius: 12px !important;
-            min-height: 2.65rem;
-            font-weight: 650;
+        [class*="st-key-showcase_launch_"] button,
+        [class*="st-key-home_card_"] button {
+            color: #0065bd !important; background: transparent !important;
+            border: 1.5px solid #0065bd !important; border-radius: 12px !important;
+            min-height: 2.65rem; font-weight: 650;
         }
-        [class*="st-key-showcase_launch_"] button:hover {
-            color: #ffffff !important;
-            background: #0065bd !important;
+        [class*="st-key-showcase_launch_"] button:hover,
+        [class*="st-key-home_card_"] button:hover {
+            color: #ffffff !important; background: #0065bd !important;
         }
         [data-testid="stVerticalBlockBorderWrapper"] {
-            border-radius: 16px !important;
+            border-radius: 18px !important; border-color: rgba(0,101,189,.22) !important;
+        }
+        .cloneone-section-kicker {
+            color:#0065bd; font-weight:700; letter-spacing:.08em;
+            text-transform:uppercase; font-size:.78rem;
         }
         </style>
         """,
@@ -75,14 +88,9 @@ def _render_header() -> str:
     if active not in TOP_NAVIGATION:
         active = "Home"
         st.session_state["showcase_top_nav_v2137"] = active
-
-    brand_col, nav_col, launch_col = st.columns(
-        [1.35, 4.25, 1.65],
-        gap="medium",
-        vertical_alignment="center",
-    )
+    brand_col, nav_col, launch_col = st.columns([1.35, 4.25, 1.65], gap="medium", vertical_alignment="center")
     with brand_col:
-        st.markdown(cloneone_logo_svg(width=205), unsafe_allow_html=True)
+        st.markdown(cloneone_logo_svg(width=190), unsafe_allow_html=True)
         st.caption(f"CloneOne {__version__}")
     with nav_col:
         nav_columns = st.columns(4, gap="small")
@@ -97,223 +105,249 @@ def _render_header() -> str:
             )
     with launch_col:
         st.button(
-            "Open Basic Tools",
+            "Open Tools",
             width="stretch",
-            key="showcase_launch_basic_v2140",
-            on_click=_open_surface,
-            args=("basic",),
-            help="No account is required. Inputs remain in the current browser session only.",
+            key="showcase_launch_tools_v2150",
+            on_click=_set_state,
+            args=("showcase_top_nav_v2137", "Tools"),
+            help="All public CloneOne tools are available without an account.",
         )
     st.divider()
     return st.session_state.get("showcase_top_nav_v2137", active)
 
 
-def _section_nav(items: tuple[tuple[str, str], ...], *, key: str, default: str) -> str:
-    ids = [item[0] for item in items]
-    if st.session_state.get(key) not in ids:
-        st.session_state[key] = default
-    active = st.session_state[key]
-    columns = st.columns(len(items), gap="small")
-    for index, (identifier, label) in enumerate(items):
-        columns[index].button(
-            label,
-            type="primary" if active == identifier else "secondary",
-            width="stretch",
-            key=f"{key}_{identifier}_button_v2137",
-            on_click=_set_state,
-            args=(key, identifier),
-        )
-    return st.session_state.get(key, active)
-
-
-def _render_overview() -> None:
-    st.markdown("## CloneOne Overview")
-    st.write(
-        "CloneOne connects sequence preparation, cloning design, construct review and sequence "
-        "confirmation while keeping every scientific step visible and independently usable."
-    )
-    rows = (
-        (
-            "Cloning Tools",
-            "GOI optimization, cloning strategy, construct annotation, construct alignment and manual AI Review.",
-        ),
-        (
-            "Basic Tools",
-            "A unified workspace for sequence analysis, primers, mapping, molecular design, guides and databases.",
-        ),
-        (
-            "Resources and databases",
-            "Tutorials, downloads and future curated, versioned biological-part records.",
-        ),
-        (
-            "Scientific guides",
-            "Evidence-backed cloning, genome-integration and CRISPR-Cas guidance in later validated stages.",
-        ),
-        (
-            "AI-assisted review",
-            "Optional, manually initiated request previews that remain separate from deterministic results.",
-        ),
-    )
-    left, right = st.columns(2, gap="large")
-    for index, (title, description) in enumerate(rows):
-        target = left if index % 2 == 0 else right
-        with target, st.container(border=True):
-            st.markdown(f"### {title}")
-            st.write(description)
-
-
 def _render_about() -> None:
     st.markdown("## About CloneOne")
     st.write(
-        "CloneOne is a focused molecular-cloning workbench for preparing a gene of interest, "
-        "planning common cloning strategies, reviewing the resulting construct and comparing the "
-        "designed vector with sequencing data. Its purpose is to keep sequence changes and cloning "
-        "intermediates visible in one connected workflow."
+        "CloneOne is a focused molecular-cloning and sequence-analysis workbench. It keeps sequence "
+        "changes, method settings, predicted results, evidence and downloadable outputs visible across "
+        "a connected workflow. The public service is free, advertising-free and open without login."
     )
     st.markdown("### What CloneOne provides")
     st.markdown(
         "- GOI preparation and expression-oriented sequence design.\n"
-        "- Restriction cloning, Gibson Assembly, Golden Gate and homology/recombination workflows.\n"
-        "- Annotated final-vector review with strand-aware plasmid maps.\n"
-        "- Primer planning and expected-versus-sequenced vector confirmation.\n"
-        "- Memory-only input processing with explicit result downloads.\n"
-        "- Optional, manually configured AI-review request previews."
+        "- Restriction cloning, Gibson Assembly, Golden Gate and recombination planning.\n"
+        "- Final-construct review, annotation, maps and primer design.\n"
+        "- Sequence operations, ORF analysis, translation, mapping, CRISPR planning and scientific guides.\n"
+        "- Memory-only public input handling with explicit downloads instead of server-side projects."
     )
-    st.markdown("### Scientific reliability")
+    st.markdown("### Scientific reliability and scope")
     st.write(
-        "Exact sequence operations are deterministic for the supplied input. Design outputs remain "
-        "in-silico predictions and must be checked against the experimental system. CloneOne does not "
-        "claim a universal accuracy percentage and is not a diagnostic or clinical system."
+        "Exact sequence operations are deterministic for the supplied input. Primer designs, ORF "
+        "ranking, motif matches, cloning plans and protein-property calculations remain in-silico "
+        "results with method-specific assumptions. They require experimental review and validation; "
+        "CloneOne is not a diagnostic or clinical system."
     )
-    st.markdown("### Performance and scope")
+
+
+def _course_button(course: CourseTrack) -> None:
+    st.markdown(f"#### {course.title}")
+    st.caption(course.category)
+    st.write(course.summary)
+    st.button(
+        "Open course outline",
+        width="stretch",
+        key=f"home_course_{_stable_key(course.course_id)}_v2150",
+        on_click=_set_state,
+        args=("showcase_course_v2150", course.course_id),
+    )
+
+
+def _render_course_detail(course_id: str) -> None:
+    course = get_course(course_id)
+    st.divider()
+    st.markdown('<div class="cloneone-section-kicker">Course outline</div>', unsafe_allow_html=True)
+    st.markdown(f"## {course.title}")
+    st.write(course.summary)
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown("### Learning objectives")
+        st.markdown("\n".join(f"- {item}" for item in course.objectives))
+        st.markdown("### Selection guidance")
+        st.markdown("\n".join(f"- {item}" for item in course.selection_guidance))
+    with right:
+        st.markdown("### Common problems")
+        st.markdown("\n".join(f"- {item}" for item in course.common_problems))
+        st.markdown("### Interpreting results")
+        st.write(course.interpretation)
+    st.warning(course.safety)
+    st.markdown("### Related CloneOne tools")
+    st.write(" · ".join(course.related_tools))
+    st.markdown("### Authoritative starting references")
+    for reference in course.references:
+        st.markdown(f"- [{reference.title}]({reference.url})")
+
+
+def _render_learning() -> None:
+    st.markdown("## Learning & Courses")
     st.write(
-        "CloneOne is designed for interactive CDS- and plasmid-scale work. Benchling and Geneious "
-        "Prime cover broader organization-scale or bioinformatics use cases; this comparison describes "
-        "scope rather than declaring one platform universally superior."
+        "Explore conceptual learning tracks, method-selection guidance and authoritative starting "
+        "references. These outlines do not replace supervised laboratory training or a validated protocol."
     )
+    for start in range(0, len(COURSE_TRACKS), 3):
+        columns = st.columns(3, gap="medium")
+        for column, course in zip(columns, COURSE_TRACKS[start : start + 3], strict=False):
+            with column, st.container(border=True):
+                _course_button(course)
+    selected = st.session_state.get("showcase_course_v2150", COURSE_TRACKS[0].course_id)
+    if selected not in {course.course_id for course in COURSE_TRACKS}:
+        selected = COURSE_TRACKS[0].course_id
+    _render_course_detail(selected)
+
+
+def _render_home_detail(section: str) -> None:
+    st.divider()
+    if section == "about":
+        _render_about()
+        return
+    if section == "learning":
+        _render_learning()
+        return
+    details = {
+        "cloning": ("Cloning Tools", "A connected workflow for GOI Optimization, GOI Cloning, Final Construct Validation, Suggested Cloning Primers, AI Review and post-application sequence confirmation.", "cloning", "GOI Optimization Tool"),
+        "basic": ("Basic Tools", "Independent sequence, primer, mapping, molecular-design and CRISPR tools that use shared input, coordinate, provenance and result contracts.", "basic", "ORF Finder"),
+        "resources": ("Resources", "Tutorial and download information are displayed together on one continuous Resources page.", "showcase", "Resources"),
+        "databases": ("Databases", "The Biological Parts Database exposes curated records with stable identifiers, versions, source references, compatibility notes and review status.", "basic", "Biological Parts Database"),
+        "guides": ("Scientific Guides", "Evidence-labelled guides compare cloning strategies, genome-integration approaches and CRISPR systems without presenting predictions as experimental facts.", "basic", "Cloning Strategy Guide"),
+    }
+    title, description, workspace, target = details[section]
+    st.markdown(f"## {title}")
+    st.write(description)
+    if workspace == "showcase":
+        st.button("Open Resources", type="primary", key=f"home_detail_{section}_v2150", on_click=_set_state, args=("showcase_top_nav_v2137", target))
+    else:
+        st.button(f"Open {title}", type="primary", key=f"home_detail_{section}_v2150", on_click=_open_tools, args=(workspace, target))
 
 
 def _render_home() -> None:
-    section = _section_nav(
-        (("overview", "CloneOne Overview"), ("about", "About")),
-        key="showcase_home_section_v2137",
-        default="overview",
+    st.markdown('<div class="cloneone-section-kicker">Public molecular design workspace</div>', unsafe_allow_html=True)
+    st.markdown("# CloneOne Overview")
+    st.write(
+        "Explore CloneOne by section. Select a card to see what it contains, then open the relevant "
+        "workspace when ready. No login, subscription, payment or advertising is required."
     )
-    if section == "about":
-        _render_about()
-    else:
-        _render_overview()
+    for start in range(0, len(HOME_SECTIONS), 3):
+        columns = st.columns(3, gap="medium")
+        for column, (identifier, title, description) in zip(columns, HOME_SECTIONS[start : start + 3], strict=False):
+            with column, st.container(border=True):
+                st.markdown(f"### {title}")
+                st.write(description)
+                st.button("Explore", width="stretch", key=f"home_card_{identifier}_v2150", on_click=_set_state, args=("showcase_home_detail_v2150", identifier))
+    selected = st.session_state.get("showcase_home_detail_v2150", "cloning")
+    if selected not in {item[0] for item in HOME_SECTIONS}:
+        selected = "cloning"
+    _render_home_detail(selected)
 
 
-def _workspace_card(title: str, description: str, surface: str, button_label: str) -> None:
+def _tool_card(title: str, description: str, workspace: str, target: str) -> None:
     with st.container(border=True):
-        st.markdown(f"## {title}")
+        st.markdown(f"### {title}")
         st.write(description)
         st.button(
-            button_label,
-            type="primary",
-            width="stretch",
-            key=f"showcase_open_{surface}_v2137",
-            on_click=_open_surface,
-            args=(surface,),
+            f"Open {title}", type="primary", width="stretch",
+            key=f"showcase_tool_{_stable_key(title + target)}_v2150",
+            on_click=_open_tools, args=(workspace, target),
         )
-        st.caption("Free, advertising-free and open without login. Inputs are not saved by CloneOne.")
 
 
 def _render_tools() -> None:
-    st.markdown("## Tools")
-    st.write("Choose the scientific workspace that matches your task.")
-    basic_col, cloning_col = st.columns(2, gap="large")
-    with basic_col:
-        _workspace_card(
-            "Basic Tools",
-            "Open the unified Basic Tools workspace for sequence analysis, primers, mapping, "
-            "molecular design, scientific guides and the future parts database.",
-            "basic",
+    st.markdown("# Tools")
+    st.write(
+        "All scientific workspaces are organized inside one Tools area. Inputs and calculated results "
+        "remain in the current session and are cleared when the tool is reset or the session expires."
+    )
+    basic_launch, cloning_launch = st.columns(2, gap="large")
+    with basic_launch, st.container(border=True):
+        st.markdown("### Basic Tools")
+        st.write("Open the independent sequence-analysis, primer, mapping and molecular-design tools.")
+        st.button(
             "Open Basic Tools",
+            type="primary",
+            width="stretch",
+            key="showcase_open_basic_v2137",
+            on_click=_open_tools,
+            args=("basic", "ORF Finder"),
         )
-    with cloning_col:
-        _workspace_card(
-            "Cloning Tools",
-            "Open the established CloneOne workflow for GOI optimization, cloning, construct "
-            "annotation, alignment and optional AI Review.",
-            "cloning",
+    with cloning_launch, st.container(border=True):
+        st.markdown("### Cloning Tools")
+        st.write("Open the connected cloning and final-construct workflow.")
+        st.button(
             "Open Cloning Tools",
+            type="primary",
+            width="stretch",
+            key="showcase_open_cloning_v2137",
+            on_click=_open_tools,
+            args=("cloning", "GOI Optimization Tool"),
         )
+    st.markdown("## Basic Tools")
+    basic_columns = st.columns(3, gap="medium")
+    basic_cards = (
+        ("Sequence Analysis", "ORFs, translation and strand operations.", "ORF Finder"),
+        ("Primers & Mapping", "Primer design, restriction mapping and plasmid maps.", "Design Primers"),
+        ("Molecular Design", "Plasmid design and CRISPR guide discovery.", "Design Plasmid"),
+    )
+    for column, (title, description, target) in zip(basic_columns, basic_cards, strict=True):
+        with column:
+            _tool_card(title, description, "basic", target)
+    st.markdown("## Cloning Tools")
+    _tool_card("Cloning Workflow", "GOI optimization, cloning, final-construct validation, suggested primers and AI Review.", "cloning", "GOI Optimization Tool")
+    guides, database = st.columns(2, gap="large")
+    with guides:
+        st.markdown("## Scientific Guides")
+        _tool_card("Scientific Guides", "Cloning, genome-integration and CRISPR system-selection guidance.", "basic", "Cloning Strategy Guide")
+    with database:
+        st.markdown("## Databases")
+        _tool_card("Biological Parts Database", "Curated, versioned biological parts and evidence records.", "basic", "Biological Parts Database")
+    st.markdown("## Post-application Tools")
+    _tool_card("Sequenced Construct Validation", "Compare the expected final construct with Sanger reads or assembled sequence data.", "cloning", "Sequenced Construct Validation")
 
 
 def _render_tutorial() -> None:
     st.markdown("## Tutorial")
     st.markdown(
-        "1. Choose Basic Tools or Cloning Tools.\n"
+        "1. Open **Tools** and choose the relevant workspace.\n"
         "2. Paste a sequence or upload an accepted file.\n"
-        "3. Select the scientific settings manually.\n"
-        "4. Run the calculation and review its evidence and limitations.\n"
-        "5. Download any result you want to keep before resetting or closing the app."
+        "3. Select scientific settings manually and run the calculation.\n"
+        "4. Review warnings, evidence, methods and limitations.\n"
+        "5. Download results before resetting the tool or closing the application."
     )
-    st.info(
-        f"CloneOne {__version__} does not provide project directories or permanent storage. "
-        "Resetting a tool clears its inputs and results."
-    )
-    st.caption("Installation instructions and release files are kept in Resources → Downloads.")
+    st.info(f"CloneOne {__version__} has no Project Directory or permanent input storage. Resetting a tool clears its inputs and results.")
 
 
 def _render_install_guide() -> None:
     st.markdown("### How to install")
-    platform = _section_nav(
-        (
-            ("windows", "Windows"),
-            ("macos", "macOS"),
-            ("linux", "Linux"),
-            ("source", "Python / source"),
-        ),
-        key="showcase_install_platform_v2137",
-        default="windows",
+    st.write("The public Streamlit application needs no installation. Optional local methods are listed below.")
+    platforms = (
+        ("Windows", "Download the official Windows package when available, open it and follow the signed installer."),
+        ("macOS", "Choose the build matching Apple silicon or Intel when an official macOS package is published."),
+        ("Linux", "Use the official Linux package when available and follow the release-specific instructions."),
+        ("Python / source", "Create a Python 3.12 virtual environment, install the source package, then run `cloneone`."),
     )
-    guidance = {
-        "windows": "Download the signed Windows installer, open it and follow the setup wizard.",
-        "macos": "Choose the Apple Silicon or Intel build, then move CloneOne into Applications.",
-        "linux": "Download the Linux package, mark it executable when required and launch it.",
-        "source": "Create a Python 3.12 virtual environment and install the CloneOne source package.",
-    }
-    st.write(guidance[platform])
+    for title, guidance in platforms:
+        with st.container(border=True):
+            st.markdown(f"#### {title}")
+            st.write(guidance)
+            if title == "Python / source":
+                st.code("python -m venv .venv\nsource .venv/bin/activate\npython -m pip install -e .\ncloneone", language="bash")
 
 
 def _render_downloads() -> None:
     st.markdown("## Downloads")
-    section = _section_nav(
-        (("releases", "CloneOne downloads"), ("install", "How to install")),
-        key="showcase_download_section_v2137",
-        default="releases",
-    )
-    if section == "install":
-        _render_install_guide()
-        return
     for item in configured_downloads():
         with st.container(border=True):
             st.markdown(f"**{item['label']}**")
             st.caption(str(item["artifact"]))
-            st.link_button(
-                "Open download",
-                str(item["url"]),
-                disabled=not bool(item["available"]),
-                width="stretch",
-                icon=":material/download:",
-            )
+            st.link_button("Open download", str(item["url"]), disabled=not bool(item["available"]), width="stretch", icon=":material/download:")
             if not item["available"]:
                 st.caption("Coming soon — the official release link is not configured.")
+    _render_install_guide()
 
 
 def _render_resources() -> None:
-    section = _section_nav(
-        (("tutorial", "Tutorial"), ("downloads", "Downloads")),
-        key="showcase_resources_section_v2137",
-        default="tutorial",
-    )
-    if section == "downloads":
-        _render_downloads()
-    else:
-        _render_tutorial()
+    st.markdown("# Resources")
+    _render_tutorial()
+    st.divider()
+    _render_downloads()
 
 
 def _render_contact() -> None:
@@ -323,118 +357,77 @@ def _render_contact() -> None:
     if support_url.startswith(("https://", "http://")):
         st.link_button("Open official support", support_url, icon=":material/support_agent:")
     st.markdown(f"Email: [{support_email}](mailto:{support_email})")
-    st.caption(
-        "Do not include passwords, API keys, unpublished sequences or confidential project files in "
-        "a support request."
-    )
+    st.caption("Do not include passwords, API keys, unpublished sequences or confidential project files in a support request.")
 
 
 def _render_faq() -> None:
     st.markdown("## FAQ")
-    with st.expander("Do I have to use the tools in order?", expanded=True):
-        st.write("No. Each scientific tool remains independently usable.")
-    with st.expander("Where is Project Directory?"):
-        st.write(
-            "Project Directory is disabled in the public beta. CloneOne does not save uploaded "
-            "files or calculated results; download anything you want to keep."
-        )
-    with st.expander("Where are the installation instructions?"):
-        st.write("Open Resources → Downloads → How to install.")
-    with st.expander("Do I need an account?"):
-        st.write("No. The public beta has no login, user account, payment or advertising system.")
-    with st.expander("What are the upload limits?"):
-        st.write(
-            "Gene/insert and plasmid/vector files are limited to 1 MB each; genome files are "
-            "limited to 25 MB; all uploaded files together are limited to 30 MB per session."
-        )
+    questions = (
+        ("Do I have to use the tools in order?", "No. Each Basic Tool is independently usable; the Cloning Workflow also preserves explicit handoffs."),
+        ("Where is Project Directory?", "Project Directory is disabled. CloneOne does not save uploaded files or calculated results on the server."),
+        ("Where are the installation instructions?", "They appear directly under Resources → Downloads."),
+        ("Do I need an account?", "No. The public release has no login, payment or advertising system."),
+        ("What are the upload limits?", "Gene/insert and plasmid/vector files are limited to 1 MB each; genome files to 25 MB; all uploads together to 30 MB per session."),
+    )
+    for question, answer in questions:
+        st.markdown(f"### {question}")
+        st.write(answer)
 
 
 def _render_impressum() -> None:
-    st.markdown("## Legal notice / Impressum")
+    st.markdown("### Legal notice / Impressum")
     st.write(f"Operator: **{OPERATOR_NAME}**")
     if OPERATOR_ADDRESS:
         st.write(OPERATOR_ADDRESS)
     else:
-        st.warning(
-            "The legally serviceable operator address must be confirmed and added before this "
-            "application is made public."
-        )
+        st.warning("A legally serviceable operator address must be confirmed and added before public launch.")
     st.markdown(f"Email: [{SUPPORT_EMAIL}](mailto:{SUPPORT_EMAIL})")
 
 
 def _render_privacy() -> None:
-    st.markdown("## Privacy information")
+    st.markdown("### Privacy information")
     st.markdown(
-        "- CloneOne provides no user accounts, advertising, payments or operator-added analytics.\n"
+        "- CloneOne provides no accounts, advertising, payments or operator-added analytics.\n"
         "- Uploaded files and pasted sequences are processed in the current Streamlit session.\n"
         "- CloneOne does not intentionally write user sequences or results to persistent storage.\n"
         "- Tool reset and Clear all session data remove the application's references to those values.\n"
-        "- Streamlit Community Cloud currently hosts the application in the United States and may "
-        "process technical connection information under its own policies.\n"
+        "- Streamlit Community Cloud may process technical connection information under its policies.\n"
         "- Do not upload identifiable human genetic, patient, clinical, confidential or proprietary data."
     )
-    st.caption(
-        "Closing the browser disconnects the session. Server-side cleanup occurs after the configured "
-        "disconnected-session expiry and is not a cryptographic erasure guarantee for physical memory."
-    )
+    st.caption("Closing the browser disconnects the session. Server cleanup follows the host's disconnected-session lifecycle and is not a cryptographic physical-memory erasure guarantee.")
 
 
 def _render_terms() -> None:
-    st.markdown("## Terms of use")
+    st.markdown("### Terms of use")
     st.markdown(
-        "- CloneOne is a free research beta.\n"
+        "- CloneOne is a free research application.\n"
         "- Users must have the right to process every submitted sequence.\n"
         "- The service must not be used for clinical diagnosis, patient management or regulated decisions.\n"
-        "- Users are responsible for reviewing calculations and validating experimental designs.\n"
-        "- Availability is not guaranteed; inactive Community Cloud apps may sleep and sessions may end."
+        "- Users must review calculations and validate experimental designs.\n"
+        "- Availability is not guaranteed; hosted sessions may end."
     )
 
 
 def _render_scientific_disclaimer() -> None:
-    st.markdown("## Scientific disclaimer")
-    st.write(
-        "Exact sequence transformations are deterministic for the supplied input. ORF ranking, motif "
-        "matches, primer designs, cloning plans and protein-property calculations remain in-silico "
-        "results with method-specific assumptions. They do not establish biological function, expression, "
-        "safety, efficacy or experimental success."
-    )
+    st.markdown("### Scientific disclaimer")
+    st.write("Exact sequence transformations are deterministic for the supplied input. ORF ranking, motif matches, primer designs, cloning plans and protein-property calculations remain in-silico results and do not establish biological function, safety, efficacy or experimental success.")
 
 
 def _render_legal() -> None:
-    section = _section_nav(
-        (
-            ("impressum", "Impressum"),
-            ("privacy", "Privacy"),
-            ("terms", "Terms"),
-            ("science", "Scientific disclaimer"),
-        ),
-        key="showcase_legal_section_v2140",
-        default="impressum",
-    )
-    {
-        "impressum": _render_impressum,
-        "privacy": _render_privacy,
-        "terms": _render_terms,
-        "science": _render_scientific_disclaimer,
-    }[section]()
+    st.markdown("## Legal & Privacy")
+    _render_impressum()
+    _render_privacy()
+    _render_terms()
+    _render_scientific_disclaimer()
 
 
 def _render_support() -> None:
-    section = _section_nav(
-        (
-            ("contact", "Contact & Support"),
-            ("faq", "FAQ"),
-            ("legal", "Legal & Privacy"),
-        ),
-        key="showcase_support_section_v2137",
-        default="contact",
-    )
-    if section == "faq":
-        _render_faq()
-    elif section == "legal":
-        _render_legal()
-    else:
-        _render_contact()
+    st.markdown("# Support")
+    _render_contact()
+    st.divider()
+    _render_faq()
+    st.divider()
+    _render_legal()
 
 
 def render_showcase() -> None:

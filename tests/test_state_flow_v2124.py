@@ -16,7 +16,8 @@ def test_reset_chain_is_directional_and_upstream_preserving():
     assert 'workflow_tabs"]=TAB_INPUTS' in clone
 
     review=source[source.index('def _reset_final_review():'):source.index('def _reset_verification():')]
-    assert 'review_incoming_construct_v292' in review
+    assert 'prefixes=("review_"' in review
+    assert 'prefixes=("suggested_cloning_primer_",)' in review
     assert 'workflow_tabs"]=TAB_CONSTRUCT' in review
 
     verify=source[source.index('def _reset_verification():'):source.index('def _go_to_workflow_tab', source.index('def _reset_verification():'))]

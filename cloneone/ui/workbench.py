@@ -17,6 +17,7 @@ from cloneone.ai.requests import DATA_LEVELS
 from cloneone.deployment import clear_all_session_data, clear_keys as clear_session_keys
 from cloneone.distribution import configured_downloads
 from cloneone.legal import SUPPORT_EMAIL
+from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
 from cloneone.ui.upload_controls import limited_file_uploader
 
 VERSION_SLUG = "v" + __version__.replace(".", "_")
@@ -90,13 +91,12 @@ if not EMBEDDED_SHELL:
     st.markdown(cloneone_logo_svg(width=260), unsafe_allow_html=True)
     st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning and verification workbench.")
 
-TAB_PROJECTS="Project Directory"
-TAB_SELECT_DIRECTORY="Select Directory"
 TAB_EXPRESSION="GOI Optimization Tool"
 st.caption("Configure the GOI optimization settings first. The sequence workspace is kept below the settings panel for a cleaner tool layout.")
 TAB_INPUTS="GOI Cloning Tool"
-TAB_CONSTRUCT="Construct Annotation Tool"
-TAB_VERIFICATION="Construct Alignment Tool"
+TAB_CONSTRUCT="Final Construct Validation"
+TAB_PRIMERS="Suggested Cloning Primers"
+TAB_VERIFICATION="Sequenced Construct Validation"
 TAB_AI_REVIEW="AI Review"
 TAB_TUTORIAL="Tutorial"
 TAB_DOWNLOAD="Download"
@@ -105,12 +105,12 @@ TAB_ABOUT="About CloneOne"
 TAB_PRICING="Premium & Pricing"
 TAB_CONTACT="Contact & Support"
 WORKFLOW_TABS=[
-    TAB_PROJECTS,
     TAB_EXPRESSION,
     TAB_INPUTS,
     TAB_CONSTRUCT,
-    TAB_VERIFICATION,
+    TAB_PRIMERS,
     TAB_AI_REVIEW,
+    TAB_VERIFICATION,
 ]
 
 # Mouse-first interaction styling. Workflow/review navigation is rendered with
@@ -192,7 +192,14 @@ def _set_state_value(key,value):
 def _return_to_showcase():
     clear_all_session_data(st.session_state,preserve_navigation=False)
     st.session_state["cloneone_surface_v2137"]="showcase"
-    st.session_state["showcase_top_nav_v2137"]="Tools"
+    st.session_state["showcase_top_nav_v2137"]="Home"
+
+
+def _open_basic_tool(label="ORF Finder"):
+    clear_all_session_data(st.session_state,preserve_navigation=False)
+    st.session_state["cloneone_surface_v2137"]="tools"
+    st.session_state["cloneone_tools_workspace_v2150"]="basic"
+    st.session_state["basic_tools_active_v2137"]=label
 
 
 def _request_scroll_top():
@@ -280,31 +287,51 @@ def _mouse_choice(label,options,key,default=None,columns=None,help_text=None):
 
 
 def _workflow_nav():
-    """Render grouped CloneOne navigation vertically in the left sidebar."""
+    """Render every category inside the single public Tools workspace."""
     active=st.session_state.get("workflow_tabs",TAB_EXPRESSION)
     with st.sidebar:
         groups=(
-            ("Project",(TAB_PROJECTS,)),
-            ("Tools",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_VERIFICATION,TAB_AI_REVIEW)),
+            ("Cloning Workflow",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_PRIMERS,TAB_AI_REVIEW)),
+            ("Post-application Tools",(TAB_VERIFICATION,)),
         )
         item_index=0
         for heading,items in groups:
             st.markdown(f"### {heading}")
             for label in items:
                 st.button(
-                    f"{label} — unavailable" if label==TAB_PROJECTS else label,
+                    label,
                     key=f"workflow_nav_{item_index}_{VERSION_SLUG}",
                     type="primary" if active==label else "secondary",
                     width="stretch",
                     on_click=_go_to_workflow_tab,
                     args=(label,),
-                    disabled=label==TAB_PROJECTS,
-                    help=(
-                        "Project storage is disabled in the public beta."
-                        if label==TAB_PROJECTS else None
-                    ),
                 )
                 item_index+=1
+
+        st.markdown("### Basic Tools")
+        st.button(
+            "Open Basic Tools",
+            key=f"workflow_open_basic_{VERSION_SLUG}",
+            width="stretch",
+            on_click=_open_basic_tool,
+            args=("ORF Finder",),
+        )
+        st.markdown("### Scientific Guides")
+        st.button(
+            "Open Scientific Guides",
+            key=f"workflow_open_guides_{VERSION_SLUG}",
+            width="stretch",
+            on_click=_open_basic_tool,
+            args=("Cloning Strategy Guide",),
+        )
+        st.markdown("### Databases")
+        st.button(
+            "Open Biological Parts Database",
+            key=f"workflow_open_database_{VERSION_SLUG}",
+            width="stretch",
+            on_click=_open_basic_tool,
+            args=("Biological Parts Database",),
+        )
     return st.session_state.get("workflow_tabs",active)
 
 
@@ -463,31 +490,28 @@ def _reset_clone_tab():
 
 
 def _reset_final_review():
-    incoming=copy.deepcopy(st.session_state.get("review_incoming_construct_v292"))
-    incoming_circular=st.session_state.get("review_incoming_circular_v292")
-    incoming_digest=copy.deepcopy(st.session_state.get("review_incoming_digest_v292"))
-    incoming_fragment=st.session_state.get("review_incoming_fragment_v292")
     _clear_state(
         prefixes=("review_","construct_edit_","construct_last_","sanger","assembly","clone_","ab1_","mutation_"),
         exact=("expected",),
     )
-    if incoming is not None:
-        st.session_state["review_incoming_construct_v292"]=incoming
-        st.session_state["review_incoming_circular_v292"]=incoming_circular
-        st.session_state["review_incoming_digest_v292"]=incoming_digest
-        st.session_state["review_incoming_fragment_v292"]=incoming_fragment
+    _clear_state(prefixes=("suggested_cloning_primer_",))
     st.session_state["workflow_tabs"]=TAB_CONSTRUCT
     _request_scroll_top()
 
 
 def _reset_verification():
-    """Reset only Construct Alignment Tool; all upstream reviewed-vector data remain available."""
+    """Reset only Sequenced Construct Validation; upstream reviewed-vector data remain available."""
     _clear_state(prefixes=("sanger","assembly","confirmation_","clone_","ab1_","verification_","mutation_"))
     st.session_state["workflow_tabs"]=TAB_VERIFICATION
     _request_scroll_top()
 
 
 def _go_to_workflow_tab(label):
+    if label==TAB_VERIFICATION and st.session_state.get("review_construct_v29"):
+        review=st.session_state["review_construct_v29"]
+        st.session_state["construct"]=copy.deepcopy(review)
+        st.session_state["expected"]=review.sequence
+        st.session_state["cloning_circular"]=bool(st.session_state.get("review_circular_v29",True))
     st.session_state["workflow_tabs"]=label
     _request_scroll_top()
 
@@ -596,6 +620,7 @@ def _send_current_clone_to_final_review():
     handoff=st.session_state.get("restriction_ligation_input_v281") or {}
     st.session_state["review_incoming_digest_v292"]=copy.deepcopy(handoff.get("digest"))
     st.session_state["review_incoming_fragment_v292"]=handoff.get("fragment_id")
+    st.session_state["review_construct_name_v2150"]="Final cloned construct"
     _load_newly_cloned_vector_into_review()
     st.session_state["workflow_tabs"]=TAB_CONSTRUCT
     _request_scroll_top()
@@ -607,14 +632,17 @@ def _stay_in_final_review(section: str | None = None):
         mapping={
             "Translate cloned vector and verify":"dna",
             "Annotate final Vector":"annotate",
-            "Suggested Cloning Primers":"primers",
             # Backward-compatible callback names from 2.9/2.10.
             "2 · DNA and translation review":"dna",
             "3 · Annotation":"annotate",
             "4 · Final annotated plasmid map":"annotate",
-            "5 · Optional primer review":"primers",
         }
         st.session_state["review_analysis_section_v210"]=mapping.get(section,section)
+
+
+def _continue_to_suggested_primers():
+    st.session_state["workflow_tabs"]=TAB_PRIMERS
+    _request_scroll_top()
 
 
 def _review_apply_auto_annotations_v293():
@@ -674,6 +702,8 @@ def _load_uploaded_record_into_review(record, sequence):
     st.session_state["review_six_frames_v29"]=six_frame_translations(review.sequence)
     st.session_state["review_translation_stale_v29"]=False
     st.session_state["review_annotation_stale_v29"]=False
+    st.session_state["review_construct_name_v2150"]=str(record.get("name") or "Final cloned construct")
+    st.session_state["review_source_mode_v292"]="Direct upload or pasted sequence"
 
 
 def _send_review_to_verification():
@@ -711,11 +741,11 @@ def _save_to_cloneone_panel(sequence,suggested_filename,category,key_prefix,head
 
 with st.sidebar:
     st.markdown(f"**CloneOne {__version__}**")
-    st.caption("Cloning Tools workspace")
+    st.caption("Tools workspace · Cloning Tools")
     st.caption("Public research beta · no login · memory-only session")
     if EMBEDDED_SHELL:
         st.button(
-            "Back to showcase",
+            "Back to Home",
             icon=":material/arrow_back:",
             width="stretch",
             key="cloning_tools_back_v2137",
@@ -966,21 +996,7 @@ def _sequence_input_control(label,key_prefix,default="",height=140,feature_selec
 active_workflow_tab=_workflow_nav()
 _scroll_to_top_if_requested()
 
-if active_workflow_tab==TAB_PROJECTS:
-    st.subheader("Project Directory")
-    st.info(
-        "Project Directory is unavailable in the public beta. CloneOne does not save uploaded "
-        "files or results; use the download controls before resetting or closing the app."
-    )
-
-elif active_workflow_tab==TAB_SELECT_DIRECTORY:
-    st.subheader("Project Directory")
-    st.info(
-        "Project Directory is unavailable in the public beta. CloneOne does not save uploaded "
-        "files or results; use the download controls before resetting or closing the app."
-    )
-
-elif active_workflow_tab==TAB_EXPRESSION:
+if active_workflow_tab==TAB_EXPRESSION:
     title_left,title_mid,title_right=st.columns([1.05,4.2,1.45])
     with title_mid:
         st.markdown("<h2 style='text-align:center;margin:.15rem 0 .4rem 0;'>GOI Optimization Tool</h2>",unsafe_allow_html=True)
@@ -1996,8 +2012,8 @@ elif active_workflow_tab==TAB_INPUTS:
                             "save_restriction_clone",
                             header=f"{str(st.session_state.get('insert_name_v293') or project)}_cloned_vector",
                         )
-                        st.success("Recommended next step: annotate and verify the rough ligated construct in Construct Annotation Tool.")
-                        st.button("Recommended → Construct Annotation Tool",type="primary",width="stretch",on_click=_send_current_clone_to_final_review,key="restriction_to_final_v28")
+                        st.success("Recommended next step: review and annotate the rough ligated construct in Final Construct Validation.")
+                        st.button("Recommended → Final Construct Validation",type="primary",width="stretch",on_click=_send_current_clone_to_final_review,key="restriction_to_final_v28")
 
         elif method=="Gibson Assembly":
             st.markdown("## Gibson Assembly")
@@ -2036,7 +2052,7 @@ elif active_workflow_tab==TAB_INPUTS:
                     st.session_state["cloning_circular"]=bool(circular)
                     st.success(f"Expected Gibson construct created: {len(new.sequence):,} bp")
             if st.session_state.get("construct"):
-                st.button("Continue → Construct Annotation Tool",type="primary",width="stretch",on_click=_send_current_clone_to_final_review,key="gibson_to_final_v27")
+                st.button("Continue → Final Construct Validation",type="primary",width="stretch",on_click=_send_current_clone_to_final_review,key="gibson_to_final_v27")
 
         elif method=="Golden Gate":
             st.markdown("## Golden Gate")
@@ -2071,96 +2087,123 @@ elif active_workflow_tab==TAB_INPUTS:
                     st.session_state["cloning_circular"]=bool(circular)
                     st.success(f"Expected Golden Gate construct created: {len(new.sequence):,} bp")
             if st.session_state.get("construct"):
-                st.button("Continue → Construct Annotation Tool",type="primary",width="stretch",on_click=_send_current_clone_to_final_review,key="gg_to_final_v27")
+                st.button("Continue → Final Construct Validation",type="primary",width="stretch",on_click=_send_current_clone_to_final_review,key="gg_to_final_v27")
 
 elif active_workflow_tab==TAB_CONSTRUCT:
     reset_c,head_c=st.columns([1.15,5])
-    reset_c.button("Reset final review",width="stretch",on_click=_reset_final_review,key="reset_final_review_v29")
-    st.subheader("Construct Annotation Tool")
+    reset_c.button("Reset Final Construct Validation",width="stretch",on_click=_reset_final_review,key="reset_final_review_v29")
+    st.subheader("Final Construct Validation")
 
     incoming=st.session_state.get("review_incoming_construct_v292")
-    st.markdown("#### Input Cloned Construct / plasmid")
-
-    # Keep the upstream transfer convenient without presenting a confusing
-    # source-mode tab. Independent plasmid/construct upload remains available
-    # directly below, so every valid input route is visible without an extra choice.
-    if incoming is not None:
-        loaded=st.session_state.get("review_construct_v29")
-        if not loaded or (loaded.metadata or {}).get("review_source")!="newly_cloned_ligated_vector":
-            st.button("Load imported clone vector",type="primary",width="stretch",on_click=_load_newly_cloned_vector_into_review,key="load_new_clone_review_v292")
-
-    loaded_record=None; loaded_seq=""
-    review_upload_open=bool(st.session_state.get("review_upload_open_v2123",False))
-    st.button(
-        "Upload your sequence file",key="review_upload_toggle_v2123",type="secondary",
-        on_click=_set_state_value,args=("review_upload_open_v2123",not review_upload_open),
-    )
-    if review_upload_open:
-        review_upload=limited_file_uploader(
-            "Plasmid or cloned sequence",
-            role="plasmid",
-            slot="construct_review_upload_v2140",
-            type=SEQUENCE_UPLOAD_EXTENSIONS,
-            key=f"review_upload_v29_{int(st.session_state.get('review_input_epoch_v2127',0))}",
-            label_visibility="collapsed",
-            help="FASTA, TXT/SEQ, GenBank/ApE, EMBL and native SnapGene .dna are supported.",
-        )
-        file_review,loaded_record=_uploaded_sequence_editor(
-            review_upload,"review_source_file_v29",feature_selection=False,label="Cloned-vector sequence",editable=False
-        )
-        if review_upload is not None and file_review:
-            sig=hashlib.sha1(review_upload.getvalue()).hexdigest()
-            if st.session_state.get("review_upload_loaded_sig_v2123")!=sig:
-                st.session_state["review_paste_v29"]=file_review
-                st.session_state["review_upload_loaded_sig_v2123"]=sig
-    pasted=st.text_area(
-        "Cloned vector DNA",height=180,key="review_paste_v29",
-        placeholder="Paste your DNA sequence here...",label_visibility="collapsed"
-    )
-    loaded_seq="".join((pasted or "").split()).upper()
-    topology_choice=_mouse_choice("Topology",["Circular","Linear"],"review_paste_topology_v29",default="Circular",columns=2)
-    if loaded_seq:
-        if loaded_record:
-            loaded_record=copy.deepcopy(loaded_record)
-            if loaded_seq!=loaded_record.get("selected_sequence",loaded_record.get("sequence","")) and loaded_record.get("features"):
-                st.caption("The DNA was edited after import; source feature coordinates should be rechecked.")
-            loaded_record["sequence"]=loaded_seq
-        else:
-            loaded_record={
-                "name":"pasted_sequence","sequence":loaded_seq,"features":[],
-                "topology":"circular" if topology_choice=="Circular" else "linear",
-                "format":"Pasted DNA","source_filename":"",
-            }
-
-    if loaded_seq and loaded_record:
-        try:
-            normalize_strict_dna(loaded_seq)
-            can_load=True
-        except ValueError as exc:
-            st.error(str(exc));can_load=False
-        if st.button("Load cloned vector",type="primary",width="stretch",disabled=not can_load,key="load_uploaded_review_v29"):
-            _load_uploaded_record_into_review(loaded_record,loaded_seq)
-            st.rerun()
-
     cr=st.session_state.get("review_construct_v29")
+    transferred=bool(
+        incoming is not None
+        and cr is not None
+        and (cr.metadata or {}).get("review_source")=="newly_cloned_ligated_vector"
+    )
+
+    if transferred:
+        st.markdown("#### Transferred final cloned construct")
+        st.success(
+            "The final construct was transferred from GOI Cloning Tool with its sequence, topology, "
+            "features and workflow provenance. Upload and paste controls are hidden to preserve continuity."
+        )
+        if "review_construct_name_v2150" not in st.session_state:
+            st.session_state["review_construct_name_v2150"]="Final cloned construct"
+        st.text_input("Construct name",key="review_construct_name_v2150")
+        transfer_metrics=st.columns(3)
+        transfer_metrics[0].metric("Length",f"{len(cr.sequence):,} bp")
+        transfer_metrics[1].metric("Topology","Circular" if st.session_state.get("review_circular_v29",True) else "Linear")
+        transfer_metrics[2].metric("Features",len(cr.features or []))
+        st.caption(f"Workflow source: {st.session_state.get('cloning_method','Cloning Tools')}")
+    else:
+        st.markdown("#### Input cloned construct / plasmid")
+        st.caption(
+            "Direct input is shown because no active GOI Cloning Tool handoff is loaded. Upload or paste "
+            "one plasmid/construct sequence, then validate it below."
+        )
+        loaded_record=None; loaded_seq=""
+        review_upload_open=bool(st.session_state.get("review_upload_open_v2123",False))
+        st.button(
+            "Upload your sequence file",key="review_upload_toggle_v2123",type="secondary",
+            on_click=_set_state_value,args=("review_upload_open_v2123",not review_upload_open),
+        )
+        if review_upload_open:
+            review_upload=limited_file_uploader(
+                "Plasmid or cloned sequence",
+                role="plasmid",
+                slot="construct_review_upload_v2140",
+                type=SEQUENCE_UPLOAD_EXTENSIONS,
+                key=f"review_upload_v29_{int(st.session_state.get('review_input_epoch_v2127',0))}",
+                label_visibility="collapsed",
+                help="FASTA, TXT/SEQ, GenBank/ApE, EMBL and native SnapGene .dna are supported.",
+            )
+            file_review,loaded_record=_uploaded_sequence_editor(
+                review_upload,"review_source_file_v29",feature_selection=False,label="Cloned-vector sequence",editable=False
+            )
+            if review_upload is not None and file_review:
+                sig=hashlib.sha1(review_upload.getvalue()).hexdigest()
+                if st.session_state.get("review_upload_loaded_sig_v2123")!=sig:
+                    st.session_state["review_paste_v29"]=file_review
+                    st.session_state["review_upload_loaded_sig_v2123"]=sig
+        pasted=st.text_area(
+            "Cloned vector DNA",height=180,key="review_paste_v29",
+            placeholder="Paste your DNA sequence here...",label_visibility="collapsed"
+        )
+        loaded_seq="".join((pasted or "").split()).upper()
+        topology_choice=_mouse_choice("Topology",["Circular","Linear"],"review_paste_topology_v29",default="Circular",columns=2)
+        if loaded_seq:
+            if loaded_record:
+                loaded_record=copy.deepcopy(loaded_record)
+                if loaded_seq!=loaded_record.get("selected_sequence",loaded_record.get("sequence","")) and loaded_record.get("features"):
+                    st.caption("The DNA was edited after import; source feature coordinates should be rechecked.")
+                loaded_record["sequence"]=loaded_seq
+            else:
+                loaded_record={
+                    "name":"Final cloned construct","sequence":loaded_seq,"features":[],
+                    "topology":"circular" if topology_choice=="Circular" else "linear",
+                    "format":"Pasted DNA","source_filename":"",
+                }
+        if loaded_seq and loaded_record:
+            try:
+                normalize_strict_dna(loaded_seq)
+                can_load=True
+            except ValueError as exc:
+                st.error(str(exc));can_load=False
+            if st.button("Load cloned vector",type="primary",width="stretch",disabled=not can_load,key="load_uploaded_review_v29"):
+                _load_uploaded_record_into_review(loaded_record,loaded_seq)
+                st.rerun()
+
     if not cr:
-        if incoming is None:
-            st.info("Provide a plasmid or cloned-vector sequence to begin review.")
-        else:
-            st.info("Load the imported clone vector or upload/paste a cloned construct or plasmid.")
+        st.info("Provide a plasmid or cloned-vector sequence to begin review.")
     else:
         seq=cr.sequence
         review_circular=bool(st.session_state.get("review_circular_v29",True))
-        st.metric("Sequence length",f"{len(seq):,} bp")
+        if not transferred:
+            if "review_construct_name_v2150" not in st.session_state:
+                st.session_state["review_construct_name_v2150"]="Final cloned construct"
+            st.text_input("Construct name",key="review_construct_name_v2150")
+            st.metric("Sequence length",f"{len(seq):,} bp")
 
-        review_section=_section_nav(
-            [
-                ("dna","Translate cloned vector and verify"),
-                ("annotate","Annotate final Vector"),
-                ("primers","Suggested Cloning Primers"),
-            ],
-            "review_analysis_section_v210",
-            "dna",
+        st.markdown("### Validation workflow")
+        if st.session_state.get("review_analysis_section_v210") not in {"dna","annotate"}:
+            st.session_state["review_analysis_section_v210"]="dna"
+        review_section=st.session_state["review_analysis_section_v210"]
+        st.button(
+            "1. Translate cloned vector and verify",
+            key=f"review_vertical_dna_{VERSION_SLUG}",
+            type="primary" if review_section=="dna" else "secondary",
+            width="stretch",
+            on_click=_set_state_value,
+            args=("review_analysis_section_v210","dna"),
+        )
+        st.button(
+            "2. Annotate final vector",
+            key=f"review_vertical_annotate_{VERSION_SLUG}",
+            type="primary" if review_section=="annotate" else "secondary",
+            width="stretch",
+            on_click=_set_state_value,
+            args=("review_analysis_section_v210","annotate"),
         )
 
         if review_section=="dna":
@@ -2260,6 +2303,15 @@ elif active_workflow_tab==TAB_CONSTRUCT:
                     st.session_state["review_annotation_stale_v29"]=False
                     st.rerun()
 
+            st.button(
+                "Continue → Annotate final vector",
+                type="primary",
+                width="stretch",
+                key="review_continue_to_annotation_v2150",
+                on_click=_stay_in_final_review,
+                args=("Annotate final Vector",),
+            )
+
         elif review_section=="annotate":
             cr=st.session_state.get("review_construct_v29");seq=cr.sequence
             msg=st.session_state.pop("review_annotation_message_v292",None)
@@ -2354,7 +2406,7 @@ elif active_workflow_tab==TAB_CONSTRUCT:
 
             st.divider()
             st.markdown("### Final vector map")
-            map_title=st.text_input("Map title",value=st.session_state.get("project_name","Final cloned vector"),key="review_map_title_v29")
+            map_title=st.text_input("Map title",value=st.session_state.get("review_construct_name_v2150","Final cloned construct"),key="review_map_title_v29")
             m1,m2=st.columns(2)
             map_topology=_mouse_choice("Map topology",["Circular","Linear"],"review_map_topology_v29",default="Circular" if review_circular else "Linear",columns=2)
             dpi_choice=_mouse_choice("Image resolution",["300 dpi","600 dpi"],"review_map_dpi_choice_v2101",default="300 dpi",columns=2)
@@ -2377,54 +2429,12 @@ elif active_workflow_tab==TAB_CONSTRUCT:
             else:
                 components.html(linear_map_svg(len(seq),cr.left_junction,cr.right_junction,features=cr.features),height=260)
 
-        elif review_section=="primers":
-            optional_view=st.selectbox("Primer analysis",["Optimized cloning primers","Clone detection primers","Sequencing primers","PCR annealing temperature"],key="review_optional_primer_v2101")
-            cloning_method=st.session_state.get("cloning_method","Unknown")
-            cloning_design=st.session_state.get("cloning_primer_design_v26") or {}
-            cloning_rows=st.session_state.get("cloning_primer_rows",[])
-            detection_default=None
-            sequencing_default=None
-            if cr.left_junction is not None and cr.right_junction is not None:
-                try:
-                    detection_default=design_detection_primers(cr.sequence,cr.left_junction,cr.right_junction,circular=review_circular)
-                    sequencing_default=design_sanger_primers(cr.sequence,cr.left_junction,cr.right_junction,circular=review_circular)
-                except Exception:
-                    detection_default=None;sequencing_default=None
-
-            if optional_view=="Optimized cloning primers":
-                if cloning_rows:
-                    st.dataframe(pd.DataFrame(cloning_rows),width="stretch",hide_index=True)
-                else:
-                    st.info("No cloning-primer design is attached to this vector.")
-            elif optional_view=="Clone detection primers":
-                if detection_default:
-                    ds=detection_default["set1"]
-                    st.dataframe(pd.DataFrame([
-                        {"Primer":"D-For","Sequence 5′→3′":ds["forward"].sequence,"Tm (°C)":round(ds["forward"].tm,2),"Position":ds["forward"].position_text},
-                        {"Primer":"D-Rev","Sequence 5′→3′":ds["reverse"].sequence,"Tm (°C)":round(ds["reverse"].tm,2),"Position":ds["reverse"].position_text},
-                    ]),width="stretch",hide_index=True)
-                else:
-                    st.info("Clone-detection primers require known insertion junctions.")
-            elif optional_view=="Sequencing primers":
-                if sequencing_default:
-                    st.dataframe(pd.DataFrame([{"Primer":p.name,"Direction":p.direction,"Sequence 5′→3′":p.sequence,"Tm (°C)":round(p.tm,2),"Position":p.position_text} for p in sequencing_default["primers"]]),width="stretch",hide_index=True)
-                else:
-                    st.info("Sequencing-primer planning requires known insertion junctions.")
-            elif optional_view=="PCR annealing temperature":
-                if cloning_method=="Restriction cloning" and cloning_design.get("forward") and cloning_design.get("reverse"):
-                    st.dataframe(_primer_pair_guidance_table(cloning_design["forward"]["annealing"],cloning_design["reverse"]["annealing"]),width="stretch",hide_index=True)
-                elif detection_default:
-                    ds=detection_default["set1"]
-                    st.dataframe(_primer_pair_guidance_table(ds["forward"].sequence,ds["reverse"].sequence),width="stretch",hide_index=True)
-                else:
-                    st.info("No primer pair with known annealing regions is attached to this vector.")
-
         st.divider()
         st.markdown("## Final output files")
         cr=st.session_state.get("review_construct_v29");seq=cr.sequence
         map_topology=st.session_state.get("review_map_topology_v29","Circular" if review_circular else "Linear")
         topology="circular" if map_topology=="Circular" else "linear"
-        project="".join(c if c.isalnum() or c in "-_" else "_" for c in st.session_state.get("project_name","CloneOne"))
+        project="".join(c if c.isalnum() or c in "-_" else "_" for c in st.session_state.get("review_construct_name_v2150","Final_cloned_construct"))
         fasta=f">{project}_final_reviewed_sequence\n{seq}\n"
         gb=make_genbank(seq,f"{project}_final",topology,cr.features or [])
         six=st.session_state.get("review_six_frames_v29") or six_frame_translations(st.session_state.get("review_translation_snapshot_v29") or seq)
@@ -2434,17 +2444,29 @@ elif active_workflow_tab==TAB_CONSTRUCT:
         f2.download_button("DNA TXT",seq+"\n",f"{project}_final.txt","text/plain",width="stretch",key="review_final_txt_v29")
         f3.download_button("GenBank",gb,f"{project}_final.gb","text/plain",width="stretch",key="review_final_gb_v29")
         f4.download_button("6-frame protein FASTA",protein_fasta,f"{project}_six_frame_translation.fasta","text/plain",width="stretch",key="review_final_protein_v29")
-        st.button("Continue → Construct Alignment Tool",type="primary",width="stretch",on_click=_send_review_to_verification,key="review_to_verification_v29")
+        st.button("Continue → Suggested Cloning Primers",type="primary",width="stretch",on_click=_continue_to_suggested_primers,key="review_to_suggested_primers_v2150")
+
+elif active_workflow_tab==TAB_PRIMERS:
+    primer_construct=st.session_state.get("review_construct_v29")
+    primer_name=str(st.session_state.get("review_construct_name_v2150") or "Final cloned construct").strip() or "Final cloned construct"
+    primer_topology="circular" if st.session_state.get("review_circular_v29",True) else "linear"
+    render_suggested_cloning_primers(
+        primer_construct,
+        name=primer_name,
+        topology=primer_topology,
+        cloning_method=str(st.session_state.get("cloning_method") or ""),
+        transferred_primer_rows=list(st.session_state.get("cloning_primer_rows") or []),
+    )
 
 
 elif active_workflow_tab==TAB_VERIFICATION:
     reset_d,head_d=st.columns([1,5])
     reset_d.button("Reset confirmation",width="stretch",on_click=_reset_verification,key="reset_verification_v29")
-    st.subheader("Construct Alignment Tool")
+    st.subheader("Sequenced Construct Validation")
     expected=st.session_state.get("expected","");cr=st.session_state.get("construct")
     if not expected or not cr:
         st.markdown("### Expected cloned-vector reference")
-        st.info("Transfer the finalized annotated vector from Construct Annotation Tool, or upload an annotated cloned-vector file here.")
+        st.info("Transfer the finalized annotated vector from Final Construct Validation, or upload an annotated cloned-vector file here.")
         reference_file=limited_file_uploader(
             "Upload expected annotated cloned vector",
             role="plasmid",
@@ -3048,7 +3070,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                         oriented=orient_query_by_backbone(expected,query_seq,regions)
                         cmp=oriented.get("comparison") or compare_sequences(expected,oriented["sequence"])
                         meta={
-                            "reference_source":"Construct Annotation Tool",
+                            "reference_source":"Final Construct Validation",
                             "reference_name":ref_name,
                             "sequenced_name":query_name,
                             "sequenced_source":str((assembly_record or {}).get("source_filename") or "pasted DNA"),
@@ -3123,7 +3145,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     expected,aligned_query,result,regions,ref_name,query_name,metadata,dpi=dpi
                 )
                 st.download_button(
-                    "Download complete Construct Alignment Tool (.zip)",
+                    "Download complete Sequenced Construct Validation (.zip)",
                     zip_bytes,
                     f"{query_name}_CloneOne_confirmation.zip",
                     "application/zip",
@@ -3268,8 +3290,9 @@ elif active_workflow_tab==TAB_TUTORIAL:
             st.markdown(
                 "- **GOI Optimization Tool:** prepare an expression-oriented CDS and inspect every change.\n"
                 "- **GOI Cloning Tool:** plan restriction cloning, Gibson Assembly, Golden Gate or recombination.\n"
-                "- **Construct Annotation Tool:** review features, reading frames and plasmid maps.\n"
-                "- **Construct Alignment Tool:** compare the expected construct with sequencing results.\n"
+                "- **Final Construct Validation:** review features, reading frames and plasmid maps.\n"
+                "- **Suggested Cloning Primers:** design and export primers from the final construct.\n"
+                "- **Sequenced Construct Validation:** compare the expected construct with sequencing results.\n"
                 "- **AI Review:** manually prepare an optional advisory review request."
             )
         else:

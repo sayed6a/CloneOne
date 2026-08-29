@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.15.0
+
+### Unified public interface and connected cloning workflow
+
+- Replaced the former side-by-side Home sections with one CloneOne Overview
+  and clickable detail cards for Cloning Tools, Basic Tools, Resources,
+  Databases, Scientific Guides, Learning & Courses and About CloneOne.
+- Added 19 source-linked learning tracks spanning sequence retrieval, primer
+  design, PCR and gels, RNA/qPCR, construct design and cloning, transformation,
+  protein workflows, genome editing, sequencing and alignment.
+- Consolidated Basic Tools, Cloning Tools, Scientific Guides, Databases and
+  Post-application Tools within one Tools surface; renamed all return actions
+  to Back to Home.
+- Changed Resources to one continuous Tutorial then Downloads page, and Support
+  to one continuous Contact & Support, FAQ, then Legal & Privacy page.
+- Reordered the cloning workflow to GOI Optimization, GOI Cloning, Final
+  Construct Validation, Suggested Cloning Primers and AI Review, followed by
+  Sequenced Construct Validation under Post-application Tools.
+- Preserved construct topology, annotations and provenance across the GOI
+  Cloning handoff. Final Construct Validation now hides direct input after a
+  handoff, exposes an editable construct name, and restores direct input only
+  after an explicit reset or direct entry.
+- Made validation sequential: translate and verify, annotate, then continue to
+  the separate Suggested Cloning Primers page.
+- Added the Primer3-backed Suggested Cloning Primers page with explicit target
+  selection, complete primer/amplicon details and CSV, FASTA, GenBank, JSON,
+  Excel, SVG, PNG and full-report downloads. The page intentionally has no
+  automatic next or proceed action.
+- Preserved all validated scientific services and the open, advertising-free,
+  no-login, memory/session-only public model, upload limits and disabled Project
+  Directory/project saving.
+
 ## 2.14.5
 
 ### Stage 9 scientific guides and final integration

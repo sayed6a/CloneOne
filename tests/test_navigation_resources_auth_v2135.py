@@ -10,7 +10,8 @@ def _read(relative: str) -> str:
 def test_public_router_has_no_authentication_gate_or_secret_template():
     source = _read("cloneone/ui/application.py")
     assert 'if surface == "showcase":' in source
-    assert 'elif surface == "basic":' in source
+    assert 'if workspace == "cloning":' in source
+    assert 'cloneone_tools_workspace_v2150' in source
     assert "is_authenticated" not in source
     assert "st.login(" not in source
     assert "st.logout(" not in source
@@ -21,15 +22,16 @@ def test_public_router_has_no_authentication_gate_or_secret_template():
 def test_showcase_navigation_is_public_ad_free_and_has_legal_pages():
     source = _read("cloneone/ui/showcase.py")
     assert 'TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")' in source
-    assert '(("overview", "CloneOne Overview"), ("about", "About"))' in source
-    assert '(("tutorial", "Tutorial"), ("downloads", "Downloads"))' in source
-    assert '("legal", "Legal & Privacy")' in source
+    assert 'HOME_SECTIONS = (' in source
+    assert '"learning", "Learning & Courses"' in source
+    assert '_render_tutorial()\n    st.divider()\n    _render_downloads()' in source
+    assert '_render_contact()\n    st.divider()\n    _render_faq()' in source
     assert "Google Ads" not in source
     assert "Newsletter & blog" not in source
-    assert "no login, user account, payment or advertising system" in source
+    assert "No login, subscription, payment or advertising is required." in source
 
 
 def test_logo_is_smaller_and_has_safe_top_spacing():
     source = _read("cloneone/ui/showcase.py")
-    assert "cloneone_logo_svg(width=205)" in source
+    assert "cloneone_logo_svg(width=190)" in source
     assert "padding-top: 1.35rem !important;" in source

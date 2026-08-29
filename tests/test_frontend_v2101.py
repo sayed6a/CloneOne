@@ -22,15 +22,14 @@ def test_v2101_clone_input_uses_compact_scientific_summary_table():
     assert 'Sequence integrity notes' in source
 
 
-def test_v2101_final_review_is_streamlined_to_three_analysis_sections():
+def test_final_review_is_streamlined_to_two_vertical_steps_then_primer_page():
     source=_source()
-    assert 'Input Cloned Construct / plasmid' in source
+    assert 'Input cloned construct / plasmid' in source
     assert 'Another plasmid / clone' not in source
-    assert 'Load imported clone vector' in source
-    assert 'Another plasmid / clone' not in source
-    assert '("dna","Translate cloned vector and verify")' in source
-    assert '("annotate","Annotate final Vector")' in source
-    assert '("primers","Suggested Cloning Primers")' in source
+    assert 'Transferred final cloned construct' in source
+    assert '"1. Translate cloned vector and verify"' in source
+    assert '"2. Annotate final vector"' in source
+    assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
     assert '1 · Imported clone / plasmid' not in source
     assert 'Secondary rough circular overview' not in source
     assert 'Blue = vector backbone; green = GOI.' in source

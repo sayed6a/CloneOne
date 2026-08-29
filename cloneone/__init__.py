@@ -1,3 +1,3 @@
 """CloneOne scientific application package."""
 
-__version__ = "2.14.5"
+__version__ = "2.15.0"

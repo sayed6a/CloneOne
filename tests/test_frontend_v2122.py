@@ -8,10 +8,11 @@ def _source():
 
 def test_project_directory_is_disabled_in_public_deployment():
     source=_source()
-    select_page=source[source.index('elif active_workflow_tab==TAB_SELECT_DIRECTORY:'):source.index('elif active_workflow_tab==TAB_EXPRESSION:')]
-    assert 'Project Directory is unavailable in the public beta' in select_page
-    assert 'Workspace directory path' not in select_page
-    assert 'Use selected directory' not in select_page
+    workflow=source[source.index('def _workflow_nav():'):source.index('def _section_nav')]
+    assert 'TAB_PROJECTS' not in source
+    assert 'TAB_SELECT_DIRECTORY' not in source
+    assert 'Project Directory' not in workflow
+    assert 'Workspace directory path' not in source
 
 
 def test_clone_goi_frontend_removes_repeated_input_headings_and_explanatory_text():

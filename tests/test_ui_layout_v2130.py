@@ -8,7 +8,7 @@ def _source():
 
 def test_goi_optimization_settings_are_rendered_before_sequence_workspace():
     source=_source()
-    block=source[source.index('elif active_workflow_tab==TAB_EXPRESSION:'):source.index('elif active_workflow_tab==TAB_INPUTS:')]
+    block=source[source.index('if active_workflow_tab==TAB_EXPRESSION:'):source.index('elif active_workflow_tab==TAB_INPUTS:')]
     settings=block.index('# ------------------------------ OPTIMIZATION SETTINGS ------------------------------')
     sequence=block.index('# ------------------------------ SEQUENCE WORKSPACE ------------------------------')
     editor=block.index('"GOI DNA sequence"')

@@ -23,22 +23,25 @@ from cloneone.ui.scientific_guides import (
 )
 from cloneone.ui.translate import render_translate_tool
 
-PROJECT_DIRECTORY = "Project Directory"
 BASIC_TOOL_GROUPS = (
-    ("Project", (PROJECT_DIRECTORY,)),
     ("Sequence Analysis", ("ORF Finder", "Translate", "Complement and Reverse")),
     ("Primers and Mapping", ("Design Primers", "Restriction Mapper", "Plasmid Mapper")),
     (
         "Molecular Design",
         ("Design Plasmid", "CRISPR-Cas Guide RNA and PAM Finder"),
     ),
-    (
-        "Scientific Guides",
-        ("Cloning Strategy Guide", "Genome Integration Guide", "CRISPR-Cas System Guide"),
-    ),
-    ("Database", ("Biological Parts Database",)),
 )
-BASIC_TOOL_ITEMS = tuple(item for _, items in BASIC_TOOL_GROUPS for item in items)
+SCIENTIFIC_GUIDE_ITEMS = (
+    "Cloning Strategy Guide",
+    "Genome Integration Guide",
+    "CRISPR-Cas System Guide",
+)
+DATABASE_ITEMS = ("Biological Parts Database",)
+BASIC_TOOL_ITEMS = (
+    *(item for _, items in BASIC_TOOL_GROUPS for item in items),
+    *SCIENTIFIC_GUIDE_ITEMS,
+    *DATABASE_ITEMS,
+)
 IMPLEMENTED_TOOLS = frozenset(
     {
         "ORF Finder",
@@ -90,7 +93,14 @@ TOOL_DESCRIPTIONS = {
 def _return_to_showcase() -> None:
     clear_all_session_data(st.session_state, preserve_navigation=False)
     st.session_state["cloneone_surface_v2137"] = "showcase"
-    st.session_state["showcase_top_nav_v2137"] = "Tools"
+    st.session_state["showcase_top_nav_v2137"] = "Home"
+
+
+def _open_cloning_tool(label: str) -> None:
+    clear_all_session_data(st.session_state, preserve_navigation=False)
+    st.session_state["cloneone_surface_v2137"] = "tools"
+    st.session_state["cloneone_tools_workspace_v2150"] = "cloning"
+    st.session_state["workflow_tabs"] = label
 
 
 def _select_tool(label: str) -> None:
@@ -118,10 +128,10 @@ def _render_sidebar() -> str:
 
     with st.sidebar:
         st.markdown(f"## CloneOne {__version__}")
-        st.caption("Basic Tools workspace")
+        st.caption("Tools workspace · Basic Tools")
         st.caption("Public research beta · no login · memory-only session")
         st.button(
-            "Back to showcase",
+            "Back to Home",
             icon=":material/arrow_back:",
             width="stretch",
             key="basic_tools_back_v2137",
@@ -137,28 +147,61 @@ def _render_sidebar() -> str:
         )
         st.divider()
 
+        st.markdown("### Basic Tools")
         for heading, items in BASIC_TOOL_GROUPS:
-            st.markdown(f"### {heading}")
+            st.markdown(f"**{heading}**")
             for label in items:
-                unavailable = label == PROJECT_DIRECTORY or label not in IMPLEMENTED_TOOLS
+                unavailable = label not in IMPLEMENTED_TOOLS
                 st.button(
-                    f"{label} — unavailable" if label == PROJECT_DIRECTORY else label,
+                    label,
                     type="primary" if active == label else "secondary",
                     width="stretch",
                     key=f"basic_tool_nav_{_tool_key(label)}_v2137",
                     on_click=_select_tool,
                     args=(label,),
                     disabled=unavailable,
-                    help=(
-                        "Project storage is disabled in the public beta."
-                        if label == PROJECT_DIRECTORY
-                        else (
-                            None
-                            if label in IMPLEMENTED_TOOLS
-                            else f"Scheduled for {TOOL_STAGE[label]} after scientific validation."
-                        )
-                    ),
+                    help=(None if label in IMPLEMENTED_TOOLS else f"Scheduled for {TOOL_STAGE[label]} after scientific validation."),
                 )
+
+        st.markdown("### Cloning Tools")
+        st.button(
+            "Cloning Workflow",
+            width="stretch",
+            key="basic_open_cloning_workflow_v2150",
+            on_click=_open_cloning_tool,
+            args=("GOI Optimization Tool",),
+        )
+
+        st.markdown("### Scientific Guides")
+        for label in SCIENTIFIC_GUIDE_ITEMS:
+            st.button(
+                label,
+                type="primary" if active == label else "secondary",
+                width="stretch",
+                key=f"basic_tool_nav_{_tool_key(label)}_v2137",
+                on_click=_select_tool,
+                args=(label,),
+            )
+
+        st.markdown("### Databases")
+        for label in DATABASE_ITEMS:
+            st.button(
+                label,
+                type="primary" if active == label else "secondary",
+                width="stretch",
+                key=f"basic_tool_nav_{_tool_key(label)}_v2137",
+                on_click=_select_tool,
+                args=(label,),
+            )
+
+        st.markdown("### Post-application Tools")
+        st.button(
+            "Sequenced Construct Validation",
+            width="stretch",
+            key="basic_open_sequenced_validation_v2150",
+            on_click=_open_cloning_tool,
+            args=("Sequenced Construct Validation",),
+        )
     return st.session_state.get("basic_tools_active_v2137", active)
 
 

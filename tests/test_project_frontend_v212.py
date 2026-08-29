@@ -8,12 +8,13 @@ def _source() -> str:
     return (ROOT / "cloneone" / "ui" / "workbench.py").read_text(encoding="utf-8")
 
 
-def test_project_directory_navigation_is_visible_but_disabled():
+def test_project_directory_navigation_is_removed_from_public_tools():
     source = _source()
     workflow = source[source.index("def _workflow_nav():"):source.index("def _section_nav")]
-    assert '("Project",(TAB_PROJECTS,))' in workflow
-    assert "disabled=label==TAB_PROJECTS" in workflow
-    assert "Project storage is disabled in the public beta" in workflow
+    assert "TAB_PROJECTS" not in workflow
+    assert "Project Directory" not in workflow
+    assert '("Cloning Workflow",' in workflow
+    assert '("Post-application Tools",' in workflow
 
 
 def test_public_inputs_do_not_offer_project_files():

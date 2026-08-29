@@ -202,6 +202,11 @@ def _render_primer_details(envelope: ResultEnvelope) -> None:
         st.code(amplicon["sequence"], language=None, wrap_lines=True)
 
 
+def render_primer_result_details(envelope: ResultEnvelope) -> None:
+    """Render the shared validated primer result presentation."""
+    _render_primer_details(envelope)
+
+
 def _render_specificity(envelope: ResultEnvelope) -> None:
     specificity = envelope.results.get("specificity") or {}
     if not specificity:
@@ -221,6 +226,11 @@ def _render_specificity(envelope: ResultEnvelope) -> None:
             hide_index=True,
         )
     st.caption(specificity["method_note"])
+
+
+def render_primer_specificity(envelope: ResultEnvelope) -> None:
+    """Render the shared local-specificity result presentation."""
+    _render_specificity(envelope)
 
 
 def _run_design(

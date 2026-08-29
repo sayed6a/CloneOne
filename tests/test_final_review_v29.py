@@ -70,7 +70,8 @@ def test_v29_workflow_labels_upload_and_resets_are_present():
     source = (root / "cloneone" / "ui" / "workbench.py").read_text()
     assert 'TAB_EXPRESSION="GOI Optimization Tool"' in source
     assert 'TAB_INPUTS="GOI Cloning Tool"' in source
-    assert 'TAB_CONSTRUCT="Construct Annotation Tool"' in source
+    assert 'TAB_CONSTRUCT="Final Construct Validation"' in source
+    assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
     assert 'GOI optimization for expression' in source
     assert 'st.markdown("### Input your GOI")' in source
     assert 'st.markdown("### Add Tags")' in source
@@ -79,7 +80,7 @@ def test_v29_workflow_labels_upload_and_resets_are_present():
     assert '"Start new analysis"' not in source
     assert '"Reset GOI Optimization Tool"' in source
     assert '"Reset GOI Cloning Tool"' in source
-    assert '"Reset final review"' in source
+    assert '"Reset Final Construct Validation"' in source
     assert '"Update translation"' in source
 
 
