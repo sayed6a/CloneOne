@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.14.5
+
+### Stage 9 scientific guides and final integration
+
+- Activated Cloning Strategy, Genome Integration and CRISPR-Cas System Guides
+  with a versioned, immutable, source-linked reference catalog and explicit
+  pending independent scientific-review status.
+- Added structured principles, components, workflow overviews, use cases,
+  advantages, limitations, sequence/organism constraints, failure modes,
+  validation expectations and primary-source evidence.
+- Added 13 cloning-strategy articles, 10 organism-aware genome-integration
+  articles and six Cas9/Cas12a/Cas13 system profiles.
+- Added manual text/category filtering and side-by-side comparison of up to
+  three user-selected articles without automatic ranking or method selection.
+- Added auditable JSON, CSV and Markdown exports and guarded navigation to
+  already validated design tools; guide text never auto-fills a design.
+- Limited CRISPR finder hand-offs to its validated native SpCas9, SaCas9,
+  AsCas12a and LbCas12a rules. Cas13 remains educational only.
+- Added manual, preview-only AI Review hand-off; no provider is contacted and
+  no guide content is transmitted automatically.
+- Preserved the open, ad-free, no-login, memory/session-only public deployment,
+  all upload limits and disabled Project Directory/project saving.
+
 ## 2.14.4
 
 ### Stage 8 CRISPR guide RNA and PAM Site Finder

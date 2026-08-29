@@ -1,4 +1,4 @@
-# CloneOne 2.14.4
+# CloneOne 2.14.5
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -13,6 +13,9 @@ is unavailable.
   Mapper, Plasmid Mapper, Design Plasmid, Biological Parts Database,
   CRISPR-Cas Guide RNA and PAM Site Finder, and the established Cloning Tools
   open directly.
+- Cloning Strategy, Genome Integration and CRISPR-Cas System Guides provide
+  manually filtered, source-linked educational comparisons and auditable
+  JSON/CSV/Markdown downloads. They do not automatically choose a method.
 - Tools that have not passed their scientific validation stage remain disabled.
 - Project Directory, project-file selection and project saving are disabled.
 - User sequences and calculated results are not intentionally written to disk,
@@ -66,6 +69,10 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 - CRISPR results do not invent a universal on-target activity score, do not
   search bulges or engineered/non-canonical PAM variants, and do not claim that
   sequence nominations establish editing activity, specificity or safety.
+- Three versioned Scientific Guides cover 13 cloning strategies, 10
+  organism-aware integration approaches and six Cas9/Cas12a/Cas13 system
+  profiles. Only the already validated native SpCas9, SaCas9, AsCas12a and
+  LbCas12a rules link to DNA-guide design; Cas13 content is educational only.
 - Existing GOI optimization, cloning design, construct annotation, construct
   alignment and preview-only AI Review workflows.
 
@@ -145,9 +152,9 @@ Only HTTP and HTTPS download links are enabled. The built-in support email is
 The intended operator is **Hira Ahmad**, but the legally serviceable operator
 address is intentionally blank in `cloneone/legal.py`. Confirm that address and
 obtain final Privacy/Terms approval before making the app public. Independent
-qualified review of both the biological-parts catalog and the source-linked
-CRISPR rule catalog is also required. Do not replace the blank value with an
-unverified home address.
+qualified review of the biological-parts catalog, source-linked CRISPR rule
+catalog and Stage 9 Scientific Guides is also required. Do not replace the
+blank value with an unverified home address.
 
 ## Repository and licensing
 

@@ -2,7 +2,7 @@
 
 Last reviewed: 29 August 2026
 
-This draft describes CloneOne 2.14.4 as configured for Streamlit Community
+This draft describes CloneOne 2.14.5 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact
@@ -66,6 +66,11 @@ Optional CRISPR genome/background files, guide candidates and local off-target
 results follow the same memory/session-only lifecycle. CloneOne does not query a
 remote genome service or intentionally retain these sequences after reset or
 session expiry.
+
+The Stage 9 Scientific Guides contain bundled static reference text and source
+links. Guide searches, filters, comparisons and article selections are not
+intentionally logged or persisted. Downloaded guide exports are created only
+after the user selects a download control.
 
 ## Support email
 
