@@ -1,0 +1,11 @@
+[server]
+maxUploadSize = 25
+maxMessageSize = 30
+disconnectedSessionTTL = 60
+enableXsrfProtection = true
+
+[client]
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false
