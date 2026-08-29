@@ -1,4 +1,4 @@
-# CloneOne 2.14.3
+# CloneOne 2.14.4
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -10,7 +10,9 @@ is unavailable.
 
 - No login, user account, payment, subscription, billing or advertising.
 - ORF Finder, Translate, Complement and Reverse, Design Primers, Restriction
-  Mapper, Plasmid Mapper, and the established Cloning Tools open directly.
+  Mapper, Plasmid Mapper, Design Plasmid, Biological Parts Database,
+  CRISPR-Cas Guide RNA and PAM Site Finder, and the established Cloning Tools
+  open directly.
 - Tools that have not passed their scientific validation stage remain disabled.
 - Project Directory, project-file selection and project saving are disabled.
 - User sequences and calculated results are not intentionally written to disk,
@@ -56,6 +58,14 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
   backbones, explicit ordered component assembly, deterministic compatibility,
   frame, feature, restriction-site and repeat checks, annotated draft exports,
   and guarded hand-offs to mapping, primer and preview-only AI workflows.
+- CRISPR-Cas Guide RNA and PAM Site Finder with strict native rules for SpCas9,
+  SaCas9, AsCas12a and LbCas12a; both-strand candidate coordinates; expected
+  cut boundaries; explicit GC, homopolymer and sequence self-match warnings;
+  and optional local strict-PAM mismatch/seed screening against a submitted
+  background FASTA or annotated GenBank/EMBL file.
+- CRISPR results do not invent a universal on-target activity score, do not
+  search bulges or engineered/non-canonical PAM variants, and do not claim that
+  sequence nominations establish editing activity, specificity or safety.
 - Existing GOI optimization, cloning design, construct annotation, construct
   alignment and preview-only AI Review workflows.
 
@@ -134,8 +144,10 @@ Only HTTP and HTTPS download links are enabled. The built-in support email is
 
 The intended operator is **Hira Ahmad**, but the legally serviceable operator
 address is intentionally blank in `cloneone/legal.py`. Confirm that address and
-obtain final Privacy/Terms approval before making the app public. Do not replace
-the blank value with an unverified home address.
+obtain final Privacy/Terms approval before making the app public. Independent
+qualified review of both the biological-parts catalog and the source-linked
+CRISPR rule catalog is also required. Do not replace the blank value with an
+unverified home address.
 
 ## Repository and licensing
 

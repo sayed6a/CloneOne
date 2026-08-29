@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.14.4
+
+### Stage 8 CRISPR guide RNA and PAM Site Finder
+
+- Activated strict native-PAM guide discovery for SpCas9, SaCas9, AsCas12a and
+  LbCas12a with versioned, source-linked effector rules and an explicit pending
+  independent scientific-review status.
+- Added both-strand guide/PAM orientation, 0-based internal and 1-based displayed
+  coordinates, expected Cas9 blunt and Cas12a staggered cleavage boundaries,
+  selectable SaCas9 spacer lengths and conservative PAM-proximal seed definitions.
+- Added explicit GC, homopolymer, low-complexity, U6-context and sequence
+  self-complementarity warnings without presenting the heuristic as RNAfold or
+  a validated on-target activity score.
+- Added optional local strict-PAM off-target nomination against target and
+  submitted multi-record background sequences, including total/seed mismatches,
+  risk category, annotation-derived functional context and explicit exclusion of
+  bulges, non-canonical PAMs, chromatin and cellular context.
+- Added FASTA, CSV, off-target CSV, JSON, expanded Excel, annotated GenBank, SVG
+  and PNG exports plus explicit hand-offs to Plasmid Mapper, Restriction Mapper,
+  Design Primers and preview-only AI Review.
+- Added exact synthetic forward/reverse orientation, PAM, spacer, cut-boundary,
+  mismatch, annotation, export and public-interface regression gates.
+- Preserved the open, ad-free, no-login, memory/session-only deployment, all
+  upload limits, and disabled Project Directory/project saving.
+
 ## 2.14.3
 
 ### Stage 7 biological parts and plasmid design

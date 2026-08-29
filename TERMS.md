@@ -1,6 +1,6 @@
 # CloneOne public beta terms of use
 
-Last reviewed: 28 August 2026
+Last reviewed: 29 August 2026
 
 This is a pre-launch draft requiring final approval and a legally serviceable
 operator address.
@@ -30,6 +30,10 @@ Results do not prove biological function, safety, efficacy, expression or
 experimental success. Users are responsible for checking sequence identity,
 coordinates, assumptions, reagents and protocols, and for experimentally
 validating all designs.
+
+CRISPR guide and off-target results are computational sequence nominations.
+They do not establish editing activity, specificity, safety, absence of other
+off-targets or suitability for clinical, environmental or regulated use.
 
 ## Data retention
 

@@ -1,8 +1,8 @@
 # CloneOne public beta privacy information
 
-Last reviewed: 28 August 2026
+Last reviewed: 29 August 2026
 
-This draft describes CloneOne 2.14.3 as configured for Streamlit Community
+This draft describes CloneOne 2.14.4 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact
@@ -61,6 +61,11 @@ Catalog searches are not intentionally logged or persisted. Plasmid designs,
 their component selections, sequences and exports remain in the current
 Streamlit session and are cleared by the same reset/session lifecycle controls
 as all other user-derived scientific data.
+
+Optional CRISPR genome/background files, guide candidates and local off-target
+results follow the same memory/session-only lifecycle. CloneOne does not query a
+remote genome service or intentionally retain these sequences after reset or
+session expiry.
 
 ## Support email
 

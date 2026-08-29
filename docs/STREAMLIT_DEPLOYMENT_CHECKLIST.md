@@ -2,7 +2,7 @@
 
 This repository checklist incorporates the recommendations captured from
 `CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-2.14.3 Stage 7 public-beta requirements.
+2.14.4 Stage 8 public-beta requirements.
 
 ## 1. Must be completed before making the app public
 
@@ -13,6 +13,9 @@ This repository checklist incorporates the recommendations captured from
 - [ ] Obtain final Privacy, Terms, Impressum and scientific-disclaimer approval.
 - [ ] Obtain independent qualified curator approval for catalog record identity,
       coordinates, host compatibility, limitations and redistribution status.
+- [ ] Obtain independent qualified scientific review of every enabled CRISPR
+      effector rule, PAM orientation, guide length, seed definition, cleavage
+      boundary, limitation and source citation in catalog `2026.08.29-r1`.
 - [ ] Decide and document the source/software licence before public source or
       binary distribution. A private GitHub deployment does not by itself add a
       licence.
@@ -24,7 +27,7 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.14.3.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.14.4.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -56,11 +59,11 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 2.14.3 commit to the intended GitHub deployment branch.
+- [ ] Push the reviewed 2.14.4 commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
-- [ ] Do not enter authentication secrets; 2.14.3 uses none.
+- [ ] Do not enter authentication secrets; 2.14.4 uses none.
 - [ ] Choose the final `*.streamlit.app` subdomain.
 - [ ] Confirm install logs complete without undeclared OS packages.
 - [ ] Confirm the showcase renders before opening tools.
@@ -98,6 +101,20 @@ Do not publish while any item above is unresolved.
       Design Plasmid hand-offs; rule-based findings are not labelled as AI.
 - [ ] Design Plasmid draft exports and all four hand-offs work without server-side
       saving; AI Review remains preview-only and performs no external call.
+- [ ] CRISPR Finder matches the expected guide, PAM orientation, strand,
+      coordinates and cut boundary on independently reviewed forward/reverse
+      SpCas9, SaCas9, AsCas12a and LbCas12a synthetic fixtures.
+- [ ] CRISPR Finder reports no universal on-target score, and labels GC,
+      homopolymer and sequence self-match findings as warnings rather than
+      experimental evidence or thermodynamic RNA structure predictions.
+- [ ] CRISPR off-target screening excludes the exact target locus, respects
+      strict PAM and selected total/seed mismatch limits, reports annotation
+      context only when supplied, and labels unannotated context unavailable.
+- [ ] CRISPR off-target output states that bulges, non-canonical PAMs, chromatin,
+      cellular context and experimental specificity are not assessed.
+- [ ] CRISPR FASTA/CSV/JSON/Excel and selected GenBank/SVG/PNG exports contain
+      the expected synthetic candidates; all four hand-offs are explicit and
+      Project Directory saving remains absent.
 - [ ] Existing GOI optimization and cloning workbench open without exceptions.
 - [ ] Disabled tools cannot be activated.
 - [ ] Project Directory cannot be activated.
