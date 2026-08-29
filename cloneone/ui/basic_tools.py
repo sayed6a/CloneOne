@@ -8,7 +8,9 @@ import streamlit as st
 
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
+from cloneone.ui.biological_parts_database import render_biological_parts_database_tool
 from cloneone.ui.complement_reverse import render_complement_reverse_tool
+from cloneone.ui.design_plasmid import render_design_plasmid_tool
 from cloneone.ui.design_primers import render_design_primers_tool
 from cloneone.ui.orf_finder import render_orf_finder_tool
 from cloneone.ui.plasmid_mapper import render_plasmid_mapper_tool
@@ -39,6 +41,8 @@ IMPLEMENTED_TOOLS = frozenset(
         "Design Primers",
         "Restriction Mapper",
         "Plasmid Mapper",
+        "Design Plasmid",
+        "Biological Parts Database",
     }
 )
 
@@ -170,6 +174,12 @@ def render_basic_tools_workspace() -> None:
         return
     if active == "Plasmid Mapper":
         render_plasmid_mapper_tool()
+        return
+    if active == "Design Plasmid":
+        render_design_plasmid_tool()
+        return
+    if active == "Biological Parts Database":
+        render_biological_parts_database_tool()
         return
 
     st.subheader(active)

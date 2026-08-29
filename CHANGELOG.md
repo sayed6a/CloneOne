@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.14.3
+
+### Stage 7 biological parts and plasmid design
+
+- Activated a searchable, versioned, offline Biological Parts Database with
+  host/category/source/status filters, record details, citations, limitations,
+  warnings and auditable catalog-release metadata.
+- Added explicit redistributable and reference-only sequence states; citation-only
+  records cannot expose sequence copy or design hand-offs.
+- Bundled checksum-verified NCBI pBR322 (`J01749.1`) and pUC19 (`L09137.2`)
+  reference-vector reconstructions and a source-linked pre-release set of
+  bacterial parts plus reference-only yeast, mammalian, insect, plant and phage examples.
+- Activated host-aware Design Plasmid with compatible vector-type filtering,
+  user or verified-reference backbones, ordered catalog/custom components,
+  orientation control and exact 0-based insertion boundaries.
+- Added deterministic missing-component, host, orientation/frame, duplicate-origin,
+  marker, restriction-site, size, repeat, overlap and viral-completeness findings.
+- Added annotated draft GenBank, FASTA, feature CSV, audit JSON and SVG output,
+  with guarded hand-offs to Plasmid Mapper, Restriction Mapper, Design Primers
+  and preview-only AI Review.
+- Preserved the open, ad-free, no-login, memory/session-only public deployment,
+  all upload limits, and disabled Project Directory/project saving.
+- Marked independent scientific curator approval as an unresolved public-launch
+  gate instead of presenting automated source checks as human curation.
+
 ## 2.14.2
 
 ### Stage 6 primer design

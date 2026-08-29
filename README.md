@@ -1,4 +1,4 @@
-# CloneOne 2.14.2
+# CloneOne 2.14.3
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -49,6 +49,13 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 - Annotation-preserving circular/linear plasmid mapping with editable feature
   presentation, compound-location safeguards, SVG, 300/600 dpi PNG, annotated
   GenBank and feature-table exports.
+- An offline, versioned Biological Parts Database with search, host/category
+  filters, source accessions, evidence state, limitations and explicit
+  redistributable-versus-reference-only sequence controls.
+- Host-aware Design Plasmid with checksum-verified pBR322/pUC19 reference
+  backbones, explicit ordered component assembly, deterministic compatibility,
+  frame, feature, restriction-site and repeat checks, annotated draft exports,
+  and guarded hand-offs to mapping, primer and preview-only AI workflows.
 - Existing GOI optimization, cloning design, construct annotation, construct
   alignment and preview-only AI Review workflows.
 
@@ -139,3 +146,7 @@ and `CHANGELOG.md`.
 No project-level software license has yet been declared. Choose a license and
 review dependency redistribution obligations before distributing source or
 binary packages beyond the intended private-repository deployment workflow.
+
+The bundled pBR322 (`J01749.1`) and pUC19 (`L09137.2`) sequences are exact,
+checksum-verified NCBI Nucleotide records. Catalog records without approved
+redistribution status remain citation-only and cannot be copied into designs.

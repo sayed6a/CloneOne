@@ -2,7 +2,7 @@
 
 Last reviewed: 28 August 2026
 
-This draft describes CloneOne 2.14.2 as configured for Streamlit Community
+This draft describes CloneOne 2.14.3 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact
@@ -55,6 +55,12 @@ secrets, proprietary sequences or material you are not authorized to process.
 - Total uploaded files: 30 MB per browser session
 
 Compressed archives are not accepted in the initial public beta.
+
+The Biological Parts Database contains static application reference data only.
+Catalog searches are not intentionally logged or persisted. Plasmid designs,
+their component selections, sequences and exports remain in the current
+Streamlit session and are cleared by the same reset/session lifecycle controls
+as all other user-derived scientific data.
 
 ## Support email
 

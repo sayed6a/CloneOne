@@ -3147,6 +3147,11 @@ elif active_workflow_tab==TAB_AI_REVIEW:
         "model, task or data-sharing level automatically. This release creates a request preview only "
         "and does not contact an external service."
     )
+    if st.session_state.pop("ai_review_handoff_content_v2143",None):
+        st.success(
+            "The Design Plasmid audit JSON was transferred into the review context. "
+            "It remains local to this session and has not been sent."
+        )
     st.markdown("### Prepare a manual review")
     with st.form("ai_review_request_v2134"):
         tasks=st.multiselect(
@@ -3190,6 +3195,7 @@ elif active_workflow_tab==TAB_AI_REVIEW:
             "Sequence, calculated result or review context",
             height=220,
             placeholder="Paste only the information you intend to include in the preview.",
+            key="ai_review_content_v2143",
         )
         consent=st.checkbox(
             "I reviewed these choices and understand that a future connected provider may receive the selected data."

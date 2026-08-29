@@ -2,7 +2,7 @@
 
 This repository checklist incorporates the recommendations captured from
 `CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-2.14.2 Stage 6 public-beta requirements.
+2.14.3 Stage 7 public-beta requirements.
 
 ## 1. Must be completed before making the app public
 
@@ -11,6 +11,8 @@ This repository checklist incorporates the recommendations captured from
       local residence rules and applicable German legal requirements.
 - [ ] Confirm `support@cloneone.de` receives mail and is monitored.
 - [ ] Obtain final Privacy, Terms, Impressum and scientific-disclaimer approval.
+- [ ] Obtain independent qualified curator approval for catalog record identity,
+      coordinates, host compatibility, limitations and redistribution status.
 - [ ] Decide and document the source/software licence before public source or
       binary distribution. A private GitHub deployment does not by itself add a
       licence.
@@ -22,7 +24,7 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.14.2.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.14.3.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -54,11 +56,11 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 2.14.2 commit to the intended GitHub deployment branch.
+- [ ] Push the reviewed 2.14.3 commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
-- [ ] Do not enter authentication secrets; 2.14.2 uses none.
+- [ ] Do not enter authentication secrets; 2.14.3 uses none.
 - [ ] Choose the final `*.streamlit.app` subdomain.
 - [ ] Confirm install logs complete without undeclared OS packages.
 - [ ] Confirm the showcase renders before opening tools.
@@ -85,6 +87,17 @@ Do not publish while any item above is unresolved.
       linear and circular fixtures and confirms fragment-length conservation.
 - [ ] Plasmid Mapper preserves compound/reverse/circular-origin features through
       an annotated GenBank round trip and exports SVG plus 300/600 dpi PNG.
+- [ ] Both bundled reference vectors reconstruct to their declared length and
+      SHA-256 values before Design Plasmid is considered operational.
+- [ ] Biological Parts Database search/filter/detail views show release,
+      accession, evidence, limitations and redistribution state.
+- [ ] Citation-only catalog records expose no sequence-copy or design hand-off.
+- [ ] Design Plasmid assembles an exact synthetic fixture at the selected
+      0-based boundary and preserves annotated GenBank coordinates on round trip.
+- [ ] Host/vector incompatibilities and missing essential components block
+      Design Plasmid hand-offs; rule-based findings are not labelled as AI.
+- [ ] Design Plasmid draft exports and all four hand-offs work without server-side
+      saving; AI Review remains preview-only and performs no external call.
 - [ ] Existing GOI optimization and cloning workbench open without exceptions.
 - [ ] Disabled tools cannot be activated.
 - [ ] Project Directory cannot be activated.

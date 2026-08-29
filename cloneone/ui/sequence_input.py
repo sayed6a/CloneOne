@@ -33,10 +33,17 @@ def _load_documents(documents: list[SequenceDocument], source_label: str) -> Non
     set_shared_input(documents, source_label=source_label)
 
 
-def _render_source_controls(key_prefix: str) -> None:
+def _render_source_controls(key_prefix: str, default_category: str) -> None:
+    category_labels = tuple(INPUT_CATEGORIES)
+    requested_role = str(default_category or "insert").strip().lower()
+    default_index = next(
+        (index for index, label in enumerate(category_labels) if INPUT_CATEGORIES[label] == requested_role),
+        0,
+    )
     category_label = st.selectbox(
         "Input category",
-        tuple(INPUT_CATEGORIES),
+        category_labels,
+        index=default_index,
         key=f"{key_prefix}_input_category_v2140",
         help="The selected category determines the strict per-file and pasted-input limit.",
     )
@@ -120,11 +127,12 @@ def render_shared_sequence_input(
     *,
     key_prefix: str,
     accepted_molecule: str = "DNA",
+    default_category: str = "insert",
 ) -> SequenceDocument | None:
     """Render the shared input surface and return the explicitly selected record."""
     with st.container(border=True):
         st.markdown("### 1. Sequence input")
-        _render_source_controls(key_prefix)
+        _render_source_controls(key_prefix, default_category)
 
         documents = st.session_state.get(INPUT_DOCS_KEY, [])
         if not documents:
