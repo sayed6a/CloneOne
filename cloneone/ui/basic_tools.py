@@ -10,11 +10,17 @@ from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.ui.biological_parts_database import render_biological_parts_database_tool
 from cloneone.ui.complement_reverse import render_complement_reverse_tool
+from cloneone.ui.crispr_guide_finder import render_crispr_guide_finder_tool
 from cloneone.ui.design_plasmid import render_design_plasmid_tool
 from cloneone.ui.design_primers import render_design_primers_tool
 from cloneone.ui.orf_finder import render_orf_finder_tool
 from cloneone.ui.plasmid_mapper import render_plasmid_mapper_tool
 from cloneone.ui.restriction_mapper import render_restriction_mapper_tool
+from cloneone.ui.scientific_guides import (
+    render_cloning_strategy_guide,
+    render_crispr_system_guide,
+    render_genome_integration_guide,
+)
 from cloneone.ui.translate import render_translate_tool
 
 PROJECT_DIRECTORY = "Project Directory"
@@ -42,6 +48,10 @@ IMPLEMENTED_TOOLS = frozenset(
         "Restriction Mapper",
         "Plasmid Mapper",
         "Design Plasmid",
+        "CRISPR-Cas Guide RNA and PAM Finder",
+        "Cloning Strategy Guide",
+        "Genome Integration Guide",
+        "CRISPR-Cas System Guide",
         "Biological Parts Database",
     }
 )
@@ -177,6 +187,18 @@ def render_basic_tools_workspace() -> None:
         return
     if active == "Design Plasmid":
         render_design_plasmid_tool()
+        return
+    if active == "CRISPR-Cas Guide RNA and PAM Finder":
+        render_crispr_guide_finder_tool()
+        return
+    if active == "Cloning Strategy Guide":
+        render_cloning_strategy_guide()
+        return
+    if active == "Genome Integration Guide":
+        render_genome_integration_guide()
+        return
+    if active == "CRISPR-Cas System Guide":
+        render_crispr_system_guide()
         return
     if active == "Biological Parts Database":
         render_biological_parts_database_tool()

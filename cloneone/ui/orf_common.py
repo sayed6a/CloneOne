@@ -19,6 +19,11 @@ from cloneone.services.sequence_operations import reverse_complement_iupac
 
 
 def render_orf_settings(*, key_prefix: str) -> OrfSettings:
+    class_key = f"{key_prefix}_sequence_class_v2139"
+    code_key = f"{key_prefix}_genetic_code_v2139"
+    policy_key = f"{key_prefix}_start_policy_v2139"
+    length_key = f"{key_prefix}_minimum_length_v2139"
+    partial_key = f"{key_prefix}_include_partial_v2139"
     with st.container(border=True):
         st.markdown("### 2. ORF analysis settings")
         class_col, code_col = st.columns(2)
@@ -26,7 +31,8 @@ def render_orf_settings(*, key_prefix: str) -> OrfSettings:
             sequence_class = st.selectbox(
                 "Sequence type",
                 tuple(item.value for item in SequenceClass if item is not SequenceClass.UNRESOLVED),
-                key=f"{key_prefix}_sequence_class",
+                index=None if class_key in st.session_state else 0,
+                key=class_key,
                 help="Auto-detect uses reliable source annotations/metadata, not sequence composition alone.",
             )
         choices = genetic_code_choices()
@@ -36,33 +42,35 @@ def render_orf_settings(*, key_prefix: str) -> OrfSettings:
             genetic_code = st.selectbox(
                 "NCBI genetic code",
                 table_ids,
-                index=default_code_index,
+                index=None if code_key in st.session_state else default_code_index,
                 format_func=lambda table_id: choices[table_id],
-                key=f"{key_prefix}_genetic_code",
+                key=code_key,
             )
         start_col, length_col, partial_col = st.columns(3)
         with start_col:
             start_policy = st.selectbox(
                 "Start codons",
                 tuple(item.value for item in StartCodonPolicy),
-                index=1,
-                key=f"{key_prefix}_start_policy",
+                index=None if policy_key in st.session_state else 1,
+                key=policy_key,
             )
         with length_col:
+            length_arguments = {} if length_key in st.session_state else {"value": 1}
             minimum_length = st.number_input(
                 "Minimum protein length (aa)",
                 min_value=1,
                 max_value=100_000,
-                value=1,
                 step=1,
-                key=f"{key_prefix}_minimum_length",
+                key=length_key,
                 help="Length contributes to ranking, but short ORFs remain available at the default of 1 aa.",
+                **length_arguments,
             )
         with partial_col:
+            partial_arguments = {} if partial_key in st.session_state else {"value": True}
             include_partial = st.checkbox(
                 "Include partial ORFs",
-                value=True,
-                key=f"{key_prefix}_include_partial",
+                key=partial_key,
+                **partial_arguments,
             )
         st.caption(
             "ORF boundaries are direct sequence calculations. Candidate ranking is a transparent "
@@ -125,12 +133,16 @@ def render_candidate_selector(
         return None
     ids = [candidate["candidate_id"] for candidate in candidates]
     labels = {candidate["candidate_id"]: candidate_label(candidate) for candidate in candidates}
+    state_key = f"{key_prefix}_candidate"
+    preferred_id = default_candidate_id if default_candidate_id in ids else ids[0]
+    if st.session_state.get(state_key) not in ids:
+        st.session_state[state_key] = preferred_id
     selected_id = st.selectbox(
         "Selected ORF candidate",
         ids,
-        index=(ids.index(default_candidate_id) if default_candidate_id in ids else 0),
+        index=ids.index(preferred_id),
         format_func=lambda candidate_id: labels[candidate_id],
-        key=f"{key_prefix}_candidate",
+        key=state_key,
         help="The top-ranked candidate is selected initially. You may select any other ORF manually.",
     )
     return next(candidate for candidate in candidates if candidate["candidate_id"] == selected_id)
@@ -270,4 +282,3 @@ def analysis_json(envelope: ResultEnvelope) -> str:
 
 def candidate_csv(envelope: ResultEnvelope) -> str:
     return pd.DataFrame(envelope.results.get("candidates", [])).to_csv(index=False)
-
