@@ -458,7 +458,7 @@ def _render_exports_and_handoffs(
     handoffs = st.columns(4)
     for column, tool in zip(
         handoffs,
-        ("Plasmid Mapper", "Restriction Mapper", "Design Primers"),
+        ("Plasmid Mapper", "Find Restriction Sites & Map", "Design Primers"),
         strict=False,
     ):
         column.button(
@@ -608,4 +608,3 @@ def render_crispr_guide_finder_tool() -> None:
     if envelope.results["guides"]:
         _render_off_targets(envelope, result_input, backgrounds, selected_ids)
         _render_exports_and_handoffs(envelope, result_input, selected_ids)
-

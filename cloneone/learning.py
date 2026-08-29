@@ -92,7 +92,7 @@ COURSE_TRACKS: tuple[CourseTrack, ...] = (
         ("Mixing transcript and genomic coordinates.", "Copying sequence without its accession version or feature annotations."),
         "Confirm molecule type, expected length, feature coordinates, genetic code and record version before downstream analysis.",
         "Do not upload identifiable human genetic, patient, confidential or controlled sequence data to the public application.",
-        ("ORF Finder", "Translate", "Biological Parts Database"),
+        ("ORF Finder", "Translate", "Vectors & Biological Parts Database"),
         (NCBI_SEQUENCE, NCBI_GENBANK, NCBI_BLAST),
     ),
     CourseTrack(
@@ -118,7 +118,7 @@ COURSE_TRACKS: tuple[CourseTrack, ...] = (
         ("Contamination and nonspecific products.", "Changing several variables at once during troubleshooting."),
         "Evaluate product size, control behavior, replicate consistency and downstream sequence confirmation together.",
         GENERAL_SAFETY,
-        ("Design Primers", "Restriction Mapper"),
+        ("Design Primers", "Find Restriction Sites & Map"),
         (NEB_CLONING, ADDGENE_PROTOCOLS),
     ),
     CourseTrack(
@@ -131,7 +131,7 @@ COURSE_TRACKS: tuple[CourseTrack, ...] = (
         ("Saturated images or missing controls.", "Assuming a correctly sized band proves sequence identity."),
         "A band supports approximate size and yield; sequence identity requires an appropriate confirmation method.",
         GENERAL_SAFETY,
-        ("Restriction Mapper", "Sequenced Construct Validation"),
+        ("Find Restriction Sites & Map", "Sequenced Construct Validation"),
         (ADDGENE_PROTOCOLS,),
     ),
     CourseTrack(
@@ -183,7 +183,7 @@ COURSE_TRACKS: tuple[CourseTrack, ...] = (
         ("Combining parts validated in incompatible hosts.", "Missing terminators, frame checks or duplicated restriction sites."),
         "Treat part annotations and compatibility notes as evidence with scope, not universal guarantees.",
         GENERAL_SAFETY,
-        ("Design Plasmid", "Biological Parts Database", "Final Construct Validation"),
+        ("Design Plasmid", "Vectors & Biological Parts Database", "Final Construct Validation"),
         (NCBI_GENBANK, ADDGENE_PROTOCOLS),
     ),
     CourseTrack(
@@ -338,4 +338,3 @@ def get_course(course_id: str) -> CourseTrack:
         if course.course_id == course_id:
             return course
     raise KeyError(course_id)
-

@@ -31,16 +31,14 @@ def test_only_http_release_links_are_enabled(monkeypatch):
     assert rows["linux"]["available"] is False
 
 
-def test_download_owns_installation_and_tutorial_has_no_download_controls():
+def test_public_resources_no_longer_exposes_cloneone_download_or_installation():
     source=_source()
-    tutorial=source[source.index('elif active_workflow_tab==TAB_TUTORIAL:'):source.index('elif active_workflow_tab==TAB_DOWNLOAD:')]
-    download=source[source.index('elif active_workflow_tab==TAB_DOWNLOAD:'):source.index('elif active_workflow_tab==TAB_FAQ:')]
+    tutorial=source[source.index('elif active_workflow_tab==TAB_TUTORIAL:'):source.index('elif active_workflow_tab==TAB_FAQ:')]
     assert '_render_install_guide()' not in tutorial
     assert '_render_download_panel()' not in tutorial
     assert 'configured_downloads()' not in tutorial
-    assert '"How to install"' in download
-    assert '_render_install_guide()' in download
-    assert '_render_download_panel()' in download
+    assert 'TAB_DOWNLOAD=' not in source
+    assert 'How to install CloneOne' not in source
 
 
 def test_ai_ui_has_no_defaults_and_no_provider_execution():

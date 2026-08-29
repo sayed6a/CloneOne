@@ -1,4 +1,4 @@
-# CloneOne 2.15.0
+# CloneOne 2.16.0
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -9,13 +9,13 @@ is unavailable.
 ## Public beta behavior
 
 - No login, user account, payment, subscription, billing or advertising.
-- ORF Finder, Translate, Complement and Reverse, Design Primers, Restriction
-  Mapper, Plasmid Mapper, Design Plasmid, Biological Parts Database,
+- ORF Finder, Translate, Complement and Reverse, Design Primers, Find
+  Restriction Sites & Map, Plasmid Mapper, Design Plasmid, Vectors & Biological Parts Database,
   CRISPR-Cas Guide RNA and PAM Site Finder, and the established Cloning Tools
   open directly.
-- Cloning Strategy, Genome Integration and CRISPR-Cas System Guides provide
-  manually filtered, source-linked educational comparisons and auditable
-  JSON/CSV/Markdown downloads. They do not automatically choose a method.
+- Cloning Strategy, Genome Integration and CRISPR-Cas System Guides provide one
+  manual strategy selector and a source-linked educational guide. They do not
+  rank methods, launch tools, transfer data or provide guide downloads.
 - Tools that have not passed their scientific validation stage remain disabled.
 - Project Directory, project-file selection and project saving are disabled.
 - User sequences and calculated results are not intentionally written to disk,
@@ -54,13 +54,13 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 - Annotation-preserving circular/linear plasmid mapping with editable feature
   presentation, compound-location safeguards, SVG, 300/600 dpi PNG, annotated
   GenBank and feature-table exports.
-- An offline, versioned Biological Parts Database with search, host/category
+- An offline, versioned Vectors & Biological Parts Database with search, host/category
   filters, source accessions, evidence state, limitations and explicit
   redistributable-versus-reference-only sequence controls.
-- Host-aware Design Plasmid with checksum-verified pBR322/pUC19 reference
-  backbones, explicit ordered component assembly, deterministic compatibility,
-  frame, feature, restriction-site and repeat checks, annotated draft exports,
-  and guarded hand-offs to mapping, primer and preview-only AI workflows.
+- Host- and purpose-aware Design Plasmid with guided and manual modes,
+  propagation/final-host separation, assembly-method-specific settings,
+  checksum-verified reference backbones, explicit ordered components, T7/MCS
+  safeguards, deterministic compatibility checks and annotated draft exports.
 - CRISPR-Cas Guide RNA and PAM Site Finder with strict native rules for SpCas9,
   SaCas9, AsCas12a and LbCas12a; both-strand candidate coordinates; expected
   cut boundaries; explicit GC, homopolymer and sequence self-match warnings;
@@ -77,9 +77,11 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
   Final Construct Validation, Suggested Cloning Primers and preview-only AI
   Review, followed by Sequenced Construct Validation under Post-application
   Tools.
-- A one-page Home overview with direct cards for tools, resources, databases,
-  guides, learning and About CloneOne, plus 19 source-linked molecular-biology
-  learning tracks.
+- A one-page Home overview with informational Explore pages for tools,
+  resources, databases, guides, learning and About CloneOne, plus 19
+  source-linked molecular-biology learning tracks. Explore pages do not launch tools.
+- Resources contains the public tutorial only; it does not expose CloneOne
+  application downloads or installation instructions.
 - Suggested Cloning Primers reuses the validated Primer3 service and exports
   detailed primer, amplicon, construct, annotation, map and report artifacts.
 

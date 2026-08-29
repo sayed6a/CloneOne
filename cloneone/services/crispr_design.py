@@ -451,7 +451,7 @@ def find_guides(
         ],
         references=references,
         export_targets=["FASTA", "CSV", "Excel", "JSON", "GenBank", "SVG", "PNG"],
-        handoff_targets=["Plasmid Mapper", "Restriction Mapper", "Design Primers", "AI Review"],
+        handoff_targets=["Plasmid Mapper", "Find Restriction Sites & Map", "Design Primers", "AI Review"],
     )
 
 

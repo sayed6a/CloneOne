@@ -1,8 +1,6 @@
-"""Searchable Biological Parts Database interface for CloneOne Stage 7."""
+"""Searchable Vectors & Biological Parts reference interface."""
 
 from __future__ import annotations
-
-import json
 
 import pandas as pd
 import streamlit as st
@@ -35,7 +33,7 @@ def _send_to_design(part_id: str) -> None:
 
 def render_biological_parts_database_tool() -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
-    title.subheader("Biological Parts Database")
+    title.subheader("Vectors & Biological Parts Database")
     reset.button(
         "Reset filters",
         width="stretch",
@@ -43,8 +41,13 @@ def render_biological_parts_database_tool() -> None:
         on_click=_reset_tool,
     )
     st.write(
-        "Search CloneOne's offline, versioned reference catalog. Sequence access is separated "
-        "from citations: only records with explicit redistribution approval can be copied into a design."
+        "Browse CloneOne's small, offline, versioned reference catalog for vectors and functionally "
+        "important biological parts. This database contains curated application data only: it never "
+        "accepts, uploads, logs or stores a user's input sequence."
+    )
+    st.info(
+        "Only records with an explicitly redistributable sequence can be handed to Design Plasmid. "
+        "Citation-only records identify a source but never cause CloneOne to infer or fabricate a sequence."
     )
     manifest = catalog_manifest()
     metrics = st.columns(4)
@@ -164,22 +167,23 @@ def render_biological_parts_database_tool() -> None:
                 "Citation-only record: CloneOne intentionally provides no copy or design hand-off. "
                 "Retrieve and verify the cited source before entering a user-supplied sequence."
             )
-        st.download_button(
-            "Download record metadata JSON",
-            json.dumps(selected.to_dict(include_sequence=selected.sequence_available), indent=2) + "\n",
-            file_name=f"{selected.part_id}_{CATALOG_RELEASE}.json",
-            mime="application/json",
-            width="stretch",
-            key="parts_database_record_json_v2143",
+
+        st.markdown("#### Identification semantics")
+        st.markdown(
+            "- An **exact DNA match** means the complete stored reference sequence matched exactly in the stated orientation.\n"
+            "- A **reference annotation** reports what the cited database record describes; it is not proof that a user's construct contains or expresses that feature.\n"
+            "- Protein tags, signal peptides and related peptide features should be checked after translation or with a similarity-aware protein method. CloneOne does not treat one codon spelling as a universal DNA signature."
         )
 
     with st.expander("Catalog governance and limitations", expanded=False):
         st.markdown(
-            "- Catalog data are application reference data; searches are not logged or stored.\n"
+            "- Catalog data are immutable application reference data; filters are session-only and user sequences are never accepted here.\n"
             "- Sequence-bearing records are rebuilt from bundled data and checksum verified.\n"
             "- Independent scientific curator approval is still required before public launch.\n"
             "- Reference-only records are deliberately blocked from sequence hand-off.\n"
             "- Compatibility labels are rule-based screening metadata, not proof of function, safety, licence, or experimental performance.\n"
-            "- No AI-generated sequence is present in this release."
+            "- Every record carries a source, evidence status, release version, redistribution note, limitation and warning.\n"
+            "- No AI-generated or unverified inferred sequence is present in this release.\n"
+            "- Database records are not downloadable; approved sequence-bearing parts can only be transferred explicitly to Design Plasmid in the current session."
         )
         st.json(manifest)

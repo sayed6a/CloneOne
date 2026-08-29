@@ -2,7 +2,7 @@
 
 This repository checklist incorporates the recommendations captured from
 `CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-2.15.0 public-beta requirements.
+2.16.0 public-beta requirements.
 
 ## 1. Must be completed before making the app public
 
@@ -30,7 +30,7 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.15.0.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.16.0.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -62,14 +62,18 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 2.15.0 commit to the intended GitHub deployment branch.
+- [ ] Push the reviewed 2.16.0 commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
-- [ ] Do not enter authentication secrets; 2.15.0 uses none.
+- [ ] Do not enter authentication secrets; 2.16.0 uses none.
 - [ ] Choose the final `*.streamlit.app` subdomain.
 - [ ] Confirm install logs complete without undeclared OS packages.
 - [ ] Confirm the showcase renders before opening tools.
+- [ ] Confirm Home Explore pages are informational and contain no tool-launch
+      or workflow-start actions.
+- [ ] Confirm Resources displays the tutorial but no CloneOne application
+      download or installation section.
 - [ ] Confirm Basic Tools and Cloning Tools open without login.
 
 ## 5. Functional deployment smoke test
@@ -89,17 +93,24 @@ Do not publish while any item above is unresolved.
       3′ mismatches and plausible facing primer-pair products.
 - [ ] Primer FASTA/CSV/JSON and expanded Excel downloads contain expected
       synthetic results and method notes.
-- [ ] Restriction Mapper finds expected unique/multiple/non-cutters on synthetic
+- [ ] Find Restriction Sites & Map shows Popular set and Choose enzymes together,
+      uses one registry and finds expected unique/multiple/non-cutters on synthetic
       linear and circular fixtures and confirms fragment-length conservation.
 - [ ] Plasmid Mapper preserves compound/reverse/circular-origin features through
       an annotated GenBank round trip and exports SVG plus 300/600 dpi PNG.
 - [ ] Both bundled reference vectors reconstruct to their declared length and
       SHA-256 values before Design Plasmid is considered operational.
-- [ ] Biological Parts Database search/filter/detail views show release,
+- [ ] Vectors & Biological Parts Database search/filter/detail views show release,
       accession, evidence, limitations and redistribution state.
+- [ ] The database accepts no user sequence, exposes no record download and
+      distinguishes exact DNA, database annotation and protein-level matching.
 - [ ] Citation-only catalog records expose no sequence-copy or design hand-off.
+- [ ] Guided and Manual Design Plasmid modes expose purpose, propagation host,
+      final host, topology and assembly-method-specific settings.
 - [ ] Design Plasmid assembles an exact synthetic fixture at the selected
       0-based boundary and preserves annotated GenBank coordinates on round trip.
+- [ ] An unconfirmed T7-polymerase context, non-unique intended MCS site or
+      incompatible in-frame MCS blocks the design with an explicit finding.
 - [ ] Host/vector incompatibilities and missing essential components block
       Design Plasmid hand-offs; rule-based findings are not labelled as AI.
 - [ ] Design Plasmid draft exports and all four hand-offs work without server-side
@@ -120,15 +131,14 @@ Do not publish while any item above is unresolved.
       Project Directory saving remains absent.
 - [ ] All three Scientific Guides open without login, storage or project-saving
       controls and show the catalog release plus pending-review status.
-- [ ] Cloning Strategy search covers all 13 methods; manual comparison never
-      labels one method as an automatic recommendation.
+- [ ] Each Scientific Guide has exactly one strategy selector and displays the
+      selected guide immediately below it with citations and CloneOne support status.
+- [ ] Scientific Guides expose no search, comparison, ranking, download, save,
+      AI hand-off or tool-launch action.
 - [ ] Genome Integration articles show suitable organisms, selection or
       counterselection, homology requirements, failure points and validation.
 - [ ] CRISPR System articles distinguish DNA-targeting Cas9/Cas12a from
-      RNA-targeting Cas13; only implemented native DNA systems expose a Finder
-      hand-off.
-- [ ] Scientific Guide JSON/CSV/Markdown exports preserve article IDs, catalog
-      release, review status and source citations.
+      RNA-targeting Cas13 and describe supported calculations in text only.
 - [ ] Existing GOI optimization and cloning workbench open without exceptions.
 - [ ] Any still-disabled tools cannot be activated.
 - [ ] Project Directory cannot be activated.

@@ -15,7 +15,6 @@ from cloneone.ai import BIOLOGICAL_MODELS, GENERAL_REVIEWERS, ReviewRequestError
 from cloneone.ai.registry import labels as ai_option_labels
 from cloneone.ai.requests import DATA_LEVELS
 from cloneone.deployment import clear_all_session_data, clear_keys as clear_session_keys
-from cloneone.distribution import configured_downloads
 from cloneone.legal import SUPPORT_EMAIL
 from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
 from cloneone.ui.upload_controls import limited_file_uploader
@@ -99,7 +98,6 @@ TAB_PRIMERS="Suggested Cloning Primers"
 TAB_VERIFICATION="Sequenced Construct Validation"
 TAB_AI_REVIEW="AI Review"
 TAB_TUTORIAL="Tutorial"
-TAB_DOWNLOAD="Download"
 TAB_FAQ="FAQ & Comments"
 TAB_ABOUT="About CloneOne"
 TAB_PRICING="Premium & Pricing"
@@ -308,30 +306,6 @@ def _workflow_nav():
                 )
                 item_index+=1
 
-        st.markdown("### Basic Tools")
-        st.button(
-            "Open Basic Tools",
-            key=f"workflow_open_basic_{VERSION_SLUG}",
-            width="stretch",
-            on_click=_open_basic_tool,
-            args=("ORF Finder",),
-        )
-        st.markdown("### Scientific Guides")
-        st.button(
-            "Open Scientific Guides",
-            key=f"workflow_open_guides_{VERSION_SLUG}",
-            width="stretch",
-            on_click=_open_basic_tool,
-            args=("Cloning Strategy Guide",),
-        )
-        st.markdown("### Databases")
-        st.button(
-            "Open Biological Parts Database",
-            key=f"workflow_open_database_{VERSION_SLUG}",
-            width="stretch",
-            on_click=_open_basic_tool,
-            args=("Biological Parts Database",),
-        )
     return st.session_state.get("workflow_tabs",active)
 
 
@@ -353,77 +327,6 @@ def _section_nav(items,key,default):
             args=(key,sid),
         )
     return active
-
-
-def _render_download_panel():
-    """Render the same configured releases in Tutorial and About."""
-    for item in configured_downloads():
-        with st.container(border=True):
-            st.markdown(f"**{item['label']}**")
-            st.caption(str(item["artifact"]))
-            st.link_button(
-                "Open download",
-                str(item["url"]),
-                disabled=not bool(item["available"]),
-                width="stretch",
-                icon=":material/download:",
-            )
-            if not item["available"]:
-                st.caption("Coming soon — the release link has not been published yet.")
-
-
-def _render_install_guide():
-    """Render platform instructions with the shared download choices."""
-    st.markdown("### How to install CloneOne")
-    st.write("Choose your platform manually. Download links are enabled only after an official release is configured.")
-    platform_choice=_section_nav(
-        [
-            ("windows","Windows"),
-            ("macos","macOS"),
-            ("linux","Linux"),
-            ("python","Python / pip"),
-            ("source","Run from source"),
-        ],
-        "tutorial_install_platform_v2134",
-        "windows",
-    )
-    relevant={
-        "windows":{"windows"},
-        "macos":{"mac-apple","mac-intel"},
-        "linux":{"linux"},
-        "python":{"source"},
-        "source":{"source"},
-    }[platform_choice]
-    for item in configured_downloads():
-        if item["identifier"] not in relevant:
-            continue
-        with st.container(border=True):
-            st.markdown(f"**{item['label']}**")
-            st.caption(str(item["artifact"]))
-            st.link_button(
-                "Open download",
-                str(item["url"]),
-                disabled=not bool(item["available"]),
-                width="stretch",
-                icon=":material/download:",
-            )
-            if not item["available"]:
-                st.caption("Coming soon — the official package has not been published yet.")
-    if platform_choice=="windows":
-        st.markdown("1. Download the signed `.exe` installer.\n2. Open it and follow the setup wizard.\n3. Launch CloneOne from the Start menu.")
-    elif platform_choice=="macos":
-        st.markdown("1. Choose Apple silicon for M1–M4 Macs, or Intel for older Macs.\n2. Open the `.dmg`.\n3. Drag CloneOne to Applications and launch it there.")
-    elif platform_choice=="linux":
-        st.markdown("1. Download the `.AppImage`.\n2. Mark it executable.\n3. Open the package from your applications menu or terminal.")
-    elif platform_choice=="python":
-        st.code("python -m pip install cloneone\ncloneone",language="bash")
-        st.caption("The pip command becomes available after CloneOne is published to a Python package index.")
-    else:
-        st.code(
-            "python -m venv .venv\nsource .venv/bin/activate\npython -m pip install -e .\ncloneone",
-            language="bash",
-        )
-        st.caption("On Windows, activate with `.venv\\Scripts\\activate`.")
 
 
 def _clear_state(prefixes=(), exact=()):
@@ -3284,7 +3187,7 @@ elif active_workflow_tab==TAB_TUTORIAL:
             st.warning(
                 "Do not upload identifiable human genetic, patient, clinical, confidential or proprietary data."
             )
-            st.info("Installation and download information is kept in the separate Download resource.")
+            st.info("CloneOne Resources contains tutorial content only; application distribution and installation are not published there.")
         elif tutorial_section=="tools":
             st.markdown("### Tool tutorials")
             st.markdown(
@@ -3303,28 +3206,14 @@ elif active_workflow_tab==TAB_TUTORIAL:
                 "AI Review is optional and remains separate from deterministic validation."
             )
 
-elif active_workflow_tab==TAB_DOWNLOAD:
-    st.subheader("Download")
-    download_section=_section_nav(
-        [("downloads","CloneOne downloads"),("install","How to install")],
-        "download_section_v2135",
-        "downloads",
-    )
-    if download_section=="install":
-        _render_install_guide()
-    else:
-        st.markdown("### Download CloneOne")
-        st.write("Choose an official web, desktop or source release.")
-        _render_download_panel()
-
 elif active_workflow_tab==TAB_FAQ:
     st.subheader("FAQ")
     with st.expander("Do I have to use the tools in order?",expanded=True):
         st.write("No. Each implemented scientific tool can be used independently.")
     with st.expander("Where is Project Directory?"):
         st.write("Project Directory is disabled in the public beta; download results you want to keep.")
-    with st.expander("Where are installation instructions?"):
-        st.write("Open Resources → Download → How to install.")
+    with st.expander("Can I install CloneOne from Resources?"):
+        st.write("No. The public Resources page provides the tutorial only and does not publish application downloads or installation instructions.")
     with st.expander("Which sequence files can I import?"):
         st.write("The accepted formats and size limit are shown beside each uploader.")
 

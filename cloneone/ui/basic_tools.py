@@ -25,7 +25,7 @@ from cloneone.ui.translate import render_translate_tool
 
 BASIC_TOOL_GROUPS = (
     ("Sequence Analysis", ("ORF Finder", "Translate", "Complement and Reverse")),
-    ("Primers and Mapping", ("Design Primers", "Restriction Mapper", "Plasmid Mapper")),
+    ("Primers and Mapping", ("Design Primers", "Find Restriction Sites & Map", "Plasmid Mapper")),
     (
         "Molecular Design",
         ("Design Plasmid", "CRISPR-Cas Guide RNA and PAM Finder"),
@@ -36,7 +36,7 @@ SCIENTIFIC_GUIDE_ITEMS = (
     "Genome Integration Guide",
     "CRISPR-Cas System Guide",
 )
-DATABASE_ITEMS = ("Biological Parts Database",)
+DATABASE_ITEMS = ("Vectors & Biological Parts Database",)
 BASIC_TOOL_ITEMS = (
     *(item for _, items in BASIC_TOOL_GROUPS for item in items),
     *SCIENTIFIC_GUIDE_ITEMS,
@@ -48,14 +48,14 @@ IMPLEMENTED_TOOLS = frozenset(
         "Translate",
         "Complement and Reverse",
         "Design Primers",
-        "Restriction Mapper",
+        "Find Restriction Sites & Map",
         "Plasmid Mapper",
         "Design Plasmid",
         "CRISPR-Cas Guide RNA and PAM Finder",
         "Cloning Strategy Guide",
         "Genome Integration Guide",
         "CRISPR-Cas System Guide",
-        "Biological Parts Database",
+        "Vectors & Biological Parts Database",
     }
 )
 
@@ -64,14 +64,14 @@ TOOL_STAGE = {
     "Translate": "Stage 4",
     "Complement and Reverse": "Stage 3",
     "Design Primers": "Stage 6",
-    "Restriction Mapper": "Stage 5",
+    "Find Restriction Sites & Map": "Stage 5",
     "Plasmid Mapper": "Stage 5",
     "Design Plasmid": "Stage 7",
     "CRISPR-Cas Guide RNA and PAM Finder": "Stage 8",
     "Cloning Strategy Guide": "Stage 9",
     "Genome Integration Guide": "Stage 9",
     "CRISPR-Cas System Guide": "Stage 9",
-    "Biological Parts Database": "Stage 7",
+    "Vectors & Biological Parts Database": "Stage 7",
 }
 
 TOOL_DESCRIPTIONS = {
@@ -79,14 +79,14 @@ TOOL_DESCRIPTIONS = {
     "Translate": "Frame-aware DNA/RNA translation with codon-aligned inspection.",
     "Complement and Reverse": "Complement, reverse and reverse-complement sequence operations.",
     "Design Primers": "Detection, cloning, qPCR, TaqMan and sequencing primer workflows.",
-    "Restriction Mapper": "Restriction-site mapping, filtering and general digestion analysis.",
+    "Find Restriction Sites & Map": "Restriction-site discovery, mapping, filtering and general digestion analysis.",
     "Plasmid Mapper": "Circular and linear annotated sequence maps with validated exports.",
     "Design Plasmid": "Host-aware construct assembly using curated biological parts.",
     "CRISPR-Cas Guide RNA and PAM Finder": "Effector-specific guide and PAM/PFS discovery.",
     "Cloning Strategy Guide": "Evidence-backed comparison of cloning strategies and constraints.",
     "Genome Integration Guide": "Organism-aware integration strategies and validation guidance.",
     "CRISPR-Cas System Guide": "CRISPR system selection, targeting rules and limitations.",
-    "Biological Parts Database": "Curated, versioned records for parts, vectors and compatibility evidence.",
+    "Vectors & Biological Parts Database": "Curated, versioned reference records for vectors, parts and compatibility evidence.",
 }
 
 
@@ -122,9 +122,13 @@ def _tool_key(label: str) -> str:
 
 def _render_sidebar() -> str:
     active = st.session_state.get("basic_tools_active_v2137", "ORF Finder")
+    active = {
+        "Restriction Mapper": "Find Restriction Sites & Map",
+        "Biological Parts Database": "Vectors & Biological Parts Database",
+    }.get(active, active)
     if active not in IMPLEMENTED_TOOLS:
         active = "ORF Finder"
-        st.session_state["basic_tools_active_v2137"] = active
+    st.session_state["basic_tools_active_v2137"] = active
 
     with st.sidebar:
         st.markdown(f"## CloneOne {__version__}")
@@ -163,15 +167,6 @@ def _render_sidebar() -> str:
                     help=(None if label in IMPLEMENTED_TOOLS else f"Scheduled for {TOOL_STAGE[label]} after scientific validation."),
                 )
 
-        st.markdown("### Cloning Tools")
-        st.button(
-            "Cloning Workflow",
-            width="stretch",
-            key="basic_open_cloning_workflow_v2150",
-            on_click=_open_cloning_tool,
-            args=("GOI Optimization Tool",),
-        )
-
         st.markdown("### Scientific Guides")
         for label in SCIENTIFIC_GUIDE_ITEMS:
             st.button(
@@ -194,15 +189,7 @@ def _render_sidebar() -> str:
                 args=(label,),
             )
 
-        st.markdown("### Post-application Tools")
-        st.button(
-            "Sequenced Construct Validation",
-            width="stretch",
-            key="basic_open_sequenced_validation_v2150",
-            on_click=_open_cloning_tool,
-            args=("Sequenced Construct Validation",),
-        )
-    return st.session_state.get("basic_tools_active_v2137", active)
+    return active
 
 
 def render_basic_tools_workspace() -> None:
@@ -222,7 +209,7 @@ def render_basic_tools_workspace() -> None:
     if active == "Design Primers":
         render_design_primers_tool()
         return
-    if active == "Restriction Mapper":
+    if active == "Find Restriction Sites & Map":
         render_restriction_mapper_tool()
         return
     if active == "Plasmid Mapper":
@@ -243,7 +230,7 @@ def render_basic_tools_workspace() -> None:
     if active == "CRISPR-Cas System Guide":
         render_crispr_system_guide()
         return
-    if active == "Biological Parts Database":
+    if active == "Vectors & Biological Parts Database":
         render_biological_parts_database_tool()
         return
 

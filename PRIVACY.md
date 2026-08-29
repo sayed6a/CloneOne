@@ -2,7 +2,7 @@
 
 Last reviewed: 29 August 2026
 
-This draft describes CloneOne 2.15.0 as configured for Streamlit Community
+This draft describes CloneOne 2.16.0 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact
@@ -56,7 +56,7 @@ secrets, proprietary sequences or material you are not authorized to process.
 
 Compressed archives are not accepted in the initial public beta.
 
-The Biological Parts Database contains static application reference data only.
+The Vectors & Biological Parts Database contains static application reference data only.
 Catalog searches are not intentionally logged or persisted. Plasmid designs,
 their component selections, sequences and exports remain in the current
 Streamlit session and are cleared by the same reset/session lifecycle controls
@@ -67,10 +67,10 @@ results follow the same memory/session-only lifecycle. CloneOne does not query a
 remote genome service or intentionally retain these sequences after reset or
 session expiry.
 
-The Stage 9 Scientific Guides contain bundled static reference text and source
-links. Guide searches, filters, comparisons and article selections are not
-intentionally logged or persisted. Downloaded guide exports are created only
-after the user selects a download control.
+The Scientific Guides contain bundled static reference text and source links.
+The selected article exists only in Streamlit session state and is not intentionally
+logged or persisted. Guides provide no search, comparison, save, hand-off or
+download controls.
 
 ## Support email
 

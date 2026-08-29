@@ -11,6 +11,7 @@ from typing import Any
 
 from Bio.Seq import Seq
 
+from cloneone import __version__
 from cloneone.core.contracts import (
     EvidenceKind,
     EvidenceRecord,
@@ -69,7 +70,9 @@ COMMON_RESTRICTION_ENZYMES = (
 )
 
 IUPAC_DNA = frozenset("ACGTRYSWKMBDHVN")
-CODING_CATEGORIES = frozenset({"CDS", "tag", "signal peptide", "linker"})
+CODING_CATEGORIES = frozenset(
+    {"CDS", "tag", "signal peptide", "linker", "purification tag", "solubility fusion", "protein linker"}
+)
 
 
 @dataclass(frozen=True)
@@ -216,7 +219,7 @@ def reference_vector_document(accession: str) -> SequenceDocument:
             filename=f"{accession}.fasta",
             format="FASTA",
             parser="CloneOne checksum-verified reference loader",
-            parser_version="2.14.3",
+            parser_version=__version__,
             sha256=vector.sha256,
             size_bytes=vector.length,
             metadata={
@@ -350,6 +353,8 @@ def _validate_design(
     features: list[dict[str, Any]],
     sequence: str,
     insertion_position: int,
+    topology: str,
+    design_context: dict[str, Any],
 ) -> list[DesignIssue]:
     issues: list[DesignIssue] = []
     if host not in HOST_CATEGORIES:
@@ -371,7 +376,10 @@ def _validate_design(
             )
         )
     categories = [str(feature.get("category") or "") for feature in features]
-    for category in _essential_categories(vector_type, host):
+    essential = list(_essential_categories(vector_type, host))
+    if design_context.get("cargo_mode") == "Multiple cloning site" and "CDS" in essential:
+        essential.remove("CDS")
+    for category in essential:
         if category not in categories:
             issues.append(
                 DesignIssue(
@@ -441,7 +449,7 @@ def _validate_design(
             )
         )
     site_counts = {
-        enzyme: len(restriction_sites(sequence, enzyme, circular=True))
+        enzyme: len(restriction_sites(sequence, enzyme, circular=topology == "circular"))
         for enzyme in COMMON_RESTRICTION_ENZYMES
     }
     multiple_cutters = [enzyme for enzyme, count in site_counts.items() if count > 1]
@@ -454,6 +462,54 @@ def _validate_design(
             )
         )
     issues.extend(_repeat_issues(sequence))
+    if design_context.get("promoter_system") == "T7" and not design_context.get(
+        "t7_rna_polymerase_available"
+    ):
+        issues.append(
+            DesignIssue(
+                "t7-system-incomplete",
+                "A T7 promoter was selected without confirming a compatible source of T7 RNA polymerase.",
+                FindingSeverity.ERROR,
+            )
+        )
+    assembly_method = str(design_context.get("assembly_method") or "")
+    for enzyme in design_context.get("mcs_enzymes") or []:
+        site_count = len(restriction_sites(sequence, enzyme, circular=topology == "circular"))
+        if site_count != 1:
+            issues.append(
+                DesignIssue(
+                    "mcs-site-not-unique",
+                    f"{enzyme} occurs {site_count} times in the complete design; an intended MCS site should be unique unless the plan explicitly accounts for every occurrence.",
+                    FindingSeverity.ERROR,
+                )
+            )
+    if design_context.get("mcs_in_frame"):
+        mcs_components = [component for component in components if component.category == "MCS/assembly"]
+        if mcs_components and len(mcs_components[0].sequence) % 3:
+            issues.append(
+                DesignIssue(
+                    "mcs-frame-length",
+                    "The selected MCS is marked as an in-frame protein-fusion junction but its length is not divisible by three.",
+                    FindingSeverity.ERROR,
+                    mcs_components[0].component_id,
+                )
+            )
+    if assembly_method == "Golden Gate" and not design_context.get("type_iis_enzyme"):
+        issues.append(
+            DesignIssue(
+                "golden-gate-enzyme-missing",
+                "Golden Gate assembly requires an explicitly selected Type IIS enzyme.",
+                FindingSeverity.ERROR,
+            )
+        )
+    if assembly_method == "Gibson Assembly" and not design_context.get("overlap_length"):
+        issues.append(
+            DesignIssue(
+                "gibson-overlap-missing",
+                "Gibson Assembly requires an explicit planned overlap length.",
+                FindingSeverity.ERROR,
+            )
+        )
     return issues
 
 
@@ -465,6 +521,8 @@ def assemble_plasmid(
     vector_type: str,
     insertion_position: int,
     components: list[DesignComponent],
+    topology: str = "circular",
+    design_context: dict[str, Any] | None = None,
 ) -> PlasmidDesign:
     """Insert explicitly ordered components and return a typed, auditable design."""
     if not isinstance(backbone, SequenceDocument):
@@ -473,8 +531,11 @@ def assemble_plasmid(
         raise ValueError("The backbone must be a valid DNA sequence.")
     if not 0 <= int(insertion_position) <= backbone.length:
         raise ValueError(f"Insertion position must be between 0 and {backbone.length}.")
+    if topology not in {"circular", "linear"}:
+        raise ValueError("Topology must be circular or linear.")
     if not components:
         raise ValueError("Add at least one explicit component before assembling a design.")
+    context = dict(design_context or {})
     component_sequences = [component.oriented_sequence() for component in components]
     cassette = "".join(component_sequences)
     position = int(insertion_position)
@@ -507,6 +568,8 @@ def assemble_plasmid(
             features=features,
             sequence=assembled_sequence,
             insertion_position=position,
+            topology=topology,
+            design_context=context,
         )
     )
     safe_name = str(design_name or "").strip() or f"{backbone.name}_design"
@@ -514,12 +577,12 @@ def assemble_plasmid(
         name=safe_name,
         sequence=assembled_sequence,
         molecule_type=MoleculeType.DNA,
-        topology="circular",
+        topology=topology,
         source=SourceProvenance(
             method="deterministic_plasmid_design",
             format="in-memory",
             parser="CloneOne Design Plasmid",
-            parser_version="2.14.3",
+            parser_version=__version__,
             sha256=hashlib.sha256(assembled_sequence.encode("ascii")).hexdigest(),
             size_bytes=len(assembled_sequence),
             metadata={
@@ -527,6 +590,8 @@ def assemble_plasmid(
                 "catalog_release": CATALOG_RELEASE,
                 "host": host,
                 "vector_type": vector_type,
+                "topology": topology,
+                "design_context": context,
                 "storage": "session-memory-only",
             },
         ),
@@ -534,9 +599,9 @@ def assemble_plasmid(
         features=features,
         annotations={
             "molecule_type": "DNA",
-            "topology": "circular",
+            "topology": topology,
             "comment": (
-                f"Designed in memory with CloneOne 2.14.3; catalog {CATALOG_RELEASE}. "
+                f"Designed in memory with CloneOne {__version__}; catalog {CATALOG_RELEASE}. "
                 "Not experimentally validated."
             ),
         },
@@ -544,7 +609,7 @@ def assemble_plasmid(
     )
     envelope = ResultEnvelope(
         tool_id="design_plasmid",
-        method_version="2.14.3",
+        method_version=__version__,
         input_ids=[backbone.record_id],
         settings={
             "host": host,
@@ -552,6 +617,8 @@ def assemble_plasmid(
             "insertion_position_0b": position,
             "catalog_release": CATALOG_RELEASE,
             "component_order": [component.component_id for component in components],
+            "topology": topology,
+            "design_context": context,
         },
         results={
             "design_name": safe_name,
@@ -612,13 +679,13 @@ def assemble_plasmid(
             )
         ],
         export_targets=["GenBank", "FASTA", "CSV", "JSON", "SVG"],
-        handoff_targets=["Plasmid Mapper", "Restriction Mapper", "Design Primers", "AI Review"],
+        handoff_targets=["Plasmid Mapper", "Find Restriction Sites & Map", "Design Primers", "AI Review"],
     )
     return PlasmidDesign(document=document, envelope=envelope, features=features, issues=issues)
 
 
 def design_fasta(design: PlasmidDesign) -> str:
-    return f">{design.document.name} circular CloneOne_2.14.3\n{design.document.sequence}\n"
+    return f">{design.document.name} {design.document.topology} CloneOne_{__version__}\n{design.document.sequence}\n"
 
 
 def design_json(design: PlasmidDesign) -> str:

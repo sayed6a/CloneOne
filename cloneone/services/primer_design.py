@@ -446,7 +446,7 @@ def _envelope(
         evidence=_base_evidence(),
         references=(references or _reference_records()),
         export_targets=["FASTA", "CSV", "JSON", "Excel"],
-        handoff_targets=["Restriction Mapper", "Plasmid Mapper", "Cloning Tools"],
+        handoff_targets=["Find Restriction Sites & Map", "Plasmid Mapper", "Cloning Tools"],
     )
 
 

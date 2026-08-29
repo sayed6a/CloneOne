@@ -20,7 +20,8 @@ from cloneone.services.scientific_guides import (
     guide_catalog_manifest,
     search_guides,
 )
-from cloneone.ui.basic_tools import IMPLEMENTED_TOOLS, _tool_key
+from cloneone.ui.basic_tools import IMPLEMENTED_TOOLS
+from cloneone.ui.showcase import _stable_key
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -138,46 +139,44 @@ def test_invalid_guide_type_and_unknown_article_are_rejected():
 def _open_guide(label: str):
     app = AppTest.from_file(str(ROOT / "cloneone" / "ui" / "application.py")).run(timeout=30)
     app.button(key="showcase_top_tools_v2137").click().run(timeout=30)
-    app.button(key="showcase_open_basic_v2137").click().run(timeout=30)
-    return app.button(key=f"basic_tool_nav_{_tool_key(label)}_v2137").click().run(timeout=30)
+    return app.button(key=f"showcase_basic_{_stable_key(label)}_v2160").click().run(timeout=30)
 
 
 @pytest.mark.parametrize("label", (CLONING, INTEGRATION, CRISPR))
-def test_each_scientific_guide_is_active_public_memory_only_and_exportable(label):
+def test_each_scientific_guide_is_active_public_memory_only_and_read_only(label):
     assert label in IMPLEMENTED_TOOLS
     app = _open_guide(label)
     assert not app.exception
     assert app.subheader[0].value == label
-    assert any(metric.label == "Catalog release" and metric.value == GUIDE_CATALOG_RELEASE for metric in app.metric)
-    assert [button.label for button in app.get("download_button")] == [
-        "Download JSON",
-        "Download CSV",
-        "Download Markdown",
-    ]
+    assert not app.get("download_button")
+    assert len(app.selectbox) == 1
+    assert app.selectbox[0].label == "Select strategy"
     assert not any("login" in button.label.casefold() for button in app.button)
     assert not any("save" in button.label.casefold() and "project" in button.label.casefold() for button in app.button)
     visible = " ".join(item.value for kind in (app.info, app.warning, app.caption) for item in kind)
     assert "Educational" in visible
     assert "pending independent scientific review" in visible
+    assert not any(button.label.startswith("Open ") for button in app.button)
 
 
 def test_crispr_system_ui_exposes_finder_only_for_implemented_dna_systems():
     app = _open_guide(CRISPR)
-    selector = app.selectbox(key="scientific_guide_crispr_system_article_v2145")
+    selector = app.selectbox(key="scientific_guide_crispr_system_strategy_v2160")
     selector.select("Streptococcus pyogenes Cas9 (SpCas9)").run(timeout=30)
-    assert any(button.label == "Open CRISPR-Cas Guide RNA and PAM Finder" for button in app.button)
-    selector = app.selectbox(key="scientific_guide_crispr_system_article_v2145")
+    assert not any(button.label == "Open CRISPR-Cas Guide RNA and PAM Finder" for button in app.button)
+    assert any("CRISPR-Cas Guide RNA and PAM Finder" in item.value for item in app.markdown)
+    selector = app.selectbox(key="scientific_guide_crispr_system_strategy_v2160")
     selector.select("Cas13a").run(timeout=30)
     assert not app.exception
     assert not any(button.label == "Open CRISPR-Cas Guide RNA and PAM Finder" for button in app.button)
     assert any("does not implement Cas13 guide design" in warning.value for warning in app.warning)
 
 
-def test_guide_tool_handoff_opens_validated_tool_without_persisting_a_design():
+def test_guide_has_no_tool_handoff_or_persisted_design_action():
     app = _open_guide(CLONING)
-    selector = app.selectbox(key="scientific_guide_cloning_article_v2145")
+    selector = app.selectbox(key="scientific_guide_cloning_strategy_v2160")
     selector.select("Gibson assembly").run(timeout=30)
-    app.button(key="scientific_guide_cloning_handoff_cloning-gibson_0_v2145").click().run(timeout=30)
     assert not app.exception
-    assert app.subheader[0].value == "Design Primers"
+    assert app.subheader[0].value == CLONING
+    assert not any(button.label.startswith("Open ") for button in app.button)
     assert not any("Save to project" in button.label for button in app.button)

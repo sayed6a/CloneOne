@@ -2,6 +2,8 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+from cloneone.ui.showcase import _stable_key
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -25,7 +27,7 @@ def test_showcase_has_approved_navigation_and_hover_behavior():
     assert '[class*="st-key-showcase_top_"] button:hover' in source
     assert "background: #0065bd !important;" in source
     assert "border-radius: 12px !important;" in source
-    assert "showcase_launch_tools_v2150" in source
+    assert "showcase_launch_tools_v2150" not in source
 
 
 def test_basic_tools_sidebar_exposes_only_validated_tools():
@@ -35,7 +37,7 @@ def test_basic_tools_sidebar_exposes_only_validated_tools():
         "Translate",
         "Complement and Reverse",
         "Design Primers",
-        "Restriction Mapper",
+        "Find Restriction Sites & Map",
         "Plasmid Mapper",
     ):
         assert f'"{tool}"' in source
@@ -48,7 +50,7 @@ def test_showcase_and_basic_tools_open_without_ui_exceptions():
     app = AppTest.from_file(str(ROOT / "cloneone" / "ui" / "application.py")).run(timeout=30)
     assert not app.exception
     app.button(key="showcase_top_tools_v2137").click().run(timeout=30)
-    app.button(key="showcase_open_basic_v2137").click().run(timeout=30)
+    app.button(key=f"showcase_basic_{_stable_key('ORF Finder')}_v2160").click().run(timeout=30)
     assert not app.exception
     assert app.subheader[0].value == "ORF Finder"
     labels = [button.label for button in app.sidebar.button]
@@ -63,7 +65,7 @@ def test_showcase_and_basic_tools_open_without_ui_exceptions():
 def test_existing_cloning_workspace_opens_without_ui_exceptions():
     app = AppTest.from_file(str(ROOT / "cloneone" / "ui" / "application.py")).run(timeout=30)
     app.button(key="showcase_top_tools_v2137").click().run(timeout=30)
-    app.button(key="showcase_open_cloning_v2137").click().run(timeout=30)
+    app.button(key=f"showcase_cloning_{_stable_key('GOI Optimization Tool')}_v2160").click().run(timeout=30)
     assert not app.exception
     labels = [button.label for button in app.sidebar.button]
     assert labels[:3] == [

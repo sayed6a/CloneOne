@@ -1,4 +1,4 @@
-"""Restriction Mapper workspace for CloneOne Stage 5."""
+"""Find Restriction Sites & Map workspace for CloneOne."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def _reset_tool() -> None:
 
 
 def _send_to_plasmid_mapper(document: SequenceDocument, envelope: ResultEnvelope) -> None:
-    set_shared_input([document], source_label="Restriction Mapper hand-off")
+    set_shared_input([document], source_label="Find Restriction Sites & Map hand-off")
     st.session_state[HANDOFF_KEY] = {
         "document_id": document.record_id,
         "site_rows": list(envelope.results["site_rows"]),
@@ -91,7 +91,7 @@ def _fragment_table(fragments: list[dict]) -> pd.DataFrame:
 
 def render_restriction_mapper_tool() -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
-    title.subheader("Restriction Mapper")
+    title.subheader("Find Restriction Sites & Map")
     reset.button(
         "Reset tool",
         width="stretch",
@@ -110,28 +110,26 @@ def render_restriction_mapper_tool() -> None:
     )
     with st.container(border=True):
         st.markdown("### 2. Enzymes and topology")
-        selection_mode = st.radio(
-            "Enzyme selection",
-            ("Popular set", "Choose enzymes"),
-            horizontal=True,
-            key="restriction_mapper_selection_mode_v2141",
-        )
-        if selection_mode == "Popular set":
-            enzyme_names = st.multiselect(
+        popular_column, custom_column = st.columns(2, gap="large")
+        with popular_column:
+            popular_names = st.multiselect(
                 "Popular commercial enzymes",
                 POPULAR_ENZYMES,
                 default=POPULAR_ENZYMES[:8],
                 key="restriction_mapper_popular_enzymes_v2141",
-                help="Remove or add enzymes before running the scan; nothing is selected automatically after you edit this list.",
+                help="A convenience preset, not a scientific ranking. Remove or add enzymes before scanning.",
             )
-        else:
-            enzyme_names = st.multiselect(
+            st.caption("Popular set is a manually editable preset and does not imply recommendation or suitability.")
+        with custom_column:
+            custom_names = st.multiselect(
                 "Search and select commercial enzymes",
                 tuple(ENZYMES),
                 default=[],
                 key="restriction_mapper_all_enzymes_v2141",
                 help="Type an enzyme name to search the bundled Biopython/REBASE-derived commercial registry.",
             )
+            st.caption("Choose enzymes from the same canonical registry used by the popular preset.")
+        enzyme_names = list(dict.fromkeys((*popular_names, *custom_names)))
         topology_default = 1 if document and document.topology == "circular" else 0
         topology = st.radio(
             "Sequence topology",
@@ -163,7 +161,7 @@ def render_restriction_mapper_tool() -> None:
     if not isinstance(envelope, ResultEnvelope) or not isinstance(result_input, SequenceDocument):
         return
     if document is None or envelope.input_ids != [document.record_id]:
-        st.warning("The loaded input changed. Run Restriction Mapper again to refresh results.")
+        st.warning("The loaded input changed. Run Find Restriction Sites & Map again to refresh results.")
         return
 
     st.markdown("### 3. Restriction-site results")

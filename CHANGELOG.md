@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.16.0
+
+### Original showcase redesign and scientifically constrained design tools
+
+- Removed the duplicate Open Tools control and changed every Home Explore card
+  into a dedicated informational page with no tool-launch or workflow-start action.
+- Reduced the Tools landing page to one Basic Tools section and one Cloning
+  Tools section; removed cross-workspace duplicates from the tool sidebars.
+- Removed CloneOne distribution downloads and installation guidance from the
+  public Resources page while preserving scientific result exports.
+- Renamed Restriction Mapper to Find Restriction Sites & Map and placed the
+  Popular set and Choose enzymes controls side by side over one canonical registry.
+- Rebuilt Design Plasmid around Guided default and Manual assembly modes with
+  explicit purpose, propagation host, final host, topology and assembly method.
+- Added separate propagation, selection and GOI-cassette concepts; distinct DNA
+  spacers, protein linkers and homology overlaps; T7-system checks; MCS uniqueness
+  and optional frame checks; and Golden Gate/Gibson-specific settings.
+- Simplified each Scientific Guide to exactly one strategy selector followed by
+  the selected evidence-linked article and textual CloneOne support status. Removed
+  search, comparison, downloads, saves, AI hand-off and tool-launch actions.
+- Renamed the catalog to Vectors & Biological Parts Database, removed record
+  downloads, clarified exact/reference/protein-level match semantics and expanded
+  its small source-linked reference set for tags, linkers, reporters, localization,
+  recombination and CRISPR components.
+- Preserved the public, free, ad-free, no-login, memory/session-only deployment,
+  disabled Project Directory, upload limits and all existing cloning calculations.
+
 ## 2.15.0
 
 ### Unified public interface and connected cloning workflow

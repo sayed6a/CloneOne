@@ -24,7 +24,9 @@ def test_showcase_navigation_is_public_ad_free_and_has_legal_pages():
     assert 'TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")' in source
     assert 'HOME_SECTIONS = (' in source
     assert '"learning", "Learning & Courses"' in source
-    assert '_render_tutorial()\n    st.divider()\n    _render_downloads()' in source
+    assert 'def _render_resources() -> None:\n    st.markdown("# Resources")\n    _render_tutorial()' in source
+    assert "def _render_downloads" not in source
+    assert "def _render_install_guide" not in source
     assert '_render_contact()\n    st.divider()\n    _render_faq()' in source
     assert "Google Ads" not in source
     assert "Newsletter & blog" not in source

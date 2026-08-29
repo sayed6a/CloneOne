@@ -192,7 +192,7 @@ def run_sequence_operations(
             "ORF Finder",
             "Translate",
             "Design Primers",
-            "Restriction Mapper",
+            "Find Restriction Sites & Map",
             "Plasmid Mapper",
         ],
     )

@@ -26,7 +26,7 @@ def test_home_is_one_overview_with_clickable_sections_and_no_about_tab():
         "Cloning Tools",
         "Basic Tools",
         "Resources",
-        "Databases",
+        "Vectors & Biological Parts Database",
         "Scientific Guides",
         "Learning & Courses",
         "About CloneOne",
@@ -72,7 +72,8 @@ def test_resources_and_support_are_continuous_pages_without_section_tabs():
     source = _source("cloneone/ui/showcase.py")
     resources = source[source.index("def _render_resources"):source.index("def _render_contact")]
     assert "_render_tutorial()" in resources
-    assert "_render_downloads()" in resources
+    assert "_render_downloads()" not in resources
+    assert "How to install" not in resources
     assert "_section_nav" not in resources
     support = source[source.index("def _render_support"):source.index("def render_showcase")]
     assert support.index("_render_contact()") < support.index("_render_faq()") < support.index("_render_legal()")
@@ -85,7 +86,7 @@ def test_resources_and_support_render_all_sections_together():
     assert not app.exception
     visible = [item.value for item in app.markdown]
     assert "## Tutorial" in visible
-    assert "## Downloads" in visible
+    assert "## Downloads" not in visible
     app.button(key="showcase_top_support_v2137").click().run(timeout=30)
     assert not app.exception
     visible = [item.value for item in app.markdown]

@@ -3,6 +3,7 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 from cloneone.ui.basic_tools import _tool_key
+from cloneone.ui.showcase import _stable_key
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -10,13 +11,13 @@ ROOT = Path(__file__).resolve().parents[1]
 def _open_basic_tools():
     app = AppTest.from_file(str(ROOT / "cloneone" / "ui" / "application.py")).run(timeout=30)
     app.button(key="showcase_top_tools_v2137").click().run(timeout=30)
-    return app.button(key="showcase_open_basic_v2137").click().run(timeout=30)
+    return app.button(key=f"showcase_basic_{_stable_key('ORF Finder')}_v2160").click().run(timeout=30)
 
 
 def test_public_restriction_mapper_scan_digest_and_downloads():
     app = _open_basic_tools()
-    app.button(key=f"basic_tool_nav_{_tool_key('Restriction Mapper')}_v2137").click().run(timeout=30)
-    assert app.subheader[0].value == "Restriction Mapper"
+    app.button(key=f"basic_tool_nav_{_tool_key('Find Restriction Sites & Map')}_v2137").click().run(timeout=30)
+    assert app.subheader[0].value == "Find Restriction Sites & Map"
     app.text_area(key="restriction_mapper_v2141_paste_text").input(
         "AAAAGAATTCAAAAGGATCCAAAA"
     ).run(timeout=30)

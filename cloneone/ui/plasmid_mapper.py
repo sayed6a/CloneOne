@@ -143,7 +143,7 @@ def render_plasmid_mapper_tool() -> None:
         include_overlay = False
         if handoff_sites:
             include_overlay = st.checkbox(
-                f"Overlay {len(handoff_sites)} Restriction Mapper site(s)",
+                f"Overlay {len(handoff_sites)} transferred restriction-map site(s)",
                 value=True,
                 key="plasmid_mapper_restriction_overlay_v2141",
             )

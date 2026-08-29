@@ -394,7 +394,7 @@ def build_plasmid_map(
             ),
         ],
         export_targets=["SVG", "PNG 300 dpi", "PNG 600 dpi", "GenBank", "CSV", "JSON"],
-        handoff_targets=["Restriction Mapper", "Design Primers", "Design Plasmid"],
+        handoff_targets=["Find Restriction Sites & Map", "Design Primers", "Design Plasmid"],
     )
 
 

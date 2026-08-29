@@ -62,9 +62,9 @@ BIOPYTHON_RESTRICTION_URL = "https://biopython.org/docs/latest/api/Bio.Restricti
 
 def _validate_document(document: SequenceDocument) -> None:
     if not isinstance(document, SequenceDocument):
-        raise TypeError("Restriction Mapper requires a SequenceDocument.")
+        raise TypeError("Find Restriction Sites & Map requires a SequenceDocument.")
     if document.molecule_type is not MoleculeType.DNA:
-        raise ValueError("Restriction Mapper accepts DNA input only.")
+        raise ValueError("Find Restriction Sites & Map accepts DNA input only.")
     if not document.is_valid:
         raise ValueError("The DNA input contains validation errors.")
     if not document.sequence:

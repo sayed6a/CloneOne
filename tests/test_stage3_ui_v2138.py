@@ -2,6 +2,8 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+from cloneone.ui.showcase import _stable_key
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -12,8 +14,9 @@ def _read(relative_path):
 def _open_complement_tool():
     app = AppTest.from_file(str(ROOT / "cloneone" / "ui" / "application.py")).run(timeout=30)
     app.button(key="showcase_top_tools_v2137").click().run(timeout=30)
-    app.button(key="showcase_open_basic_v2137").click().run(timeout=30)
-    app.sidebar.button(key="basic_tool_nav_3cdcbd3947_v2137").click().run(timeout=30)
+    app.button(
+        key=f"showcase_basic_{_stable_key('Complement and Reverse')}_v2160"
+    ).click().run(timeout=30)
     return app
 
 
