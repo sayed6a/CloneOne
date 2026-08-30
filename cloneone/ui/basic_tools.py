@@ -31,16 +31,8 @@ BASIC_TOOL_GROUPS = (
         ("Design Plasmid", "CRISPR-Cas Guide RNA and PAM Finder"),
     ),
 )
-SCIENTIFIC_GUIDE_ITEMS = (
-    "Cloning Strategy Guide",
-    "Genome Integration Guide",
-    "CRISPR-Cas System Guide",
-)
-DATABASE_ITEMS = ("Vectors & Biological Parts Database",)
 BASIC_TOOL_ITEMS = (
     *(item for _, items in BASIC_TOOL_GROUPS for item in items),
-    *SCIENTIFIC_GUIDE_ITEMS,
-    *DATABASE_ITEMS,
 )
 IMPLEMENTED_TOOLS = frozenset(
     {
@@ -68,10 +60,6 @@ TOOL_STAGE = {
     "Plasmid Mapper": "Stage 5",
     "Design Plasmid": "Stage 7",
     "CRISPR-Cas Guide RNA and PAM Finder": "Stage 8",
-    "Cloning Strategy Guide": "Stage 9",
-    "Genome Integration Guide": "Stage 9",
-    "CRISPR-Cas System Guide": "Stage 9",
-    "Vectors & Biological Parts Database": "Stage 7",
 }
 
 TOOL_DESCRIPTIONS = {
@@ -83,10 +71,6 @@ TOOL_DESCRIPTIONS = {
     "Plasmid Mapper": "Circular and linear annotated sequence maps with validated exports.",
     "Design Plasmid": "Host-aware construct assembly using curated biological parts.",
     "CRISPR-Cas Guide RNA and PAM Finder": "Effector-specific guide and PAM/PFS discovery.",
-    "Cloning Strategy Guide": "Evidence-backed comparison of cloning strategies and constraints.",
-    "Genome Integration Guide": "Organism-aware integration strategies and validation guidance.",
-    "CRISPR-Cas System Guide": "CRISPR system selection, targeting rules and limitations.",
-    "Vectors & Biological Parts Database": "Curated, versioned reference records for vectors, parts and compatibility evidence.",
 }
 
 
@@ -166,28 +150,6 @@ def _render_sidebar() -> str:
                     disabled=unavailable,
                     help=(None if label in IMPLEMENTED_TOOLS else f"Scheduled for {TOOL_STAGE[label]} after scientific validation."),
                 )
-
-        st.markdown("### Scientific Guides")
-        for label in SCIENTIFIC_GUIDE_ITEMS:
-            st.button(
-                label,
-                type="primary" if active == label else "secondary",
-                width="stretch",
-                key=f"basic_tool_nav_{_tool_key(label)}_v2137",
-                on_click=_select_tool,
-                args=(label,),
-            )
-
-        st.markdown("### Databases")
-        for label in DATABASE_ITEMS:
-            st.button(
-                label,
-                type="primary" if active == label else "secondary",
-                width="stretch",
-                key=f"basic_tool_nav_{_tool_key(label)}_v2137",
-                on_click=_select_tool,
-                args=(label,),
-            )
 
     return active
 

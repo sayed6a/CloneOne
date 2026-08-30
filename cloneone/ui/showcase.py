@@ -13,6 +13,12 @@ from cloneone.deployment import clear_all_session_data
 from cloneone.learning import COURSE_TRACKS, CourseTrack, get_course
 from cloneone.legal import OPERATOR_ADDRESS, OPERATOR_NAME, SUPPORT_EMAIL
 from cloneone.support_comments import CommentServiceError, is_configured, published_comments, submit_comment
+from cloneone.ui.biological_parts_database import render_biological_parts_database_tool
+from cloneone.ui.scientific_guides import (
+    render_cloning_strategy_guide,
+    render_crispr_system_guide,
+    render_genome_integration_guide,
+)
 
 TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")
 
@@ -368,7 +374,44 @@ def _render_tutorial() -> None:
 
 def _render_resources() -> None:
     st.markdown("# Resources")
+    page = st.session_state.get("showcase_resources_page_v2162", "overview")
+    views = {
+        "Cloning Strategy Guide": render_cloning_strategy_guide,
+        "Genome Integration Guide": render_genome_integration_guide,
+        "CRISPR-Cas System Guide": render_crispr_system_guide,
+        "Vectors & Biological Parts Database": render_biological_parts_database_tool,
+    }
+    if page in views:
+        st.button(
+            "Back to Resources",
+            icon=":material/arrow_back:",
+            key="resources_back_v2162",
+            on_click=_set_state,
+            args=("showcase_resources_page_v2162", "overview"),
+        )
+        views[page]()
+        return
     _render_tutorial()
+    st.divider()
+    st.markdown("## Scientific Guides & Reference Database")
+    st.write("Choose a guide or reference database. Each opens within Resources and does not start a sequence-analysis session.")
+    resources = (
+        ("Cloning Strategy Guide", "Evidence-linked comparison of cloning strategies, constraints and validation points."),
+        ("Genome Integration Guide", "Organism-aware integration concepts and validation guidance."),
+        ("CRISPR-Cas System Guide", "CRISPR system selection, targeting rules and stated limitations."),
+        ("Vectors & Biological Parts Database", "Curated reference records for vectors, biological parts and compatibility evidence."),
+    )
+    for title, description in resources:
+        with st.container(border=True):
+            st.markdown(f"### {title}")
+            st.write(description)
+            st.button(
+                f"Open {title}",
+                width="stretch",
+                key=f"showcase_resource_{_stable_key(title)}_v2162",
+                on_click=_set_state,
+                args=("showcase_resources_page_v2162", title),
+            )
 
 
 def _render_contact() -> None:

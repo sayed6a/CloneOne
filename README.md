@@ -1,4 +1,4 @@
-# CloneOne 2.16.1
+# CloneOne 2.16.2
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a

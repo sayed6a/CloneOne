@@ -4,7 +4,7 @@ CloneOne is designed to use the same repository on macOS, Windows and Linux. Pyt
 
 ## Public access model
 
-The public CloneOne 2.16.1 application has no authentication flow, account store or development login
+The public CloneOne 2.16.2 application has no authentication flow, account store or development login
 bypass. The implemented tools open directly. Project Directory and server-side
 project saving are disabled in the public interface. Do not add authentication
 secrets to Streamlit Community Cloud for this release.

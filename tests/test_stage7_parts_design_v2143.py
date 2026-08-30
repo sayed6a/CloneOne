@@ -138,15 +138,17 @@ def _open_basic_tools():
 
 
 def test_parts_database_and_design_plasmid_open_and_run_without_storage_controls():
-    app = _open_basic_tools()
+    app = AppTest.from_file(str(ROOT / "cloneone" / "ui" / "application.py")).run(timeout=30)
+    app.button(key="showcase_top_resources_v2137").click().run(timeout=30)
     app.button(
-        key=f"basic_tool_nav_{_tool_key('Vectors & Biological Parts Database')}_v2137"
+        key=f"showcase_resource_{_stable_key('Vectors & Biological Parts Database')}_v2162"
     ).click().run(timeout=30)
     assert not app.exception
     assert app.subheader[0].value == "Vectors & Biological Parts Database"
     assert any(metric.label == "Catalog release" for metric in app.metric)
 
-    app.button(key=f"basic_tool_nav_{_tool_key('Design Plasmid')}_v2137").click().run(timeout=30)
+    app.button(key="showcase_top_tools_v2137").click().run(timeout=30)
+    app.button(key=f"showcase_basic_{_stable_key('Design Plasmid')}_v2160").click().run(timeout=30)
     assert not app.exception
     assert app.subheader[0].value == "Design Plasmid"
     app.radio(key="design_plasmid_mode_v2160").set_value("Manual assembly").run(timeout=30)

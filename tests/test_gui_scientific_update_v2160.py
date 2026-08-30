@@ -44,7 +44,7 @@ def test_tools_page_lists_each_workspace_and_tool_once_without_generic_open_butt
     assert labels.count("ORF Finder") == 1
     assert labels.count("GOI Optimization Tool") == 1
     assert labels.count("Find Restriction Sites & Map") == 1
-    assert labels.count("Vectors & Biological Parts Database") == 1
+    assert "Vectors & Biological Parts Database" not in labels
 
 
 def test_resources_contains_tutorial_but_no_cloneone_download_or_install_surface():
@@ -56,6 +56,7 @@ def test_resources_contains_tutorial_but_no_cloneone_download_or_install_surface
     assert "## Downloads" not in rendered
     assert "How to install" not in rendered
     assert "Open download" not in [button.label for button in app.button]
+    assert [button.label for button in app.button].count("Open Vectors & Biological Parts Database") == 1
 
 
 def test_parts_catalog_has_explicit_reference_categories_and_database_has_no_download():
@@ -70,9 +71,10 @@ def test_parts_catalog_has_explicit_reference_categories_and_database_has_no_dow
     } <= set(PART_CATEGORIES)
     assert catalog_manifest()["record_count"] >= 23
 
-    app = _tools_page()
+    app = AppTest.from_file(str(APPLICATION)).run(timeout=30)
+    app.button(key="showcase_top_resources_v2137").click().run(timeout=30)
     app.button(
-        key=f"showcase_basic_{_stable_key('Vectors & Biological Parts Database')}_v2160"
+        key=f"showcase_resource_{_stable_key('Vectors & Biological Parts Database')}_v2162"
     ).click().run(timeout=30)
     assert not app.exception
     assert app.subheader[0].value == "Vectors & Biological Parts Database"

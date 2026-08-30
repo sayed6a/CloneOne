@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.16.2
+
+- Moved the Scientific Guides and Vectors & Biological Parts Database from Basic Tools to Resources.
+- Added a vertical Resources display with four independently opened guide/database panels and **Back to Resources** navigation.
+
 ## 2.16.1
 
 - Changed tool-workspace return actions to **Back to Tools**, returning users to the Tools window rather than Home.
