@@ -28,7 +28,13 @@ def test_showcase_navigation_is_public_ad_free_and_has_legal_pages():
     assert '## Scientific Guides & Reference Database' in source
     assert "def _render_downloads" not in source
     assert "def _render_install_guide" not in source
-    assert '_render_contact()\n    st.divider()\n    _render_faq()' in source
+    assert (
+        '_render_contact()\n'
+        '    st.divider()\n'
+        '    _render_comments()\n'
+        '    st.divider()\n'
+        '    _render_faq()'
+    ) in source
     assert "Google Ads" not in source
     assert "Newsletter & blog" not in source
     assert "No login, subscription, payment or advertising is required." in source

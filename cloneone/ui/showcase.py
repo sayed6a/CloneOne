@@ -10,7 +10,7 @@ import streamlit as st
 from branding import cloneone_logo_svg
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
-from cloneone.learning import COURSE_TRACKS, CourseTrack, get_course
+from cloneone.learning import COURSE_TRACKS, CourseTrack, course_lessons, get_course
 from cloneone.legal import OPERATOR_ADDRESS, OPERATOR_NAME, SUPPORT_EMAIL
 from cloneone.support_comments import CommentServiceError, is_configured, published_comments, submit_comment
 from cloneone.ui.biological_parts_database import render_biological_parts_database_tool
@@ -50,6 +50,11 @@ def _open_tools(workspace: str, target: str = "") -> None:
         st.session_state["basic_tools_active_v2137"] = target or "ORF Finder"
     elif target:
         st.session_state["workflow_tabs"] = target
+
+
+def _open_resource(page: str) -> None:
+    st.session_state["showcase_top_nav_v2137"] = "Resources"
+    st.session_state["showcase_resources_page_v2162"] = page
 
 
 def _showcase_css() -> None:
@@ -154,6 +159,11 @@ def _render_course_detail(course_id: str) -> None:
     st.markdown('<div class="cloneone-section-kicker">Course outline</div>', unsafe_allow_html=True)
     st.markdown(f"## {course.title}")
     st.write(course.summary)
+    st.markdown("### Short course")
+    for lesson_title, lesson_body in course_lessons(course.course_id):
+        with st.container(border=True):
+            st.markdown(f"#### {lesson_title}")
+            st.write(lesson_body)
     left, right = st.columns(2, gap="large")
     with left:
         st.markdown("### Learning objectives")
@@ -179,15 +189,22 @@ def _render_learning() -> None:
         "Explore conceptual learning tracks, method-selection guidance and authoritative starting "
         "references. These outlines do not replace supervised laboratory training or a validated protocol."
     )
+    selected = st.session_state.get("showcase_course_v2150")
+    if selected in {course.course_id for course in COURSE_TRACKS}:
+        st.button(
+            "Back to Learning & Courses",
+            icon=":material/arrow_back:",
+            key="learning_back_v2162",
+            on_click=_set_state,
+            args=("showcase_course_v2150", ""),
+        )
+        _render_course_detail(selected)
+        return
     for start in range(0, len(COURSE_TRACKS), 3):
         columns = st.columns(3, gap="medium")
         for column, course in zip(columns, COURSE_TRACKS[start : start + 3], strict=False):
             with column, st.container(border=True):
                 _course_button(course)
-    selected = st.session_state.get("showcase_course_v2150", COURSE_TRACKS[0].course_id)
-    if selected not in {course.course_id for course in COURSE_TRACKS}:
-        selected = COURSE_TRACKS[0].course_id
-    _render_course_detail(selected)
 
 
 def _render_home_detail(section: str) -> None:
@@ -263,6 +280,12 @@ def _render_home_detail(section: str) -> None:
             "current session. Exact DNA matches are reported as exact; protein tags and other variable "
             "features require protein-level or similarity-aware interpretation rather than a single DNA motif."
         )
+        st.button(
+            "Open Vectors & Biological Parts Database",
+            key="home_resource_database_v2163",
+            on_click=_open_resource,
+            args=("Vectors & Biological Parts Database",),
+        )
         return
     if section == "guides":
         st.markdown("## Scientific Guides guide")
@@ -272,6 +295,13 @@ def _render_home_detail(section: str) -> None:
             "evidence-linked guide directly below it, including limitations and CloneOne support status."
         )
         st.info("Guides are educational references. They contain no method ranking, tool launch, data hand-off, save or download action.")
+        for title in ("Cloning Strategy Guide", "Genome Integration Guide", "CRISPR-Cas System Guide"):
+            st.button(
+                f"Open {title}",
+                key=f"home_resource_{_stable_key(title)}_v2163",
+                on_click=_open_resource,
+                args=(title,),
+            )
 
 
 def _render_home() -> None:
@@ -324,9 +354,7 @@ def _render_tools() -> None:
         basic_tools = (
             "ORF Finder", "Translate", "Complement and Reverse", "Design Primers",
             "Find Restriction Sites & Map", "Plasmid Mapper", "Design Plasmid",
-            "CRISPR-Cas Guide RNA and PAM Finder", "Cloning Strategy Guide",
-            "Genome Integration Guide", "CRISPR-Cas System Guide",
-            "Vectors & Biological Parts Database",
+            "CRISPR-Cas Guide RNA and PAM Finder",
         )
         for target in basic_tools:
             st.button(
