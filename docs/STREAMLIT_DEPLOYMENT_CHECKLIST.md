@@ -2,7 +2,7 @@
 
 This repository checklist incorporates the recommendations captured from
 `CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-2.16.0 public-beta requirements.
+2.16.1 public-beta requirements.
 
 ## 1. Must be completed before making the app public
 
@@ -30,7 +30,7 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.16.0.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.16.1.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -62,11 +62,14 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 2.16.0 commit to the intended GitHub deployment branch.
+- [ ] Push the reviewed 2.16.1 commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
-- [ ] Do not enter authentication secrets; 2.16.0 uses none.
+- [ ] The public app has no authentication secrets. If comments are enabled,
+      set only `CLONEONE_COMMENTS_URL` and `CLONEONE_COMMENTS_ANON_KEY` there.
+      Deploy `admin_app.py` separately and keep its MFA and service-role secrets
+      exclusively in that private deployment.
 - [ ] Choose the final `*.streamlit.app` subdomain.
 - [ ] Confirm install logs complete without undeclared OS packages.
 - [ ] Confirm the showcase renders before opening tools.

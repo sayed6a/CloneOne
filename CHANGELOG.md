@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.16.1
+
+- Changed tool-workspace return actions to **Back to Tools**, returning users to the Tools window rather than Home.
+- Added an anonymous Support comment interface with explicit public-display consent, moderation-ready pending submission, approved comment history and admin replies.
+- Added a production comments database schema that permits public read access only to approved comments and gives public users no update or delete permissions.
+- Added separate-admin deployment guidance; scientific sequences, uploaded files and raw IP addresses are not written to comments or analytics storage.
+
 ## 2.16.0
 
 ### Original showcase redesign and scientifically constrained design tools

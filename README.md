@@ -1,4 +1,4 @@
-# CloneOne 2.16.0
+# CloneOne 2.16.1
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -155,6 +155,18 @@ CLONEONE_SUPPORT_EMAIL
 
 Only HTTP and HTTPS download links are enabled. The built-in support email is
 `support@cloneone.de`.
+
+## Moderated comments and admin portal
+
+The public Support page can accept anonymous, moderation-pending comments when
+`CLONEONE_COMMENTS_URL` and `CLONEONE_COMMENTS_ANON_KEY` are configured. Apply
+`deployment/supabase_comments.sql` in the comments database first. Deploy
+`admin_app.py` as a separate private Streamlit application (for example
+`admin.cloneone.de`), not as a page within the public app. Its deployment needs
+`CLONEONE_ADMIN_EMAIL`, a PBKDF2 password hash in `CLONEONE_ADMIN_PASSWORD_HASH`,
+`CLONEONE_ADMIN_TOTP_SECRET`, and `CLONEONE_COMMENTS_SERVICE_ROLE_KEY`. Never
+place the service-role key or any administrator secret in the public deployment
+or Git repository.
 
 ## Legal launch blocker
 

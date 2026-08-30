@@ -90,10 +90,10 @@ TOOL_DESCRIPTIONS = {
 }
 
 
-def _return_to_showcase() -> None:
+def _return_to_tools() -> None:
     clear_all_session_data(st.session_state, preserve_navigation=False)
     st.session_state["cloneone_surface_v2137"] = "showcase"
-    st.session_state["showcase_top_nav_v2137"] = "Home"
+    st.session_state["showcase_top_nav_v2137"] = "Tools"
 
 
 def _open_cloning_tool(label: str) -> None:
@@ -135,11 +135,11 @@ def _render_sidebar() -> str:
         st.caption("Tools workspace · Basic Tools")
         st.caption("Public research beta · no login · memory-only session")
         st.button(
-            "Back to Home",
+            "Back to Tools",
             icon=":material/arrow_back:",
             width="stretch",
             key="basic_tools_back_v2137",
-            on_click=_return_to_showcase,
+            on_click=_return_to_tools,
         )
         st.button(
             "Clear all session data",

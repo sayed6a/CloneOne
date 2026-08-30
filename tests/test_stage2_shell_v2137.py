@@ -55,7 +55,7 @@ def test_showcase_and_basic_tools_open_without_ui_exceptions():
     assert app.subheader[0].value == "ORF Finder"
     labels = [button.label for button in app.sidebar.button]
     assert labels[:3] == [
-        "Back to Home",
+        "Back to Tools",
         "Clear all session data",
         "ORF Finder",
     ]
@@ -69,7 +69,7 @@ def test_existing_cloning_workspace_opens_without_ui_exceptions():
     assert not app.exception
     labels = [button.label for button in app.sidebar.button]
     assert labels[:3] == [
-        "Back to Home",
+        "Back to Tools",
         "Clear all session data",
         "GOI Optimization Tool",
     ]

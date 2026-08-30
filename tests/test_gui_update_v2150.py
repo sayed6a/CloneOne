@@ -218,7 +218,7 @@ def test_suggested_primer_page_runs_and_exposes_all_downloads():
 def test_back_navigation_and_project_storage_match_public_model():
     combined = _source("cloneone/ui/basic_tools.py") + _source("cloneone/ui/workbench.py")
     assert "Back to showcase" not in combined
-    assert '"Back to Home"' in combined
+    assert '"Back to Tools"' in combined
     workflow = _source("cloneone/ui/workbench.py")
     navigation = workflow[workflow.index("def _workflow_nav"):workflow.index("def _section_nav")]
     assert "Project Directory" not in navigation

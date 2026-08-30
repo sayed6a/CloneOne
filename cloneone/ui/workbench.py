@@ -187,10 +187,10 @@ def _set_state_value(key,value):
     st.session_state[key]=value
 
 
-def _return_to_showcase():
+def _return_to_tools():
     clear_all_session_data(st.session_state,preserve_navigation=False)
     st.session_state["cloneone_surface_v2137"]="showcase"
-    st.session_state["showcase_top_nav_v2137"]="Home"
+    st.session_state["showcase_top_nav_v2137"]="Tools"
 
 
 def _open_basic_tool(label="ORF Finder"):
@@ -648,11 +648,11 @@ with st.sidebar:
     st.caption("Public research beta · no login · memory-only session")
     if EMBEDDED_SHELL:
         st.button(
-            "Back to Home",
+            "Back to Tools",
             icon=":material/arrow_back:",
             width="stretch",
             key="cloning_tools_back_v2137",
-            on_click=_return_to_showcase,
+            on_click=_return_to_tools,
         )
     st.button(
         "Clear all session data",

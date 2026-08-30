@@ -12,6 +12,7 @@ from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.learning import COURSE_TRACKS, CourseTrack, get_course
 from cloneone.legal import OPERATOR_ADDRESS, OPERATOR_NAME, SUPPORT_EMAIL
+from cloneone.support_comments import CommentServiceError, is_configured, published_comments, submit_comment
 
 TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")
 
@@ -394,6 +395,45 @@ def _render_faq() -> None:
         st.write(answer)
 
 
+def _render_comments() -> None:
+    st.markdown("## Comments")
+    st.write("Share general feedback or a question. Comments are reviewed before publication; please do not include sequences, personal data, passwords or confidential information.")
+    if not is_configured():
+        st.info("The online comments service will be enabled with the production support database. For now, please contact support by email.")
+        return
+    with st.form("cloneone_public_comment_v2161", clear_on_submit=True):
+        name = st.text_input("Name (optional)", max_chars=60, placeholder="Anonymous")
+        body = st.text_area("Comment", max_chars=1200, height=140)
+        consent = st.checkbox("I understand that my approved comment and any CloneOne reply may be displayed publicly.")
+        submitted = st.form_submit_button("Send comment")
+    if submitted:
+        if not consent:
+            st.error("Please confirm the publication notice before submitting.")
+        else:
+            try:
+                submit_comment(name, body)
+            except (CommentServiceError, ValueError) as exc:
+                st.error(str(exc))
+            else:
+                st.success("Thank you. Your comment was received and is awaiting review.")
+    st.markdown("## Previous Comments")
+    try:
+        comments = published_comments()
+    except CommentServiceError:
+        st.warning("Published comments are temporarily unavailable.")
+        return
+    if not comments:
+        st.caption("No approved comments have been published yet.")
+        return
+    for comment in comments:
+        with st.container(border=True):
+            st.markdown(f"**{comment.display_name}**")
+            st.write(comment.body)
+            if comment.admin_reply:
+                st.markdown("**CloneOne Team**")
+                st.write(comment.admin_reply)
+
+
 def _render_impressum() -> None:
     st.markdown("### Legal notice / Impressum")
     st.write(f"Operator: **{OPERATOR_NAME}**")
@@ -444,6 +484,8 @@ def _render_legal() -> None:
 def _render_support() -> None:
     st.markdown("# Support")
     _render_contact()
+    st.divider()
+    _render_comments()
     st.divider()
     _render_faq()
     st.divider()

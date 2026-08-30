@@ -2,7 +2,7 @@
 
 Last reviewed: 29 August 2026
 
-This draft describes CloneOne 2.16.0 as configured for Streamlit Community
+This draft describes CloneOne 2.16.1 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact
@@ -15,8 +15,9 @@ Cloud. It requires final review and the operator address before public launch.
 ## Data CloneOne asks users to provide
 
 CloneOne has no account, login, billing or advertising system. The application
-does not ask for a name, email address, billing address or password. Users may
-paste or upload biological sequence files to an analysis tool.
+does not ask for an email address, billing address or password. Users may paste
+or upload biological sequence files to an analysis tool. If enabled, Support
+comments may include an optional display name and a public comment.
 
 ## Processing and storage
 
@@ -32,6 +33,13 @@ session values. Closing or disconnecting the browser ends the connection;
 server-side cleanup follows Streamlit's configured disconnected-session expiry.
 These controls do not constitute a guarantee of cryptographic erasure from
 physical memory.
+
+Support comments are stored separately from scientific sessions for moderation.
+They are pending until approved, then the display name, comment and any CloneOne
+reply may be shown publicly. Do not include sequence data, confidential material
+or personal/sensitive information in a comment. The admin portal records only
+moderation actions and uses aggregate analytics; CloneOne does not intentionally
+store raw IP addresses in its own comments or analytics data.
 
 ## Hosting and technical data
 
