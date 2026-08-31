@@ -11,7 +11,14 @@ from branding import cloneone_logo_svg
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.learning import COURSE_TRACKS, CourseTrack, course_lessons, get_course
-from cloneone.legal import OPERATOR_ADDRESS, OPERATOR_NAME, SUPPORT_EMAIL
+from cloneone.legal import (
+    ADMIN_EMAIL,
+    CONTACT_EMAIL,
+    OPERATOR_ADDRESS,
+    OPERATOR_NAME,
+    PRIVACY_EMAIL,
+    SUPPORT_EMAIL,
+)
 from cloneone.security import RateLimitExceeded, enforce_session_rate_limit
 from cloneone.support_comments import (
     CommentServiceError,
@@ -565,7 +572,13 @@ def _render_contact() -> None:
     support_email = str(os.getenv("CLONEONE_SUPPORT_EMAIL", SUPPORT_EMAIL) or SUPPORT_EMAIL).strip()
     if support_url.startswith(("https://", "http://")):
         st.link_button("Open official support", support_url, icon=":material/support_agent:")
-    st.markdown(f"Email: [{support_email}](mailto:{support_email})")
+    st.markdown(
+        f"- General enquiries: [{CONTACT_EMAIL}](mailto:{CONTACT_EMAIL})\n"
+        f"- Technical support and responsible security disclosure: "
+        f"[{support_email}](mailto:{support_email})\n"
+        f"- Privacy requests: [{PRIVACY_EMAIL}](mailto:{PRIVACY_EMAIL})\n"
+        f"- Operator administration: [{ADMIN_EMAIL}](mailto:{ADMIN_EMAIL})"
+    )
     st.caption(
         "Do not include passwords, API keys, unpublished sequences or confidential project files in a support request."
     )
@@ -660,11 +673,13 @@ def _render_impressum() -> None:
         st.warning(
             "A legally serviceable operator address must be confirmed and added before public launch."
         )
-    st.markdown(f"Email: [{SUPPORT_EMAIL}](mailto:{SUPPORT_EMAIL})")
+    st.markdown(f"General contact: [{CONTACT_EMAIL}](mailto:{CONTACT_EMAIL})")
+    st.markdown(f"Operator administration: [{ADMIN_EMAIL}](mailto:{ADMIN_EMAIL})")
 
 
 def _render_privacy() -> None:
     st.markdown("### Privacy information")
+    st.markdown(f"Privacy requests: [{PRIVACY_EMAIL}](mailto:{PRIVACY_EMAIL})")
     st.markdown(
         "- CloneOne provides no accounts, advertising, payments or operator-added analytics.\n"
         "- Uploaded files and pasted sequences are processed in the current Streamlit session.\n"
@@ -680,6 +695,7 @@ def _render_privacy() -> None:
 
 def _render_terms() -> None:
     st.markdown("### Terms of use")
+    st.markdown(f"General enquiries: [{CONTACT_EMAIL}](mailto:{CONTACT_EMAIL})")
     st.markdown(
         "- CloneOne is a free research application.\n"
         "- Users must have the right to process every submitted sequence.\n"

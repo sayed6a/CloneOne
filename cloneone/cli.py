@@ -2,11 +2,17 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 from cloneone import __version__
+from cloneone.operations import (
+    deployment_readiness,
+    format_deployment_readiness,
+    summarize_security_log,
+)
 from cloneone.platform.capabilities import capability_report
 from cloneone.preflight import ensure_cloneone_ready, environment_report, format_environment_report
 
@@ -32,10 +38,15 @@ def doctor_report() -> dict:
     report.update(environment_report())
     # Backward-compatible package-presence summary retained for existing callers/tests.
     report["python_packages"] = {
-        name: bool(info.get("present"))
-        for name, info in report.get("packages", {}).items()
+        name: bool(info.get("present")) for name, info in report.get("packages", {}).items()
     }
-    report.update({"cloneone_version": __version__, "workbench": str(workbench_path()), "workbench_exists": workbench_path().is_file()})
+    report.update(
+        {
+            "cloneone_version": __version__,
+            "workbench": str(workbench_path()),
+            "workbench_exists": workbench_path().is_file(),
+        }
+    )
     return report
 
 
@@ -49,6 +60,16 @@ def _parser() -> argparse.ArgumentParser:
         "--doctor",
         action="store_true",
         help="print a cross-platform environment and dependency report, then exit",
+    )
+    parser.add_argument(
+        "--deployment-check",
+        action="store_true",
+        help="validate deployment settings without printing secret values, then exit",
+    )
+    parser.add_argument(
+        "--summarize-security-log",
+        metavar="PATH",
+        help="print privacy-safe aggregate counts from a downloaded CloneOne log",
     )
     parser.add_argument(
         "--no-browser",
@@ -71,6 +92,19 @@ def main(argv: list[str] | None = None) -> None:
         report = doctor_report()
         print(format_environment_report(report))
         return
+    if args.deployment_check:
+        report = deployment_readiness()
+        print(format_deployment_readiness(report), end="")
+        if not report["ready"]:
+            raise SystemExit(2)
+        return
+    if args.summarize_security_log:
+        try:
+            summary = summarize_security_log(args.summarize_security_log)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        print(json.dumps(summary, indent=2, sort_keys=True))
+        return
 
     ensure_cloneone_ready()
 
@@ -83,9 +117,7 @@ def main(argv: list[str] | None = None) -> None:
             "Install CloneOne with 'python -m pip install -e .'."
         )
 
-    raise SystemExit(
-        subprocess.call(streamlit_command(no_browser=args.no_browser, port=args.port))
-    )
+    raise SystemExit(subprocess.call(streamlit_command(no_browser=args.no_browser, port=args.port)))
 
 
 if __name__ == "__main__":

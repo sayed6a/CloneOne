@@ -1,6 +1,6 @@
 # CloneOne public beta terms of use
 
-Last reviewed: 29 August 2026
+Last reviewed: 31 August 2026
 
 This is a pre-launch draft requiring final approval and a legally serviceable
 operator address.
@@ -44,5 +44,8 @@ closing the application.
 ## Operator
 
 - Intended operator: Hira Ahmad
-- Contact: support@cloneone.de
+- General contact: contact@cloneone.de
+- Operator administration: admin@cloneone.de
+- Privacy requests: privacy@cloneone.de
+- Technical support and security: support@cloneone.de
 - Legally serviceable address: **TO BE CONFIRMED BEFORE PUBLICATION**

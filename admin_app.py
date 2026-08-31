@@ -11,6 +11,7 @@ import time
 import pandas as pd
 import streamlit as st
 
+from cloneone.operations import deployment_readiness, safe_dashboard_links
 from cloneone.security import RateLimitExceeded, enforce_session_rate_limit, security_event
 from cloneone.support_comments import CommentServiceError, admin_comments, moderate_comment
 
@@ -21,6 +22,7 @@ IDLE_TIMEOUT_SECONDS = 15 * 60
 ABSOLUTE_TIMEOUT_SECONDS = 8 * 60 * 60
 MINIMUM_PBKDF2_ROUNDS = 600_000
 MAXIMUM_PBKDF2_ROUNDS = 5_000_000
+COMMENTS_SERVICE_ROLE_KEY = "CLONEONE_COMMENTS_SERVICE_ROLE_KEY"
 
 
 def _setting(name: str) -> str:
@@ -76,7 +78,6 @@ def _configured() -> bool:
         "CLONEONE_ADMIN_EMAIL",
         "CLONEONE_ADMIN_PASSWORD_HASH",
         "CLONEONE_ADMIN_TOTP_SECRET",
-        "CLONEONE_COMMENTS_SERVICE_ROLE_KEY",
     )
     return all(_setting(name) for name in required)
 
@@ -153,18 +154,40 @@ def main() -> None:
         security_event("admin_session", outcome="signed_out", role="administrator")
         st.rerun()
     st.caption("Private moderation dashboard. Never enter sequence data here.")
-    analytics_url = _setting("CLONEONE_ANALYTICS_DASHBOARD_URL")
-    if analytics_url.startswith("https://"):
-        st.link_button("Open aggregate traffic dashboard", analytics_url)
+    st.subheader("Operations")
+    readiness = deployment_readiness(role="admin")
+    if readiness["ready"]:
+        st.success("Configured deployment checks passed.")
+    else:
+        st.error("One or more required deployment checks failed.")
+    st.dataframe(
+        pd.DataFrame(readiness["checks"]),
+        hide_index=True,
+        width="stretch",
+    )
+    links = safe_dashboard_links()
+    if links:
+        columns = st.columns(min(3, len(links)))
+        for index, (label, url) in enumerate(links):
+            columns[index % len(columns)].link_button(label, url, width="stretch")
     else:
         st.info(
-            "Connect a privacy-preserving aggregate dashboard to enable traffic trends. "
-            "Raw IP addresses and sequence data must not be collected."
+            "Configure reviewed HTTPS provider-dashboard links to open analytics, logs, "
+            "uptime checks and security results from this private portal."
         )
+    st.caption(
+        "For tool popularity without visitor tracking, download Streamlit logs and run "
+        "cloneone --summarize-security-log PATH. The summary contains aggregate buckets only."
+    )
+
+    st.subheader("Comments moderation")
+    if not _setting(COMMENTS_SERVICE_ROLE_KEY):
+        st.info("Comments are optional and are not configured in this admin deployment.")
+        return
     try:
         comments = admin_comments()
     except CommentServiceError as exc:
-        st.error(str(exc))
+        st.info(str(exc))
         return
     st.metric(
         "Comments awaiting review",

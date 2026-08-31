@@ -1,15 +1,18 @@
 # CloneOne public beta privacy information
 
-Last reviewed: 30 August 2026
+Last reviewed: 31 August 2026
 
-This draft describes CloneOne 2.16.2 as configured for Streamlit Community
+This draft describes CloneOne 2.17.1 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact
 
 - Intended operator: Hira Ahmad
 - Website: cloneone.de
-- Support/privacy contact: support@cloneone.de
+- General contact: contact@cloneone.de
+- Privacy contact: privacy@cloneone.de
+- Technical support and security contact: support@cloneone.de
+- Operator administration: admin@cloneone.de
 - Legally serviceable address: **TO BE CONFIRMED BEFORE PUBLICATION**
 
 ## Data CloneOne asks users to provide
@@ -38,23 +41,30 @@ Support comments are disabled by default and, when enabled, are stored separatel
 from scientific sessions for moderation.
 They are pending until approved, then the display name, comment and any CloneOne
 reply may be shown publicly. Do not include sequence data, confidential material
-or personal/sensitive information in a comment. The admin portal records only
-moderation actions and uses aggregate analytics; CloneOne does not intentionally
-store raw IP addresses in its own comments or analytics data.
+or personal/sensitive information in a comment. The private admin portal can link
+to provider dashboards and moderate comments; CloneOne does not intentionally
+store raw IP addresses in its own comments or operational events.
 
 ## Hosting and technical data
 
 The public application is intended to run on Streamlit Community Cloud. The
 hosting platform may process connection, security, diagnostic and usage data
 under its own terms and privacy policies. Community Cloud currently hosts apps
-in the United States. CloneOne adds no analytics, advertising trackers or
-marketing cookies of its own in this release.
+in the United States. Its workspace analytics can report total/recent viewers and
+may identify signed-in or invited viewers to authorized workspace members.
+CloneOne adds no advertising tracker, marketing cookie or third-party analytics
+script of its own in this release.
 
 CloneOne emits coarse operational security events containing an event name,
 outcome, operation category, input-size bucket and duration bucket. CloneOne does
 not intentionally include sequence content, filenames, names, email addresses,
 comment text or IP addresses in these application events. Provider-managed logs
 and security systems may independently process connection metadata.
+
+CloneOne 2.17.1 also emits one anonymous application-start event per Streamlit
+session. An offline command can aggregate CloneOne events from a downloaded log
+into session/tool counts and size/duration buckets. It ignores and does not repeat
+other log lines. These counts are operational estimates, not user profiles.
 
 ## Data users must not submit
 
@@ -87,12 +97,14 @@ The selected article exists only in Streamlit session state and is not intention
 logged or persisted. Guides provide no search, comparison, save, hand-off or
 download controls.
 
-## Support email
+## Contact email
 
-Email sent to `support@cloneone.de` is outside the sequence-analysis session and
-will be handled by the email provider used for that domain. Users must not attach
-sequence data, credentials, patient data or confidential project files to a
-support message.
+Email sent to `contact@cloneone.de`, `privacy@cloneone.de`,
+`support@cloneone.de` or `admin@cloneone.de` is outside the sequence-analysis
+session and will be handled by the email provider used for that domain. Users
+must not attach sequence data, credentials, patient data or confidential project
+files to a message. The operator must limit mailbox access and handle each
+message according to its purpose, even when aliases forward to one mailbox.
 
 ## Changes
 

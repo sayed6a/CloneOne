@@ -2,14 +2,20 @@
 
 This repository checklist incorporates the recommendations captured from
 `CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-2.16.2 public-beta requirements.
+2.17.1 public-beta requirements.
 
 ## 1. Must be completed before making the app public
 
 - [ ] Confirm the legally serviceable operator address for Hira Ahmad.
 - [ ] Confirm whether the home/apartment address may be used under the tenancy,
       local residence rules and applicable German legal requirements.
-- [ ] Confirm `support@cloneone.de` receives mail and is monitored.
+- [ ] Confirm the primary `admin@cloneone.de` mailbox uses strong authentication,
+      has restricted operator access and is monitored.
+- [ ] Send test messages from an external provider to `contact@cloneone.de`,
+      `privacy@cloneone.de` and `support@cloneone.de`; confirm that each forwards
+      exactly once to the intended mailbox without a loop or delivery failure.
+- [ ] Confirm replies use an appropriate published address and that spam/quarantine
+      handling will not silently hide legal, privacy or security messages.
 - [ ] Obtain final Privacy, Terms, Impressum and scientific-disclaimer approval.
 - [ ] Obtain independent qualified curator approval for catalog record identity,
       coordinates, host compatibility, limitations and redistribution status.
@@ -30,7 +36,7 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.16.2.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.17.1.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -40,6 +46,7 @@ Do not publish while any item above is unresolved.
 - [ ] CI and local tests pass from a clean checkout.
 - [ ] CodeQL, dependency audit and static security checks pass.
 - [ ] `cloneone --doctor` reports `READY TO RUN`.
+- [ ] `cloneone --deployment-check` reports `RESULT: READY` for the intended role.
 
 ## 3. Public-data safeguards
 
@@ -64,10 +71,12 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 2.16.2 commit to the intended GitHub deployment branch.
+- [ ] Push the reviewed 2.17.1 commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
+- [ ] Set `CLONEONE_DEPLOYMENT_ROLE=public`,
+      `CLONEONE_EXPECTED_VERSION=2.17.1`, the deployed Git SHA and final public URL.
 - [ ] The public app has no authentication secrets. If comments are enabled,
       set only `CLONEONE_COMMENTS_ENABLED=true`, `CLONEONE_COMMENTS_URL` and
       `CLONEONE_COMMENTS_ANON_KEY` there.
@@ -81,6 +90,11 @@ Do not publish while any item above is unresolved.
 - [ ] Confirm Resources displays the tutorial but no CloneOne application
       download or installation section.
 - [ ] Confirm Basic Tools and Cloning Tools open without login.
+- [ ] Set the GitHub repository variable `CLONEONE_PUBLIC_APP_URL`, manually run
+      `deployment-health`, then confirm the scheduled run succeeds.
+- [ ] Enable GitHub Actions failure notifications for the responsible operator.
+- [ ] Confirm the tag-triggered release-evidence workflow produces packages,
+      a source archive and SHA-256 checksums.
 
 ## 5. Functional deployment smoke test
 
@@ -160,8 +174,11 @@ Do not publish while any item above is unresolved.
 ## 6. Public website and domain
 
 - [ ] `cloneone.de` uses HTTPS.
-- [ ] The domain shows an Impressum, Privacy, Terms and support contact.
+- [ ] The domain shows an Impressum, Privacy, Terms and the role-specific
+      `contact@`, `support@`, `privacy@` and `admin@` contacts.
 - [ ] The domain launch button links to the final `*.streamlit.app` URL.
+- [ ] Any WAF/CDN claim clearly states that protection applies only to requests
+      passing through that domain and not direct `streamlit.app` access.
 - [ ] The domain does not claim that Community Cloud is hosted in Germany.
 - [ ] Public wording says free and ad-free; it does not advertise pricing,
       accounts, premium plans or storage.
@@ -170,8 +187,13 @@ Do not publish while any item above is unresolved.
 
 - [ ] Record the deployed commit SHA, tag, deployment date and Streamlit URL.
 - [ ] Monitor Community Cloud logs for exceptions without logging sequences.
+- [ ] Verify Streamlit analytics access is limited to intended workspace members.
+- [ ] Test `cloneone --summarize-security-log` using a synthetic/downloaded log
+      and confirm its output contains no user content or network identifiers.
 - [ ] Re-run smoke tests after dependency or Streamlit upgrades.
 - [ ] Review Privacy/Terms before adding analytics, accounts, persistence,
       external AI execution or any commercial feature.
 - [ ] Maintain a rollback tag/commit and test rollback before announcing launch.
 - [ ] Run one clean-tag recovery drill using `docs/INCIDENT_RESPONSE.md`.
+- [ ] Define comment retention, RPO and RTO; if comments matter operationally,
+      use a backup option that can actually be restored and perform a restore test.

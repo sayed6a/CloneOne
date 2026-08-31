@@ -15,7 +15,7 @@ from cloneone.ai import BIOLOGICAL_MODELS, GENERAL_REVIEWERS, ReviewRequestError
 from cloneone.ai.registry import labels as ai_option_labels
 from cloneone.ai.requests import DATA_LEVELS
 from cloneone.deployment import clear_all_session_data, clear_keys as clear_session_keys
-from cloneone.legal import SUPPORT_EMAIL
+from cloneone.legal import ADMIN_EMAIL, CONTACT_EMAIL, PRIVACY_EMAIL, SUPPORT_EMAIL
 from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
 from cloneone.ui.upload_controls import limited_file_uploader
 
@@ -3273,7 +3273,12 @@ elif active_workflow_tab==TAB_PRICING:
 
 elif active_workflow_tab==TAB_CONTACT:
     st.subheader("Contact & Support")
-    st.markdown(f"Email: [{SUPPORT_EMAIL}](mailto:{SUPPORT_EMAIL})")
+    st.markdown(
+        f"- General enquiries: [{CONTACT_EMAIL}](mailto:{CONTACT_EMAIL})\n"
+        f"- Technical support and security: [{SUPPORT_EMAIL}](mailto:{SUPPORT_EMAIL})\n"
+        f"- Privacy requests: [{PRIVACY_EMAIL}](mailto:{PRIVACY_EMAIL})\n"
+        f"- Operator administration: [{ADMIN_EMAIL}](mailto:{ADMIN_EMAIL})"
+    )
     st.caption(
         "Do not include sequence data, passwords, API keys, patient information or confidential "
         "project material in a support email."

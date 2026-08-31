@@ -49,6 +49,8 @@ Privacy, Terms and this runbook when the processing model changes.
 
 ## Escalation boundary
 
-CloneOne 2.16.2 supplies application safeguards, not a managed security operations
-centre, DDoS protection or guaranteed failover. Edge bot controls, durable aggregate
-monitoring and alerting are a 2.17.0 infrastructure decision.
+CloneOne 2.17.1 supplies application safeguards, scheduled health checks and
+privacy-safe aggregate log summaries, not a managed security operations centre,
+DDoS protection or guaranteed failover. Edge controls apply only when all app
+traffic actually passes through the configured edge; cloneone.de cannot protect
+direct streamlit.app traffic.

@@ -1,4 +1,4 @@
-# CloneOne 2.16.2
+# CloneOne 2.17.1
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -27,6 +27,8 @@ is unavailable.
 - Expensive tools use bounded workload and concurrency gates. Busy or oversized
   work is rejected with a retry/reduce-input message instead of being queued
   without a bound.
+- One anonymous session-start event and allowlisted tool outcome/size/duration
+  buckets support operational monitoring without storing IP addresses or inputs.
 
 Upload limits are enforced before parsing:
 
@@ -119,6 +121,8 @@ Alternative launch and verification commands:
 streamlit run app.py
 cloneone --version
 cloneone --doctor
+cloneone --deployment-check
+cloneone --summarize-security-log downloaded-streamlit-log.txt
 python -m pytest -q
 ```
 
@@ -128,9 +132,11 @@ python -m pytest -q
 2. In Streamlit Community Cloud, create an app from that repository and branch.
 3. Set the entrypoint to `app.py` and choose Python 3.12.
 4. Do not add authentication secrets; this release uses none.
-5. Deploy, then complete every item in
+5. Add the non-secret deployment role, version, SHA and public URL settings
+   documented in `docs/DEPLOYMENT_ARCHITECTURE.md`.
+6. Deploy, then complete every item in
    [`docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md`](docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md).
-6. Keep `cloneone.de` as the public landing/legal domain and link its launch
+7. Keep `cloneone.de` as the public landing/legal domain and link its launch
    button to the final `*.streamlit.app` URL.
 
 Dependencies are declared in `pyproject.toml`; `requirements.txt` is retained
@@ -159,6 +165,17 @@ CLONEONE_SUPPORT_EMAIL
 Only HTTP and HTTPS download links are enabled. The built-in support email is
 `support@cloneone.de`.
 
+## Public email contacts
+
+- General enquiries: `contact@cloneone.de`
+- Technical support and responsible security disclosure: `support@cloneone.de`
+- Privacy requests: `privacy@cloneone.de`
+- Operator administration: `admin@cloneone.de`
+
+The role-specific aliases may forward to the operator-controlled mailbox, but
+their published responsibilities remain distinct. Forwarding rules and mailbox
+access belong in the email provider, never in source code or Streamlit secrets.
+
 ## Moderated comments and admin portal
 
 The public Support page can accept anonymous, moderation-pending comments only when
@@ -169,12 +186,15 @@ default; a reviewed alternative requires `CLONEONE_COMMENTS_ALLOWED_HOST`. Apply
 `admin_app.py` as a separate private Streamlit application (for example
 `admin.cloneone.de`), not as a page within the public app. Its deployment needs
 `CLONEONE_ADMIN_EMAIL`, a PBKDF2 password hash in `CLONEONE_ADMIN_PASSWORD_HASH`,
-`CLONEONE_ADMIN_TOTP_SECRET`, and `CLONEONE_COMMENTS_SERVICE_ROLE_KEY`. Never
-place the service-role key or any administrator secret in the public deployment
-or Git repository.
+`CLONEONE_ADMIN_TOTP_SECRET`. Add `CLONEONE_COMMENTS_SERVICE_ROLE_KEY` only
+when the admin app will moderate comments. Never place the service-role key or
+any administrator secret in the public deployment or Git repository.
+The private deployment may set `CLONEONE_ADMIN_EMAIL=admin@cloneone.de`; the
+published mailbox constant does not automatically grant administrator access.
 
 Runtime and incident guidance is in `SECURITY.md`,
-`docs/OPERATIONS_RUNBOOK.md` and `docs/INCIDENT_RESPONSE.md`. The application
+`docs/DEPLOYMENT_ARCHITECTURE.md`, `docs/OPERATIONS_RUNBOOK.md` and
+`docs/INCIDENT_RESPONSE.md`. The application
 records content-free event/outcome/size/duration buckets, never sequence content,
 filenames, names, emails, comments or IP addresses in its own security events.
 

@@ -8,6 +8,7 @@ from pathlib import Path
 import streamlit as st
 
 from cloneone import __version__
+from cloneone.security import record_application_session
 from cloneone.ui.basic_tools import render_basic_tools_workspace
 from cloneone.ui.showcase import render_showcase
 
@@ -16,6 +17,7 @@ st.set_page_config(
     page_icon="🧬",
     layout="wide",
 )
+record_application_session(st.session_state)
 
 
 surface = st.session_state.get("cloneone_surface_v2137", "showcase")

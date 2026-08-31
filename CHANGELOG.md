@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.17.1
+
+- Added the confirmed `cloneone.de` mailbox and forwarding-alias contacts to the
+  public Support, Impressum, Privacy and Terms views.
+- Assigned `contact@cloneone.de` to general enquiries,
+  `support@cloneone.de` to technical/security reports,
+  `privacy@cloneone.de` to privacy requests and `admin@cloneone.de` to operator
+  administration.
+- Documented that published contact addresses do not grant administrator access
+  and that forwarding configuration and credentials remain outside source code.
+- Expanded deployment checks to verify delivery, reply behavior, monitoring and
+  restricted access for every published address.
+
+## 2.17.0
+
+- Added safe deployment-readiness checks for public/admin role separation,
+  expected version, deployed commit, monitored URL and optional comments.
+- Added one anonymous application-session event and an offline aggregate log
+  summarizer that never reproduces unrelated log text or user input.
+- Added scheduled Streamlit health checks and tag-triggered release evidence
+  with complete tests, packages, source archive and SHA-256 checksums.
+- Expanded the private admin portal with safe provider-dashboard links and
+  decoupled it from the optional comments database.
+- Preserved security rate windows and the anonymous session marker when users
+  clear scientific session data, preventing reset-based throttle bypass.
+- Added a provider-boundary deployment architecture and read-only Supabase
+  permission-verification queries.
+
 ## 2.16.2
 
 - Moved the Scientific Guides and Vectors & Biological Parts Database from Basic Tools to Resources.

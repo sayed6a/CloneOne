@@ -5,6 +5,10 @@ Report a suspected security or privacy issue privately to
 information or confidential files. Provide the affected page, app version,
 approximate time and reproducible steps using synthetic data.
 
+Use **privacy@cloneone.de** for privacy requests, **contact@cloneone.de** for
+general enquiries and **admin@cloneone.de** for operator administration. These
+addresses are public contact routes; they are not application credentials.
+
 ## Public deployment controls
 
 - No login, password, account database, billing integration or advertising SDK.
@@ -33,14 +37,21 @@ public app or repository.
 
 CloneOne records only coarse operation names, outcomes, size buckets and duration
 buckets. It does not pass sequences, filenames, names, emails, comment text or IP
-addresses to its application security logger. GitHub Actions run tests, CodeQL,
-static checks and dependency auditing; Dependabot proposes dependency updates.
+addresses to its application security logger. One anonymous start event is recorded
+per Streamlit session. The offline log summarizer accepts only allowlisted event
+fields and never echoes unrelated log lines. GitHub Actions run tests, CodeQL,
+static checks, dependency auditing, scheduled health checks and verified release
+builds; Dependabot proposes dependency updates.
 
 Follow **docs/INCIDENT_RESPONSE.md** and **docs/OPERATIONS_RUNBOOK.md** for
 containment, secret rotation, clean redeployment and rollback. These controls
 reduce risk but cannot guarantee that attacks, outages or source exposure are
 impossible. Streamlit Community Cloud capacity and perimeter controls remain
 provider-managed.
+
+Cloudflare or another edge provider protects only traffic that actually passes
+through that provider. Protecting cloneone.de does not protect direct access to
+the separate streamlit.app URL. See **docs/DEPLOYMENT_ARCHITECTURE.md**.
 
 ## Supported data
 

@@ -19,6 +19,7 @@ from typing import Any
 LOGGER = logging.getLogger("cloneone.security")
 
 RATE_STATE_KEY = "cloneone_security_rate_windows_v2162"
+SESSION_EVENT_KEY = "cloneone_session_event_logged_v2170"
 MAX_PUBLIC_SESSION_UPLOAD_BYTES = 30 * 1024 * 1024
 HEAVY_OPERATION_THRESHOLD_BP = 1_000_000
 
@@ -42,6 +43,7 @@ _ALLOWED_EVENTS = frozenset(
     {
         "admin_login",
         "admin_session",
+        "application_session",
         "comment_moderation",
         "comment_submission",
         "comments_service",
@@ -82,7 +84,7 @@ _ALLOWED_OPERATIONS = frozenset(
         "public_comment_submission",
     }
 )
-_ALLOWED_ROLES = frozenset({"", "administrator", "genome", "insert", "plasmid"})
+_ALLOWED_ROLES = frozenset({"", "administrator", "genome", "insert", "plasmid", "public"})
 
 
 class RateLimitExceeded(RuntimeError):
@@ -179,6 +181,14 @@ def enforce_session_rate_limit(
     recent.append(timestamp)
     windows[action_key] = recent
     state[RATE_STATE_KEY] = windows
+
+
+def record_application_session(state: MutableMapping[str, Any]) -> None:
+    """Record one anonymous application-start event per Streamlit session."""
+    if state.get(SESSION_EVENT_KEY):
+        return
+    state[SESSION_EVENT_KEY] = True
+    security_event("application_session", outcome="started", role="public")
 
 
 def assess_workload(operation: str, total_bases: int) -> Workload:

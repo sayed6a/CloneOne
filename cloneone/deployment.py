@@ -11,7 +11,7 @@ from collections.abc import Iterable, MutableMapping
 from dataclasses import dataclass
 from typing import Any
 
-from cloneone.security import security_event
+from cloneone.security import RATE_STATE_KEY, SESSION_EVENT_KEY, security_event
 
 MEBIBYTE = 1024 * 1024
 
@@ -48,6 +48,7 @@ NAVIGATION_STATE_KEYS = frozenset(
         "workflow_tabs",
     }
 )
+SYSTEM_STATE_KEYS = frozenset({RATE_STATE_KEY, SESSION_EVENT_KEY})
 
 
 @dataclass(frozen=True)
@@ -213,6 +214,7 @@ def clear_all_session_data(
     preserved = {
         key: state[key] for key in NAVIGATION_STATE_KEYS if preserve_navigation and key in state
     }
+    preserved.update({key: state[key] for key in SYSTEM_STATE_KEYS if key in state})
     next_epoch = int(state.get(UPLOAD_EPOCH_KEY, 0)) + 1
     for key in list(state.keys()):
         state.pop(key, None)

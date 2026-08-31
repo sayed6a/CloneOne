@@ -16,7 +16,14 @@ from cloneone.deployment import (
     session_upload_bytes,
     validate_uploads,
 )
-from cloneone.legal import OPERATOR_ADDRESS, OPERATOR_NAME, SUPPORT_EMAIL
+from cloneone.legal import (
+    ADMIN_EMAIL,
+    CONTACT_EMAIL,
+    OPERATOR_ADDRESS,
+    OPERATOR_NAME,
+    PRIVACY_EMAIL,
+    SUPPORT_EMAIL,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -90,6 +97,9 @@ def test_streamlit_public_hardening_configuration():
 
 def test_public_operator_and_prelaunch_address_guard_are_explicit():
     assert OPERATOR_NAME == "Hira Ahmad"
+    assert ADMIN_EMAIL == "admin@cloneone.de"
+    assert CONTACT_EMAIL == "contact@cloneone.de"
+    assert PRIVACY_EMAIL == "privacy@cloneone.de"
     assert SUPPORT_EMAIL == "support@cloneone.de"
     assert OPERATOR_ADDRESS == ""
     showcase = (ROOT / "cloneone" / "ui" / "showcase.py").read_text(encoding="utf-8")

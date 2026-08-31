@@ -2,7 +2,9 @@
 
 OPERATOR_NAME = "Hira Ahmad"
 OPERATOR_ADDRESS = ""  # Add the confirmed serviceable address before public launch.
+ADMIN_EMAIL = "admin@cloneone.de"
+CONTACT_EMAIL = "contact@cloneone.de"
+PRIVACY_EMAIL = "privacy@cloneone.de"
 SUPPORT_EMAIL = "support@cloneone.de"
 PUBLIC_DOMAIN = "cloneone.de"
 STREAMLIT_HOST = "cloneone.streamlit.app"
-
