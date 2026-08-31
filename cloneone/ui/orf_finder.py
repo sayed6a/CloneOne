@@ -6,6 +6,7 @@ import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
+from cloneone.security import guarded_operation
 from cloneone.services.orf_analysis import (
     OrfSettings,
     analyze_orfs,
@@ -97,9 +98,7 @@ def render_orf_finder_tool() -> None:
     )
     settings = render_orf_settings(key_prefix="orf_finder")
     valid_input = bool(
-        document
-        and document.is_valid
-        and document.molecule_type is MoleculeType.DNA
+        document and document.is_valid and document.molecule_type is MoleculeType.DNA
     )
     if st.button(
         "Run six-frame ORF analysis",
@@ -109,7 +108,8 @@ def render_orf_finder_tool() -> None:
         key="run_orf_finder_v2139",
     ):
         try:
-            envelope = analyze_orfs(document, settings)
+            with guarded_operation("orf_analysis", document.length):
+                envelope = analyze_orfs(document, settings)
             st.session_state[RESULT_KEY] = envelope
             st.session_state[INPUT_KEY] = document
             st.session_state[SETTINGS_KEY] = settings

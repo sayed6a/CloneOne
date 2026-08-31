@@ -7,6 +7,7 @@ import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
+from cloneone.security import guarded_operation
 from cloneone.services.restriction_mapping import (
     POPULAR_ENZYMES,
     digest_sequence,
@@ -119,7 +120,9 @@ def render_restriction_mapper_tool() -> None:
                 key="restriction_mapper_popular_enzymes_v2141",
                 help="A convenience preset, not a scientific ranking. Remove or add enzymes before scanning.",
             )
-            st.caption("Popular set is a manually editable preset and does not imply recommendation or suitability.")
+            st.caption(
+                "Popular set is a manually editable preset and does not imply recommendation or suitability."
+            )
         with custom_column:
             custom_names = st.multiselect(
                 "Search and select commercial enzymes",
@@ -128,7 +131,9 @@ def render_restriction_mapper_tool() -> None:
                 key="restriction_mapper_all_enzymes_v2141",
                 help="Type an enzyme name to search the bundled Biopython/REBASE-derived commercial registry.",
             )
-            st.caption("Choose enzymes from the same canonical registry used by the popular preset.")
+            st.caption(
+                "Choose enzymes from the same canonical registry used by the popular preset."
+            )
         enzyme_names = list(dict.fromkeys((*popular_names, *custom_names)))
         topology_default = 1 if document and document.topology == "circular" else 0
         topology = st.radio(
@@ -149,7 +154,8 @@ def render_restriction_mapper_tool() -> None:
             key="run_restriction_mapper_v2141",
         ):
             try:
-                envelope = scan_restriction_sites(document, enzyme_names, topology=topology)
+                with guarded_operation("restriction_mapping", document.length):
+                    envelope = scan_restriction_sites(document, enzyme_names, topology=topology)
                 st.session_state[RESULT_KEY] = envelope
                 st.session_state[INPUT_KEY] = document
                 st.session_state.pop(DIGEST_KEY, None)
@@ -161,7 +167,9 @@ def render_restriction_mapper_tool() -> None:
     if not isinstance(envelope, ResultEnvelope) or not isinstance(result_input, SequenceDocument):
         return
     if document is None or envelope.input_ids != [document.record_id]:
-        st.warning("The loaded input changed. Run Find Restriction Sites & Map again to refresh results.")
+        st.warning(
+            "The loaded input changed. Run Find Restriction Sites & Map again to refresh results."
+        )
         return
 
     st.markdown("### 3. Restriction-site results")

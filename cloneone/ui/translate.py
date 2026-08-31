@@ -9,6 +9,7 @@ import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
+from cloneone.security import guarded_operation
 from cloneone.services.orf_analysis import OrfSelectionHandoff, analyze_orfs
 from cloneone.services.protein_analysis import HALF_LIFE_CONTEXTS
 from cloneone.services.translation import translation_from_orf_analysis
@@ -54,16 +55,56 @@ def _reset_tool() -> None:
 def _property_rows(properties: dict) -> list[dict]:
     atomic = properties.get("atomic_composition") or {}
     rows = [
-        {"Property": "Protein length", "Value": properties.get("protein_length_aa"), "Unit/note": "aa"},
-        {"Property": "Molecular weight", "Value": properties.get("molecular_weight_kda"), "Unit/note": "kDa; average isotopic masses"},
-        {"Property": "Theoretical pI", "Value": properties.get("theoretical_pi"), "Unit/note": "Sequence-derived"},
-        {"Property": "Atomic formula", "Value": atomic.get("formula"), "Unit/note": "Unmodified polypeptide"},
-        {"Property": "Extinction coefficient — reduced", "Value": properties.get("extinction_coefficient_reduced_molar"), "Unit/note": "M⁻¹ cm⁻¹ at 280 nm"},
-        {"Property": "Extinction coefficient — disulfides", "Value": properties.get("extinction_coefficient_disulfide_molar"), "Unit/note": "M⁻¹ cm⁻¹ at 280 nm"},
-        {"Property": "Estimated half-life", "Value": properties.get("estimated_half_life"), "Unit/note": properties.get("half_life_context")},
-        {"Property": "Instability index", "Value": properties.get("instability_index"), "Unit/note": properties.get("instability_interpretation")},
-        {"Property": "Aliphatic index", "Value": properties.get("aliphatic_index"), "Unit/note": "Ikai composition formula"},
-        {"Property": "GRAVY", "Value": properties.get("gravy"), "Unit/note": "Kyte–Doolittle average"},
+        {
+            "Property": "Protein length",
+            "Value": properties.get("protein_length_aa"),
+            "Unit/note": "aa",
+        },
+        {
+            "Property": "Molecular weight",
+            "Value": properties.get("molecular_weight_kda"),
+            "Unit/note": "kDa; average isotopic masses",
+        },
+        {
+            "Property": "Theoretical pI",
+            "Value": properties.get("theoretical_pi"),
+            "Unit/note": "Sequence-derived",
+        },
+        {
+            "Property": "Atomic formula",
+            "Value": atomic.get("formula"),
+            "Unit/note": "Unmodified polypeptide",
+        },
+        {
+            "Property": "Extinction coefficient — reduced",
+            "Value": properties.get("extinction_coefficient_reduced_molar"),
+            "Unit/note": "M⁻¹ cm⁻¹ at 280 nm",
+        },
+        {
+            "Property": "Extinction coefficient — disulfides",
+            "Value": properties.get("extinction_coefficient_disulfide_molar"),
+            "Unit/note": "M⁻¹ cm⁻¹ at 280 nm",
+        },
+        {
+            "Property": "Estimated half-life",
+            "Value": properties.get("estimated_half_life"),
+            "Unit/note": properties.get("half_life_context"),
+        },
+        {
+            "Property": "Instability index",
+            "Value": properties.get("instability_index"),
+            "Unit/note": properties.get("instability_interpretation"),
+        },
+        {
+            "Property": "Aliphatic index",
+            "Value": properties.get("aliphatic_index"),
+            "Unit/note": "Ikai composition formula",
+        },
+        {
+            "Property": "GRAVY",
+            "Value": properties.get("gravy"),
+            "Unit/note": "Kyte–Doolittle average",
+        },
     ]
     for row in rows:
         row["Value"] = "" if row["Value"] is None else str(row["Value"])
@@ -107,12 +148,17 @@ def _consume_handoff() -> None:
     if not isinstance(handoff, OrfSelectionHandoff):
         return
     set_shared_input([handoff.document], source_label="ORF Finder selection hand-off")
-    analysis = analyze_orfs(handoff.document, handoff.settings)
-    translation = translation_from_orf_analysis(
-        handoff.document,
-        analysis,
-        candidate_id=handoff.candidate["candidate_id"],
-    )
+    try:
+        with guarded_operation("translation", handoff.document.length):
+            analysis = analyze_orfs(handoff.document, handoff.settings)
+            translation = translation_from_orf_analysis(
+                handoff.document,
+                analysis,
+                candidate_id=handoff.candidate["candidate_id"],
+            )
+    except Exception:
+        st.session_state[ORF_HANDOFF_KEY] = handoff
+        raise
     st.session_state[ANALYSIS_KEY] = analysis
     st.session_state[RESULT_KEY] = translation
     st.session_state[INPUT_KEY] = handoff.document
@@ -123,7 +169,10 @@ def _consume_handoff() -> None:
 
 
 def render_translate_tool() -> None:
-    _consume_handoff()
+    try:
+        _consume_handoff()
+    except Exception as exc:  # noqa: BLE001 - capacity/validation is user-facing.
+        st.error(str(exc))
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
     title.subheader("Translate")
     reset.button(
@@ -155,9 +204,7 @@ def render_translate_tool() -> None:
             help="The N-end-rule estimate differs among experimental model contexts.",
         )
     valid_input = bool(
-        document
-        and document.is_valid
-        and document.molecule_type is MoleculeType.DNA
+        document and document.is_valid and document.molecule_type is MoleculeType.DNA
     )
     if st.button(
         "Analyse ORFs and translate top candidate",
@@ -167,12 +214,13 @@ def render_translate_tool() -> None:
         key="run_translate_v2139",
     ):
         try:
-            analysis = analyze_orfs(document, settings)
-            translation = translation_from_orf_analysis(
-                document,
-                analysis,
-                half_life_context=half_life_context,
-            )
+            with guarded_operation("translation", document.length):
+                analysis = analyze_orfs(document, settings)
+                translation = translation_from_orf_analysis(
+                    document,
+                    analysis,
+                    half_life_context=half_life_context,
+                )
             st.session_state[ANALYSIS_KEY] = analysis
             st.session_state[RESULT_KEY] = translation
             st.session_state[INPUT_KEY] = document

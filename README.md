@@ -24,6 +24,9 @@ is unavailable.
   controls release the corresponding application session values.
 - A disconnected Streamlit session expires after the configured short timeout.
   This is lifecycle cleanup, not a promise of cryptographic erasure from RAM.
+- Expensive tools use bounded workload and concurrency gates. Busy or oversized
+  work is rejected with a retry/reduce-input message instead of being queued
+  without a bound.
 
 Upload limits are enforced before parsing:
 
@@ -158,8 +161,10 @@ Only HTTP and HTTPS download links are enabled. The built-in support email is
 
 ## Moderated comments and admin portal
 
-The public Support page can accept anonymous, moderation-pending comments when
-`CLONEONE_COMMENTS_URL` and `CLONEONE_COMMENTS_ANON_KEY` are configured. Apply
+The public Support page can accept anonymous, moderation-pending comments only when
+`CLONEONE_COMMENTS_ENABLED=true`, `CLONEONE_COMMENTS_URL` and
+`CLONEONE_COMMENTS_ANON_KEY` are configured. Supabase hosts are accepted by
+default; a reviewed alternative requires `CLONEONE_COMMENTS_ALLOWED_HOST`. Apply
 `deployment/supabase_comments.sql` in the comments database first. Deploy
 `admin_app.py` as a separate private Streamlit application (for example
 `admin.cloneone.de`), not as a page within the public app. Its deployment needs
@@ -167,6 +172,11 @@ The public Support page can accept anonymous, moderation-pending comments when
 `CLONEONE_ADMIN_TOTP_SECRET`, and `CLONEONE_COMMENTS_SERVICE_ROLE_KEY`. Never
 place the service-role key or any administrator secret in the public deployment
 or Git repository.
+
+Runtime and incident guidance is in `SECURITY.md`,
+`docs/OPERATIONS_RUNBOOK.md` and `docs/INCIDENT_RESPONSE.md`. The application
+records content-free event/outcome/size/duration buckets, never sequence content,
+filenames, names, emails, comments or IP addresses in its own security events.
 
 ## Legal launch blocker
 

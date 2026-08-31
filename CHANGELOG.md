@@ -4,6 +4,14 @@
 
 - Moved the Scientific Guides and Vectors & Biological Parts Database from Basic Tools to Resources.
 - Added a vertical Resources display with four independently opened guide/database panels and **Back to Resources** navigation.
+- Added pre-parse upload count/name checks, scientific workload limits and bounded
+  per-process execution slots for overload protection.
+- Hardened the optional comments API with explicit enablement, HTTPS host validation,
+  redirect/response limits, session throttling and least-privilege database grants.
+- Added admin login throttling, stronger PBKDF2/TOTP validation, idle/absolute
+  session expiry and privacy-safe operational security events.
+- Added CodeQL, dependency auditing, Dependabot, incident response and operations
+  runbooks. Removed the obsolete unreachable authentication helper.
 
 ## 2.16.1
 

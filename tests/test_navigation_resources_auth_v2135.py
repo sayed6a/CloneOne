@@ -23,7 +23,8 @@ def test_showcase_navigation_is_public_ad_free_and_has_legal_pages():
     source = _read("cloneone/ui/showcase.py")
     assert 'TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")' in source
     assert 'HOME_SECTIONS = (' in source
-    assert '"learning", "Learning & Courses"' in source
+    assert '"learning",' in source
+    assert '"Learning & Courses",' in source
     assert 'def _render_resources() -> None:\n    st.markdown("# Resources")' in source
     assert '## Scientific Guides & Reference Database' in source
     assert "def _render_downloads" not in source

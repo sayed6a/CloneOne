@@ -10,6 +10,7 @@ import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import MEBIBYTE, clear_keys, session_upload_bytes
+from cloneone.security import guarded_operation
 from cloneone.services.crispr_design import (
     MAX_OFFTARGET_GUIDES,
     analyze_crispr_off_targets,
@@ -158,15 +159,16 @@ def _run_discovery(
     minimum_gc: float,
     maximum_gc: float,
 ) -> None:
-    result = find_guides(
-        document,
-        rule_id=rule_id,
-        start_1b=start_1b,
-        end_1b=end_1b,
-        guide_length=guide_length,
-        minimum_gc=minimum_gc,
-        maximum_gc=maximum_gc,
-    )
+    with guarded_operation("crispr_discovery", document.length):
+        result = find_guides(
+            document,
+            rule_id=rule_id,
+            start_1b=start_1b,
+            end_1b=end_1b,
+            guide_length=guide_length,
+            minimum_gc=minimum_gc,
+            maximum_gc=maximum_gc,
+        )
     st.session_state[RESULT_KEY] = result
     st.session_state[INPUT_KEY] = document
 
@@ -232,9 +234,13 @@ def _render_candidate_details(envelope: ResultEnvelope) -> list[str]:
                 for warning in guide["quality_warnings"]:
                     st.warning(warning)
             else:
-                st.success("No configured GC, homopolymer, low-complexity or sequence self-match warning.")
+                st.success(
+                    "No configured GC, homopolymer, low-complexity or sequence self-match warning."
+                )
             if guide["annotation_context"]:
-                st.dataframe(pd.DataFrame(guide["annotation_context"]), width="stretch", hide_index=True)
+                st.dataframe(
+                    pd.DataFrame(guide["annotation_context"]), width="stretch", hide_index=True
+                )
     return list(selected_ids)
 
 
@@ -246,14 +252,16 @@ def _run_off_targets(
     maximum_total_mismatches: int,
     maximum_seed_mismatches: int,
 ) -> None:
-    analyze_crispr_off_targets(
-        envelope,
-        document,
-        backgrounds,
-        guide_ids=selected_ids,
-        maximum_total_mismatches=maximum_total_mismatches,
-        maximum_seed_mismatches=maximum_seed_mismatches,
-    )
+    total_bases = document.length + sum(item.length for item in backgrounds)
+    with guarded_operation("crispr_off_targets", total_bases):
+        analyze_crispr_off_targets(
+            envelope,
+            document,
+            backgrounds,
+            guide_ids=selected_ids,
+            maximum_total_mismatches=maximum_total_mismatches,
+            maximum_seed_mismatches=maximum_seed_mismatches,
+        )
     st.session_state[RESULT_KEY] = envelope
 
 
@@ -309,7 +317,9 @@ def _render_off_targets(
         if hits:
             st.dataframe(pd.DataFrame(hits), width="stretch", hide_index=True)
         else:
-            st.info("No alternate strict-PAM site met the selected mismatch thresholds in the supplied sequences.")
+            st.info(
+                "No alternate strict-PAM site met the selected mismatch thresholds in the supplied sequences."
+            )
         st.caption(
             "Risk ranks are transparent mismatch/seed categories, not cleavage probabilities. Bulges, "
             "non-canonical PAMs, chromatin and cellular context are not assessed."
@@ -410,10 +420,14 @@ def _render_exports_and_handoffs(
     )
 
     if not selected_ids:
-        st.info("Select at least one candidate above to create annotated GenBank, SVG and PNG outputs.")
+        st.info(
+            "Select at least one candidate above to create annotated GenBank, SVG and PNG outputs."
+        )
         return
     annotated, features = _annotated_document(document, envelope, selected_ids)
-    svg = map_svg(annotated, features, topology=document.topology, title=f"{document.name} CRISPR candidates")
+    svg = map_svg(
+        annotated, features, topology=document.topology, title=f"{document.name} CRISPR candidates"
+    )
     png = map_png(
         annotated,
         features,

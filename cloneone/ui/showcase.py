@@ -12,7 +12,13 @@ from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.learning import COURSE_TRACKS, CourseTrack, course_lessons, get_course
 from cloneone.legal import OPERATOR_ADDRESS, OPERATOR_NAME, SUPPORT_EMAIL
-from cloneone.support_comments import CommentServiceError, is_configured, published_comments, submit_comment
+from cloneone.security import RateLimitExceeded, enforce_session_rate_limit
+from cloneone.support_comments import (
+    CommentServiceError,
+    is_configured,
+    published_comments,
+    submit_comment,
+)
 from cloneone.ui.biological_parts_database import render_biological_parts_database_tool
 from cloneone.ui.scientific_guides import (
     render_cloning_strategy_guide,
@@ -23,13 +29,41 @@ from cloneone.ui.scientific_guides import (
 TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")
 
 HOME_SECTIONS = (
-    ("cloning", "Cloning Tools", "Move from GOI preparation through cloning, final-construct validation, primers and optional AI review."),
-    ("basic", "Basic Tools", "Analyze sequences, design primers, map constructs and plan molecular designs with validated engines."),
-    ("resources", "Resources", "Read the public tutorial and learn how CloneOne handles scientific inputs and results."),
-    ("databases", "Vectors & Biological Parts Database", "Inspect curated, versioned reference records and their provenance and evidence status."),
-    ("guides", "Scientific Guides", "Select evidence-linked cloning, genome-integration and CRISPR guidance with clearly stated limitations."),
-    ("learning", "Learning & Courses", "Follow structured molecular-biology learning tracks from sequence retrieval to construct confirmation."),
-    ("about", "About CloneOne", "Understand CloneOne's scientific scope, public-service model and validation boundaries."),
+    (
+        "cloning",
+        "Cloning Tools",
+        "Move from GOI preparation through cloning, final-construct validation, primers and optional AI review.",
+    ),
+    (
+        "basic",
+        "Basic Tools",
+        "Analyze sequences, design primers, map constructs and plan molecular designs with validated engines.",
+    ),
+    (
+        "resources",
+        "Resources",
+        "Read the public tutorial and learn how CloneOne handles scientific inputs and results.",
+    ),
+    (
+        "databases",
+        "Vectors & Biological Parts Database",
+        "Inspect curated, versioned reference records and their provenance and evidence status.",
+    ),
+    (
+        "guides",
+        "Scientific Guides",
+        "Select evidence-linked cloning, genome-integration and CRISPR guidance with clearly stated limitations.",
+    ),
+    (
+        "learning",
+        "Learning & Courses",
+        "Follow structured molecular-biology learning tracks from sequence retrieval to construct confirmation.",
+    ),
+    (
+        "about",
+        "About CloneOne",
+        "Understand CloneOne's scientific scope, public-service model and validation boundaries.",
+    ),
 )
 
 
@@ -229,35 +263,80 @@ def _render_home_detail(section: str) -> None:
             "start a tool or transfer data."
         )
         stages = (
-            ("GOI Optimization", "Reviews the coding sequence, translation context and expression-oriented choices before cloning."),
-            ("GOI Cloning", "Plans the selected assembly method and records the vector, insert, junctions and expected construct."),
-            ("Final Construct Validation", "Checks the transferred final construct, translation, features and map without asking for the same sequence again."),
-            ("Suggested Cloning Primers", "Reports each primer pair together with its amplicon, size, melting temperature and design checks."),
-            ("AI Review", "Creates an optional, consent-based review preview; it does not automatically choose a model or transmit data."),
-            ("Sequenced Construct Validation", "Post-application analysis compares the expected construct with sequencing evidence."),
+            (
+                "GOI Optimization",
+                "Reviews the coding sequence, translation context and expression-oriented choices before cloning.",
+            ),
+            (
+                "GOI Cloning",
+                "Plans the selected assembly method and records the vector, insert, junctions and expected construct.",
+            ),
+            (
+                "Final Construct Validation",
+                "Checks the transferred final construct, translation, features and map without asking for the same sequence again.",
+            ),
+            (
+                "Suggested Cloning Primers",
+                "Reports each primer pair together with its amplicon, size, melting temperature and design checks.",
+            ),
+            (
+                "AI Review",
+                "Creates an optional, consent-based review preview; it does not automatically choose a model or transmit data.",
+            ),
+            (
+                "Sequenced Construct Validation",
+                "Post-application analysis compares the expected construct with sequencing evidence.",
+            ),
         )
         for title, description in stages:
             st.markdown(f"### {title}")
             st.write(description)
-        st.info("Workflow data move only through explicit in-session hand-offs and are cleared when the session is reset or expires.")
+        st.info(
+            "Workflow data move only through explicit in-session hand-offs and are cleared when the session is reset or expires."
+        )
         return
     if section == "basic":
         st.markdown("## Basic Tools guide")
-        st.write("Each Basic Tool can be used independently. This guide is informational and contains no launch actions.")
+        st.write(
+            "Each Basic Tool can be used independently. This guide is informational and contains no launch actions."
+        )
         tools = (
-            ("ORF Finder", "Enumerates and ranks six-frame ORF candidates while keeping predictions separate from direct calculations."),
-            ("Translate", "Translates selected DNA or RNA frames using an explicit NCBI genetic code."),
-            ("Complement and Reverse", "Calculates complement, reverse and reverse-complement sequences with IUPAC support."),
-            ("Design Primers", "Designs and evaluates detection, cloning, qPCR, probe and sequencing primers."),
-            ("Find Restriction Sites & Map", "Finds enzyme recognition sites and maps them on linear or circular DNA."),
+            (
+                "ORF Finder",
+                "Enumerates and ranks six-frame ORF candidates while keeping predictions separate from direct calculations.",
+            ),
+            (
+                "Translate",
+                "Translates selected DNA or RNA frames using an explicit NCBI genetic code.",
+            ),
+            (
+                "Complement and Reverse",
+                "Calculates complement, reverse and reverse-complement sequences with IUPAC support.",
+            ),
+            (
+                "Design Primers",
+                "Designs and evaluates detection, cloning, qPCR, probe and sequencing primers.",
+            ),
+            (
+                "Find Restriction Sites & Map",
+                "Finds enzyme recognition sites and maps them on linear or circular DNA.",
+            ),
             ("Plasmid Mapper", "Draws annotated linear or circular maps from sequence features."),
-            ("Design Plasmid", "Builds a host- and purpose-aware draft from explicitly selected, traceable parts."),
-            ("CRISPR-Cas Guide RNA and PAM Finder", "Finds candidates using system-specific PAM or PFS rules and reports limitations."),
+            (
+                "Design Plasmid",
+                "Builds a host- and purpose-aware draft from explicitly selected, traceable parts.",
+            ),
+            (
+                "CRISPR-Cas Guide RNA and PAM Finder",
+                "Finds candidates using system-specific PAM or PFS rules and reports limitations.",
+            ),
         )
         for title, description in tools:
             st.markdown(f"### {title}")
             st.write(description)
-        st.warning("In-silico results require review and experimental validation; CloneOne does not establish biological function or safety.")
+        st.warning(
+            "In-silico results require review and experimental validation; CloneOne does not establish biological function or safety."
+        )
         return
     if section == "resources":
         st.markdown("## Resources guide")
@@ -294,8 +373,14 @@ def _render_home_detail(section: str) -> None:
             "system selection. Each collection uses one strategy selector and displays the selected "
             "evidence-linked guide directly below it, including limitations and CloneOne support status."
         )
-        st.info("Guides are educational references. They contain no method ranking, tool launch, data hand-off, save or download action.")
-        for title in ("Cloning Strategy Guide", "Genome Integration Guide", "CRISPR-Cas System Guide"):
+        st.info(
+            "Guides are educational references. They contain no method ranking, tool launch, data hand-off, save or download action."
+        )
+        for title in (
+            "Cloning Strategy Guide",
+            "Genome Integration Guide",
+            "CRISPR-Cas System Guide",
+        ):
             st.button(
                 f"Open {title}",
                 key=f"home_resource_{_stable_key(title)}_v2163",
@@ -309,7 +394,10 @@ def _render_home() -> None:
     if page != "overview" and page in {item[0] for item in HOME_SECTIONS}:
         _render_home_detail(page)
         return
-    st.markdown('<div class="cloneone-section-kicker">Public molecular design workspace</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="cloneone-section-kicker">Public molecular design workspace</div>',
+        unsafe_allow_html=True,
+    )
     st.markdown("# CloneOne Overview")
     st.write(
         "Explore CloneOne by section. Select a card to see what it contains, then open the relevant "
@@ -317,7 +405,9 @@ def _render_home() -> None:
     )
     for start in range(0, len(HOME_SECTIONS), 3):
         columns = st.columns(3, gap="medium")
-        for column, (identifier, title, description) in zip(columns, HOME_SECTIONS[start : start + 3], strict=False):
+        for column, (identifier, title, description) in zip(
+            columns, HOME_SECTIONS[start : start + 3], strict=False
+        ):
             with column, st.container(border=True):
                 st.markdown(f"### {title}")
                 st.write(description)
@@ -335,9 +425,12 @@ def _tool_card(title: str, description: str, workspace: str, target: str) -> Non
         st.markdown(f"### {title}")
         st.write(description)
         st.button(
-            f"Open {title}", type="primary", width="stretch",
+            f"Open {title}",
+            type="primary",
+            width="stretch",
             key=f"showcase_tool_{_stable_key(title + target)}_v2150",
-            on_click=_open_tools, args=(workspace, target),
+            on_click=_open_tools,
+            args=(workspace, target),
         )
 
 
@@ -352,8 +445,13 @@ def _render_tools() -> None:
         st.markdown("### Basic Tools")
         st.write("Choose one independent analysis or design tool.")
         basic_tools = (
-            "ORF Finder", "Translate", "Complement and Reverse", "Design Primers",
-            "Find Restriction Sites & Map", "Plasmid Mapper", "Design Plasmid",
+            "ORF Finder",
+            "Translate",
+            "Complement and Reverse",
+            "Design Primers",
+            "Find Restriction Sites & Map",
+            "Plasmid Mapper",
+            "Design Plasmid",
             "CRISPR-Cas Guide RNA and PAM Finder",
         )
         for target in basic_tools:
@@ -368,8 +466,11 @@ def _render_tools() -> None:
         st.markdown("### Cloning Tools")
         st.write("Choose one stage of the connected cloning workflow.")
         for target in (
-            "GOI Optimization Tool", "GOI Cloning Tool", "Final Construct Validation",
-            "Suggested Cloning Primers", "AI Review",
+            "GOI Optimization Tool",
+            "GOI Cloning Tool",
+            "Final Construct Validation",
+            "Suggested Cloning Primers",
+            "AI Review",
         ):
             st.button(
                 target,
@@ -397,7 +498,9 @@ def _render_tutorial() -> None:
         "4. Review warnings, evidence, methods and limitations.\n"
         "5. Download results before resetting the tool or closing the application."
     )
-    st.info(f"CloneOne {__version__} has no Project Directory or permanent input storage. Resetting a tool clears its inputs and results.")
+    st.info(
+        f"CloneOne {__version__} has no Project Directory or permanent input storage. Resetting a tool clears its inputs and results."
+    )
 
 
 def _render_resources() -> None:
@@ -422,12 +525,26 @@ def _render_resources() -> None:
     _render_tutorial()
     st.divider()
     st.markdown("## Scientific Guides & Reference Database")
-    st.write("Choose a guide or reference database. Each opens within Resources and does not start a sequence-analysis session.")
+    st.write(
+        "Choose a guide or reference database. Each opens within Resources and does not start a sequence-analysis session."
+    )
     resources = (
-        ("Cloning Strategy Guide", "Evidence-linked comparison of cloning strategies, constraints and validation points."),
-        ("Genome Integration Guide", "Organism-aware integration concepts and validation guidance."),
-        ("CRISPR-Cas System Guide", "CRISPR system selection, targeting rules and stated limitations."),
-        ("Vectors & Biological Parts Database", "Curated reference records for vectors, biological parts and compatibility evidence."),
+        (
+            "Cloning Strategy Guide",
+            "Evidence-linked comparison of cloning strategies, constraints and validation points.",
+        ),
+        (
+            "Genome Integration Guide",
+            "Organism-aware integration concepts and validation guidance.",
+        ),
+        (
+            "CRISPR-Cas System Guide",
+            "CRISPR system selection, targeting rules and stated limitations.",
+        ),
+        (
+            "Vectors & Biological Parts Database",
+            "Curated reference records for vectors, biological parts and compatibility evidence.",
+        ),
     )
     for title, description in resources:
         with st.container(border=True):
@@ -449,17 +566,34 @@ def _render_contact() -> None:
     if support_url.startswith(("https://", "http://")):
         st.link_button("Open official support", support_url, icon=":material/support_agent:")
     st.markdown(f"Email: [{support_email}](mailto:{support_email})")
-    st.caption("Do not include passwords, API keys, unpublished sequences or confidential project files in a support request.")
+    st.caption(
+        "Do not include passwords, API keys, unpublished sequences or confidential project files in a support request."
+    )
 
 
 def _render_faq() -> None:
     st.markdown("## FAQ")
     questions = (
-        ("Do I have to use the tools in order?", "No. Each Basic Tool is independently usable; the Cloning Workflow also preserves explicit handoffs."),
-        ("Where is Project Directory?", "Project Directory is disabled. CloneOne does not save uploaded files or calculated results on the server."),
-        ("Can I install CloneOne from this page?", "No. This public Resources page contains the tutorial only; it does not publish application downloads or installation instructions."),
-        ("Do I need an account?", "No. The public release has no login, payment or advertising system."),
-        ("What are the upload limits?", "Gene/insert and plasmid/vector files are limited to 1 MB each; genome files to 25 MB; all uploads together to 30 MB per session."),
+        (
+            "Do I have to use the tools in order?",
+            "No. Each Basic Tool is independently usable; the Cloning Workflow also preserves explicit handoffs.",
+        ),
+        (
+            "Where is Project Directory?",
+            "Project Directory is disabled. CloneOne does not save uploaded files or calculated results on the server.",
+        ),
+        (
+            "Can I install CloneOne from this page?",
+            "No. This public Resources page contains the tutorial only; it does not publish application downloads or installation instructions.",
+        ),
+        (
+            "Do I need an account?",
+            "No. The public release has no login, payment or advertising system.",
+        ),
+        (
+            "What are the upload limits?",
+            "Gene/insert and plasmid/vector files are limited to 1 MB each; genome files to 25 MB; all uploads together to 30 MB per session.",
+        ),
     )
     for question, answer in questions:
         st.markdown(f"### {question}")
@@ -468,22 +602,34 @@ def _render_faq() -> None:
 
 def _render_comments() -> None:
     st.markdown("## Comments")
-    st.write("Share general feedback or a question. Comments are reviewed before publication; please do not include sequences, personal data, passwords or confidential information.")
+    st.write(
+        "Share general feedback or a question. Comments are reviewed before publication; please do not include sequences, personal data, passwords or confidential information."
+    )
     if not is_configured():
-        st.info("The online comments service will be enabled with the production support database. For now, please contact support by email.")
+        st.info(
+            "The online comments service will be enabled with the production support database. For now, please contact support by email."
+        )
         return
     with st.form("cloneone_public_comment_v2161", clear_on_submit=True):
         name = st.text_input("Name (optional)", max_chars=60, placeholder="Anonymous")
         body = st.text_area("Comment", max_chars=1200, height=140)
-        consent = st.checkbox("I understand that my approved comment and any CloneOne reply may be displayed publicly.")
+        consent = st.checkbox(
+            "I understand that my approved comment and any CloneOne reply may be displayed publicly."
+        )
         submitted = st.form_submit_button("Send comment")
     if submitted:
         if not consent:
             st.error("Please confirm the publication notice before submitting.")
         else:
             try:
+                enforce_session_rate_limit(
+                    st.session_state,
+                    "public_comment_submission",
+                    limit=3,
+                    window_seconds=600,
+                )
                 submit_comment(name, body)
-            except (CommentServiceError, ValueError) as exc:
+            except (CommentServiceError, RateLimitExceeded, ValueError) as exc:
                 st.error(str(exc))
             else:
                 st.success("Thank you. Your comment was received and is awaiting review.")
@@ -511,7 +657,9 @@ def _render_impressum() -> None:
     if OPERATOR_ADDRESS:
         st.write(OPERATOR_ADDRESS)
     else:
-        st.warning("A legally serviceable operator address must be confirmed and added before public launch.")
+        st.warning(
+            "A legally serviceable operator address must be confirmed and added before public launch."
+        )
     st.markdown(f"Email: [{SUPPORT_EMAIL}](mailto:{SUPPORT_EMAIL})")
 
 
@@ -525,7 +673,9 @@ def _render_privacy() -> None:
         "- Streamlit Community Cloud may process technical connection information under its policies.\n"
         "- Do not upload identifiable human genetic, patient, clinical, confidential or proprietary data."
     )
-    st.caption("Closing the browser disconnects the session. Server cleanup follows the host's disconnected-session lifecycle and is not a cryptographic physical-memory erasure guarantee.")
+    st.caption(
+        "Closing the browser disconnects the session. Server cleanup follows the host's disconnected-session lifecycle and is not a cryptographic physical-memory erasure guarantee."
+    )
 
 
 def _render_terms() -> None:
@@ -541,7 +691,9 @@ def _render_terms() -> None:
 
 def _render_scientific_disclaimer() -> None:
     st.markdown("### Scientific disclaimer")
-    st.write("Exact sequence transformations are deterministic for the supplied input. ORF ranking, motif matches, primer designs, cloning plans and protein-property calculations remain in-silico results and do not establish biological function, safety, efficacy or experimental success.")
+    st.write(
+        "Exact sequence transformations are deterministic for the supplied input. ORF ranking, motif matches, primer designs, cloning plans and protein-property calculations remain in-silico results and do not establish biological function, safety, efficacy or experimental success."
+    )
 
 
 def _render_legal() -> None:

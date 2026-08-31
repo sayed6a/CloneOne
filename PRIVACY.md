@@ -1,8 +1,8 @@
 # CloneOne public beta privacy information
 
-Last reviewed: 29 August 2026
+Last reviewed: 30 August 2026
 
-This draft describes CloneOne 2.16.1 as configured for Streamlit Community
+This draft describes CloneOne 2.16.2 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact
@@ -34,7 +34,8 @@ server-side cleanup follows Streamlit's configured disconnected-session expiry.
 These controls do not constitute a guarantee of cryptographic erasure from
 physical memory.
 
-Support comments are stored separately from scientific sessions for moderation.
+Support comments are disabled by default and, when enabled, are stored separately
+from scientific sessions for moderation.
 They are pending until approved, then the display name, comment and any CloneOne
 reply may be shown publicly. Do not include sequence data, confidential material
 or personal/sensitive information in a comment. The admin portal records only
@@ -48,6 +49,12 @@ hosting platform may process connection, security, diagnostic and usage data
 under its own terms and privacy policies. Community Cloud currently hosts apps
 in the United States. CloneOne adds no analytics, advertising trackers or
 marketing cookies of its own in this release.
+
+CloneOne emits coarse operational security events containing an event name,
+outcome, operation category, input-size bucket and duration bucket. CloneOne does
+not intentionally include sequence content, filenames, names, email addresses,
+comment text or IP addresses in these application events. Provider-managed logs
+and security systems may independently process connection metadata.
 
 ## Data users must not submit
 

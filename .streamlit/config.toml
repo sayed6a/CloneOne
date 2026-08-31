@@ -3,6 +3,8 @@ maxUploadSize = 25
 maxMessageSize = 30
 disconnectedSessionTTL = 60
 enableXsrfProtection = true
+enableCORS = true
+enableWebsocketCompression = false
 
 [client]
 showErrorDetails = "none"

@@ -11,7 +11,16 @@ import time
 import pandas as pd
 import streamlit as st
 
+from cloneone.security import RateLimitExceeded, enforce_session_rate_limit, security_event
 from cloneone.support_comments import CommentServiceError, admin_comments, moderate_comment
+
+AUTH_KEY = "cloneone_admin_authenticated_v2161"
+AUTH_STARTED_KEY = "cloneone_admin_auth_started_v2162"
+AUTH_ACTIVITY_KEY = "cloneone_admin_auth_activity_v2162"
+IDLE_TIMEOUT_SECONDS = 15 * 60
+ABSOLUTE_TIMEOUT_SECONDS = 8 * 60 * 60
+MINIMUM_PBKDF2_ROUNDS = 600_000
+MAXIMUM_PBKDF2_ROUNDS = 5_000_000
 
 
 def _setting(name: str) -> str:
@@ -20,21 +29,42 @@ def _setting(name: str) -> str:
 
 def _password_ok(password: str, encoded: str) -> bool:
     try:
-        scheme, rounds, salt, expected = encoded.split("$", 3)
-        actual = hashlib.pbkdf2_hmac(scheme, password.encode(), salt.encode(), int(rounds)).hex()
-        return hmac.compare_digest(actual, expected)
+        scheme, rounds_text, salt, expected = encoded.split("$", 3)
+        rounds = int(rounds_text)
+        if (
+            scheme != "sha256"
+            or not MINIMUM_PBKDF2_ROUNDS <= rounds <= MAXIMUM_PBKDF2_ROUNDS
+            or len(salt) < 16
+            or len(expected) != 64
+            or any(character not in "0123456789abcdefABCDEF" for character in expected)
+        ):
+            return False
+        actual = hashlib.pbkdf2_hmac(
+            scheme,
+            password.encode("utf-8"),
+            salt.encode("utf-8"),
+            rounds,
+        ).hex()
+        return hmac.compare_digest(actual, expected.casefold())
     except (TypeError, ValueError):
         return False
 
 
 def _totp_ok(code: str, secret: str) -> bool:
+    normalized_code = str(code or "").strip()
+    normalized_secret = str(secret or "").upper().replace(" ", "")
+    if len(normalized_code) != 6 or not normalized_code.isascii() or not normalized_code.isdigit():
+        return False
+    if len(normalized_secret) < 16:
+        return False
     try:
-        key = base64.b32decode(secret.upper().replace(" ", ""), casefold=True)
-        for counter in (int(time.time() // 30) - 1, int(time.time() // 30), int(time.time() // 30) + 1):
+        key = base64.b32decode(normalized_secret, casefold=True)
+        current_counter = int(time.time() // 30)
+        for counter in (current_counter - 1, current_counter, current_counter + 1):
             digest = hmac.new(key, counter.to_bytes(8, "big"), hashlib.sha1).digest()
             offset = digest[-1] & 15
-            token = (int.from_bytes(digest[offset:offset + 4], "big") & 0x7fffffff) % 1_000_000
-            if hmac.compare_digest(f"{token:06d}", str(code).strip()):
+            token = (int.from_bytes(digest[offset : offset + 4], "big") & 0x7FFFFFFF) % 1_000_000
+            if hmac.compare_digest(f"{token:06d}", normalized_code):
                 return True
     except (ValueError, TypeError):
         pass
@@ -42,15 +72,40 @@ def _totp_ok(code: str, secret: str) -> bool:
 
 
 def _configured() -> bool:
-    return bool(_setting("CLONEONE_ADMIN_EMAIL") and _setting("CLONEONE_ADMIN_PASSWORD_HASH") and _setting("CLONEONE_ADMIN_TOTP_SECRET") and _setting("CLONEONE_COMMENTS_SERVICE_ROLE_KEY"))
+    required = (
+        "CLONEONE_ADMIN_EMAIL",
+        "CLONEONE_ADMIN_PASSWORD_HASH",
+        "CLONEONE_ADMIN_TOTP_SECRET",
+        "CLONEONE_COMMENTS_SERVICE_ROLE_KEY",
+    )
+    return all(_setting(name) for name in required)
+
+
+def _clear_authentication() -> None:
+    for key in (AUTH_KEY, AUTH_STARTED_KEY, AUTH_ACTIVITY_KEY):
+        st.session_state.pop(key, None)
+
+
+def _authenticated_session_is_current(now: float) -> bool:
+    if not st.session_state.get(AUTH_KEY):
+        return False
+    started = float(st.session_state.get(AUTH_STARTED_KEY, 0))
+    activity = float(st.session_state.get(AUTH_ACTIVITY_KEY, 0))
+    if now - activity > IDLE_TIMEOUT_SECONDS or now - started > ABSOLUTE_TIMEOUT_SECONDS:
+        _clear_authentication()
+        security_event("admin_session", outcome="expired", role="administrator")
+        return False
+    st.session_state[AUTH_ACTIVITY_KEY] = now
+    return True
 
 
 def _login() -> bool:
-    if st.session_state.get("cloneone_admin_authenticated_v2161"):
+    now = time.monotonic()
+    if _authenticated_session_is_current(now):
         return True
     st.title("CloneOne Admin")
     if not _configured():
-        st.error("Admin deployment is not configured. Add the required secrets before exposing this app.")
+        st.error("Admin deployment is not configured. Add the required secrets before exposure.")
         return False
     with st.form("cloneone_admin_login_v2161"):
         email = st.text_input("Administrator email")
@@ -58,10 +113,32 @@ def _login() -> bool:
         code = st.text_input("Authenticator code", max_chars=6)
         submitted = st.form_submit_button("Sign in")
     if submitted:
-        valid = hmac.compare_digest(email.strip().casefold(), _setting("CLONEONE_ADMIN_EMAIL").casefold()) and _password_ok(password, _setting("CLONEONE_ADMIN_PASSWORD_HASH")) and _totp_ok(code, _setting("CLONEONE_ADMIN_TOTP_SECRET"))
+        try:
+            enforce_session_rate_limit(
+                st.session_state,
+                "admin_login_attempt",
+                limit=5,
+                window_seconds=15 * 60,
+            )
+        except RateLimitExceeded as exc:
+            security_event("admin_login", outcome="blocked", role="administrator")
+            st.error(str(exc))
+            return False
+        valid = (
+            hmac.compare_digest(
+                email.strip().casefold(),
+                _setting("CLONEONE_ADMIN_EMAIL").casefold(),
+            )
+            and _password_ok(password, _setting("CLONEONE_ADMIN_PASSWORD_HASH"))
+            and _totp_ok(code, _setting("CLONEONE_ADMIN_TOTP_SECRET"))
+        )
         if valid:
-            st.session_state["cloneone_admin_authenticated_v2161"] = True
+            st.session_state[AUTH_KEY] = True
+            st.session_state[AUTH_STARTED_KEY] = now
+            st.session_state[AUTH_ACTIVITY_KEY] = now
+            security_event("admin_login", outcome="accepted", role="administrator")
             st.rerun()
+        security_event("admin_login", outcome="rejected", role="administrator")
         st.error("Sign-in failed.")
     return False
 
@@ -72,28 +149,41 @@ def main() -> None:
         return
     st.title("CloneOne Admin")
     if st.button("Sign out"):
-        st.session_state.pop("cloneone_admin_authenticated_v2161", None)
+        _clear_authentication()
+        security_event("admin_session", outcome="signed_out", role="administrator")
         st.rerun()
-    st.caption("Private moderation and operational dashboard. Never enter sequence data here.")
+    st.caption("Private moderation dashboard. Never enter sequence data here.")
     analytics_url = _setting("CLONEONE_ANALYTICS_DASHBOARD_URL")
     if analytics_url.startswith("https://"):
         st.link_button("Open aggregate traffic dashboard", analytics_url)
     else:
-        st.info("Connect a privacy-preserving aggregate analytics dashboard to enable traffic trends. Raw IP addresses and sequence data must not be collected.")
+        st.info(
+            "Connect a privacy-preserving aggregate dashboard to enable traffic trends. "
+            "Raw IP addresses and sequence data must not be collected."
+        )
     try:
         comments = admin_comments()
     except CommentServiceError as exc:
         st.error(str(exc))
         return
-    st.metric("Comments awaiting review", sum(row.get("status") == "pending" for row in comments))
+    st.metric(
+        "Comments awaiting review",
+        sum(row.get("status") == "pending" for row in comments),
+    )
     if comments:
-        st.dataframe(pd.DataFrame(comments)[["display_name", "status", "created_at", "body"]], hide_index=True, width="stretch")
+        frame = pd.DataFrame(comments)[["display_name", "status", "created_at", "body"]]
+        st.dataframe(frame, hide_index=True, width="stretch")
         options = {f"{row['display_name']} · {row['id']}": row for row in comments}
         chosen = st.selectbox("Moderate comment", list(options))
         row = options[chosen]
+        statuses = ("pending", "approved", "hidden", "deleted")
         with st.form("cloneone_moderate_comment_v2161"):
-            status = st.selectbox("Status", ("pending", "approved", "hidden", "deleted"), index=("pending", "approved", "hidden", "deleted").index(row["status"]))
-            reply = st.text_area("CloneOne Team reply", value=row.get("admin_reply") or "", max_chars=1200)
+            status = st.selectbox("Status", statuses, index=statuses.index(row["status"]))
+            reply = st.text_area(
+                "CloneOne Team reply",
+                value=row.get("admin_reply") or "",
+                max_chars=1200,
+            )
             save = st.form_submit_button("Save moderation decision")
         if save:
             try:

@@ -9,6 +9,7 @@ import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys, session_upload_bytes
+from cloneone.security import guarded_operation
 from cloneone.services.primer_design import (
     LONG_READ_PROFILES,
     PrimerMode,
@@ -240,15 +241,17 @@ def _run_design(
     settings: dict,
     backgrounds: list[SequenceDocument],
 ) -> None:
-    if mode == PrimerMode.DETECTION.value:
-        envelope = design_detection_primers(document, region, **settings)
-    elif mode == PrimerMode.CLONING.value:
-        envelope = design_cloning_primers(document, region, **settings)
-    elif mode == PrimerMode.QPCR.value:
-        envelope = design_qpcr_primers(document, region, **settings)
-    else:
-        envelope = design_sequencing_primers(document, region, **settings)
-    analyze_local_specificity(envelope, document, backgrounds)
+    total_bases = document.length + sum(item.length for item in backgrounds)
+    with guarded_operation("primer_design", total_bases):
+        if mode == PrimerMode.DETECTION.value:
+            envelope = design_detection_primers(document, region, **settings)
+        elif mode == PrimerMode.CLONING.value:
+            envelope = design_cloning_primers(document, region, **settings)
+        elif mode == PrimerMode.QPCR.value:
+            envelope = design_qpcr_primers(document, region, **settings)
+        else:
+            envelope = design_sequencing_primers(document, region, **settings)
+        analyze_local_specificity(envelope, document, backgrounds)
     st.session_state[RESULT_KEY] = envelope
     st.session_state[INPUT_KEY] = document
 

@@ -11,12 +11,17 @@ from collections.abc import Iterable, MutableMapping
 from dataclasses import dataclass
 from typing import Any
 
+from cloneone.security import security_event
+
 MEBIBYTE = 1024 * 1024
 
 PLASMID_FILE_LIMIT_BYTES = 1 * MEBIBYTE
 INSERT_FILE_LIMIT_BYTES = 1 * MEBIBYTE
 GENOME_FILE_LIMIT_BYTES = 25 * MEBIBYTE
 SESSION_FILE_LIMIT_BYTES = 30 * MEBIBYTE
+MAX_UPLOAD_FILES_PER_SLOT = 100
+MAX_UPLOAD_FILES_PER_SESSION = 250
+MAX_UPLOAD_FILENAME_CHARACTERS = 255
 
 UPLOAD_REGISTRY_KEY = "cloneone_public_upload_registry_v2140"
 UPLOAD_EPOCH_KEY = "cloneone_public_upload_epoch_v2140"
@@ -90,10 +95,26 @@ def validate_uploads(
     limit = upload_role_limit(normalized)
     label = UPLOAD_ROLES[normalized][0]
     summaries: list[UploadSummary] = []
-    for item in _as_files(uploaded):
+    selected = _as_files(uploaded)
+    if len(selected) > MAX_UPLOAD_FILES_PER_SLOT:
+        security_event("upload_validation", outcome="rejected_file_count", role=normalized)
+        raise ValueError(
+            f"One upload control accepts at most {MAX_UPLOAD_FILES_PER_SLOT} files at a time."
+        )
+    for item in selected:
         size = _file_size(item)
         name = str(getattr(item, "name", "uploaded_file") or "uploaded_file")
+        if len(name) > MAX_UPLOAD_FILENAME_CHARACTERS or any(
+            ord(character) < 32 for character in name
+        ):
+            security_event(
+                "upload_validation", outcome="rejected_filename", role=normalized, size=size
+            )
+            raise ValueError("An uploaded filename is invalid or too long.")
         if size > limit:
+            security_event(
+                "upload_validation", outcome="rejected_file_size", role=normalized, size=size
+            )
             raise ValueError(
                 f"{label} files are limited to {limit // MEBIBYTE} MB. "
                 f"'{name}' is {size / MEBIBYTE:.2f} MB."
@@ -101,6 +122,12 @@ def validate_uploads(
         summaries.append(UploadSummary(name=name, size=size, role=normalized))
     prospective_total = int(existing_session_bytes) + sum(item.size for item in summaries)
     if prospective_total > SESSION_FILE_LIMIT_BYTES:
+        security_event(
+            "upload_validation",
+            outcome="rejected_session_size",
+            role=normalized,
+            size=prospective_total,
+        )
         raise ValueError(
             "Uploaded files are limited to 30 MB in total for one browser session. "
             f"The current selection would use {prospective_total / MEBIBYTE:.2f} MB."
@@ -118,18 +145,25 @@ def register_uploads(
     """Register only upload metadata so the 30 MB session limit is enforceable."""
     registry = dict(state.get(UPLOAD_REGISTRY_KEY, {}))
     registry.pop(slot, None)
-    existing = sum(
-        int(item.get("size", 0))
-        for values in registry.values()
-        for item in values
-    )
+    existing = sum(int(item.get("size", 0)) for values in registry.values() for item in values)
     summaries = validate_uploads(uploaded, role=role, existing_session_bytes=existing)
+    existing_count = sum(len(values) for values in registry.values())
+    if existing_count + len(summaries) > MAX_UPLOAD_FILES_PER_SESSION:
+        security_event("upload_validation", outcome="rejected_session_count", role=role)
+        raise ValueError(
+            f"Uploaded files are limited to {MAX_UPLOAD_FILES_PER_SESSION} in one browser session."
+        )
     if summaries:
         registry[slot] = [
-            {"name": item.name, "size": item.size, "role": item.role}
-            for item in summaries
+            {"name": item.name, "size": item.size, "role": item.role} for item in summaries
         ]
     state[UPLOAD_REGISTRY_KEY] = registry
+    security_event(
+        "upload_validation",
+        outcome="accepted",
+        role=role,
+        size=sum(item.size for item in summaries),
+    )
     return summaries
 
 
@@ -144,11 +178,7 @@ def unregister_upload_slot(state: MutableMapping[str, Any], slot: str) -> None:
 
 def session_upload_bytes(state: MutableMapping[str, Any]) -> int:
     registry = state.get(UPLOAD_REGISTRY_KEY, {})
-    return sum(
-        int(item.get("size", 0))
-        for values in registry.values()
-        for item in values
-    )
+    return sum(int(item.get("size", 0)) for values in registry.values() for item in values)
 
 
 def _next_upload_epoch(state: MutableMapping[str, Any]) -> int:
@@ -181,9 +211,7 @@ def clear_all_session_data(
 ) -> None:
     """Remove all user-derived data while optionally retaining the current page."""
     preserved = {
-        key: state[key]
-        for key in NAVIGATION_STATE_KEYS
-        if preserve_navigation and key in state
+        key: state[key] for key in NAVIGATION_STATE_KEYS if preserve_navigation and key in state
     }
     next_epoch = int(state.get(UPLOAD_EPOCH_KEY, 0)) + 1
     for key in list(state.keys()):

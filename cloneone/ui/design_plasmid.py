@@ -7,6 +7,7 @@ import streamlit as st
 
 from cloneone.core.contracts import FindingSeverity, MoleculeType, SequenceDocument
 from cloneone.deployment import clear_keys
+from cloneone.security import guarded_operation
 from cloneone.services.parts_catalog import (
     HOST_CATEGORIES,
     PART_CATEGORIES,
@@ -45,7 +46,13 @@ def _reset_tool() -> None:
     clear_keys(
         st.session_state,
         prefixes=("design_plasmid_",),
-        exact=(INPUT_DOCS_KEY, INPUT_SOURCE_KEY, RESULT_KEY, RESULT_INPUT_KEY, DESIGN_SELECTION_KEY),
+        exact=(
+            INPUT_DOCS_KEY,
+            INPUT_SOURCE_KEY,
+            RESULT_KEY,
+            RESULT_INPUT_KEY,
+            DESIGN_SELECTION_KEY,
+        ),
     )
 
 
@@ -107,7 +114,9 @@ def _render_examples(host: str) -> None:
 def _render_issues(design: PlasmidDesign) -> None:
     st.markdown("### 4. Deterministic validation")
     if not design.issues:
-        st.success("No rule-based validation issue was detected. Experimental validation is still required.")
+        st.success(
+            "No rule-based validation issue was detected. Experimental validation is still required."
+        )
         return
     st.dataframe(
         pd.DataFrame(
@@ -222,7 +231,9 @@ def _render_outputs(design: PlasmidDesign) -> None:
         disabled=design.has_errors,
         help="Transfers the audit JSON only. AI Review remains preview-only and sends nothing.",
     )
-    st.info("Project saving is unavailable in the public deployment. Download any result you want to keep.")
+    st.info(
+        "Project saving is unavailable in the public deployment. Download any result you want to keep."
+    )
 
 
 def _sequence_component(
@@ -323,7 +334,9 @@ def _guided_components(
             key="design_plasmid_t7_rnap_v2160",
         )
         if not context["t7_rna_polymerase_available"]:
-            st.error("A T7 promoter requires a compatible T7 RNA-polymerase source; the draft is blocked until confirmed.")
+            st.error(
+                "A T7 promoter requires a compatible T7 RNA-polymerase source; the draft is blocked until confirmed."
+            )
             ready = False
 
     required_slots = (
@@ -375,7 +388,9 @@ def _guided_components(
             st.error("A recognition-site MCS is only modelled in Restriction / MCS mode.")
             ready = False
         common = tuple(conventional_site_addition_names())
-        preferred = tuple(name for name in ("EcoRI", "BamHI", "HindIII", "XhoI", "PstI") if name in common)
+        preferred = tuple(
+            name for name in ("EcoRI", "BamHI", "HindIII", "XhoI", "PstI") if name in common
+        )
         enzymes = st.multiselect(
             "MCS enzymes",
             common,
@@ -454,7 +469,9 @@ def _guided_components(
         ready &= valid
         if component:
             components.append(component)
-        st.caption("Use only at a defined cassette junction. CloneOne does not automatically flank the replication origin with this spacer.")
+        st.caption(
+            "Use only at a defined cassette junction. CloneOne does not automatically flank the replication origin with this spacer."
+        )
     return components, ready, context
 
 
@@ -487,16 +504,22 @@ def _manual_components(host: str) -> tuple[list, bool]:
     valid = True
     if include_custom:
         columns = st.columns(3)
-        name = columns[0].text_input("Custom component name", key="design_plasmid_custom_name_v2143")
+        name = columns[0].text_input(
+            "Custom component name", key="design_plasmid_custom_name_v2143"
+        )
         category = columns[1].selectbox(
             "Custom category",
             tuple(category for category in PART_CATEGORIES if category != "vector"),
             key="design_plasmid_custom_category_v2143",
         )
         orientation = columns[2].selectbox(
-            "Custom orientation", ("forward", "reverse"), key="design_plasmid_custom_orientation_v2143"
+            "Custom orientation",
+            ("forward", "reverse"),
+            key="design_plasmid_custom_orientation_v2143",
         )
-        sequence = st.text_area("Custom DNA sequence", height=120, key="design_plasmid_custom_sequence_v2143")
+        sequence = st.text_area(
+            "Custom DNA sequence", height=120, key="design_plasmid_custom_sequence_v2143"
+        )
         source = st.text_input(
             "Custom source/reference or 'user-designed'", key="design_plasmid_custom_source_v2143"
         )
@@ -521,7 +544,9 @@ def _manual_components(host: str) -> tuple[list, bool]:
 def render_design_plasmid_tool() -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
     title.subheader("Design Plasmid")
-    reset.button("Reset tool", width="stretch", key="design_plasmid_reset_v2143", on_click=_reset_tool)
+    reset.button(
+        "Reset tool", width="stretch", key="design_plasmid_reset_v2143", on_click=_reset_tool
+    )
     st.write(
         "Create a host- and purpose-aware draft in Guided default mode, or explicitly order every "
         "component in Manual mode. CloneOne never chooses a biological part with AI."
@@ -541,7 +566,13 @@ def render_design_plasmid_tool() -> None:
         st.markdown("### 1. Purpose, hosts and topology")
         purpose = st.selectbox(
             "Design purpose",
-            ("Protein expression", "DNA propagation", "Reporter expression", "Genome editing/delivery", "Custom research construct"),
+            (
+                "Protein expression",
+                "DNA propagation",
+                "Reporter expression",
+                "Genome editing/delivery",
+                "Custom research construct",
+            ),
             key="design_plasmid_purpose_v2160",
         )
         columns = st.columns(3)
@@ -552,10 +583,17 @@ def render_design_plasmid_tool() -> None:
             "Expression/final host", HOST_CATEGORIES, key="design_plasmid_expression_host_v2160"
         )
         topology_label = columns[2].selectbox(
-            "Final topology", ("Circular plasmid", "Linear DNA construct"), key="design_plasmid_topology_v2160"
+            "Final topology",
+            ("Circular plasmid", "Linear DNA construct"),
+            key="design_plasmid_topology_v2160",
         )
         vector_options = compatible_vector_types(expression_host)
-        preferred_type = "Expression plasmid" if purpose in {"Protein expression", "Reporter expression"} and "Expression plasmid" in vector_options else vector_options[0]
+        preferred_type = (
+            "Expression plasmid"
+            if purpose in {"Protein expression", "Reporter expression"}
+            and "Expression plasmid" in vector_options
+            else vector_options[0]
+        )
         vector_type = st.selectbox(
             "Compatible vector type",
             vector_options,
@@ -573,27 +611,44 @@ def render_design_plasmid_tool() -> None:
     with st.container(border=True):
         st.markdown("### 2. Propagation backbone")
         source = st.radio(
-            "Backbone source", source_choices, horizontal=True, key="design_plasmid_backbone_source_v2143"
+            "Backbone source",
+            source_choices,
+            horizontal=True,
+            key="design_plasmid_backbone_source_v2143",
         )
         if source == "Bundled checksum-verified reference":
             selected_label = st.selectbox(
-                "Reference vector", tuple(reference_options), key="design_plasmid_reference_vector_v2143"
+                "Reference vector",
+                tuple(reference_options),
+                key="design_plasmid_reference_vector_v2143",
             )
             backbone = reference_vector_document(reference_options[selected_label])
-            st.success(f"Verified {backbone.name}: {backbone.length:,} bp · SHA-256 {backbone.source.sha256}")
+            st.success(
+                f"Verified {backbone.name}: {backbone.length:,} bp · SHA-256 {backbone.source.sha256}"
+            )
             st.caption(
                 f"Source: {backbone.source.metadata['source_url']} · retrieved {backbone.source.metadata['accessed_on']}"
             )
         else:
             backbone = render_shared_sequence_input(
-                key_prefix="design_plasmid_backbone_v2143", accepted_molecule="DNA", default_category="plasmid"
+                key_prefix="design_plasmid_backbone_v2143",
+                accepted_molecule="DNA",
+                default_category="plasmid",
             )
-    if not isinstance(backbone, SequenceDocument) or not backbone.is_valid or backbone.molecule_type is not MoleculeType.DNA:
+    if (
+        not isinstance(backbone, SequenceDocument)
+        or not backbone.is_valid
+        or backbone.molecule_type is not MoleculeType.DNA
+    ):
         return
 
     with st.container(border=True):
         st.markdown("### 3. Assembly specification and ordered components")
-        name = st.text_input("Plasmid/construct name", value=f"{backbone.name}_design", key="design_plasmid_name_v2143")
+        name = st.text_input(
+            "Plasmid/construct name",
+            value=f"{backbone.name}_design",
+            key="design_plasmid_name_v2143",
+        )
         insertion_position = st.number_input(
             "Insertion boundary (0-based; 0 is before the first base)",
             min_value=0,
@@ -615,16 +670,26 @@ def render_design_plasmid_tool() -> None:
         }
         if assembly_method == "Gibson Assembly":
             context["overlap_length"] = st.number_input(
-                "Planned homology overlap length (bp)", 15, 80, 25, key="design_plasmid_gibson_overlap_v2160"
+                "Planned homology overlap length (bp)",
+                15,
+                80,
+                25,
+                key="design_plasmid_gibson_overlap_v2160",
             )
-            st.caption("Homology overlaps are DNA assembly junctions; they are not protein linkers.")
+            st.caption(
+                "Homology overlaps are DNA assembly junctions; they are not protein linkers."
+            )
         elif assembly_method == "Golden Gate":
             context["type_iis_enzyme"] = st.selectbox(
                 "Type IIS enzyme", tuple(TYPE_IIS), key="design_plasmid_type_iis_v2160"
             )
-            st.caption("Fusion overhangs must be unique, directional and checked against every part; internal Type IIS sites require domestication or another plan.")
+            st.caption(
+                "Fusion overhangs must be unique, directional and checked against every part; internal Type IIS sites require domestication or another plan."
+            )
         elif assembly_method == "Restriction / MCS":
-            st.caption("Recognition sites must be unique where required and absent from protected internal sequences.")
+            st.caption(
+                "Recognition sites must be unique where required and absent from protected internal sequences."
+            )
 
         if mode == "Guided default":
             components, valid, guided_context = _guided_components(
@@ -641,16 +706,18 @@ def render_design_plasmid_tool() -> None:
             disabled=not components or not valid,
         ):
             try:
-                design = assemble_plasmid(
-                    backbone,
-                    design_name=name,
-                    host=expression_host,
-                    vector_type=vector_type,
-                    insertion_position=int(insertion_position),
-                    components=components,
-                    topology="circular" if topology_label == "Circular plasmid" else "linear",
-                    design_context=context,
-                )
+                total_bases = backbone.length + sum(len(item.sequence) for item in components)
+                with guarded_operation("plasmid_design", total_bases):
+                    design = assemble_plasmid(
+                        backbone,
+                        design_name=name,
+                        host=expression_host,
+                        vector_type=vector_type,
+                        insertion_position=int(insertion_position),
+                        components=components,
+                        topology="circular" if topology_label == "Circular plasmid" else "linear",
+                        design_context=context,
+                    )
                 st.session_state[RESULT_KEY] = design
                 st.session_state[RESULT_INPUT_KEY] = backbone.record_id
             except Exception as exc:  # noqa: BLE001 - rendered scientific validation.

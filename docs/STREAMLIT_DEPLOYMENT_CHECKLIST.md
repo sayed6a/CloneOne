@@ -2,7 +2,7 @@
 
 This repository checklist incorporates the recommendations captured from
 `CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-2.16.1 public-beta requirements.
+2.16.2 public-beta requirements.
 
 ## 1. Must be completed before making the app public
 
@@ -30,7 +30,7 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.16.1.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.16.2.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -38,6 +38,7 @@ Do not publish while any item above is unresolved.
 - [ ] No virtual environment, cache, build product, generated report, uploaded
       data or local project directory is committed.
 - [ ] CI and local tests pass from a clean checkout.
+- [ ] CodeQL, dependency audit and static security checks pass.
 - [ ] `cloneone --doctor` reports `READY TO RUN`.
 
 ## 3. Public-data safeguards
@@ -57,17 +58,19 @@ Do not publish while any item above is unresolved.
 - [ ] Returning to the showcase clears user-derived state.
 - [ ] A disconnected session expires after 60 seconds.
 - [ ] User sequence contents are absent from logs and shared caches.
+- [ ] Workload/concurrency gates reject oversized or excess parallel calculations.
 - [ ] Privacy/Terms clearly prohibit identifiable human, patient, clinical,
       confidential and proprietary input data.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 2.16.1 commit to the intended GitHub deployment branch.
+- [ ] Push the reviewed 2.16.2 commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
 - [ ] The public app has no authentication secrets. If comments are enabled,
-      set only `CLONEONE_COMMENTS_URL` and `CLONEONE_COMMENTS_ANON_KEY` there.
+      set only `CLONEONE_COMMENTS_ENABLED=true`, `CLONEONE_COMMENTS_URL` and
+      `CLONEONE_COMMENTS_ANON_KEY` there.
       Deploy `admin_app.py` separately and keep its MFA and service-role secrets
       exclusively in that private deployment.
 - [ ] Choose the final `*.streamlit.app` subdomain.
@@ -171,3 +174,4 @@ Do not publish while any item above is unresolved.
 - [ ] Review Privacy/Terms before adding analytics, accounts, persistence,
       external AI execution or any commercial feature.
 - [ ] Maintain a rollback tag/commit and test rollback before announcing launch.
+- [ ] Run one clean-tag recovery drill using `docs/INCIDENT_RESPONSE.md`.
