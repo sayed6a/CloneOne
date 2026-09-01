@@ -15,6 +15,7 @@ from cloneone.ui.design_plasmid import render_design_plasmid_tool
 from cloneone.ui.design_primers import render_design_primers_tool
 from cloneone.ui.orf_finder import render_orf_finder_tool
 from cloneone.ui.plasmid_mapper import render_plasmid_mapper_tool
+from cloneone.ui.protein_analysis import render_protein_analysis_tool
 from cloneone.ui.restriction_mapper import render_restriction_mapper_tool
 from cloneone.ui.scientific_guides import (
     render_cloning_strategy_guide,
@@ -24,7 +25,10 @@ from cloneone.ui.scientific_guides import (
 from cloneone.ui.translate import render_translate_tool
 
 BASIC_TOOL_GROUPS = (
-    ("Sequence Analysis", ("ORF Finder", "Translate", "Complement and Reverse")),
+    (
+        "Sequence Analysis",
+        ("ORF Finder", "Translate", "Protein Analysis", "Complement and Reverse"),
+    ),
     ("Primers and Mapping", ("Design Primers", "Find Restriction Sites & Map", "Plasmid Mapper")),
     (
         "Molecular Design",
@@ -38,6 +42,7 @@ IMPLEMENTED_TOOLS = frozenset(
     {
         "ORF Finder",
         "Translate",
+        "Protein Analysis",
         "Complement and Reverse",
         "Design Primers",
         "Find Restriction Sites & Map",
@@ -54,6 +59,7 @@ IMPLEMENTED_TOOLS = frozenset(
 TOOL_STAGE = {
     "ORF Finder": "Stage 4",
     "Translate": "Stage 4",
+    "Protein Analysis": "Stage 10",
     "Complement and Reverse": "Stage 3",
     "Design Primers": "Stage 6",
     "Find Restriction Sites & Map": "Stage 5",
@@ -65,6 +71,7 @@ TOOL_STAGE = {
 TOOL_DESCRIPTIONS = {
     "ORF Finder": "Six-frame open-reading-frame discovery and evidence-based candidate ranking.",
     "Translate": "Frame-aware DNA/RNA translation with codon-aligned inspection.",
+    "Protein Analysis": "Standalone pI, molecular-weight and physicochemical protein analysis.",
     "Complement and Reverse": "Complement, reverse and reverse-complement sequence operations.",
     "Design Primers": "Detection, cloning, qPCR, TaqMan and sequencing primer workflows.",
     "Find Restriction Sites & Map": "Restriction-site discovery, mapping, filtering and general digestion analysis.",
@@ -167,6 +174,9 @@ def render_basic_tools_workspace() -> None:
         return
     if active == "Translate":
         render_translate_tool()
+        return
+    if active == "Protein Analysis":
+        render_protein_analysis_tool()
         return
     if active == "Design Primers":
         render_design_primers_tool()

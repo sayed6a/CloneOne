@@ -2,7 +2,7 @@
 
 This repository checklist incorporates the recommendations captured from
 `CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-2.17.1 public-beta requirements.
+2.18.0 public-beta and direct-route requirements.
 
 ## 1. Must be completed before making the app public
 
@@ -36,7 +36,7 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.17.1.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.18.0.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -71,12 +71,12 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 2.17.1 commit to the intended GitHub deployment branch.
+- [ ] Push the reviewed 2.18.0 commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
 - [ ] Set `CLONEONE_DEPLOYMENT_ROLE=public`,
-      `CLONEONE_EXPECTED_VERSION=2.17.1`, the deployed Git SHA and final public URL.
+      `CLONEONE_EXPECTED_VERSION=2.18.0`, the deployed Git SHA and final public URL.
 - [ ] The public app has no authentication secrets. If comments are enabled,
       set only `CLONEONE_COMMENTS_ENABLED=true`, `CLONEONE_COMMENTS_URL` and
       `CLONEONE_COMMENTS_ANON_KEY` there.
@@ -90,6 +90,16 @@ Do not publish while any item above is unresolved.
 - [ ] Confirm Resources displays the tutorial but no CloneOne application
       download or installation section.
 - [ ] Confirm Basic Tools and Cloning Tools open without login.
+- [ ] Confirm every route in `docs/WEB_DISCOVERABILITY.md` opens its intended
+      tool in a fresh browser session without requiring Home navigation.
+- [ ] Confirm `/protein-analysis` uses the same calculation service as Translate.
+- [ ] Confirm `/codon-optimization` uses the same GOI Optimization workflow and
+      output as the Cloning Tools entry.
+- [ ] Keep iframe embedding, `xsrfCookieSameSite` relaxation and custom
+      `corsAllowedOrigins` disabled for the first direct-route release.
+- [ ] Generate `cloneone --web-manifest` using the final HTTPS site and app bases.
+- [ ] Publish and validate the cloneone.de canonical pages, root `robots.txt`,
+      `sitemap.xml`, Open Graph metadata and SoftwareApplication structured data.
 - [ ] Set the GitHub repository variable `CLONEONE_PUBLIC_APP_URL`, manually run
       `deployment-health`, then confirm the scheduled run succeeds.
 - [ ] Enable GitHub Actions failure notifications for the responsible operator.

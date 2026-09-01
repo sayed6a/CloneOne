@@ -32,6 +32,7 @@ _HEAVY_OPERATION_SLOTS = threading.BoundedSemaphore(1)
 _OPERATION_LIMITS_BP = {
     "orf_analysis": 25_000_000,
     "translation": 25_000_000,
+    "protein_analysis": 1_000_000,
     "primer_design": 30_000_000,
     "crispr_discovery": 25_000_000,
     "crispr_off_targets": 30_000_000,

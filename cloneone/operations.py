@@ -84,6 +84,7 @@ _KNOWN_OPERATIONS = frozenset(
         "orf_analysis",
         "patch",
         "plasmid_design",
+        "protein_analysis",
         "post",
         "primer_design",
         "public_comment_submission",

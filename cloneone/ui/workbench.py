@@ -16,6 +16,7 @@ from cloneone.ai.registry import labels as ai_option_labels
 from cloneone.ai.requests import DATA_LEVELS
 from cloneone.deployment import clear_all_session_data, clear_keys as clear_session_keys
 from cloneone.legal import ADMIN_EMAIL, CONTACT_EMAIL, PRIVACY_EMAIL, SUPPORT_EMAIL
+from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
 from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
 from cloneone.ui.upload_controls import limited_file_uploader
 
@@ -75,6 +76,7 @@ from final_review_tools import (
 )
 
 EMBEDDED_SHELL = bool(globals().get("CLONEONE_EMBEDDED_SHELL", False))
+DIRECT_TOOL_ROUTE = bool(globals().get("CLONEONE_DIRECT_TOOL_ROUTE", False))
 if not EMBEDDED_SHELL:
     st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout="wide")
     st.markdown(
@@ -642,26 +644,27 @@ def _save_to_cloneone_panel(sequence,suggested_filename,category,key_prefix,head
         return
     st.caption("Project saving is disabled in the public beta. Use the download controls to keep this result.")
 
-with st.sidebar:
-    st.markdown(f"**CloneOne {__version__}**")
-    st.caption("Tools workspace · Cloning Tools")
-    st.caption("Public research beta · no login · memory-only session")
-    if EMBEDDED_SHELL:
+if not DIRECT_TOOL_ROUTE:
+    with st.sidebar:
+        st.markdown(f"**CloneOne {__version__}**")
+        st.caption("Tools workspace · Cloning Tools")
+        st.caption("Public research beta · no login · memory-only session")
+        if EMBEDDED_SHELL:
+            st.button(
+                "Back to Tools",
+                icon=":material/arrow_back:",
+                width="stretch",
+                key="cloning_tools_back_v2137",
+                on_click=_return_to_tools,
+            )
         st.button(
-            "Back to Tools",
-            icon=":material/arrow_back:",
+            "Clear all session data",
+            icon=":material/delete_sweep:",
             width="stretch",
-            key="cloning_tools_back_v2137",
-            on_click=_return_to_tools,
+            key="cloning_tools_clear_session_v2140",
+            on_click=_reset_all_analysis,
         )
-    st.button(
-        "Clear all session data",
-        icon=":material/delete_sweep:",
-        width="stretch",
-        key="cloning_tools_clear_session_v2140",
-        on_click=_reset_all_analysis,
-    )
-    st.divider()
+        st.divider()
 
 if st.session_state.get("workflow_tabs") not in WORKFLOW_TABS:
     st.session_state["workflow_tabs"]=TAB_EXPRESSION
@@ -1171,50 +1174,34 @@ if active_workflow_tab==TAB_EXPRESSION:
             _workflow_error("Remove the target stop codon before adding a C-terminal tag/component.", "Reset GOI Optimization Tool")
         else:
             try:
-                n_components=[]
-                c_components=[]
+                n_component_specs=[]
+                c_component_specs=[]
                 for name in n_selected:
                     aa,dna=component_custom.get(name,("",""))
-                    n_components.append(resolve_component(name,"N",preferred_map,aa,dna))
+                    n_component_specs.append({"name":name,"protein_seq":aa,"dna_seq":dna})
                 for name in c_selected:
                     aa,dna=component_custom.get(name,("",""))
-                    c_components.append(resolve_component(name,"C",preferred_map,aa,dna))
+                    c_component_specs.append({"name":name,"protein_seq":aa,"dna_seq":dna})
 
-                design=design_expression_construct(
-                    expr_input,donor_group,expression_host,preferred_map,
+                expression_result=run_expression_design(ExpressionDesignRequest(
+                    target_cds=expr_input,
+                    donor_group=donor_group,
+                    expression_host=expression_host,
+                    host_profile=host_pref_name,
                     five_prime_enabled=five_prime_enabled,
-                    rare_codon_mode=rare_mode,
-                    n_components=n_components,
-                    c_components=c_components,
+                    codon_strategy=rare_mode,
+                    n_components=n_component_specs,
+                    c_components=c_component_specs,
                     start_codon_action="Use ATG" if start_choice=="ATG as start" else "Keep original",
                     native_stop_action="Remove native stop" if remove_terminal_stop else "Keep native stop",
                     final_stop_codon=final_stop,
-                )
-
-                pre=design.preoptimization_cds
-                if rare_mode=="No codon changes":
-                    opt=optimize_cds(pre,host_pref_name,target_gc_low=int(gc_lo),target_gc_high=int(gc_hi),avoid_sites=[],strength="Conservative")
-                    opt.optimized=pre
-                    opt.changed_codons=0
-                    opt.optimized_gc=opt.original_gc
-                    opt.optimized_preferred_fraction=opt.original_preferred_fraction
-                    opt.protein_unchanged=True
-                    opt.changes=[]
-                elif rare_mode=="Replace disfavored codons only":
-                    opt=optimize_disfavored_cds(
-                        pre,host_pref_name,target_gc_low=int(gc_lo),target_gc_high=int(gc_hi),
-                        avoid_sites=avoid_sites,five_prime_codons=20 if design.five_prime_enabled else 0
-                    )
-                else:
-                    strength="Balanced" if rare_mode=="Balanced optimization" else "Aggressive"
-                    opt=optimize_cds(
-                        pre,host_pref_name,target_gc_low=int(gc_lo),target_gc_high=int(gc_hi),
-                        avoid_sites=avoid_sites,strength=strength
-                    )
-
-                assess=expression_assessment(opt.protein,host_pref_name)
-                tag_name="His6" if ("His6" in n_selected or "His6" in c_selected) else "None"
-                buffers=buffer_guidance(assess["properties"],assess["tm_regions"],tag=tag_name)
+                    target_gc=(int(gc_lo),int(gc_hi)),
+                    avoid_sites=list(avoid_sites),
+                ))
+                design=expression_result.design
+                opt=expression_result.optimization
+                assess=expression_result.assessment
+                buffers=expression_result.buffer_guidance
 
                 st.session_state["expr_design_v22"]=design
                 st.session_state["expr_opt_v22"]=opt

@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.18.0
+
+- Added ten stable, top-level direct Streamlit routes for the eight established
+  Basic Tools, GOI Optimization and standalone Protein Analysis.
+- Added one validated public-tool registry for route slugs, browser titles,
+  descriptions, search phrases, related tools, references and allowlisted lazy
+  handlers.
+- Added a standalone Protein Analysis interface that uses the same validated
+  physicochemical-property service as Translate.
+- Routed GOI Optimization through the existing shared expression service while
+  retaining the established cloning-workflow UI, session keys and exports.
+- Added related-tool and Back to Home page links without adding a second visible
+  automatic navigation menu.
+- Added centralized cloneone.de/application base URLs, canonical-page manifest
+  generation and truthful SoftwareApplication JSON-LD data for the separate
+  server-rendered website.
+- Added disabled-by-default, content-free direct-route analytics containing only
+  the allowlisted event, tool ID and application version.
+- Documented the cloneone.de canonical-page, sitemap, robots, structured-data and
+  deployment workflow. Cross-origin iframe and CORS/XSRF relaxation remain off.
+- Preserved the public, free, advertising-free, no-login, memory/session-only
+  model and all 2.17.0/2.17.1 operations, admin and contact-email safeguards.
+
 ## 2.17.1
 
 - Added the confirmed `cloneone.de` mailbox and forwarding-alias contacts to the

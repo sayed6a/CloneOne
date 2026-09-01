@@ -33,7 +33,11 @@ def _load_documents(documents: list[SequenceDocument], source_label: str) -> Non
     set_shared_input(documents, source_label=source_label)
 
 
-def _render_source_controls(key_prefix: str, default_category: str) -> None:
+def _render_source_controls(
+    key_prefix: str,
+    default_category: str,
+    accepted_molecule: str,
+) -> None:
     category_labels = tuple(INPUT_CATEGORIES)
     requested_role = str(default_category or "insert").strip().lower()
     default_index = next(
@@ -61,10 +65,16 @@ def _render_source_controls(key_prefix: str, default_category: str) -> None:
             value="pasted_sequence",
             key=f"{key_prefix}_paste_name",
         )
+        molecule_label = str(accepted_molecule or "DNA").upper()
+        placeholder = (
+            ">protein_name\nMKWVTFISLLFLFSSAYSR"
+            if molecule_label == "PROTEIN"
+            else ">sequence_name\nATGCRYSWKMBDHVN"
+        )
         pasted = st.text_area(
-            "Paste DNA sequence or FASTA",
+            f"Paste {molecule_label} sequence or FASTA",
             height=160,
-            placeholder=">sequence_name\nATGCRYSWKMBDHVN",
+            placeholder=placeholder,
             key=f"{key_prefix}_paste_text",
             help="Whitespace and line numbering are ignored. Unsupported symbols are reported.",
         )
@@ -132,7 +142,7 @@ def render_shared_sequence_input(
     """Render the shared input surface and return the explicitly selected record."""
     with st.container(border=True):
         st.markdown("### 1. Sequence input")
-        _render_source_controls(key_prefix, default_category)
+        _render_source_controls(key_prefix, default_category, accepted_molecule)
 
         documents = st.session_state.get(INPUT_DOCS_KEY, [])
         if not documents:
@@ -166,6 +176,6 @@ def render_shared_sequence_input(
         if document.ambiguous_symbols:
             st.caption("Ambiguous symbols: " + ", ".join(document.ambiguous_symbols))
         _render_findings(document)
-        if document.molecule_type.value != accepted_molecule:
+        if document.molecule_type.value.casefold() != str(accepted_molecule).casefold():
             st.error(f"This tool accepts {accepted_molecule} input; detected {document.molecule_type.value}.")
         return document

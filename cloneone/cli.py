@@ -15,6 +15,7 @@ from cloneone.operations import (
 )
 from cloneone.platform.capabilities import capability_report
 from cloneone.preflight import ensure_cloneone_ready, environment_report, format_environment_report
+from cloneone.web_metadata import public_web_manifest
 
 
 def workbench_path() -> Path:
@@ -72,6 +73,11 @@ def _parser() -> argparse.ArgumentParser:
         help="print privacy-safe aggregate counts from a downloaded CloneOne log",
     )
     parser.add_argument(
+        "--web-manifest",
+        action="store_true",
+        help="print the public direct-tool and canonical-page manifest as JSON, then exit",
+    )
+    parser.add_argument(
         "--no-browser",
         action="store_true",
         help="launch Streamlit in headless mode without opening a browser",
@@ -104,6 +110,9 @@ def main(argv: list[str] | None = None) -> None:
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
         print(json.dumps(summary, indent=2, sort_keys=True))
+        return
+    if args.web_manifest:
+        print(json.dumps(public_web_manifest(), indent=2, sort_keys=True))
         return
 
     ensure_cloneone_ready()

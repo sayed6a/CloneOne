@@ -42,7 +42,7 @@ grant insert (display_name, body)
 
 -- Emergency global guards protect the free database from bursts and an
 -- unbounded moderation queue. They complement the browser-session limiter;
--- production-scale distributed abuse control belongs at the edge in 2.17.1.
+-- production-scale distributed abuse control belongs at the deployment edge.
 create or replace function public.cloneone_guard_comment_insert()
 returns trigger
 language plpgsql

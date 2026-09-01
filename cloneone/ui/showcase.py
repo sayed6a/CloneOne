@@ -454,6 +454,7 @@ def _render_tools() -> None:
         basic_tools = (
             "ORF Finder",
             "Translate",
+            "Protein Analysis",
             "Complement and Reverse",
             "Design Primers",
             "Find Restriction Sites & Map",

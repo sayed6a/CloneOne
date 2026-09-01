@@ -57,7 +57,7 @@ backup that has never been restored is not considered verified.
 
 ## Remaining infrastructure boundary
 
-CloneOne 2.17.1 includes health checks, release evidence, deployment checks and
+CloneOne 2.18.0 includes health checks, release evidence, deployment checks and
 privacy-safe aggregate log summaries. It still does not provide a managed SOC,
 DDoS guarantee, multi-region failover or a fixed availability target. A WAF on
 cloneone.de does not cover direct streamlit.app traffic. Production-scale claims

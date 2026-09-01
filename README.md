@@ -1,4 +1,4 @@
-# CloneOne 2.17.1
+# CloneOne 2.18.0
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -9,7 +9,7 @@ is unavailable.
 ## Public beta behavior
 
 - No login, user account, payment, subscription, billing or advertising.
-- ORF Finder, Translate, Complement and Reverse, Design Primers, Find
+- ORF Finder, Translate, standalone Protein Analysis, Complement and Reverse, Design Primers, Find
   Restriction Sites & Map, Plasmid Mapper, Design Plasmid, Vectors & Biological Parts Database,
   CRISPR-Cas Guide RNA and PAM Site Finder, and the established Cloning Tools
   open directly.
@@ -29,6 +29,8 @@ is unavailable.
   without a bound.
 - One anonymous session-start event and allowlisted tool outcome/size/duration
   buckets support operational monitoring without storing IP addresses or inputs.
+- Optional direct-route view events are disabled by default. When explicitly
+  enabled they contain only the route's allowlisted tool ID and application version.
 
 Upload limits are enforced before parsing:
 
@@ -48,6 +50,9 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
   NCBI genetic codes, strand-aware coordinates and evidence-labelled context.
 - Frame-aware Translate with ambiguous-codon handling and method-labelled
   protein properties.
+- Standalone Protein Analysis using the same validated service for molecular
+  weight, theoretical pI, composition, extinction coefficients, half-life
+  context, instability, aliphatic index and GRAVY.
 - Deterministic IUPAC complement, reverse and reverse-complement operations.
 - Primer3-backed detection, cloning, qPCR, optional **TaqMan strategy only**,
   Sanger and platform-aware long-read primer workflows with explicit coordinates,
@@ -122,6 +127,7 @@ streamlit run app.py
 cloneone --version
 cloneone --doctor
 cloneone --deployment-check
+cloneone --web-manifest
 cloneone --summarize-security-log downloaded-streamlit-log.txt
 python -m pytest -q
 ```
@@ -138,6 +144,14 @@ python -m pytest -q
    [`docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md`](docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md).
 7. Keep `cloneone.de` as the public landing/legal domain and link its launch
    button to the final `*.streamlit.app` URL.
+8. Publish the ten canonical `/tools/<slug>` pages, root sitemap and robots file
+   described in [`docs/WEB_DISCOVERABILITY.md`](docs/WEB_DISCOVERABILITY.md).
+
+CloneOne registers direct Streamlit routes including `/orf-finder`,
+`/dna-translation`, `/protein-analysis`, `/primer-design` and
+`/codon-optimization`. The cloneone.de website owns the canonical nested paths,
+SEO metadata, structured data, `robots.txt` and `sitemap.xml`. The initial
+release links to Streamlit directly and does not use cross-origin iframe embedding.
 
 Dependencies are declared in `pyproject.toml`; `requirements.txt` is retained
 for Community Cloud compatibility. Streamlit is pinned to the verified release.
@@ -160,6 +174,9 @@ CLONEONE_DOWNLOAD_LINUX_URL
 CLONEONE_SOURCE_URL
 CLONEONE_SUPPORT_URL
 CLONEONE_SUPPORT_EMAIL
+CLONEONE_PUBLIC_SITE_BASE_URL
+CLONEONE_PUBLIC_APP_BASE_URL
+CLONEONE_PUBLIC_ANALYTICS_ENABLED
 ```
 
 Only HTTP and HTTPS download links are enabled. The built-in support email is
@@ -194,7 +211,8 @@ published mailbox constant does not automatically grant administrator access.
 
 Runtime and incident guidance is in `SECURITY.md`,
 `docs/DEPLOYMENT_ARCHITECTURE.md`, `docs/OPERATIONS_RUNBOOK.md` and
-`docs/INCIDENT_RESPONSE.md`. The application
+`docs/INCIDENT_RESPONSE.md`. Web routing and canonical publication guidance is
+in `docs/WEB_DISCOVERABILITY.md`. The application
 records content-free event/outcome/size/duration buckets, never sequence content,
 filenames, names, emails, comments or IP addresses in its own security events.
 
