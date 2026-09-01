@@ -45,7 +45,7 @@ def _feature_color(f):
 
 
 def plasmid_svg(length,insert_start=None,insert_end=None,features=None,size=520,title="Construct"):
-    """Read-only SnapGene-inspired circular feature map with directional feature arrows."""
+    """Independently designed circular feature map with directional feature arrows."""
     if length<=0:return "<div>No sequence</div>"
     cx=cy=size/2;r=size*.31
     svg=[f'<svg viewBox="0 0 {size} {size}" width="100%" role="img" aria-label="Construct feature map">']
@@ -94,7 +94,7 @@ def plasmid_svg(length,insert_start=None,insert_end=None,features=None,size=520,
 
 
 def linear_map_svg(length,insert_start=None,insert_end=None,variant_positions=None,width=1000,height=190,features=None,viewport_start=None,viewport_end=None):
-    """NCBI-inspired whole-construct linear overview with collision-aware labels.
+    """Independently designed whole-construct linear overview with collision-aware labels.
 
     Feature arrows stay close to the backbone, while labels are distributed over
     multiple lanes with short leader lines. This prevents dense plasmid maps from
@@ -154,7 +154,7 @@ def linear_map_svg(length,insert_start=None,insert_end=None,variant_positions=No
     for pos in variant_positions or []:
         x=x0+(pos-1)*scale;svg.append(f'<circle cx="{x}" cy="{y}" r="4" fill="{COLORS["variant"]}"/>')
     for frac in (0,.25,.5,.75,1):
-        x=x0+(x1-x0)*frac;bp=1 if frac==0 else int(round(length*frac))
+        x=x0+(x1-x0)*frac;bp=1 if frac==0 else round(length*frac)
         svg.append(f'<line x1="{x:.1f}" y1="{y-5}" x2="{x:.1f}" y2="{y+5}" stroke="#606872" stroke-width="1"/>')
         svg.append(f'<text x="{x:.1f}" y="187" text-anchor="middle" font-size="9" font-family="Arial" fill="#606872">{bp:,}</text>')
     svg.append('</svg>')

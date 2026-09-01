@@ -1,4 +1,4 @@
-# CloneOne 2.18.0 deployment architecture
+# CloneOne 2.18.1 deployment architecture
 
 ## Recommended public-beta arrangement
 
@@ -76,7 +76,7 @@ subject to the provider's own processing and access controls.
 Set these non-secret values in each deployment:
 
 - **CLONEONE_DEPLOYMENT_ROLE**: public or admin
-- **CLONEONE_EXPECTED_VERSION**: 2.18.0
+- **CLONEONE_EXPECTED_VERSION**: 2.18.1
 - **CLONEONE_DEPLOYMENT_SHA**: deployed Git commit SHA
 - **CLONEONE_PUBLIC_APP_URL**: final Streamlit HTTPS URL
 - **CLONEONE_PUBLIC_SITE_BASE_URL**: canonical HTTPS website base
@@ -84,7 +84,7 @@ Set these non-secret values in each deployment:
 
 The website/application route split and the ten canonical tool paths are defined
 in `docs/WEB_DISCOVERABILITY.md`. Do not enable cross-origin iframe settings in
-the first 2.18.0 deployment.
+the first 2.18.1 deployment.
 
 Run:
 

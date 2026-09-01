@@ -2,11 +2,11 @@
 
 This repository checklist incorporates the recommendations captured from
 `CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-2.18.0 public-beta and direct-route requirements.
+2.18.1 public-beta, intellectual-property and direct-route requirements.
 
 ## 1. Must be completed before making the app public
 
-- [ ] Confirm the legally serviceable operator address for Hira Ahmad.
+- [ ] Confirm the legally serviceable operator address for Hizbullah Khan.
 - [ ] Confirm whether the home/apartment address may be used under the tenancy,
       local residence rules and applicable German legal requirements.
 - [ ] Confirm the primary `admin@cloneone.de` mailbox uses strong authentication,
@@ -17,17 +17,18 @@ This repository checklist incorporates the recommendations captured from
 - [ ] Confirm replies use an appropriate published address and that spam/quarantine
       handling will not silently hide legal, privacy or security messages.
 - [ ] Obtain final Privacy, Terms, Impressum and scientific-disclaimer approval.
-- [ ] Obtain independent qualified curator approval for catalog record identity,
-      coordinates, host compatibility, limitations and redistribution status.
 - [ ] Obtain independent qualified scientific review of every enabled CRISPR
       effector rule, PAM orientation, guide length, seed definition, cleavage
       boundary, limitation and source citation in catalog `2026.08.29-r1`.
 - [ ] Obtain independent qualified scientific review of all Stage 9 guide
       articles, factual fields, limitations, tool hand-offs and source links in
       guide catalog `2026.08.29-r1`.
-- [ ] Decide and document the source/software licence before public source or
-      binary distribution. A private GitHub deployment does not by itself add a
-      licence.
+- [ ] Confirm `LICENSE`, `COPYRIGHT.md`, `THIRD_PARTY_NOTICES.md`,
+      `TRADEMARKS.md` and `ASSET_PROVENANCE.md` have qualified legal approval.
+- [ ] Confirm the deployment repository remains private and no source or binary
+      package is published. Obtain qualified GPL review before any distribution.
+- [ ] Confirm Sayed Abdullah's ownership position and the written operational
+      authorization for Hizbullah Khan, including any employment or institutional rights.
 - [ ] Replace `STREAMLIT_HOST` in `cloneone/legal.py` if the final subdomain is
       not `cloneone.streamlit.app`.
 
@@ -36,13 +37,15 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.18.0.
+- [ ] `cloneone.__version__` and `pyproject.toml` both report 2.18.1.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
       credentials are committed.
 - [ ] No virtual environment, cache, build product, generated report, uploaded
       data or local project directory is committed.
+- [ ] No `parts_catalog.py`, `reference_vectors.py`,
+      `biological_parts_database.py`, example FASTA or bundled biological sequence record is shipped.
 - [ ] CI and local tests pass from a clean checkout.
 - [ ] CodeQL, dependency audit and static security checks pass.
 - [ ] `cloneone --doctor` reports `READY TO RUN`.
@@ -71,12 +74,12 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 2.18.0 commit to the intended GitHub deployment branch.
+- [ ] Push the reviewed 2.18.1 commit to the intended private GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
 - [ ] Set `CLONEONE_DEPLOYMENT_ROLE=public`,
-      `CLONEONE_EXPECTED_VERSION=2.18.0`, the deployed Git SHA and final public URL.
+      `CLONEONE_EXPECTED_VERSION=2.18.1`, the deployed Git SHA and final public URL.
 - [ ] The public app has no authentication secrets. If comments are enabled,
       set only `CLONEONE_COMMENTS_ENABLED=true`, `CLONEONE_COMMENTS_URL` and
       `CLONEONE_COMMENTS_ANON_KEY` there.
@@ -103,8 +106,8 @@ Do not publish while any item above is unresolved.
 - [ ] Set the GitHub repository variable `CLONEONE_PUBLIC_APP_URL`, manually run
       `deployment-health`, then confirm the scheduled run succeeds.
 - [ ] Enable GitHub Actions failure notifications for the responsible operator.
-- [ ] Confirm the tag-triggered release-evidence workflow produces packages,
-      a source archive and SHA-256 checksums.
+- [ ] Confirm the tag-triggered release-verification workflow runs tests and
+      diagnostics but produces no public source or binary archive.
 
 ## 5. Functional deployment smoke test
 
@@ -128,13 +131,8 @@ Do not publish while any item above is unresolved.
       linear and circular fixtures and confirms fragment-length conservation.
 - [ ] Plasmid Mapper preserves compound/reverse/circular-origin features through
       an annotated GenBank round trip and exports SVG plus 300/600 dpi PNG.
-- [ ] Both bundled reference vectors reconstruct to their declared length and
-      SHA-256 values before Design Plasmid is considered operational.
-- [ ] Vectors & Biological Parts Database search/filter/detail views show release,
-      accession, evidence, limitations and redistribution state.
-- [ ] The database accepts no user sequence, exposes no record download and
-      distinguishes exact DNA, database annotation and protein-level matching.
-- [ ] Citation-only catalog records expose no sequence-copy or design hand-off.
+- [ ] Design Plasmid states that it contains no bundled backbones or biological
+      parts and accepts only user-supplied sequences.
 - [ ] Guided and Manual Design Plasmid modes expose purpose, propagation host,
       final host, topology and assembly-method-specific settings.
 - [ ] Design Plasmid assembles an exact synthetic fixture at the selected
@@ -145,6 +143,8 @@ Do not publish while any item above is unresolved.
       Design Plasmid hand-offs; rule-based findings are not labelled as AI.
 - [ ] Design Plasmid draft exports and all four hand-offs work without server-side
       saving; AI Review remains preview-only and performs no external call.
+- [ ] Audit JSON identifies the component source policy as `user-supplied-only`
+      and warns that rights, provenance and experimental suitability are not verified.
 - [ ] CRISPR Finder matches the expected guide, PAM orientation, strand,
       coordinates and cut boundary on independently reviewed forward/reverse
       SpCas9, SaCas9, AsCas12a and LbCas12a synthetic fixtures.

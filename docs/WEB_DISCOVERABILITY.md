@@ -1,6 +1,6 @@
 # CloneOne web discoverability and direct-tool deployment
 
-CloneOne 2.18.0 registers ten stable top-level Streamlit routes while retaining
+CloneOne 2.18.1 registers ten stable top-level Streamlit routes while retaining
 the existing Home and Tools interface. Every route resolves through
 `cloneone/data/public_tools.json` and invokes the same UI component and
 scientific service as the corresponding in-application tool.
@@ -67,7 +67,7 @@ after the canonical pages are public and validated.
 
 ## First-release security boundary
 
-The first 2.18.0 deployment uses ordinary links between cloneone.de and the
+The first 2.18.1 deployment uses ordinary links between cloneone.de and the
 Streamlit application. It does not embed the application in a cross-origin
 iframe and does not weaken XSRF cookies or broaden CORS origins. Cross-origin
 embedding can be considered only after upload, cookie, browser and security

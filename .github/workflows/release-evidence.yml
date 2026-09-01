@@ -1,4 +1,4 @@
-name: Release evidence
+name: Release verification
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  verify-and-package:
+  verify-private-deployment-source:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -33,16 +33,12 @@ jobs:
       - name: Run test evidence
         run: python -m pytest -q
 
-      - name: Create source archive
+      - name: Verify runtime metadata
         run: |
-          mkdir -p release-evidence
-          git archive --format=zip \
-            --output=release-evidence/CloneOne-source.zip \
-            "$GITHUB_SHA"
+          cloneone --version
+          cloneone --doctor
 
-      - name: Upload release evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: cloneone-release-evidence
-          path: release-evidence/
-          if-no-files-found: error
+      - name: Confirm no public package step is configured
+        run: |
+          test ! -e dist
+          test ! -e release-evidence

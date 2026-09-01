@@ -92,7 +92,7 @@ COURSE_TRACKS: tuple[CourseTrack, ...] = (
         ("Mixing transcript and genomic coordinates.", "Copying sequence without its accession version or feature annotations."),
         "Confirm molecule type, expected length, feature coordinates, genetic code and record version before downstream analysis.",
         "Do not upload identifiable human genetic, patient, confidential or controlled sequence data to the public application.",
-        ("ORF Finder", "Translate", "Vectors & Biological Parts Database"),
+        ("ORF Finder", "Translate"),
         (NCBI_SEQUENCE, NCBI_GENBANK, NCBI_BLAST),
     ),
     CourseTrack(
@@ -183,7 +183,7 @@ COURSE_TRACKS: tuple[CourseTrack, ...] = (
         ("Combining parts validated in incompatible hosts.", "Missing terminators, frame checks or duplicated restriction sites."),
         "Treat part annotations and compatibility notes as evidence with scope, not universal guarantees.",
         GENERAL_SAFETY,
-        ("Design Plasmid", "Vectors & Biological Parts Database", "Final Construct Validation"),
+        ("Design Plasmid", "Final Construct Validation"),
         (NCBI_GENBANK, ADDGENE_PROTOCOLS),
     ),
     CourseTrack(

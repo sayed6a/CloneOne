@@ -17,19 +17,50 @@ from cloneone.core.contracts import (
     EvidenceRecord,
     FindingSeverity,
     MoleculeType,
-    ReferenceRecord,
     ResultEnvelope,
     SequenceDocument,
     SourceProvenance,
 )
-from cloneone.services.parts_catalog import (
-    CATALOG_RELEASE,
-    HOST_CATEGORIES,
-    PartRecord,
-    get_part,
-)
-from cloneone.services.reference_vectors import reference_vector
 from restriction_tools import restriction_sites
+
+HOST_CATEGORIES = (
+    "Bacterium",
+    "Yeast",
+    "Other eukaryotic expression host",
+    "Mammalian cell line",
+    "Insect cell line",
+    "Plant",
+    "Phage-related system",
+    "Other supported host",
+)
+
+PART_CATEGORIES = (
+    "origin",
+    "marker",
+    "promoter",
+    "operator/regulation",
+    "RBS/Kozak",
+    "MCS/assembly",
+    "CDS",
+    "terminator",
+    "polyA",
+    "tag",
+    "purification tag",
+    "solubility fusion",
+    "protein linker",
+    "DNA spacer",
+    "signal peptide",
+    "linker",
+    "reporter",
+    "localization signal",
+    "recombination site",
+    "CRISPR component",
+    "regulatory RNA",
+    "copy-number control",
+    "packaging signal",
+    "viral-specific",
+    "user-defined",
+)
 
 VECTOR_TYPES_BY_HOST = {
     "Bacterium": ("Plasmid", "Expression plasmid", "Phagemid"),
@@ -141,32 +172,6 @@ def _normalise_dna(sequence: str) -> str:
     return value
 
 
-def component_from_part(part: str | PartRecord, *, orientation: str = "forward") -> DesignComponent:
-    record = get_part(part) if isinstance(part, str) else part
-    if not record.sequence_available:
-        raise ValueError(
-            f"{record.name} is citation-only. Retrieve and verify the source sequence or enter a "
-            "user-supplied sequence; CloneOne will not infer it."
-        )
-    if record.category == "vector":
-        raise ValueError("A complete vector record must be selected as the backbone, not inserted as a part.")
-    if orientation not in {"forward", "reverse"}:
-        raise ValueError("Component orientation must be forward or reverse.")
-    return DesignComponent(
-        component_id=record.part_id,
-        name=record.name,
-        category=record.category,
-        sequence=record.sequence,
-        orientation=orientation,
-        hosts=record.hosts,
-        source=f"{record.source_accession} {record.source_coordinates}",
-        source_url=record.source_url,
-        evidence_status=record.evidence_status,
-        limitations=record.limitations,
-        warnings=record.warnings,
-    )
-
-
 def custom_component(
     *,
     name: str,
@@ -196,43 +201,6 @@ def custom_component(
         evidence_status="user-supplied sequence; not curator verified",
         limitations="CloneOne has not independently verified the identity, function or rights status of this sequence.",
         warnings="Confirm sequence identity, provenance, permissions and experimental suitability before use.",
-    )
-
-
-def reference_vector_document(accession: str) -> SequenceDocument:
-    vector = reference_vector(accession)
-    features: list[dict[str, Any]] = []
-    if accession == "J01749.1":
-        features = [
-            _feature("tet", "marker", 85, 1276, 1, "NCBI J01749.1 annotation"),
-            _feature("ROP", "copy-number control", 1914, 2106, 1, "NCBI J01749.1 annotation"),
-            _feature("replication origin annotation", "origin", 2534, 2535, 1, "NCBI J01749.1 annotation"),
-            _feature("bla", "marker", 3292, 4153, -1, "NCBI J01749.1 annotation"),
-        ]
-    return SequenceDocument(
-        name=vector.name,
-        sequence=vector.sequence(),
-        molecule_type=MoleculeType.DNA,
-        topology="circular",
-        source=SourceProvenance(
-            method="bundled_reference_vector",
-            filename=f"{accession}.fasta",
-            format="FASTA",
-            parser="CloneOne checksum-verified reference loader",
-            parser_version=__version__,
-            sha256=vector.sha256,
-            size_bytes=vector.length,
-            metadata={
-                "accession": accession,
-                "source_url": vector.source_url,
-                "accessed_on": vector.accessed_on,
-                "redistribution_status": vector.redistribution_status,
-            },
-        ),
-        description=vector.description,
-        features=features,
-        annotations={"molecule_type": "DNA", "topology": "circular"},
-        dbxrefs=[f"NCBI:{accession}"],
     )
 
 
@@ -363,7 +331,7 @@ def _validate_design(
         issues.append(
             DesignIssue(
                 "incompatible-vector-type",
-                f"{vector_type} is not enabled for {host} in this catalog release.",
+                f"{vector_type} is not supported for {host} by the current validation rules.",
                 FindingSeverity.ERROR,
             )
         )
@@ -393,7 +361,7 @@ def _validate_design(
             issues.append(
                 DesignIssue(
                     "host-incompatibility",
-                    f"{component.name} is catalogued for {', '.join(component.hosts)}, not {host}.",
+                    f"{component.name} was declared for {', '.join(component.hosts)}, not {host}.",
                     FindingSeverity.ERROR,
                     component.component_id,
                 )
@@ -587,11 +555,11 @@ def assemble_plasmid(
             size_bytes=len(assembled_sequence),
             metadata={
                 "backbone_record_id": backbone.record_id,
-                "catalog_release": CATALOG_RELEASE,
                 "host": host,
                 "vector_type": vector_type,
                 "topology": topology,
                 "design_context": context,
+                "component_source_policy": "user-supplied-only",
                 "storage": "session-memory-only",
             },
         ),
@@ -601,8 +569,8 @@ def assemble_plasmid(
             "molecule_type": "DNA",
             "topology": topology,
             "comment": (
-                f"Designed in memory with CloneOne {__version__}; catalog {CATALOG_RELEASE}. "
-                "Not experimentally validated."
+                f"Designed in memory with CloneOne {__version__} from user-supplied sequences. "
+                "Not experimentally or rights validated."
             ),
         },
         dbxrefs=list(backbone.dbxrefs),
@@ -615,7 +583,7 @@ def assemble_plasmid(
             "host": host,
             "vector_type": vector_type,
             "insertion_position_0b": position,
-            "catalog_release": CATALOG_RELEASE,
+            "component_source_policy": "user-supplied-only",
             "component_order": [component.component_id for component in components],
             "topology": topology,
             "design_context": context,
@@ -652,7 +620,8 @@ def assemble_plasmid(
         },
         warnings=[
             "This is an in-silico assembly plan, not experimental validation or a biosafety assessment.",
-            "Catalog compatibility is a rule-based screen; host performance and construct stability require experimental verification.",
+            "All sequences are supplied by the user. CloneOne does not verify ownership, licensing, identity or provenance.",
+            "Compatibility is a rule-based screen; host performance and construct stability require experimental verification.",
         ],
         evidence=[
             EvidenceRecord(
@@ -660,24 +629,8 @@ def assemble_plasmid(
                 statement="Sequence assembly, feature coordinates, length, checksum and restriction-site counts were calculated deterministically.",
                 method="Ordered string insertion using 0-based half-open coordinates",
             ),
-            EvidenceRecord(
-                kind=EvidenceKind.DATABASE_ANNOTATION,
-                statement="Catalog identity, source, compatibility and limitations are versioned application records with an explicit review status.",
-                method=f"CloneOne biological-parts catalog {CATALOG_RELEASE}",
-                limitations=(
-                    "Independent curator approval is pending; database annotations and compatibility "
-                    "rules are not experimental proof."
-                ),
-            ),
         ],
-        references=[
-            ReferenceRecord(
-                source_id="ncbi-data-policy",
-                title="NCBI data usage policies and disclaimers",
-                url="https://www.ncbi.nlm.nih.gov/home/about/policies/",
-                accessed_on="2026-08-28",
-            )
-        ],
+        references=[],
         export_targets=["GenBank", "FASTA", "CSV", "JSON", "SVG"],
         handoff_targets=["Plasmid Mapper", "Find Restriction Sites & Map", "Design Primers", "AI Review"],
     )

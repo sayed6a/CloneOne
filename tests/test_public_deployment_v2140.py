@@ -96,7 +96,7 @@ def test_streamlit_public_hardening_configuration():
 
 
 def test_public_operator_and_prelaunch_address_guard_are_explicit():
-    assert OPERATOR_NAME == "Hira Ahmad"
+    assert OPERATOR_NAME == "Hizbullah Khan"
     assert ADMIN_EMAIL == "admin@cloneone.de"
     assert CONTACT_EMAIL == "contact@cloneone.de"
     assert PRIVACY_EMAIL == "privacy@cloneone.de"

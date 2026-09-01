@@ -8,28 +8,21 @@ import streamlit as st
 from cloneone.core.contracts import FindingSeverity, MoleculeType, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
-from cloneone.services.parts_catalog import (
+from cloneone.services.plasmid_design import (
     HOST_CATEGORIES,
     PART_CATEGORIES,
-    search_parts,
-)
-from cloneone.services.plasmid_design import (
     PlasmidDesign,
     assemble_plasmid,
     compatible_vector_types,
-    component_from_part,
     custom_component,
     design_fasta,
     design_json,
-    reference_vector_document,
 )
 from cloneone.services.plasmid_mapping import (
     feature_table_csv,
     genbank_export,
     map_svg,
 )
-from cloneone.services.reference_vectors import REFERENCE_VECTORS
-from cloneone.ui.biological_parts_database import DESIGN_SELECTION_KEY
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
@@ -51,7 +44,6 @@ def _reset_tool() -> None:
             INPUT_SOURCE_KEY,
             RESULT_KEY,
             RESULT_INPUT_KEY,
-            DESIGN_SELECTION_KEY,
         ),
     )
 
@@ -66,49 +58,6 @@ def _send_to_ai_review(design: PlasmidDesign) -> None:
     st.session_state["ai_review_content_v2143"] = design_json(design)
     st.session_state["workflow_tabs"] = "AI Review"
     st.session_state["cloneone_surface_v2137"] = "cloning"
-
-
-def _catalog_components(host: str):
-    return [
-        record
-        for record in search_parts(host=host, sequence_status="redistributable")
-        if record.category != "vector"
-    ]
-
-
-def _reference_backbone_options(host: str) -> dict[str, str]:
-    return {
-        f"{vector.name} · {vector.accession} · {vector.length:,} bp": accession
-        for accession, vector in REFERENCE_VECTORS.items()
-        if vector.host == host
-    }
-
-
-def _render_examples(host: str) -> None:
-    examples = search_parts(host=host)[:6]
-    if not examples:
-        st.info(
-            "No curator-approved catalog example is available for this host in the current release. "
-            "Use only a sequence and provenance you independently verify."
-        )
-        return
-    st.caption("Curated examples for orientation—not automatic design choices:")
-    st.dataframe(
-        pd.DataFrame(
-            [
-                {
-                    "Example": record.name,
-                    "Category": record.category,
-                    "Sequence status": record.redistribution_status,
-                    "Source": record.source_accession,
-                    "Limitation": record.limitations,
-                }
-                for record in examples
-            ]
-        ),
-        width="stretch",
-        hide_index=True,
-    )
 
 
 def _render_issues(design: PlasmidDesign) -> None:
@@ -476,52 +425,41 @@ def _guided_components(
 
 
 def _manual_components(host: str) -> tuple[list, bool]:
-    available = _catalog_components(host)
-    labels = {f"{record.name} · {record.category}": record for record in available}
-    requested_ids = list(st.session_state.get(DESIGN_SELECTION_KEY, []))
-    defaults = [label for label, record in labels.items() if record.part_id in requested_ids]
-    selected_labels = st.multiselect(
-        "Curated sequence parts (selection order is assembly order)",
-        tuple(labels),
-        default=defaults,
-        key="design_plasmid_catalog_parts_v2143",
-        help="Citation-only entries are excluded because CloneOne will not infer their sequence.",
+    count = st.number_input(
+        "Number of user-supplied components",
+        min_value=1,
+        max_value=12,
+        value=1,
+        step=1,
+        key="design_plasmid_manual_component_count_v2181",
+        help="Components are assembled in the order shown. CloneOne contains no bundled part records.",
     )
     components = []
-    for index, label in enumerate(selected_labels):
-        record = labels[label]
-        orientation = st.selectbox(
-            f"{record.name} orientation",
-            ("forward", "reverse"),
-            key=f"design_plasmid_orientation_{record.part_id}_{index}_v2143",
-        )
-        components.append(component_from_part(record, orientation=orientation))
-
-    include_custom = st.checkbox(
-        "Add one user-supplied component",
-        key="design_plasmid_include_custom_v2143",
-    )
     valid = True
-    if include_custom:
+    for index in range(int(count)):
+        st.markdown(f"#### Component {index + 1}")
         columns = st.columns(3)
         name = columns[0].text_input(
-            "Custom component name", key="design_plasmid_custom_name_v2143"
+            "Component name", key=f"design_plasmid_manual_name_{index}_v2181"
         )
         category = columns[1].selectbox(
-            "Custom category",
-            tuple(category for category in PART_CATEGORIES if category != "vector"),
-            key="design_plasmid_custom_category_v2143",
+            "Component category",
+            PART_CATEGORIES,
+            key=f"design_plasmid_manual_category_{index}_v2181",
         )
         orientation = columns[2].selectbox(
-            "Custom orientation",
+            "Orientation",
             ("forward", "reverse"),
-            key="design_plasmid_custom_orientation_v2143",
+            key=f"design_plasmid_manual_orientation_{index}_v2181",
         )
         sequence = st.text_area(
-            "Custom DNA sequence", height=120, key="design_plasmid_custom_sequence_v2143"
+            "DNA sequence",
+            height=110,
+            key=f"design_plasmid_manual_sequence_{index}_v2181",
         )
         source = st.text_input(
-            "Custom source/reference or 'user-designed'", key="design_plasmid_custom_source_v2143"
+            "Source, accession or 'user-designed'",
+            key=f"design_plasmid_manual_source_{index}_v2181",
         )
         if name or sequence:
             try:
@@ -538,6 +476,8 @@ def _manual_components(host: str) -> tuple[list, bool]:
             except ValueError as exc:
                 st.error(str(exc))
                 valid = False
+        else:
+            valid = False
     return components, valid
 
 
@@ -549,11 +489,13 @@ def render_design_plasmid_tool() -> None:
     )
     st.write(
         "Create a host- and purpose-aware draft in Guided default mode, or explicitly order every "
-        "component in Manual mode. CloneOne never chooses a biological part with AI."
+        "component in Manual mode. CloneOne contains no biological-parts database and never supplies "
+        "or chooses a backbone or component sequence."
     )
     st.warning(
         "This is an in-silico assembly specification, not proof of expression, safety, stability, "
-        "licence, regulatory suitability or experimental success."
+        "licence, regulatory suitability or experimental success. Use only sequences you are "
+        "authorized to process."
     )
     mode = st.radio(
         "Design mode",
@@ -600,41 +542,22 @@ def render_design_plasmid_tool() -> None:
             index=vector_options.index(preferred_type),
             key="design_plasmid_vector_type_v2160",
         )
-        _render_examples(expression_host)
-
-    reference_options = _reference_backbone_options(propagation_host)
-    source_choices = (
-        ("Bundled checksum-verified reference", "Paste or upload my backbone")
-        if reference_options
-        else ("Paste or upload my backbone",)
-    )
-    with st.container(border=True):
-        st.markdown("### 2. Propagation backbone")
-        source = st.radio(
-            "Backbone source",
-            source_choices,
-            horizontal=True,
-            key="design_plasmid_backbone_source_v2143",
+        st.info(
+            "CloneOne does not bundle vector or biological-part sequences. Host and vector-type "
+            "choices configure validation rules only; they do not select biological material."
         )
-        if source == "Bundled checksum-verified reference":
-            selected_label = st.selectbox(
-                "Reference vector",
-                tuple(reference_options),
-                key="design_plasmid_reference_vector_v2143",
-            )
-            backbone = reference_vector_document(reference_options[selected_label])
-            st.success(
-                f"Verified {backbone.name}: {backbone.length:,} bp · SHA-256 {backbone.source.sha256}"
-            )
-            st.caption(
-                f"Source: {backbone.source.metadata['source_url']} · retrieved {backbone.source.metadata['accessed_on']}"
-            )
-        else:
-            backbone = render_shared_sequence_input(
-                key_prefix="design_plasmid_backbone_v2143",
-                accepted_molecule="DNA",
-                default_category="plasmid",
-            )
+
+    with st.container(border=True):
+        st.markdown("### 2. User-supplied propagation backbone")
+        st.caption(
+            "Paste or upload a backbone you are authorized to use. CloneOne does not verify its "
+            "identity, ownership, licensing, annotation or experimental suitability."
+        )
+        backbone = render_shared_sequence_input(
+            key_prefix="design_plasmid_backbone_v2143",
+            accepted_molecule="DNA",
+            default_category="plasmid",
+        )
     if (
         not isinstance(backbone, SequenceDocument)
         or not backbone.is_valid

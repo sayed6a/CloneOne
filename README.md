@@ -1,4 +1,4 @@
-# CloneOne 2.18.0
+# CloneOne 2.18.1
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -10,7 +10,7 @@ is unavailable.
 
 - No login, user account, payment, subscription, billing or advertising.
 - ORF Finder, Translate, standalone Protein Analysis, Complement and Reverse, Design Primers, Find
-  Restriction Sites & Map, Plasmid Mapper, Design Plasmid, Vectors & Biological Parts Database,
+  Restriction Sites & Map, Plasmid Mapper, Design Plasmid,
   CRISPR-Cas Guide RNA and PAM Site Finder, and the established Cloning Tools
   open directly.
 - Cloning Strategy, Genome Integration and CRISPR-Cas System Guides provide one
@@ -64,12 +64,9 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 - Annotation-preserving circular/linear plasmid mapping with editable feature
   presentation, compound-location safeguards, SVG, 300/600 dpi PNG, annotated
   GenBank and feature-table exports.
-- An offline, versioned Vectors & Biological Parts Database with search, host/category
-  filters, source accessions, evidence state, limitations and explicit
-  redistributable-versus-reference-only sequence controls.
 - Host- and purpose-aware Design Plasmid with guided and manual modes,
   propagation/final-host separation, assembly-method-specific settings,
-  checksum-verified reference backbones, explicit ordered components, T7/MCS
+  user-supplied backbones and explicit user-supplied ordered components, T7/MCS
   safeguards, deterministic compatibility checks and annotated draft exports.
 - CRISPR-Cas Guide RNA and PAM Site Finder with strict native rules for SpCas9,
   SaCas9, AsCas12a and LbCas12a; both-strand candidate coordinates; expected
@@ -88,7 +85,7 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
   Review, followed by Sequenced Construct Validation under Post-application
   Tools.
 - A one-page Home overview with informational Explore pages for tools,
-  resources, databases, guides, learning and About CloneOne, plus 19
+  resources, guides, learning and About CloneOne, plus 19
   source-linked molecular-biology learning tracks. Explore pages do not launch tools.
 - Resources contains the public tutorial only; it does not expose CloneOne
   application downloads or installation instructions.
@@ -98,7 +95,10 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 CloneOne is an in-silico research tool, not a diagnostic, clinical or regulated
 decision system. Results must be reviewed and experimentally validated.
 
-## Local installation
+## Private operator/developer installation
+
+These commands are for the private repository and approved deployment operators.
+CloneOne does not offer public source or binary downloads.
 
 Python 3.12 is recommended; Python 3.11–3.13 are supported.
 
@@ -167,11 +167,6 @@ Optional public links can be supplied through environment variables:
 
 ```text
 CLONEONE_WEB_URL
-CLONEONE_DOWNLOAD_WINDOWS_URL
-CLONEONE_DOWNLOAD_MAC_APPLE_URL
-CLONEONE_DOWNLOAD_MAC_INTEL_URL
-CLONEONE_DOWNLOAD_LINUX_URL
-CLONEONE_SOURCE_URL
 CLONEONE_SUPPORT_URL
 CLONEONE_SUPPORT_EMAIL
 CLONEONE_PUBLIC_SITE_BASE_URL
@@ -179,8 +174,7 @@ CLONEONE_PUBLIC_APP_BASE_URL
 CLONEONE_PUBLIC_ANALYTICS_ENABLED
 ```
 
-Only HTTP and HTTPS download links are enabled. The built-in support email is
-`support@cloneone.de`.
+The built-in support email is `support@cloneone.de`.
 
 ## Public email contacts
 
@@ -218,11 +212,11 @@ filenames, names, emails, comments or IP addresses in its own security events.
 
 ## Legal launch blocker
 
-The intended operator is **Hira Ahmad**, but the legally serviceable operator
+The intended operator is **Hizbullah Khan**, but the legally serviceable operator
 address is intentionally blank in `cloneone/legal.py`. Confirm that address and
 obtain final Privacy/Terms approval before making the app public. Independent
-qualified review of the biological-parts catalog, source-linked CRISPR rule
-catalog and Stage 9 Scientific Guides is also required. Do not replace the
+qualified review of the source-linked CRISPR rule catalog and Scientific Guides
+is also required. Do not replace the
 blank value with an unverified home address.
 
 ## Repository and licensing
@@ -231,10 +225,14 @@ Do not commit virtual environments, generated reports, user datasets, secrets or
 deployment caches. See `PRIVACY.md`, `TERMS.md`, `SECURITY.md`, `DEVELOPMENT.md`
 and `CHANGELOG.md`.
 
-No project-level software license has yet been declared. Choose a license and
-review dependency redistribution obligations before distributing source or
-binary packages beyond the intended private-repository deployment workflow.
+CloneOne's original source is proprietary and intended for a private-repository,
+hosted-service deployment. See `LICENSE`, `COPYRIGHT.md`,
+`THIRD_PARTY_NOTICES.md`, `TRADEMARKS.md` and `ASSET_PROVENANCE.md`. Third-party
+components keep their own licences. In particular, Primer3/primer3-py carries
+GPL obligations; do not distribute a CloneOne source or binary package without
+qualified licence review. The public service publishes no CloneOne source or
+binary download.
 
-The bundled pBR322 (`J01749.1`) and pUC19 (`L09137.2`) sequences are exact,
-checksum-verified NCBI Nucleotide records. Catalog records without approved
-redistribution status remain citation-only and cannot be copied into designs.
+CloneOne 2.18.1 contains no bundled vector or biological-part sequence database.
+Design Plasmid accepts only user-supplied sequences, and users are responsible
+for authorization, provenance, licensing and experimental suitability.

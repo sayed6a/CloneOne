@@ -143,14 +143,15 @@ def test_log_summary_aggregates_allowlisted_buckets_without_repeating_other_text
     assert "ATGCGT" not in rendered
 
 
-def test_operations_workflows_and_read_only_database_verifier_are_shipped():
+def test_operations_workflows_and_verification_controls_are_shipped():
     health = (ROOT / ".github" / "workflows" / "deployment-health.yml").read_text()
     release = (ROOT / ".github" / "workflows" / "release-evidence.yml").read_text()
     verifier = (ROOT / "deployment" / "verify_comments_permissions.sql").read_text()
     assert "/_stcore/health" in health
     assert "CLONEONE_PUBLIC_APP_URL" in health
     assert "python -m pytest -q" in release
-    assert "git archive" in release
+    assert "git archive" not in release
+    assert "CloneOne-source.zip" not in release
     assert not any(
         word in verifier.casefold() for word in ("insert into", "update ", "delete from")
     )

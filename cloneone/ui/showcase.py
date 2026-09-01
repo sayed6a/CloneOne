@@ -26,7 +26,6 @@ from cloneone.support_comments import (
     published_comments,
     submit_comment,
 )
-from cloneone.ui.biological_parts_database import render_biological_parts_database_tool
 from cloneone.ui.scientific_guides import (
     render_cloning_strategy_guide,
     render_crispr_system_guide,
@@ -50,11 +49,6 @@ HOME_SECTIONS = (
         "resources",
         "Resources",
         "Read the public tutorial and learn how CloneOne handles scientific inputs and results.",
-    ),
-    (
-        "databases",
-        "Vectors & Biological Parts Database",
-        "Inspect curated, versioned reference records and their provenance and evidence status.",
     ),
     (
         "guides",
@@ -331,7 +325,7 @@ def _render_home_detail(section: str) -> None:
             ("Plasmid Mapper", "Draws annotated linear or circular maps from sequence features."),
             (
                 "Design Plasmid",
-                "Builds a host- and purpose-aware draft from explicitly selected, traceable parts.",
+                "Builds a host- and purpose-aware draft from explicit user-supplied sequences.",
             ),
             (
                 "CRISPR-Cas Guide RNA and PAM Finder",
@@ -351,26 +345,6 @@ def _render_home_detail(section: str) -> None:
             "Resources provides a continuous public tutorial for choosing inputs, reviewing settings, "
             "interpreting evidence labels and preserving scientific results before a session ends. "
             "CloneOne distribution downloads and installation instructions are not included."
-        )
-        return
-    if section == "databases":
-        st.markdown("## Vectors & Biological Parts Database guide")
-        st.write(
-            "This small, curated reference catalog organizes vectors and functional parts by type and "
-            "compatible host. Records include version, provenance, evidence, redistribution status, "
-            "limitations and review state. The catalog never accepts or stores a user's sequence."
-        )
-        st.markdown(
-            "### How records are used\n"
-            "Sequence-bearing, redistribution-approved records can be handed to plasmid design in the "
-            "current session. Exact DNA matches are reported as exact; protein tags and other variable "
-            "features require protein-level or similarity-aware interpretation rather than a single DNA motif."
-        )
-        st.button(
-            "Open Vectors & Biological Parts Database",
-            key="home_resource_database_v2163",
-            on_click=_open_resource,
-            args=("Vectors & Biological Parts Database",),
         )
         return
     if section == "guides":
@@ -518,7 +492,6 @@ def _render_resources() -> None:
         "Cloning Strategy Guide": render_cloning_strategy_guide,
         "Genome Integration Guide": render_genome_integration_guide,
         "CRISPR-Cas System Guide": render_crispr_system_guide,
-        "Vectors & Biological Parts Database": render_biological_parts_database_tool,
     }
     if page in views:
         st.button(
@@ -532,9 +505,9 @@ def _render_resources() -> None:
         return
     _render_tutorial()
     st.divider()
-    st.markdown("## Scientific Guides & Reference Database")
+    st.markdown("## Scientific Guides")
     st.write(
-        "Choose a guide or reference database. Each opens within Resources and does not start a sequence-analysis session."
+        "Choose a guide. Each opens within Resources and does not start a sequence-analysis session."
     )
     resources = (
         (
@@ -548,10 +521,6 @@ def _render_resources() -> None:
         (
             "CRISPR-Cas System Guide",
             "CRISPR system selection, targeting rules and stated limitations.",
-        ),
-        (
-            "Vectors & Biological Parts Database",
-            "Curated reference records for vectors, biological parts and compatibility evidence.",
         ),
     )
     for title, description in resources:

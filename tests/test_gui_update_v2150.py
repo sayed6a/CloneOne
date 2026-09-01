@@ -26,7 +26,6 @@ def test_home_is_one_overview_with_clickable_sections_and_no_about_tab():
         "Cloning Tools",
         "Basic Tools",
         "Resources",
-        "Vectors & Biological Parts Database",
         "Scientific Guides",
         "Learning & Courses",
         "About CloneOne",
@@ -86,7 +85,7 @@ def test_resources_and_support_render_all_sections_together():
     assert not app.exception
     visible = [item.value for item in app.markdown]
     assert "## Tutorial" in visible
-    assert "## Scientific Guides & Reference Database" in visible
+    assert "## Scientific Guides" in visible
     assert "## Downloads" not in visible
     app.button(key="showcase_top_support_v2137").click().run(timeout=30)
     assert not app.exception

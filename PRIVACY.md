@@ -2,12 +2,12 @@
 
 Last reviewed: 31 August 2026
 
-This draft describes CloneOne 2.18.0 as configured for Streamlit Community
+This draft describes CloneOne 2.18.1 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact
 
-- Intended operator: Hira Ahmad
+- Intended operator: Hizbullah Khan
 - Website: cloneone.de
 - General contact: contact@cloneone.de
 - Privacy contact: privacy@cloneone.de
@@ -61,7 +61,7 @@ not intentionally include sequence content, filenames, names, email addresses,
 comment text or IP addresses in these application events. Provider-managed logs
 and security systems may independently process connection metadata.
 
-CloneOne 2.18.0 also emits one anonymous application-start event per Streamlit
+CloneOne 2.18.1 also emits one anonymous application-start event per Streamlit
 session. An offline command can aggregate CloneOne events from a downloaded log
 into session/tool counts and size/duration buckets. It ignores and does not repeat
 other log lines. These counts are operational estimates, not user profiles.
@@ -87,10 +87,9 @@ secrets, proprietary sequences or material you are not authorized to process.
 
 Compressed archives are not accepted in the initial public beta.
 
-The Vectors & Biological Parts Database contains static application reference data only.
-Catalog searches are not intentionally logged or persisted. Plasmid designs,
-their component selections, sequences and exports remain in the current
-Streamlit session and are cleared by the same reset/session lifecycle controls
+CloneOne contains no bundled vector or biological-part sequence database.
+Plasmid-design backbones and components are supplied by the user, remain in the
+current Streamlit session and follow the same reset/session lifecycle controls
 as all other user-derived scientific data.
 
 Optional CRISPR genome/background files, guide candidates and local off-target

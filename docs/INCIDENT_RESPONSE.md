@@ -49,7 +49,7 @@ Privacy, Terms and this runbook when the processing model changes.
 
 ## Escalation boundary
 
-CloneOne 2.18.0 supplies application safeguards, scheduled health checks and
+CloneOne 2.18.1 supplies application safeguards, scheduled health checks and
 privacy-safe aggregate log summaries, not a managed security operations centre,
 DDoS protection or guaranteed failover. Edge controls apply only when all app
 traffic actually passes through the configured edge; cloneone.de cannot protect

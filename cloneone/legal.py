@@ -1,6 +1,6 @@
 """Public legal/contact facts that must be reviewed before production launch."""
 
-OPERATOR_NAME = "Hira Ahmad"
+OPERATOR_NAME = "Hizbullah Khan"
 OPERATOR_ADDRESS = ""  # Add the confirmed serviceable address before public launch.
 ADMIN_EMAIL = "admin@cloneone.de"
 CONTACT_EMAIL = "contact@cloneone.de"

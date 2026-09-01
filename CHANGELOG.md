@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.18.1
+
+- Removed the Vectors & Biological Parts Database, bundled reference-vector
+  records and all database-backed sequence selectors from the shipped source.
+- Changed Design Plasmid to accept only user-supplied backbones and explicitly
+  ordered user-supplied components while preserving deterministic assembly,
+  validation, maps and exports.
+- Added proprietary source, copyright, third-party software, trademark and asset
+  provenance notices for the private-repository hosted-service deployment model.
+- Replaced Hira Ahmad with Hizbullah Khan as the intended service operator while
+  retaining Sayed Abdullah as the stated software rights holder.
+- Replaced the tag-triggered source-archive workflow with private deployment
+  verification; no public source or binary package is produced.
+- Added user-input ownership, temporary processing permission, rights warranty,
+  takedown contact and no-patent/no-freedom-to-operate terms.
+- Removed vendor-inspired descriptions from independently designed map code and
+  documented descriptive third-party trademark use.
+
 ## 2.18.0
 
 - Added ten stable, top-level direct Streamlit routes for the eight established

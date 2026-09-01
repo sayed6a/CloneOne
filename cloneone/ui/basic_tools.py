@@ -8,7 +8,6 @@ import streamlit as st
 
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
-from cloneone.ui.biological_parts_database import render_biological_parts_database_tool
 from cloneone.ui.complement_reverse import render_complement_reverse_tool
 from cloneone.ui.crispr_guide_finder import render_crispr_guide_finder_tool
 from cloneone.ui.design_plasmid import render_design_plasmid_tool
@@ -52,7 +51,6 @@ IMPLEMENTED_TOOLS = frozenset(
         "Cloning Strategy Guide",
         "Genome Integration Guide",
         "CRISPR-Cas System Guide",
-        "Vectors & Biological Parts Database",
     }
 )
 
@@ -76,7 +74,7 @@ TOOL_DESCRIPTIONS = {
     "Design Primers": "Detection, cloning, qPCR, TaqMan and sequencing primer workflows.",
     "Find Restriction Sites & Map": "Restriction-site discovery, mapping, filtering and general digestion analysis.",
     "Plasmid Mapper": "Circular and linear annotated sequence maps with validated exports.",
-    "Design Plasmid": "Host-aware construct assembly using curated biological parts.",
+    "Design Plasmid": "Host-aware construct assembly using only user-supplied backbones and components.",
     "CRISPR-Cas Guide RNA and PAM Finder": "Effector-specific guide and PAM/PFS discovery.",
 }
 
@@ -115,7 +113,6 @@ def _render_sidebar() -> str:
     active = st.session_state.get("basic_tools_active_v2137", "ORF Finder")
     active = {
         "Restriction Mapper": "Find Restriction Sites & Map",
-        "Biological Parts Database": "Vectors & Biological Parts Database",
     }.get(active, active)
     if active not in IMPLEMENTED_TOOLS:
         active = "ORF Finder"
@@ -202,10 +199,6 @@ def render_basic_tools_workspace() -> None:
     if active == "CRISPR-Cas System Guide":
         render_crispr_system_guide()
         return
-    if active == "Vectors & Biological Parts Database":
-        render_biological_parts_database_tool()
-        return
-
     st.subheader(active)
     st.info(
         f"{active} is scheduled for {TOOL_STAGE[active]} and remains unavailable until its "
