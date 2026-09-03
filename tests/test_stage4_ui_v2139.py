@@ -47,12 +47,10 @@ def test_orf_finder_runs_manually_and_exposes_ranked_outputs():
     assert ("Coordinates", "4–15") in metrics
     assert ("Status", "Complete") in metrics
     assert "ATGAAACCCTAA" in [item.value for item in app.code]
-    assert "MKP" in [item.value for item in app.code]
+    assert "MKP" not in [item.value for item in app.code]
     assert [button.label for button in app.get("download_button")] == [
-        "ORF table CSV",
-        "Analysis JSON",
-        "Selected DNA FASTA",
-        "Selected protein FASTA",
+        "Download ORF candidates as CSV",
+        "Download selected ORF DNA as FASTA",
     ]
 
 
@@ -63,17 +61,43 @@ def test_orf_selection_handoff_opens_translate_without_recalculation_drift():
     assert not app.exception
     assert app.subheader[0].value == "Translate"
     assert any(
-        "transferred without changing the source sequence or coordinates" in item.value
+        "Review it, then click Translate" in item.value
         for item in app.success
     )
     metrics = {(item.label, item.value) for item in app.metric}
-    assert ("Frame", "+1") in metrics
-    assert ("Coordinates", "4–15") in metrics
-    assert "MKP" in [item.value for item in app.code]
+    assert ("Source frame", "+1") in metrics
+    assert ("Source coordinates", "4–15") in metrics
+    assert ("Length", "12 nt") in metrics
+    assert "MKP" not in [item.value for item in app.code]
+    assert not app.get("download_button")
+    assert not app.button(key="run_translate_v2183").disabled
+
+    app.button(key="run_translate_v2183").click().run(timeout=30)
+
+    assert not app.exception
     assert [button.label for button in app.get("download_button")] == [
-        "Protein FASTA",
-        "Selected DNA FASTA",
-        "Translation report JSON",
-        "Property table CSV",
-        "Codon alignment CSV",
+        "Download all six-frame protein sequences as CSV",
+        "Download selected frame protein as FASTA",
     ]
+
+    app.button(key="translate_send_protein_analysis_v2183").click().run(timeout=30)
+
+    assert not app.exception
+    assert app.subheader[0].value == "Protein Sequence Analysis"
+    assert "MKP*" in [item.value for item in app.code]
+    assert any(
+        "complete selected-frame protein sequence was transferred" in item.value
+        for item in app.success
+    )
+    transferred = app.session_state["shared_sequence_documents_v2138"][0]
+    assert transferred.sequence == "MKP*"
+    assert transferred.annotations["source_frame"] == "+1"
+    assert transferred.annotations["stop_symbol_count"] == 1
+    assert not app.get("download_button")
+    assert not app.button(key="run_protein_analysis_v2180").disabled
+
+    app.button(key="run_protein_analysis_v2180").click().run(timeout=30)
+
+    assert not app.exception
+    assert app.session_state["protein_analysis_result_v2180"]["protein_length_aa"] == 3
+    assert "MKP*" in [item.value for item in app.code]

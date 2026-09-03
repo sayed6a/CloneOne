@@ -31,25 +31,29 @@ def test_public_restriction_mapper_scan_digest_and_downloads():
     assert not app.exception
     assert any("Fragment conservation passed" in message.value for message in app.success)
     labels = [button.label for button in app.get("download_button")]
-    assert "Fragment table CSV" in labels
-    assert "Fragments FASTA" in labels
-    assert "Restriction map SVG" in labels
-    assert "Enzyme table CSV" in labels
+    assert labels == [
+        "Download enzyme site table as CSV",
+        "Download restriction map as PNG",
+        "Download fragments as CSV",
+    ]
 
 
 def test_public_plasmid_mapper_adds_feature_and_exposes_validated_exports():
     app = _open_basic_tools()
-    app.button(key=f"basic_tool_nav_{_tool_key('Plasmid Mapper')}_v2137").click().run(timeout=30)
-    assert app.subheader[0].value == "Plasmid Mapper"
+    label = "Illustrate Plasmid/Vector/Multiple CDS"
+    app.button(key=f"basic_tool_nav_{_tool_key(label)}_v2137").click().run(timeout=30)
+    assert app.subheader[0].value == label
+    assert not any("### 4. Sequence map" in item.value for item in app.markdown)
+    assert not any("Circular plasmid map" in item.value for item in app.markdown)
     app.text_area(key="plasmid_mapper_v2141_paste_text").input("ATGC" * 80).run(timeout=30)
     app.button(key="plasmid_mapper_v2141_load_paste").click().run(timeout=30)
     assert not app.exception
+    assert any("### 4. Sequence map" in item.value for item in app.markdown)
     assert any("No source feature metadata" in message.value for message in app.warning)
     app.button(key="plasmid_mapper_add_feature_v2141").click().run(timeout=30)
     assert not app.exception
     labels = [button.label for button in app.get("download_button")]
-    assert "Map SVG" in labels
-    assert "Map PNG (300 dpi)" in labels
-    assert "Annotated GenBank" in labels
-    assert "Feature table CSV" in labels
-    assert "Map report JSON" in labels
+    assert labels == [
+        "Download plasmid map as PNG (300 dpi)",
+        "Download annotated plasmid map as GenBank",
+    ]

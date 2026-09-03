@@ -166,16 +166,16 @@ def test_suggested_primers_reuses_shared_service_and_builds_complete_exports():
         assert required in report
     ui_source = _source("cloneone/ui/suggested_cloning_primers.py")
     for download in (
-        "Primer list CSV",
-        "Primer FASTA",
-        "Amplicon FASTA",
-        "Final construct FASTA",
-        "Annotated GenBank",
-        "Design JSON",
-        "Excel workbook",
-        "Map SVG",
-        "Map PNG",
-        "Full report",
+        "Download primer table as CSV",
+        "Download primers as FASTA",
+        "Download amplicons as FASTA",
+        "Download final construct as FASTA",
+        "Download annotated construct as GenBank",
+        "Download design audit as JSON",
+        "Download primer design workbook as XLSX",
+        "Download map as SVG",
+        "Download map as PNG",
+        "Download full report as Markdown",
     ):
         assert download in ui_source
 
@@ -202,16 +202,16 @@ def test_suggested_primer_page_runs_and_exposes_all_downloads():
     app.button(key="suggested_primers_run_v2150").click().run(timeout=30)
     assert not app.exception
     assert [download.label for download in app.get("download_button")][-10:] == [
-        "Primer list CSV",
-        "Primer FASTA",
-        "Amplicon FASTA",
-        "Final construct FASTA",
-        "Annotated GenBank",
-        "Design JSON",
-        "Excel workbook",
-        "Map SVG",
-        "Map PNG",
-        "Full report",
+        "Download primer table as CSV",
+        "Download primers as FASTA",
+        "Download amplicons as FASTA",
+        "Download final construct as FASTA",
+        "Download annotated construct as GenBank",
+        "Download design audit as JSON",
+        "Download primer design workbook as XLSX",
+        "Download map as SVG",
+        "Download map as PNG",
+        "Download full report as Markdown",
     ]
 
 

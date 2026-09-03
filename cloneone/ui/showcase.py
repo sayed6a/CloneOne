@@ -19,6 +19,7 @@ from cloneone.legal import (
     PRIVACY_EMAIL,
     SUPPORT_EMAIL,
 )
+from cloneone.public_tools import basic_tool_groups
 from cloneone.security import RateLimitExceeded, enforce_session_rate_limit
 from cloneone.support_comments import (
     CommentServiceError,
@@ -322,9 +323,12 @@ def _render_home_detail(section: str) -> None:
                 "Find Restriction Sites & Map",
                 "Finds enzyme recognition sites and maps them on linear or circular DNA.",
             ),
-            ("Plasmid Mapper", "Draws annotated linear or circular maps from sequence features."),
             (
-                "Design Plasmid",
+                "Illustrate Plasmid/Vector/Multiple CDS",
+                "Draws annotated linear or circular illustrations from sequence features.",
+            ),
+            (
+                "Design and Generate Plasmid/Vector",
                 "Builds a host- and purpose-aware draft from explicit user-supplied sequences.",
             ),
             (
@@ -425,25 +429,16 @@ def _render_tools() -> None:
     with basic_column, st.container(border=True):
         st.markdown("### Basic Tools")
         st.write("Choose one independent analysis or design tool.")
-        basic_tools = (
-            "ORF Finder",
-            "Translate",
-            "Protein Analysis",
-            "Complement and Reverse",
-            "Design Primers",
-            "Find Restriction Sites & Map",
-            "Plasmid Mapper",
-            "Design Plasmid",
-            "CRISPR-Cas Guide RNA and PAM Finder",
-        )
-        for target in basic_tools:
-            st.button(
-                target,
-                width="stretch",
-                key=f"showcase_basic_{_stable_key(target)}_v2160",
-                on_click=_open_tools,
-                args=("basic", target),
-            )
+        for heading, tools in basic_tool_groups():
+            st.markdown(f"#### {heading}")
+            for tool in tools:
+                st.button(
+                    tool.display_name,
+                    width="stretch",
+                    key=f"showcase_basic_{_stable_key(tool.display_name)}_v2160",
+                    on_click=_open_tools,
+                    args=("basic", tool.display_name),
+                )
     with cloning_column, st.container(border=True):
         st.markdown("### Cloning Tools")
         st.write("Choose one stage of the connected cloning workflow.")

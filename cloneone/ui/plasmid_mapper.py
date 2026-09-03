@@ -1,4 +1,4 @@
-"""Plasmid Mapper workspace for CloneOne Stage 5."""
+"""Plasmid/vector and multiple-CDS illustration workspace."""
 
 from __future__ import annotations
 
@@ -7,14 +7,13 @@ import streamlit as st
 
 from cloneone.core.contracts import MoleculeType
 from cloneone.deployment import clear_keys
+from cloneone.services.export_branding import branded_download_button, safe_export_stem
 from cloneone.services.plasmid_mapping import (
     CATEGORY_COLORS,
     FEATURE_CATEGORIES,
     add_user_feature,
     apply_feature_edits,
     build_plasmid_map,
-    envelope_json,
-    feature_table_csv,
     genbank_export,
     map_png,
     map_svg,
@@ -32,6 +31,8 @@ FEATURES_KEY = "plasmid_mapper_features_v2141"
 FEATURES_INPUT_KEY = "plasmid_mapper_features_input_v2141"
 RESULT_KEY = "plasmid_mapper_result_v2141"
 EDIT_WARNINGS_KEY = "plasmid_mapper_edit_warnings_v2141"
+OUTPUT_NAME_KEY = "plasmid_mapper_output_name_v2185"
+OUTPUT_NAME_INPUT_KEY = "plasmid_mapper_output_name_input_v2185"
 
 
 def _reset_tool() -> None:
@@ -86,7 +87,7 @@ def _edits_from_editor(table: pd.DataFrame) -> list[dict]:
 
 def render_plasmid_mapper_tool() -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
-    title.subheader("Plasmid Mapper")
+    title.subheader("Illustrate Plasmid/Vector/Multiple CDS")
     reset.button(
         "Reset tool",
         width="stretch",
@@ -95,7 +96,7 @@ def render_plasmid_mapper_tool() -> None:
     )
     st.write(
         "Inspect circular or linear DNA maps, edit feature presentation and coordinates, "
-        "and export annotated GenBank, feature tables, SVG and publication-resolution PNG files."
+        "and export a PNG illustration with an annotated GenBank file."
     )
 
     document = render_shared_sequence_input(
@@ -113,6 +114,10 @@ def render_plasmid_mapper_tool() -> None:
         st.session_state[FEATURES_INPUT_KEY] = document.record_id
         st.session_state.pop(RESULT_KEY, None)
         st.session_state.pop(EDIT_WARNINGS_KEY, None)
+    if st.session_state.get(OUTPUT_NAME_INPUT_KEY) != document.record_id:
+        st.session_state[OUTPUT_NAME_KEY] = document.name
+        st.session_state[OUTPUT_NAME_INPUT_KEY] = document.record_id
+    output_name = str(st.session_state.get(OUTPUT_NAME_KEY) or document.name)
     features = list(st.session_state.get(FEATURES_KEY, []))
     handoff = st.session_state.get(HANDOFF_KEY)
     handoff_sites = (
@@ -123,6 +128,16 @@ def render_plasmid_mapper_tool() -> None:
 
     with st.container(border=True):
         st.markdown("### 2. Map and source metadata")
+        output_name = st.text_input(
+            "Illustration and output file name (optional)",
+            key=OUTPUT_NAME_KEY,
+            max_chars=120,
+            help=(
+                "Defaults to the uploaded record name. Change it to rename the map title and "
+                "downloaded files without altering the input sequence."
+            ),
+        )
+        resolved_output_name = output_name.strip() or document.name
         topology = st.radio(
             "Map topology",
             ("linear", "circular"),
@@ -258,14 +273,14 @@ def render_plasmid_mapper_tool() -> None:
         edit_warnings=edit_warnings,
     )
     st.session_state[RESULT_KEY] = envelope
-    svg = map_svg(document, rendered_features, topology=topology, title=document.name)
+    svg = map_svg(document, rendered_features, topology=topology, title=resolved_output_name)
     st.markdown(svg, unsafe_allow_html=True)
     st.caption(
         "Feature geometry is calculated from explicit intervals. Imported labels and qualifiers "
         "are source annotations, while manually added or edited features are marked in the export."
     )
 
-    st.markdown("### 5. Exports")
+    st.markdown("### 5. Export Output")
     png_dpi = st.radio(
         "PNG resolution",
         (300, 600),
@@ -277,66 +292,48 @@ def render_plasmid_mapper_tool() -> None:
         rendered_features,
         topology=topology,
         dpi=png_dpi,
-        title=document.name,
+        title=resolved_output_name,
     )
     genbank = genbank_export(
         document,
         features,
-        name=document.name,
+        name=resolved_output_name,
         topology=topology,
     )
-    first = st.columns(3)
-    first[0].download_button(
-        "Map SVG",
-        svg,
-        file_name=f"{document.name}_{topology}_map.svg",
-        mime="image/svg+xml",
-        width="stretch",
-        key="plasmid_mapper_svg_v2141",
-    )
-    first[1].download_button(
-        f"Map PNG ({png_dpi} dpi)",
+    output_stem = safe_export_stem(resolved_output_name, fallback="CloneOne_sequence_map")
+    first = st.columns(2)
+    branded_download_button(
+        first[0],
+        f"Download plasmid map as PNG ({png_dpi} dpi)",
         png,
-        file_name=f"{document.name}_{topology}_{png_dpi}dpi.png",
+        file_name=f"{output_stem}_{topology}_{png_dpi}dpi.png",
         mime="image/png",
+        tool="Illustrate Plasmid/Vector/Multiple CDS",
         width="stretch",
         key="plasmid_mapper_png_v2141",
     )
-    first[2].download_button(
-        "Annotated GenBank",
+    branded_download_button(
+        first[1],
+        "Download annotated plasmid map as GenBank",
         genbank,
-        file_name=f"{document.name}_annotated.gb",
+        file_name=f"{output_stem}_annotated.gb",
         mime="text/plain",
+        tool="Illustrate Plasmid/Vector/Multiple CDS",
         width="stretch",
         key="plasmid_mapper_genbank_v2141",
-    )
-    second = st.columns(2)
-    second[0].download_button(
-        "Feature table CSV",
-        feature_table_csv(features),
-        file_name=f"{document.name}_features.csv",
-        mime="text/csv",
-        width="stretch",
-        key="plasmid_mapper_feature_csv_v2141",
-    )
-    second[1].download_button(
-        "Map report JSON",
-        envelope_json(envelope),
-        file_name=f"{document.name}_map_report.json",
-        mime="application/json",
-        width="stretch",
-        key="plasmid_mapper_json_v2141",
     )
     st.caption(
         "Restriction-site overlays are visual-only and are not written into the annotated GenBank "
         "unless converted to explicit user features. No sequence or export is stored by CloneOne."
     )
+
+    st.markdown("### 6. Method and References")
     with st.expander("Evidence, coordinates and round-trip notes", expanded=False):
         st.markdown(
             "- Internal feature intervals are **0-based half-open**; editor/export columns are "
             "**1-based inclusive**.\n"
             "- Compound feature parts, reverse strands, qualifiers, topology, description and "
-            "record cross-references are preserved in GenBank export when coordinates are unchanged.\n"
+            "record cross-references are preserved in the annotated GenBank export when coordinates are unchanged.\n"
             "- Editing the outer coordinates of a compound feature explicitly converts it to one "
             "simple interval and produces a warning."
         )

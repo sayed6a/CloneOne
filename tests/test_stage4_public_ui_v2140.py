@@ -16,20 +16,21 @@ def test_public_orf_finder_to_translate_handoff():
     assert not app.button(key="run_orf_finder_v2139").disabled
     app.button(key="run_orf_finder_v2139").click().run(timeout=30)
     assert not app.exception
-    assert [button.label for button in app.get("download_button")][:4] == [
-        "ORF table CSV",
-        "Analysis JSON",
-        "Selected DNA FASTA",
-        "Selected protein FASTA",
+    assert [button.label for button in app.get("download_button")] == [
+        "Download ORF candidates as CSV",
+        "Download selected ORF DNA as FASTA",
     ]
     app.button(key="orf_send_translate_v2139").click().run(timeout=30)
     assert not app.exception
     assert app.subheader[0].value == "Translate"
     assert any("transferred" in message.value for message in app.success)
+    assert not app.get("download_button")
+    assert not app.button(key="run_translate_v2183").disabled
+
+    app.button(key="run_translate_v2183").click().run(timeout=30)
+
+    assert not app.exception
     assert [button.label for button in app.get("download_button")] == [
-        "Protein FASTA",
-        "Selected DNA FASTA",
-        "Translation report JSON",
-        "Property table CSV",
-        "Codon alignment CSV",
+        "Download all six-frame protein sequences as CSV",
+        "Download selected frame protein as FASTA",
     ]

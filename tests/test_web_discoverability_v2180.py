@@ -71,7 +71,9 @@ def test_streamlit_entrypoint_registers_hidden_stable_routes_without_iframe_rela
     source = (ROOT / "cloneone" / "ui" / "application.py").read_text(encoding="utf-8")
     config = (ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8")
     assert "st.Page(" in source
-    assert "st.navigation([home_page, *tool_pages], position=\"hidden\")" in source
+    assert "basic_tools_page" in source
+    assert "st.navigation(" in source
+    assert "position=\"hidden\"" in source
     assert "url_path=tool.slug" in source
     assert "xsrfCookieSameSite" not in config
     assert "corsAllowedOrigins" not in config
@@ -138,7 +140,7 @@ def test_public_route_analytics_are_disabled_by_default_and_content_free(caplog)
     ("slug", "expected_heading"),
     (
         ("orf-finder", "ORF Finder"),
-        ("protein-analysis", "Protein Analysis"),
+        ("protein-analysis", "Protein Sequence Analysis"),
         ("codon-optimization", "GOI Optimization Tool"),
     ),
 )
@@ -152,6 +154,7 @@ def test_representative_direct_routes_open_without_home_or_ui_exception(slug, ex
     )
     assert expected_heading in visible
     assert any(link.label == "Back to Home" for link in app.get("page_link"))
+    assert any(link.label == "All Basic Tools" for link in app.get("page_link"))
 
 
 def test_registry_file_contains_public_metadata_only():
@@ -264,5 +267,5 @@ def test_standalone_protein_analysis_uses_shared_service_and_exposes_result_down
     assert result["status"] == "Calculated"
     assert result["protein_length_aa"] == 19
     assert [item.label for item in app.get("download_button")] == [
-        "Download protein analysis JSON"
+        "Download protein sequence analysis report as PDF"
     ]

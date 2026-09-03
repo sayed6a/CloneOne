@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import pandas as pd
 import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
+from cloneone.services.export_branding import branded_download_button
 from cloneone.services.sequence_operations import (
     SequenceOperation,
     build_sequence_handoff,
@@ -64,7 +64,6 @@ def _render_result_row(
 ) -> None:
     operation = SequenceOperation(row["operation"])
     output = row["output_sequence"]
-    stem = _filename_stem(document, operation)
     with st.container(border=True):
         heading, length = st.columns([3, 1])
         heading.markdown(f"#### {operation.value}")
@@ -78,24 +77,7 @@ def _render_result_row(
             st.markdown("**Output sequence**")
             st.code(output, language=None, wrap_lines=True)
         st.caption("Each sequence box includes Streamlit's native copy control.")
-        download_fasta, download_text, handoff_column = st.columns(3)
-        download_fasta.download_button(
-            "Download FASTA",
-            data=fasta_export(document.name, operation, output),
-            file_name=f"{stem}.fasta",
-            mime="text/plain",
-            width="stretch",
-            key=f"download_fasta_{operation.name}_v2138",
-        )
-        download_text.download_button(
-            "Download TXT",
-            data=output + "\n",
-            file_name=f"{stem}.txt",
-            mime="text/plain",
-            width="stretch",
-            key=f"download_text_{operation.name}_v2138",
-        )
-        handoff_column.button(
+        st.button(
             "Use as new input",
             width="stretch",
             key=f"handoff_{operation.name}_v2138",
@@ -164,26 +146,27 @@ def render_complement_reverse_tool() -> None:
 
     st.markdown("### 3. Results")
     rows = envelope.results["operations"]
-    st.dataframe(
-        pd.DataFrame(
-            [
-                {
-                    "Operation": row["operation"],
-                    "Input sequence": row["input_sequence"],
-                    "Output sequence": row["output_sequence"],
-                    "Sequence length": row["sequence_length"],
-                    "Output direction": row["output_direction"],
-                }
-                for row in rows
-            ]
-        ),
-        width="stretch",
-        hide_index=True,
-    )
     for row in rows:
         _render_result_row(result_input, envelope, row)
 
-    with st.expander("Method, evidence and coordinate notes", expanded=False):
+    st.markdown("### 4. Export Output")
+    export_columns = st.columns(min(3, max(1, len(rows))))
+    for column, row in zip(export_columns, rows, strict=False):
+        operation = SequenceOperation(row["operation"])
+        stem = _filename_stem(result_input, operation)
+        branded_download_button(
+            column,
+            f"Download {operation.value.lower()} sequence as FASTA",
+            fasta_export(result_input.name, operation, row["output_sequence"]),
+            f"{stem}.fasta",
+            "text/plain",
+            tool="Complement and Reverse",
+            width="stretch",
+            key=f"download_fasta_{operation.name}_v2138",
+        )
+
+    st.markdown("### 5. Method and References")
+    with st.expander("Evidence and coordinate notes", expanded=False):
         st.markdown(
             "- Internal intervals use **0-based half-open** coordinates; UI/export intervals use "
             "**1-based inclusive** coordinates.\n"

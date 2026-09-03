@@ -18,6 +18,10 @@ def _route_stub(slug: str) -> None:
     st.write(slug)
 
 
+def _basic_tools_stub() -> None:
+    st.write("All Basic Tools")
+
+
 PAGES: dict[str, object] = {}
 
 
@@ -33,6 +37,7 @@ selected_page = st.Page(
     default=True,
 )
 home_page = st.Page(_home_stub, title="Home", url_path="home")
+basic_tools_page = st.Page(_basic_tools_stub, title="All Basic Tools", url_path="basic-tools")
 route_pages = [
     st.Page(
         partial(_route_stub, tool.slug),
@@ -42,7 +47,11 @@ route_pages = [
     for tool in public_tools()
 ]
 PAGES["home"] = home_page
+PAGES["basic-tools"] = basic_tools_page
 PAGES.update({tool.slug: page for tool, page in zip(public_tools(), route_pages, strict=True)})
 
-navigation = st.navigation([selected_page, home_page, *route_pages], position="hidden")
+navigation = st.navigation(
+    [selected_page, home_page, basic_tools_page, *route_pages],
+    position="hidden",
+)
 navigation.run()

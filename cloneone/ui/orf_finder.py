@@ -7,21 +7,19 @@ import streamlit as st
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
+from cloneone.services.export_branding import branded_download_button
 from cloneone.services.orf_analysis import (
     OrfSettings,
     analyze_orfs,
     build_orf_selection_handoff,
 )
 from cloneone.ui.orf_common import (
-    analysis_json,
     candidate_csv,
     candidate_dna_fasta,
-    candidate_protein_fasta,
-    render_candidate_details,
+    render_candidate_details_configured,
     render_candidate_selector,
     render_candidate_table,
     render_orf_settings,
-    render_six_frames,
 )
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
@@ -135,73 +133,69 @@ def render_orf_finder_tool() -> None:
         st.warning(warning)
     if not envelope.results["candidates"]:
         return
-    render_candidate_table(envelope)
+    render_candidate_table(envelope, show_protein_length=False)
     candidate = render_candidate_selector(envelope, key_prefix="orf_finder_v2139")
     if candidate is None:
         return
 
-    st.markdown("### 4. Selected candidate")
-    render_candidate_details(result_input, candidate)
-    sequence_columns = st.columns(2)
-    with sequence_columns[0]:
-        st.markdown("#### ORF DNA")
-        st.code(candidate["dna_sequence"], language=None, wrap_lines=True)
-    with sequence_columns[1]:
-        st.markdown("#### Protein translation")
-        st.code(candidate["protein_sequence"], language=None, wrap_lines=True)
+    st.markdown("### 4. Selected ORF")
+    render_candidate_details_configured(
+        result_input,
+        candidate,
+        show_protein_metric=False,
+    )
+    st.markdown("#### ORF DNA")
+    st.code(candidate["dna_sequence"], language=None, wrap_lines=True)
     st.caption("Each sequence box includes Streamlit's native copy control.")
 
-    st.markdown("### 5. Download and hand-off")
-    export_columns = st.columns(4)
-    export_columns[0].download_button(
-        "ORF table CSV",
-        data=candidate_csv(envelope),
-        file_name=f"{result_input.name}_orf_candidates.csv",
-        mime="text/csv",
-        width="stretch",
-        key="orf_candidates_csv_v2139",
+    st.markdown("### 5. Translate selected ORF")
+    st.caption(
+        "ORF Finder identifies and selects a DNA interval. Translation and protein analysis are "
+        "performed only after you send this selection to Translate or Protein Sequence Analysis."
     )
-    export_columns[1].download_button(
-        "Analysis JSON",
-        data=analysis_json(envelope),
-        file_name=f"{result_input.name}_orf_analysis.json",
-        mime="application/json",
-        width="stretch",
-        key="orf_analysis_json_v2139",
-    )
-    export_columns[2].download_button(
-        "Selected DNA FASTA",
-        data=candidate_dna_fasta(result_input, candidate),
-        file_name=f"{result_input.name}_{candidate['candidate_id']}.fasta",
-        mime="text/plain",
-        width="stretch",
-        key="orf_selected_dna_v2139",
-    )
-    export_columns[3].download_button(
-        "Selected protein FASTA",
-        data=candidate_protein_fasta(result_input, candidate),
-        file_name=f"{result_input.name}_{candidate['candidate_id']}.faa",
-        mime="text/plain",
-        width="stretch",
-        key="orf_selected_protein_v2139",
-    )
+    if not (candidate.get("start_complete") and candidate.get("stop_complete")):
+        st.info("Select a complete methionine-start-to-stop ORF before proceeding to Translate.")
     st.button(
-        "Send selection to Translate",
+        "Send selected ORF to Translate",
         type="primary",
         width="stretch",
         key="orf_send_translate_v2139",
         on_click=_send_to_translate,
         args=(result_input, envelope, candidate["candidate_id"], result_settings),
+        disabled=not (candidate.get("start_complete") and candidate.get("stop_complete")),
     )
-    render_six_frames(envelope, key_prefix="orf_finder_v2139")
 
-    with st.expander("Method, evidence and references", expanded=False):
+    st.markdown("### 6. Export Output")
+    export_columns = st.columns(2)
+    branded_download_button(
+        export_columns[0],
+        "Download ORF candidates as CSV",
+        candidate_csv(envelope),
+        f"{result_input.name}_orf_candidates.csv",
+        "text/csv",
+        tool="ORF Finder",
+        width="stretch",
+        key="orf_candidates_csv_v2139",
+    )
+    branded_download_button(
+        export_columns[1],
+        "Download selected ORF DNA as FASTA",
+        candidate_dna_fasta(result_input, candidate),
+        f"{result_input.name}_{candidate['candidate_id']}.fasta",
+        "text/plain",
+        tool="ORF Finder",
+        width="stretch",
+        key="orf_selected_dna_v2139",
+    )
+
+    st.markdown("### 7. Method and References")
+    with st.expander("Evidence, coordinates and limitations", expanded=False):
         st.markdown(
             "- Internal coordinates are **0-based half-open**; displayed/exported coordinates are "
             "**1-based inclusive**.\n"
             "- CDS length excludes a terminal stop codon; ORF span and displayed end coordinates include it.\n"
             "- Alternative initiators use the selected NCBI table and are translated as methionine at initiation.\n"
-            "- Short ORFs are retained by default; length contributes to ranking but is not proof of function."
+            "- Regulatory context lists only identified features with assigned coordinates."
         )
         for reference in envelope.references:
             st.markdown(f"- [{reference.title}]({reference.url})")

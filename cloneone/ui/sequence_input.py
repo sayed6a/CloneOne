@@ -5,7 +5,13 @@ from __future__ import annotations
 import streamlit as st
 
 from cloneone.core.contracts import FindingSeverity, SequenceDocument
-from cloneone.deployment import MEBIBYTE, session_upload_bytes, upload_role_limit
+from cloneone.deployment import (
+    MEBIBYTE,
+    UPLOAD_RESET_MODE_KEY,
+    session_upload_bytes,
+    unregister_upload_slot,
+    upload_role_limit,
+)
 from cloneone.services.sequence_io import (
     parse_pasted_sequences,
     parse_uploaded_sequences,
@@ -37,6 +43,8 @@ def _render_source_controls(
     key_prefix: str,
     default_category: str,
     accepted_molecule: str,
+    *,
+    accept_multiple_files: bool = False,
 ) -> None:
     category_labels = tuple(INPUT_CATEGORIES)
     requested_role = str(default_category or "insert").strip().lower()
@@ -52,12 +60,41 @@ def _render_source_controls(
         help="The selected category determines the strict per-file and pasted-input limit.",
     )
     role = INPUT_CATEGORIES[category_label]
-    method = st.radio(
-        "Sequence source",
-        ("Paste sequence", "Upload file"),
-        horizontal=True,
-        key=f"{key_prefix}_source_method",
-    )
+    # Clear-all rotates the uploader identity but deliberately preserves the
+    # user's selected source mode. A stale reset implementation forced this
+    # radio to Upload file, leaving the paste controls out of sync.
+    reset_requested = bool(st.session_state.pop(UPLOAD_RESET_MODE_KEY, False))
+    method_key = f"{key_prefix}_source_method"
+    source_options = ("Paste sequence", "Upload file")
+    stored_method = st.session_state.get(method_key)
+    previous_method = st.session_state.get(f"{key_prefix}_source_method_previous")
+    radio_kwargs = {
+        "horizontal": True,
+        "key": method_key,
+    }
+    if stored_method not in source_options:
+        radio_kwargs["index"] = 0
+    method = st.radio("Sequence source", source_options, **radio_kwargs)
+    generation_key = f"{key_prefix}_upload_generation"
+    generation = int(st.session_state.get(generation_key, 0))
+    if reset_requested and method == "Upload file":
+        generation += 1
+        st.session_state[generation_key] = generation
+    if previous_method in source_options and previous_method != method:
+        unregister_upload_slot(st.session_state, f"{key_prefix}_sequence_upload_v2140")
+        if method == "Paste sequence":
+            for key in list(st.session_state):
+                if str(key).startswith(f"{key_prefix}_upload_"):
+                    st.session_state.pop(key, None)
+        else:
+            st.session_state.pop(f"{key_prefix}_paste_name", None)
+            st.session_state.pop(f"{key_prefix}_paste_text", None)
+        generation += 1
+        st.session_state[generation_key] = generation
+    # Keep this marker separate from the radio widget so a clear-all reset can
+    # preserve the selected mode while still removing stale controls when the
+    # user subsequently switches modes.
+    st.session_state[f"{key_prefix}_source_method_previous"] = method
 
     if method == "Paste sequence":
         name = st.text_input(
@@ -71,12 +108,17 @@ def _render_source_controls(
             if molecule_label == "PROTEIN"
             else ">sequence_name\nATGCRYSWKMBDHVN"
         )
+        help_text = (
+            "Paste a protein FASTA or plain amino-acid sequence. Multi-record FASTA remains selectable."
+            if molecule_label == "PROTEIN"
+            else "Whitespace and line numbering are ignored. Unsupported symbols are reported."
+        )
         pasted = st.text_area(
             f"Paste {molecule_label} sequence or FASTA",
             height=160,
             placeholder=placeholder,
             key=f"{key_prefix}_paste_text",
-            help="Whitespace and line numbering are ignored. Unsupported symbols are reported.",
+            help=help_text,
         )
         if st.button(
             "Load pasted sequence",
@@ -102,8 +144,12 @@ def _render_source_controls(
             role=role,
             slot=f"{key_prefix}_sequence_upload_v2140",
             type=SEQUENCE_UPLOAD_EXTENSIONS,
-            key=f"{key_prefix}_upload",
-            help="FASTA, multi-record FASTA, GenBank/ApE, EMBL, TXT/SEQ and SnapGene .dna.",
+            key=f"{key_prefix}_upload_{generation}",
+            accept_multiple_files=accept_multiple_files,
+            help=(
+                "DNA/protein FASTA, .faa/.pep, GenBank/ApE, EMBL, TXT/SEQ and SnapGene .dna. "
+                "Multi-record or multi-file uploads remain selectable."
+            ),
         )
         if st.button(
             "Load uploaded file",
@@ -138,11 +184,18 @@ def render_shared_sequence_input(
     key_prefix: str,
     accepted_molecule: str = "DNA",
     default_category: str = "insert",
+    accept_multiple_files: bool = False,
+    section_title: str = "1. Sequence input",
 ) -> SequenceDocument | None:
     """Render the shared input surface and return the explicitly selected record."""
     with st.container(border=True):
-        st.markdown("### 1. Sequence input")
-        _render_source_controls(key_prefix, default_category, accepted_molecule)
+        st.markdown(f"### {section_title}")
+        _render_source_controls(
+            key_prefix,
+            default_category,
+            accepted_molecule,
+            accept_multiple_files=accept_multiple_files,
+        )
 
         documents = st.session_state.get(INPUT_DOCS_KEY, [])
         if not documents:
@@ -157,7 +210,9 @@ def render_shared_sequence_input(
             "Loaded sequence record",
             tuple(options),
             key=f"{key_prefix}_loaded_record",
-            help="Multi-record files remain separate; select the record to analyse.",
+            help=(
+                "Multi-record or multi-file uploads remain separate; select the record to analyse."
+            ),
         )
         document = options[selected_label]
         st.markdown("#### Input summary")

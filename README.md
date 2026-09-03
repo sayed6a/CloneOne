@@ -9,10 +9,10 @@ is unavailable.
 ## Public beta behavior
 
 - No login, user account, payment, subscription, billing or advertising.
-- ORF Finder, Translate, standalone Protein Analysis, Complement and Reverse, Design Primers, Find
-  Restriction Sites & Map, Plasmid Mapper, Design Plasmid,
-  CRISPR-Cas Guide RNA and PAM Site Finder, and the established Cloning Tools
-  open directly.
+- ORF Finder, Translate, standalone Protein Sequence Analysis, Complement and
+  Reverse, Design Primers, Find Restriction Sites & Map, Illustrate
+  Plasmid/Vector/Multiple CDS, Design and Generate Plasmid/Vector, CRISPR-Cas
+  Guide RNA and PAM Site Finder, and the established Cloning Tools open directly.
 - Cloning Strategy, Genome Integration and CRISPR-Cas System Guides provide one
   manual strategy selector and a source-linked educational guide. They do not
   rank methods, launch tools, transfer data or provide guide downloads.
@@ -48,23 +48,24 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 
 - Six-frame ORF Finder with alternative starts, partial candidates, selectable
   NCBI genetic codes, strand-aware coordinates and evidence-labelled context.
-- Frame-aware Translate with ambiguous-codon handling and method-labelled
-  protein properties.
-- Standalone Protein Analysis using the same validated service for molecular
+- Direct six-frame Translate with ambiguous-codon handling, complete M-to-stop
+  visual highlighting, all-frame CSV and selected-frame protein FASTA exports.
+- Standalone Protein Sequence Analysis using the validated service for molecular
   weight, theoretical pI, composition, extinction coefficients, half-life
   context, instability, aliphatic index and GRAVY.
 - Deterministic IUPAC complement, reverse and reverse-complement operations.
 - Primer3-backed detection, cloning, qPCR, optional **TaqMan strategy only**,
   Sanger and platform-aware long-read primer workflows with explicit coordinates,
   structure/repeat checks and local-only specificity analysis against the target
-  plus an optional user-supplied background FASTA.
+  plus an optional user-supplied background FASTA. Optional cloning restriction
+  tails are pre-screened against the target and complete input sequence.
 - Commercial REBASE-backed restriction-site mapping with explicit cutter/end
-  filters, linear/circular maps, conserved in-silico digests and CSV/FASTA/JSON/SVG
-  exports.
+  filters, linear/circular maps, conserved in-silico digests, CSV tables and a
+  600 dpi PNG map export.
 - Annotation-preserving circular/linear plasmid mapping with editable feature
-  presentation, compound-location safeguards, SVG, 300/600 dpi PNG, annotated
-  GenBank and feature-table exports.
-- Host- and purpose-aware Design Plasmid with guided and manual modes,
+  presentation, compound-location safeguards, PNG maps and annotated GenBank
+  exports.
+- Host- and purpose-aware Design and Generate Plasmid/Vector with guided and manual modes,
   propagation/final-host separation, assembly-method-specific settings,
   user-supplied backbones and explicit user-supplied ordered components, T7/MCS
   safeguards, deterministic compatibility checks and annotated draft exports.
@@ -234,5 +235,5 @@ qualified licence review. The public service publishes no CloneOne source or
 binary download.
 
 CloneOne 2.18.1 contains no bundled vector or biological-part sequence database.
-Design Plasmid accepts only user-supplied sequences, and users are responsible
+Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible
 for authorization, provenance, licensing and experimental suitability.

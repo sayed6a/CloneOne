@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Iterable
 from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
+
+from Bio import SeqIO
 
 from cloneone import __version__
 from cloneone.core.contracts import (
@@ -168,7 +171,7 @@ def document_from_legacy_record(
 
 
 def parse_uploaded_sequences(
-    uploaded_file: BinaryIO | None,
+    uploaded_file: BinaryIO | Iterable[BinaryIO] | None,
     *,
     source_method: str = "upload",
     project_name: str = "",
@@ -176,6 +179,17 @@ def parse_uploaded_sequences(
     """Parse an upload through the existing parser and return canonical documents."""
     if uploaded_file is None:
         return []
+    if isinstance(uploaded_file, (list, tuple)):
+        documents: list[SequenceDocument] = []
+        for item in uploaded_file:
+            documents.extend(
+                parse_uploaded_sequences(
+                    item,
+                    source_method=source_method,
+                    project_name=project_name,
+                )
+            )
+        return documents
     raw = _content_bytes(uploaded_file)
     records = parse_sequence_upload(uploaded_file)
     documents = [
@@ -189,9 +203,39 @@ def parse_uploaded_sequences(
     ]
     filename = str(getattr(uploaded_file, "name", "sequence") or "sequence")
     extension = Path(filename).suffix.lower()
-    if not documents and extension in {".txt", ".seq", ""}:
+    if not documents and extension in {
+        ".txt",
+        ".seq",
+        ".faa",
+        ".aa",
+        ".pep",
+        ".prot",
+        ".protein",
+        "",
+    }:
+        fallback_text = raw.decode("utf-8", errors="replace")
+        if extension in {".faa", ".aa", ".pep", ".prot", ".protein"} and fallback_text.lstrip().startswith(">"):
+            records = list(SeqIO.parse(BytesIO(raw), "fasta"))
+            return [
+                document_from_legacy_record(
+                    {
+                        "name": getattr(record, "name", "protein") or "protein",
+                        "record_id": getattr(record, "id", "") or "",
+                        "description": getattr(record, "description", "") or "",
+                        "sequence": str(record.seq),
+                        "format": "Protein FASTA",
+                        "source_filename": filename,
+                        "annotations": {},
+                        "features": [],
+                    },
+                    original_content=raw,
+                    source_method=source_method,
+                    project_name=project_name,
+                )
+                for record in records
+            ]
         fallback = parse_pasted_sequences(
-            raw.decode("utf-8", errors="replace"),
+            fallback_text,
             name=Path(filename).stem or "sequence",
         )
         for document in fallback:

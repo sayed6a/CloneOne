@@ -2,6 +2,16 @@
 
 ## 2.18.1
 
+- Separated Translate from ORF analysis: ORF hand-offs now require a manual
+  translation click, six direct protein frames visually mark complete M-to-stop
+  segments, and exports are all-frame CSV or selected-frame FASTA.
+- Renamed the visible standalone tool to Protein Sequence Analysis and grouped
+  Basic Tools consistently as Sequence Analysis, Primer and Mapping, and
+  Molecular Design.
+- Added optional cloning-primer restriction tails with target/full-input site
+  pre-screening and explicit confirmation for internal target cuts.
+- Added visible CloneOne logo/version/date provenance to PDFs and raster maps,
+  plus visible CloneOne/version/date comment rows in CSV downloads.
 - Removed the Vectors & Biological Parts Database, bundled reference-vector
   records and all database-backed sequence selectors from the shipped source.
 - Changed Design Plasmid to accept only user-supplied backbones and explicitly
@@ -21,11 +31,11 @@
 ## 2.18.0
 
 - Added ten stable, top-level direct Streamlit routes for the eight established
-  Basic Tools, GOI Optimization and standalone Protein Analysis.
+  Basic Tools, GOI Optimization and standalone Protein Sequence Analysis.
 - Added one validated public-tool registry for route slugs, browser titles,
   descriptions, search phrases, related tools, references and allowlisted lazy
   handlers.
-- Added a standalone Protein Analysis interface that uses the same validated
+- Added a standalone Protein Sequence Analysis interface that uses the same validated
   physicochemical-property service as Translate.
 - Routed GOI Optimization through the existing shared expression service while
   retaining the established cloning-workflow UI, session keys and exports.

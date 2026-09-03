@@ -122,6 +122,7 @@ class OrfSelectionHandoff:
     settings: OrfSettings
     parent_result_id: str
     coordinate_system: str = "0-based half-open"
+    analysis: ResultEnvelope | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -131,6 +132,7 @@ class OrfSelectionHandoff:
             "candidate": self.candidate,
             "settings": self.settings.to_dict(),
             "parent_result_id": self.parent_result_id,
+            "analysis": self.analysis.to_dict() if self.analysis else None,
             "coordinate_system": self.coordinate_system,
         }
 
@@ -452,6 +454,7 @@ def _motif_feature(
         "evidence_label": label,
         "motif": motif,
         "note": note,
+        "strand": strand,
     }
     if oriented_start is not None and oriented_end is not None:
         start, end = _original_interval(oriented_start, oriented_end, strand, sequence_length)
@@ -482,6 +485,18 @@ def _annotated_regulatory_features(
     }
     results = []
     for feature in document.features:
+        raw_start = feature.get("start")
+        raw_end = feature.get("end")
+        feature_strand = feature.get("strand")
+        if raw_start is None or raw_end is None or feature_strand not in {-1, 1}:
+            continue
+        try:
+            feature_start = int(raw_start)
+            feature_end = int(raw_end)
+        except (TypeError, ValueError):
+            continue
+        if not (0 <= feature_start < feature_end <= document.length):
+            continue
         text = " ".join(
             [
                 str(feature.get("type") or ""),
@@ -489,8 +504,15 @@ def _annotated_regulatory_features(
                 str(feature.get("qualifiers") or ""),
             ]
         ).lower()
+        if any(
+            token in text
+            for token in ("unidentified", "not identified", "unknown", "hypothetical")
+        ):
+            continue
         name = next((label for word, label in regulatory_words.items() if word in text), None)
         if not name:
+            continue
+        if feature_strand != candidate.strand:
             continue
         oriented_start, oriented_end = _feature_oriented_interval(
             feature,
@@ -509,7 +531,7 @@ def _annotated_regulatory_features(
                 note="Imported from the source sequence annotation.",
                 oriented_start=oriented_start,
                 oriented_end=oriented_end,
-                strand=candidate.strand,
+                strand=feature_strand,
                 sequence_length=document.length,
             )
         )
@@ -792,7 +814,21 @@ def _regulatory_features(
                 sequence_length=document.length,
             )
         )
-    return features
+    # The public ORF/Translate surfaces only show identified context.  A
+    # negative scan or an unresolved sequence class is useful method metadata,
+    # but it is not a feature with coordinates and must not be rendered as one.
+    return [
+        feature
+        for feature in features
+        if feature.get("feature")
+        and feature.get("evidence_label")
+        if feature.get("start") is not None
+        and feature.get("end") is not None
+        and feature.get("ui_start") is not None
+        and feature.get("ui_end") is not None
+        and feature.get("strand") in {-1, 1}
+        and feature.get("evidence_label") != "Not assessable from the supplied sequence"
+    ]
 
 
 def _score_candidate(candidate: OrfCandidate) -> tuple[float, str]:
@@ -995,7 +1031,12 @@ def analyze_orfs(document: SequenceDocument, settings: OrfSettings | None = None
             ),
         ],
         export_targets=["JSON", "CSV", "DNA_FASTA", "protein_FASTA", "project"],
-        handoff_targets=["Translate", "Design Primers", "Find Restriction Sites & Map", "Plasmid Mapper"],
+        handoff_targets=[
+            "Translate",
+            "Design Primers",
+            "Find Restriction Sites & Map",
+            "Illustrate Plasmid/Vector/Multiple CDS",
+        ],
     )
 
 
@@ -1086,4 +1127,5 @@ def build_orf_selection_handoff(
         candidate=candidate,
         settings=settings,
         parent_result_id=envelope.result_id,
+        analysis=envelope,
     )

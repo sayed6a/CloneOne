@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from copy import deepcopy
-
 import pandas as pd
 import streamlit as st
 
@@ -14,12 +11,8 @@ from cloneone.security import guarded_operation
 from cloneone.services.crispr_design import (
     MAX_OFFTARGET_GUIDES,
     analyze_crispr_off_targets,
-    build_crispr_workbook,
-    envelope_json,
     find_guides,
     guide_csv,
-    guide_fasta,
-    guide_features,
     guide_rows,
     off_target_csv,
     validate_target_region,
@@ -31,13 +24,12 @@ from cloneone.services.crispr_rules import (
     effector_rules,
     get_effector_rule,
 )
-from cloneone.services.plasmid_mapping import genbank_export, map_png, map_svg
+from cloneone.services.export_branding import branded_download_button
 from cloneone.services.sequence_io import parse_uploaded_sequences
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
-    set_shared_input,
 )
 from cloneone.ui.upload_controls import limited_file_uploader
 
@@ -80,7 +72,7 @@ def _load_background(uploaded) -> None:
 
 def _render_background_input() -> list[SequenceDocument]:
     with st.container(border=True):
-        st.markdown("### 3. Optional genome/background sequence")
+        st.markdown("### 7. Optional genome/background sequence")
         st.caption(
             "Used only for local off-target nomination. Multi-record FASTA and annotated GenBank/EMBL "
             "are supported; annotations are used only to label overlapping functional context."
@@ -90,6 +82,7 @@ def _render_background_input() -> list[SequenceDocument]:
             role="genome",
             slot="crispr_guide_background_upload_v2144",
             key="crispr_guide_background_upload_v2144",
+            accept_multiple_files=True,
             type=("fasta", "fa", "fas", "fna", "ffn", "frn", "gb", "gbk", "genbank", "embl"),
             help="Optional; up to 25 MB and subject to the 30 MB total session limit.",
         )
@@ -268,11 +261,10 @@ def _run_off_targets(
 def _render_off_targets(
     envelope: ResultEnvelope,
     document: SequenceDocument,
-    backgrounds: list[SequenceDocument],
     selected_ids: list[str],
 ) -> None:
     st.markdown("### 6. Local CRISPR off-target screen")
-    st.warning(
+    st.caption(
         "Computational sequence matches do not guarantee cleavage, activity, specificity or safety. "
         "This local screen is not a clinical, regulatory or genome-wide validation method."
     )
@@ -291,11 +283,12 @@ def _render_off_targets(
         value=min(2, int(total_limit)),
         key="crispr_guide_max_seed_mismatches_v2144",
     )
+    backgrounds = _render_background_input()
     if st.button(
         "Screen selected guides locally",
         type="primary",
         width="stretch",
-        disabled=not selected_ids,
+        disabled=not selected_ids or not backgrounds,
         key="crispr_guide_run_offtargets_v2144",
     ):
         try:
@@ -326,174 +319,46 @@ def _render_off_targets(
         )
 
 
-def _selected_payload(envelope: ResultEnvelope, selected_ids: list[str]) -> str:
-    payload = envelope.to_dict()
-    selected = set(selected_ids)
-    payload["results"]["guides"] = [
-        guide for guide in payload["results"]["guides"] if guide["candidate_id"] in selected
-    ]
-    payload["results"]["off_targets"] = [
-        hit for hit in payload["results"].get("off_targets", []) if hit["guide_id"] in selected
-    ]
-    payload["results"]["off_target_summary"] = {
-        key: value
-        for key, value in payload["results"].get("off_target_summary", {}).items()
-        if key in selected
-    }
-    return json.dumps(payload, indent=2, sort_keys=True) + "\n"
-
-
-def _annotated_document(
-    document: SequenceDocument,
-    envelope: ResultEnvelope,
-    selected_ids: list[str],
-) -> tuple[SequenceDocument, list[dict]]:
-    features = deepcopy(document.features) + guide_features(envelope, selected_ids=selected_ids)
-    annotated = deepcopy(document)
-    annotated.features = features
-    annotated.description = (
-        (document.description + " ").strip()
-        + "CloneOne computational CRISPR candidates; experimental validation required."
-    ).strip()
-    return annotated, features
-
-
-def _send_to_basic_tool(document: SequenceDocument, tool: str) -> None:
-    set_shared_input([document], source_label="CRISPR guide candidate hand-off")
-    st.session_state["basic_tools_active_v2137"] = tool
-
-
-def _send_to_ai_review(payload: str) -> None:
-    st.session_state["ai_review_handoff_content_v2143"] = payload
-    st.session_state["ai_review_content_v2143"] = payload
-    st.session_state["workflow_tabs"] = "AI Review"
-    st.session_state["cloneone_surface_v2137"] = "cloning"
-
-
-def _render_exports_and_handoffs(
-    envelope: ResultEnvelope,
-    document: SequenceDocument,
-    selected_ids: list[str],
-) -> None:
-    st.markdown("### 7. Exports")
-    workbook = build_crispr_workbook(envelope, document)
-    first = st.columns(4)
-    first[0].download_button(
-        "All guide FASTA",
-        guide_fasta(envelope),
-        file_name=f"{document.name}_crispr_guides.fasta",
-        mime="text/plain",
-        width="stretch",
-        key="crispr_guide_fasta_v2144",
-    )
-    first[1].download_button(
-        "Guide CSV",
+def _render_exports(envelope: ResultEnvelope, document: SequenceDocument) -> None:
+    """Render the only CRISPR result surface: downloadable CSV outputs."""
+    st.markdown("### 8. Export Output")
+    first = st.columns(2)
+    branded_download_button(
+        first[0],
+        "Download guide candidates as CSV",
         guide_csv(envelope),
         file_name=f"{document.name}_crispr_guides.csv",
         mime="text/csv",
+        tool="CRISPR-Cas Guide RNA and PAM Finder",
         width="stretch",
         key="crispr_guide_csv_v2144",
     )
-    first[2].download_button(
-        "Audit JSON",
-        envelope_json(envelope),
-        file_name=f"{document.name}_crispr_audit.json",
-        mime="application/json",
-        width="stretch",
-        key="crispr_guide_json_v2144",
-    )
-    first[3].download_button(
-        "Expanded Excel",
-        workbook,
-        file_name=f"{document.name}_crispr_design.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        width="stretch",
-        key="crispr_guide_excel_v2144",
-    )
-    st.download_button(
-        "Off-target CSV",
+    branded_download_button(
+        first[1],
+        "Download off-target results as CSV",
         off_target_csv(envelope),
         file_name=f"{document.name}_crispr_offtargets.csv",
         mime="text/csv",
+        tool="CRISPR-Cas Guide RNA and PAM Finder",
         width="stretch",
         key="crispr_guide_offtarget_csv_v2144",
     )
 
-    if not selected_ids:
+    st.markdown("### 9. Method and References")
+    with st.expander("Evidence, limitations and session notes", expanded=False):
+        st.markdown(
+            "Guide discovery uses only the selected native-PAM rule. Local off-target matching is "
+            "limited to the optional sequences supplied in this browser session. This is research-use "
+            "computational support only; a candidate is not proof of editing activity, specificity, "
+            "safety or a successful biological outcome."
+        )
+        for reference in envelope.references:
+            st.markdown(f"- [{reference.title}]({reference.url})")
         st.info(
-            "Select at least one candidate above to create annotated GenBank, SVG and PNG outputs."
+            "Project Directory and server-side saving are unavailable in the public deployment. "
+            "Download any output you want to keep; Reset clears this tool's session data."
         )
-        return
-    annotated, features = _annotated_document(document, envelope, selected_ids)
-    svg = map_svg(
-        annotated, features, topology=document.topology, title=f"{document.name} CRISPR candidates"
-    )
-    png = map_png(
-        annotated,
-        features,
-        topology=document.topology,
-        dpi=300,
-        title=f"{document.name} CRISPR candidates",
-    )
-    genbank = genbank_export(
-        annotated,
-        features,
-        name=f"{document.name}_CRISPR_candidates",
-        topology=document.topology,
-    )
-    selected_downloads = st.columns(3)
-    selected_downloads[0].download_button(
-        "Selected annotated GenBank",
-        genbank,
-        file_name=f"{document.name}_selected_crispr_candidates.gb",
-        mime="text/plain",
-        width="stretch",
-        key="crispr_guide_genbank_v2144",
-    )
-    selected_downloads[1].download_button(
-        "Selected map SVG",
-        svg,
-        file_name=f"{document.name}_selected_crispr_candidates.svg",
-        mime="image/svg+xml",
-        width="stretch",
-        key="crispr_guide_svg_v2144",
-    )
-    selected_downloads[2].download_button(
-        "Selected map PNG",
-        png,
-        file_name=f"{document.name}_selected_crispr_candidates.png",
-        mime="image/png",
-        width="stretch",
-        key="crispr_guide_png_v2144",
-    )
 
-    st.markdown("### 8. Explicit hand-offs")
-    payload = _selected_payload(envelope, selected_ids)
-    handoffs = st.columns(4)
-    for column, tool in zip(
-        handoffs,
-        ("Plasmid Mapper", "Find Restriction Sites & Map", "Design Primers"),
-        strict=False,
-    ):
-        column.button(
-            f"Open {tool}",
-            width="stretch",
-            key=f"crispr_guide_handoff_{tool.lower().replace(' ', '_')}_v2144",
-            on_click=_send_to_basic_tool,
-            args=(annotated, tool),
-        )
-    handoffs[3].button(
-        "Open AI Review preview",
-        width="stretch",
-        key="crispr_guide_handoff_ai_v2144",
-        on_click=_send_to_ai_review,
-        args=(payload,),
-        help="Transfers only selected result JSON. AI Review remains preview-only and sends nothing.",
-    )
-    st.info(
-        "Project Directory and server-side saving are unavailable in the public deployment. "
-        "Download any output you want to keep; Reset clears this tool's session data."
-    )
 
 
 def render_crispr_guide_finder_tool() -> None:
@@ -508,10 +373,6 @@ def render_crispr_guide_finder_tool() -> None:
     st.write(
         "Find strict native-PAM DNA guide candidates on both strands, inspect expected cleavage "
         "coordinates and run an optional local mismatch screen against submitted background sequences."
-    )
-    st.warning(
-        "Research-use computational support only. A candidate is not proof of editing activity, "
-        "specificity, safety or a successful biological outcome."
     )
 
     document = render_shared_sequence_input(
@@ -556,6 +417,7 @@ def render_crispr_guide_finder_tool() -> None:
             key="crispr_guide_effector_v2144",
         )
         rule = get_effector_rule(rule_labels[rule_label])
+        st.markdown("### 3. Guide settings")
         guide_length = st.selectbox(
             "Guide spacer length (nt)",
             rule.guide_lengths,
@@ -588,6 +450,7 @@ def render_crispr_guide_finder_tool() -> None:
         except ValueError as exc:
             st.error(str(exc))
             region_valid = False
+        st.markdown("### 4. Generate guide candidates")
         if st.button(
             "Generate guide candidates",
             type="primary",
@@ -608,7 +471,6 @@ def render_crispr_guide_finder_tool() -> None:
             except Exception as exc:  # noqa: BLE001 - scientific validation is user-facing.
                 st.error(str(exc))
 
-    backgrounds = _render_background_input()
     envelope = st.session_state.get(RESULT_KEY)
     result_input = st.session_state.get(INPUT_KEY)
     if not isinstance(envelope, ResultEnvelope) or not isinstance(result_input, SequenceDocument):
@@ -616,9 +478,10 @@ def render_crispr_guide_finder_tool() -> None:
     if envelope.input_ids != [document.record_id]:
         st.warning("The loaded target changed. Generate guide candidates again to refresh results.")
         return
-    for warning in envelope.warnings:
-        st.warning(warning)
     selected_ids = _render_candidate_details(envelope)
     if envelope.results["guides"]:
-        _render_off_targets(envelope, result_input, backgrounds, selected_ids)
-        _render_exports_and_handoffs(envelope, result_input, selected_ids)
+        _render_off_targets(envelope, result_input, selected_ids)
+    for warning in envelope.warnings:
+        st.warning(warning)
+    if envelope.results["guides"]:
+        _render_exports(envelope, result_input)

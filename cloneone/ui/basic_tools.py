@@ -8,6 +8,8 @@ import streamlit as st
 
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
+from cloneone.public_tools import basic_tool_groups, canonical_basic_tool_label
+from cloneone.ui.basic_style import render_basic_tools_css
 from cloneone.ui.complement_reverse import render_complement_reverse_tool
 from cloneone.ui.crispr_guide_finder import render_crispr_guide_finder_tool
 from cloneone.ui.design_plasmid import render_design_plasmid_tool
@@ -23,16 +25,9 @@ from cloneone.ui.scientific_guides import (
 )
 from cloneone.ui.translate import render_translate_tool
 
-BASIC_TOOL_GROUPS = (
-    (
-        "Sequence Analysis",
-        ("ORF Finder", "Translate", "Protein Analysis", "Complement and Reverse"),
-    ),
-    ("Primers and Mapping", ("Design Primers", "Find Restriction Sites & Map", "Plasmid Mapper")),
-    (
-        "Molecular Design",
-        ("Design Plasmid", "CRISPR-Cas Guide RNA and PAM Finder"),
-    ),
+BASIC_TOOL_GROUPS = tuple(
+    (heading, tuple(tool.display_name for tool in tools))
+    for heading, tools in basic_tool_groups()
 )
 BASIC_TOOL_ITEMS = (
     *(item for _, items in BASIC_TOOL_GROUPS for item in items),
@@ -41,12 +36,12 @@ IMPLEMENTED_TOOLS = frozenset(
     {
         "ORF Finder",
         "Translate",
-        "Protein Analysis",
+        "Protein Sequence Analysis",
         "Complement and Reverse",
         "Design Primers",
         "Find Restriction Sites & Map",
-        "Plasmid Mapper",
-        "Design Plasmid",
+        "Illustrate Plasmid/Vector/Multiple CDS",
+        "Design and Generate Plasmid/Vector",
         "CRISPR-Cas Guide RNA and PAM Finder",
         "Cloning Strategy Guide",
         "Genome Integration Guide",
@@ -57,24 +52,30 @@ IMPLEMENTED_TOOLS = frozenset(
 TOOL_STAGE = {
     "ORF Finder": "Stage 4",
     "Translate": "Stage 4",
-    "Protein Analysis": "Stage 10",
+    "Protein Sequence Analysis": "Stage 10",
     "Complement and Reverse": "Stage 3",
     "Design Primers": "Stage 6",
     "Find Restriction Sites & Map": "Stage 5",
-    "Plasmid Mapper": "Stage 5",
-    "Design Plasmid": "Stage 7",
+    "Illustrate Plasmid/Vector/Multiple CDS": "Stage 5",
+    "Design and Generate Plasmid/Vector": "Stage 7",
     "CRISPR-Cas Guide RNA and PAM Finder": "Stage 8",
 }
 
 TOOL_DESCRIPTIONS = {
     "ORF Finder": "Six-frame open-reading-frame discovery and evidence-based candidate ranking.",
-    "Translate": "Frame-aware DNA/RNA translation with codon-aligned inspection.",
-    "Protein Analysis": "Standalone pI, molecular-weight and physicochemical protein analysis.",
+    "Translate": "Complete six-frame DNA translation with selected-frame hand-off.",
+    "Protein Sequence Analysis": (
+        "Standalone pI, molecular-weight and physicochemical protein analysis."
+    ),
     "Complement and Reverse": "Complement, reverse and reverse-complement sequence operations.",
     "Design Primers": "Detection, cloning, qPCR, TaqMan and sequencing primer workflows.",
-    "Find Restriction Sites & Map": "Restriction-site discovery, mapping, filtering and general digestion analysis.",
-    "Plasmid Mapper": "Circular and linear annotated sequence maps with validated exports.",
-    "Design Plasmid": "Host-aware construct assembly using only user-supplied backbones and components.",
+    "Find Restriction Sites & Map": "Whole-sequence restriction-site mapping and in-silico digest.",
+    "Illustrate Plasmid/Vector/Multiple CDS": (
+        "Circular and linear annotated sequence illustrations with validated exports."
+    ),
+    "Design and Generate Plasmid/Vector": (
+        "Host-aware construct assembly using only user-supplied backbones and components."
+    ),
     "CRISPR-Cas Guide RNA and PAM Finder": "Effector-specific guide and PAM/PFS discovery.",
 }
 
@@ -93,13 +94,18 @@ def _open_cloning_tool(label: str) -> None:
 
 
 def _select_tool(label: str) -> None:
+    label = canonical_basic_tool_label(label)
     if st.session_state.get("basic_tools_active_v2137") != label:
         clear_all_session_data(st.session_state, preserve_navigation=True)
     st.session_state["basic_tools_active_v2137"] = label
 
 
 def _clear_session() -> None:
-    clear_all_session_data(st.session_state, preserve_navigation=True)
+    clear_all_session_data(
+        st.session_state,
+        preserve_navigation=True,
+        show_empty_uploader=True,
+    )
     st.session_state["cloneone_session_notice_v2140"] = (
         "All uploaded files, pasted sequences and calculated results were cleared from this session."
     )
@@ -111,9 +117,7 @@ def _tool_key(label: str) -> str:
 
 def _render_sidebar() -> str:
     active = st.session_state.get("basic_tools_active_v2137", "ORF Finder")
-    active = {
-        "Restriction Mapper": "Find Restriction Sites & Map",
-    }.get(active, active)
+    active = canonical_basic_tool_label(active)
     if active not in IMPLEMENTED_TOOLS:
         active = "ORF Finder"
     st.session_state["basic_tools_active_v2137"] = active
@@ -159,6 +163,7 @@ def _render_sidebar() -> str:
 
 
 def render_basic_tools_workspace() -> None:
+    render_basic_tools_css()
     notice = st.session_state.pop("cloneone_session_notice_v2140", None)
     if notice:
         st.success(notice)
@@ -172,7 +177,7 @@ def render_basic_tools_workspace() -> None:
     if active == "Translate":
         render_translate_tool()
         return
-    if active == "Protein Analysis":
+    if active == "Protein Sequence Analysis":
         render_protein_analysis_tool()
         return
     if active == "Design Primers":
@@ -181,10 +186,10 @@ def render_basic_tools_workspace() -> None:
     if active == "Find Restriction Sites & Map":
         render_restriction_mapper_tool()
         return
-    if active == "Plasmid Mapper":
+    if active == "Illustrate Plasmid/Vector/Multiple CDS":
         render_plasmid_mapper_tool()
         return
-    if active == "Design Plasmid":
+    if active == "Design and Generate Plasmid/Vector":
         render_design_plasmid_tool()
         return
     if active == "CRISPR-Cas Guide RNA and PAM Finder":

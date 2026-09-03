@@ -37,8 +37,5 @@ def test_public_design_primers_detection_workflow_and_memory_only_exports():
     assert any("No relevant off-target binding site" in item.value for item in app.info)
     assert any("genome-wide specificity was not assessed" in item.value for item in app.info)
     assert [button.label for button in app.get("download_button")] == [
-        "Primer FASTA",
-        "Primer table CSV",
-        "Design report JSON",
-        "Expanded Excel workbook",
+        "Download primer table as CSV",
     ]

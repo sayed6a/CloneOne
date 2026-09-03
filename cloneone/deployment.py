@@ -25,6 +25,7 @@ MAX_UPLOAD_FILENAME_CHARACTERS = 255
 
 UPLOAD_REGISTRY_KEY = "cloneone_public_upload_registry_v2140"
 UPLOAD_EPOCH_KEY = "cloneone_public_upload_epoch_v2140"
+UPLOAD_RESET_MODE_KEY = "cloneone_public_upload_reset_mode_v2182"
 
 UPLOAD_ROLES = {
     "plasmid": ("Plasmid / vector", PLASMID_FILE_LIMIT_BYTES),
@@ -209,14 +210,30 @@ def clear_all_session_data(
     state: MutableMapping[str, Any],
     *,
     preserve_navigation: bool = True,
+    show_empty_uploader: bool = False,
 ) -> None:
     """Remove all user-derived data while optionally retaining the current page."""
+    # The selected input mode is a UI preference, not biological user data.
+    # Preserve it so a reset does not render a paste form as an uploader (or
+    # vice versa) on the next Streamlit rerun.
+    preserved_source_methods = {
+        str(key): value
+        for key, value in state.items()
+        if str(key).endswith("_source_method")
+        and value in {"Paste sequence", "Upload file"}
+    }
     preserved = {
         key: state[key] for key in NAVIGATION_STATE_KEYS if preserve_navigation and key in state
     }
     preserved.update({key: state[key] for key in SYSTEM_STATE_KEYS if key in state})
+    preserved.update(preserved_source_methods)
     next_epoch = int(state.get(UPLOAD_EPOCH_KEY, 0)) + 1
     for key in list(state.keys()):
         state.pop(key, None)
     state.update(preserved)
     state[UPLOAD_EPOCH_KEY] = next_epoch
+    if show_empty_uploader:
+        # The shared input layer consumes this one-shot hint to ensure its
+        # uploader widget gets a new identity. It must not override the source
+        # mode preserved above.
+        state[UPLOAD_RESET_MODE_KEY] = True

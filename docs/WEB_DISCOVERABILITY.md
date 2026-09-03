@@ -13,11 +13,11 @@ scientific service as the corresponding in-application tool.
 | ORF Finder | `/orf-finder` | `/tools/orf-finder` |
 | Translate | `/dna-translation` | `/tools/dna-translation` |
 | Complement and Reverse | `/reverse-complement` | `/tools/reverse-complement` |
-| Protein Analysis | `/protein-analysis` | `/tools/protein-analysis` |
+| Protein Sequence Analysis | `/protein-analysis` | `/tools/protein-analysis` |
 | Design Primers | `/primer-design` | `/tools/primer-design` |
 | Find Restriction Sites & Map | `/restriction-sites` | `/tools/restriction-sites` |
-| Plasmid Mapper | `/plasmid-map` | `/tools/plasmid-map` |
-| Design Plasmid | `/plasmid-design` | `/tools/plasmid-design` |
+| Illustrate Plasmid/Vector/Multiple CDS | `/plasmid-map` | `/tools/plasmid-map` |
+| Design and Generate Plasmid/Vector | `/plasmid-design` | `/tools/plasmid-design` |
 | CRISPR-Cas Guide RNA and PAM Finder | `/crispr-guide-finder` | `/tools/crispr-guide-finder` |
 
 Streamlit's `st.Page` pathnames are top-level and cannot contain `/`. The nested

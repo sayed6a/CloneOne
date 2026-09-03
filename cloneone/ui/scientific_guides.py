@@ -32,6 +32,8 @@ def _render_list(heading: str, values: tuple[str, ...]) -> None:
 def _cloneone_support(article: GuideArticle) -> tuple[str, str]:
     renamed = {
         "Restriction Mapper": "Find Restriction Sites & Map",
+        "Plasmid Mapper": "Illustrate Plasmid/Vector/Multiple CDS",
+        "Design Plasmid": "Design and Generate Plasmid/Vector",
     }
     tools = tuple(renamed.get(tool, tool) for tool in article.compatible_tools)
     if not tools:

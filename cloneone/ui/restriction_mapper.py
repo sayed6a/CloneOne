@@ -8,22 +8,19 @@ import streamlit as st
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
+from cloneone.services.export_branding import branded_download_button
 from cloneone.services.restriction_mapping import (
     POPULAR_ENZYMES,
     digest_sequence,
-    envelope_json,
     enzyme_rows_csv,
-    filter_enzyme_rows,
     fragment_rows_csv,
-    fragments_fasta,
-    restriction_map_svg,
+    restriction_map_png,
     scan_restriction_sites,
 )
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
-    set_shared_input,
 )
 from enzyme_data import ENZYMES
 
@@ -31,6 +28,8 @@ RESULT_KEY = "restriction_mapper_result_v2141"
 DIGEST_KEY = "restriction_mapper_digest_v2141"
 INPUT_KEY = "restriction_mapper_input_v2141"
 HANDOFF_KEY = "restriction_mapper_handoff_v2141"
+MAP_NAME_KEY = "restriction_mapper_map_name_v2185"
+MAP_NAME_INPUT_KEY = "restriction_mapper_map_name_input_v2185"
 
 
 def _reset_tool() -> None:
@@ -39,15 +38,6 @@ def _reset_tool() -> None:
         prefixes=("restriction_mapper_",),
         exact=(INPUT_DOCS_KEY, INPUT_SOURCE_KEY, RESULT_KEY, DIGEST_KEY, INPUT_KEY, HANDOFF_KEY),
     )
-
-
-def _send_to_plasmid_mapper(document: SequenceDocument, envelope: ResultEnvelope) -> None:
-    set_shared_input([document], source_label="Find Restriction Sites & Map hand-off")
-    st.session_state[HANDOFF_KEY] = {
-        "document_id": document.record_id,
-        "site_rows": list(envelope.results["site_rows"]),
-    }
-    st.session_state["basic_tools_active_v2137"] = "Plasmid Mapper"
 
 
 def _enzyme_table(rows: list[dict]) -> pd.DataFrame:
@@ -90,6 +80,39 @@ def _fragment_table(fragments: list[dict]) -> pd.DataFrame:
     )
 
 
+def _fragment_table_html(fragments: list[dict]) -> str:
+    """Render digest sequences in a wrapping table instead of a clipped grid."""
+    table = _fragment_table(fragments).to_html(index=False, escape=True, classes="cloneone-fragments")
+    return (
+        "<style>"
+        ".cloneone-fragments { width:100%; border-collapse:collapse; }"
+        ".cloneone-fragments th, .cloneone-fragments td { border:1px solid #D0D5DD; "
+        "padding:6px 8px; vertical-align:top; text-align:left; }"
+        ".cloneone-fragments th { background:#F2F4F7; }"
+        ".cloneone-fragments td:last-child { white-space:pre-wrap; word-break:break-all; "
+        "max-width:62rem; font-family:monospace; line-height:1.45; }"
+        "</style>"
+        + table
+    )
+
+
+def _end_type_filter(label: str) -> str | None:
+    return {
+        "All end types": None,
+        "Blunt ends": "blunt",
+        "5′ overhangs": "5' overhang",
+        "3′ overhangs": "3' overhang",
+        "Registry unknown": "unknown",
+    }[label]
+
+
+def _available_enzymes(end_type: str | None, source: str) -> tuple[str, ...]:
+    names = POPULAR_ENZYMES if source == "Popular commercial enzymes" else tuple(ENZYMES)
+    if end_type is None:
+        return tuple(names)
+    return tuple(name for name in names if str(ENZYMES[name].get("end_type", "")).lower() == end_type)
+
+
 def render_restriction_mapper_tool() -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
     title.subheader("Find Restriction Sites & Map")
@@ -100,41 +123,50 @@ def render_restriction_mapper_tool() -> None:
         on_click=_reset_tool,
     )
     st.write(
-        "Search commercial restriction enzymes, map exact cut boundaries and simulate a "
-        "single or multiple digest. Site detection is a sequence calculation; experimental "
-        "cleavage conditions must be checked with current REBASE and supplier guidance."
+        "Search the commercial enzyme registry, map every selected restriction site across the "
+        "whole sequence, and simulate an in-silico digest."
     )
 
     document = render_shared_sequence_input(
         key_prefix="restriction_mapper_v2141",
         accepted_molecule="DNA",
     )
+    if document and st.session_state.get(MAP_NAME_INPUT_KEY) != document.record_id:
+        st.session_state[MAP_NAME_KEY] = document.name
+        st.session_state[MAP_NAME_INPUT_KEY] = document.record_id
+    elif MAP_NAME_KEY not in st.session_state:
+        st.session_state[MAP_NAME_KEY] = "Restriction map"
     with st.container(border=True):
-        st.markdown("### 2. Enzymes and topology")
-        popular_column, custom_column = st.columns(2, gap="large")
-        with popular_column:
-            popular_names = st.multiselect(
-                "Popular commercial enzymes",
-                POPULAR_ENZYMES,
-                default=POPULAR_ENZYMES[:8],
-                key="restriction_mapper_popular_enzymes_v2141",
-                help="A convenience preset, not a scientific ranking. Remove or add enzymes before scanning.",
+        st.markdown("### 2. Enzymes and Topology")
+        map_name = st.text_input(
+            "Map name",
+            key=MAP_NAME_KEY,
+            max_chars=120,
+            help="This name appears as the title of the map preview and downloaded PNG.",
+        )
+        end_type = st.selectbox(
+            "Enzyme end type",
+            ("All end types", "Blunt ends", "5′ overhangs", "3′ overhangs", "Registry unknown"),
+            key="restriction_mapper_end_type_v2141",
+            help="Choose the recognition-end class before selecting enzymes.",
+        )
+        source = st.radio(
+            "Enzyme list",
+            ("Popular commercial enzymes", "All commercial enzymes", "Choose enzymes"),
+            horizontal=True,
+            key="restriction_mapper_enzyme_source_v2141",
+        )
+        available = _available_enzymes(_end_type_filter(end_type), source)
+        if source == "Choose enzymes":
+            selected = st.multiselect(
+                "Select commercial enzymes",
+                available,
+                default=available[:8],
+                key="restriction_mapper_selected_enzymes_v2141",
             )
-            st.caption(
-                "Popular set is a manually editable preset and does not imply recommendation or suitability."
-            )
-        with custom_column:
-            custom_names = st.multiselect(
-                "Search and select commercial enzymes",
-                tuple(ENZYMES),
-                default=[],
-                key="restriction_mapper_all_enzymes_v2141",
-                help="Type an enzyme name to search the bundled Biopython/REBASE-derived commercial registry.",
-            )
-            st.caption(
-                "Choose enzymes from the same canonical registry used by the popular preset."
-            )
-        enzyme_names = list(dict.fromkeys((*popular_names, *custom_names)))
+        else:
+            selected = list(available)
+            st.caption(f"{len(selected):,} enzyme(s) available in this preset.")
         topology_default = 1 if document and document.topology == "circular" else 0
         topology = st.radio(
             "Sequence topology",
@@ -150,12 +182,12 @@ def render_restriction_mapper_tool() -> None:
             "Map selected enzymes",
             type="primary",
             width="stretch",
-            disabled=not valid_input or not enzyme_names,
+            disabled=not valid_input or not selected,
             key="run_restriction_mapper_v2141",
         ):
             try:
                 with guarded_operation("restriction_mapping", document.length):
-                    envelope = scan_restriction_sites(document, enzyme_names, topology=topology)
+                    envelope = scan_restriction_sites(document, selected, topology=topology)
                 st.session_state[RESULT_KEY] = envelope
                 st.session_state[INPUT_KEY] = document
                 st.session_state.pop(DIGEST_KEY, None)
@@ -167,9 +199,7 @@ def render_restriction_mapper_tool() -> None:
     if not isinstance(envelope, ResultEnvelope) or not isinstance(result_input, SequenceDocument):
         return
     if document is None or envelope.input_ids != [document.record_id]:
-        st.warning(
-            "The loaded input changed. Run Find Restriction Sites & Map again to refresh results."
-        )
+        st.warning("The loaded input changed. Run Find Restriction Sites & Map again to refresh results.")
         return
 
     st.markdown("### 3. Restriction-site results")
@@ -180,160 +210,124 @@ def render_restriction_mapper_tool() -> None:
     metrics[2].metric("Multiple cutters", counts["multiple"])
     metrics[3].metric("Non-cutters", counts["non_cutters"])
     metrics[4].metric("Cut sites", counts["sites"])
-    filter_columns = st.columns(3)
-    cutting_classes = filter_columns[0].multiselect(
-        "Cutting class",
-        ("unique cutter", "multiple cutter", "non-cutter"),
-        default=("unique cutter", "multiple cutter", "non-cutter"),
-        key="restriction_mapper_class_filter_v2141",
-    )
-    end_types = filter_columns[1].multiselect(
-        "End type",
-        ("blunt", "5' overhang", "3' overhang", "unknown"),
-        default=[],
-        key="restriction_mapper_end_filter_v2141",
-    )
-    commercial_only = filter_columns[2].checkbox(
-        "Commercial entries only",
-        value=True,
-        key="restriction_mapper_commercial_filter_v2141",
-    )
-    filtered_rows = filter_enzyme_rows(
-        envelope.results["enzyme_rows"],
-        cutting_classes=cutting_classes,
-        end_types=end_types,
-        commercial_only=commercial_only,
-    )
-    st.dataframe(_enzyme_table(filtered_rows), width="stretch", hide_index=True)
 
-    cutters = [row["enzyme"] for row in envelope.results["enzyme_rows"] if row["count"]]
-    highlighted = st.multiselect(
-        "Highlight enzymes on the map",
-        cutters,
-        default=cutters[: min(4, len(cutters))],
-        key="restriction_mapper_highlight_v2141",
-    )
-    svg = restriction_map_svg(
+    cutters_rows = [row for row in envelope.results["enzyme_rows"] if row["count"]]
+    non_cutter_rows = [row for row in envelope.results["enzyme_rows"] if not row["count"]]
+    cutter_column, non_cutter_column = st.columns(2, gap="large")
+    with cutter_column:
+        st.markdown("#### Cutter enzymes")
+        st.dataframe(_enzyme_table(cutters_rows), width="stretch", hide_index=True)
+    with non_cutter_column:
+        st.markdown("#### Non-cutter enzymes")
+        st.dataframe(_enzyme_table(non_cutter_rows), width="stretch", hide_index=True)
+
+    cutters = [row["enzyme"] for row in cutters_rows]
+    map_image = restriction_map_png(
         result_input.length,
         envelope.results["site_rows"],
         topology=envelope.results["topology"],
-        title=f"{result_input.name} restriction map",
-        selected_enzymes=highlighted,
+        title=str(map_name).strip() or result_input.name,
+        dpi=600,
     )
-    st.markdown(svg, unsafe_allow_html=True)
-    if result_input.length:
-        window_start = st.slider(
-            "Sequence navigation — start base",
-            1,
-            result_input.length,
-            1,
-            key="restriction_mapper_window_start_v2141",
-        )
-        window_size = st.select_slider(
-            "Sequence window",
-            options=(60, 120, 240, 480, 960),
-            value=120,
-            key="restriction_mapper_window_size_v2141",
-        )
-        end = min(result_input.length, window_start - 1 + window_size)
-        st.caption(f"Bases {window_start}–{end} (1-based inclusive)")
-        st.code(result_input.sequence[window_start - 1 : end], language=None, wrap_lines=True)
+    st.markdown("#### Complete sequence illustration")
+    st.caption(
+        "The whole sequence is shown from 0 bp to its supplied length. Site labels use separate "
+        "lanes when sites are close together."
+    )
+    zoom = st.slider(
+        "Map zoom",
+        min_value=0.5,
+        max_value=2.0,
+        value=1.0,
+        step=0.1,
+        key="restriction_mapper_map_zoom_v2183",
+        help="Zoom the complete map in the preview. The downloaded PNG remains a 600 dpi export.",
+    )
+    st.image(map_image, width=max(600, min(2200, int(1100 * float(zoom)))))
 
-    st.markdown("### 4. In-silico digest")
-    digest_enzymes = st.multiselect(
-        "Digest enzymes",
-        tuple(envelope.settings["enzymes"]),
-        default=cutters[: min(2, len(cutters))],
-        key="restriction_mapper_digest_enzymes_v2141",
-    )
-    if st.button(
-        "Run digest",
-        type="primary",
+    # Keep the site/map exports together before the optional digest controls.
+    # The fragment export becomes visible on the next rerun after a digest has
+    # been calculated, while remaining in this single Export Output section.
+    st.markdown("### 4. Export Output")
+    export_columns = st.columns(2)
+    branded_download_button(
+        export_columns[0],
+        "Download enzyme site table as CSV",
+        enzyme_rows_csv(envelope.results["enzyme_rows"]),
+        file_name=f"{result_input.name}_restriction_enzymes.csv",
+        mime="text/csv",
+        tool="Find Restriction Sites & Map",
         width="stretch",
-        disabled=not digest_enzymes,
-        key="run_restriction_digest_v2141",
-    ):
-        try:
-            st.session_state[DIGEST_KEY] = digest_sequence(
-                result_input,
-                digest_enzymes,
-                topology=envelope.results["topology"],
-            )
-        except Exception as exc:  # noqa: BLE001
-            st.error(str(exc))
-
+        key="restriction_mapper_enzymes_csv_v2141",
+    )
+    branded_download_button(
+        export_columns[1],
+        "Download restriction map as PNG",
+        map_image,
+        file_name=f"{result_input.name}_restriction_map.png",
+        mime="image/png",
+        tool="Find Restriction Sites & Map",
+        width="stretch",
+        key="restriction_mapper_png_v2141",
+    )
     digest = st.session_state.get(DIGEST_KEY)
+    fragment_export_slot = st.empty()
+
+    st.markdown("### 5. In-silico digest")
+    if cutters:
+        digest_enzyme = st.selectbox(
+            "Digest enzyme",
+            tuple(cutters),
+            key="restriction_mapper_digest_enzyme_v2141",
+        )
+        if st.button(
+            "Run in-silico digest",
+            type="primary",
+            width="stretch",
+            key="run_restriction_digest_v2141",
+        ):
+            try:
+                st.session_state[DIGEST_KEY] = digest_sequence(
+                    result_input,
+                    [digest_enzyme],
+                    topology=envelope.results["topology"],
+                )
+            except Exception as exc:  # noqa: BLE001
+                st.error(str(exc))
+        digest = st.session_state.get(DIGEST_KEY)
+    else:
+        st.info("Select at least one cutter before running an in-silico digest.")
+
     if isinstance(digest, ResultEnvelope) and digest.input_ids == [result_input.record_id]:
         fragments = digest.results["fragments"]
         if digest.results["length_conserved"] and digest.results["reconstructed_exactly"]:
             st.success(
                 f"Fragment conservation passed: {digest.results['total_fragment_length']:,} bp "
-                f"across {digest.results['fragment_count']} physical fragment(s)."
+                f"across {digest.results['fragment_count']} fragment(s)."
             )
-        st.dataframe(_fragment_table(fragments), width="stretch", hide_index=True)
-        download_columns = st.columns(4)
-        download_columns[0].download_button(
-            "Fragment table CSV",
-            fragment_rows_csv(fragments),
-            file_name=f"{result_input.name}_digest_fragments.csv",
-            mime="text/csv",
-            width="stretch",
-            key="restriction_mapper_fragments_csv_v2141",
-        )
-        download_columns[1].download_button(
-            "Fragments FASTA",
-            fragments_fasta(result_input.name, fragments),
-            file_name=f"{result_input.name}_digest_fragments.fasta",
-            mime="text/plain",
-            width="stretch",
-            key="restriction_mapper_fragments_fasta_v2141",
-        )
-        download_columns[2].download_button(
-            "Digest JSON",
-            envelope_json(digest),
-            file_name=f"{result_input.name}_digest.json",
-            mime="application/json",
-            width="stretch",
-            key="restriction_mapper_digest_json_v2141",
-        )
-        download_columns[3].download_button(
-            "Restriction map SVG",
-            svg,
-            file_name=f"{result_input.name}_restriction_map.svg",
-            mime="image/svg+xml",
-            width="stretch",
-            key="restriction_mapper_svg_v2141",
-        )
+        st.markdown(_fragment_table_html(fragments), unsafe_allow_html=True)
+        with fragment_export_slot.container():
+            branded_download_button(
+                st,
+                "Download fragments as CSV",
+                fragment_rows_csv(fragments),
+                file_name=f"{result_input.name}_digest_fragments.csv",
+                mime="text/csv",
+                tool="Find Restriction Sites & Map",
+                width="stretch",
+                key="restriction_mapper_fragments_csv_v2141",
+            )
 
-    st.markdown("### 5. Site-table exports and hand-off")
-    export_columns = st.columns(3)
-    export_columns[0].download_button(
-        "Enzyme table CSV",
-        enzyme_rows_csv(envelope.results["enzyme_rows"]),
-        file_name=f"{result_input.name}_restriction_enzymes.csv",
-        mime="text/csv",
-        width="stretch",
-        key="restriction_mapper_enzymes_csv_v2141",
-    )
-    export_columns[1].download_button(
-        "Analysis JSON",
-        envelope_json(envelope),
-        file_name=f"{result_input.name}_restriction_analysis.json",
-        mime="application/json",
-        width="stretch",
-        key="restriction_mapper_analysis_json_v2141",
-    )
-    export_columns[2].button(
-        "Open in Plasmid Mapper",
-        width="stretch",
-        key="restriction_mapper_to_plasmid_v2141",
-        on_click=_send_to_plasmid_mapper,
-        args=(result_input, envelope),
-    )
-    with st.expander("Evidence, source and limitations", expanded=False):
+    st.markdown("### 6. Method and References")
+    with st.expander("Evidence, coordinates and limitations", expanded=False):
+        st.markdown(
+            "Recognition starts and cut boundaries are calculated from the supplied sequence using "
+            "0-based half-open internal coordinates. The illustration labels the complete sequence "
+            "from 0 bp; digest fragments report their start/end coordinates and preserve total length."
+        )
         for evidence in envelope.evidence:
             st.markdown(f"- **{evidence.kind.value}:** {evidence.statement}")
         for warning in envelope.warnings:
             st.warning(warning)
         for reference in envelope.references:
-            st.markdown(f"[{reference.title}]({reference.url})")
+            st.markdown(f"- [{reference.title}]({reference.url})")

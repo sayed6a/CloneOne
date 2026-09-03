@@ -68,8 +68,6 @@ def test_complement_tool_starts_manual_and_runs_selected_iupac_actions():
     assert "TACGYRSWMKVHDBN" in code_values
     assert "NBDHVKMWSRYGCAT" in code_values
     assert [button.label for button in app.get("download_button")] == [
-        "Download FASTA",
-        "Download TXT",
-        "Download FASTA",
-        "Download TXT",
+        "Download complement sequence as FASTA",
+        "Download reverse complement sequence as FASTA",
     ]

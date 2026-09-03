@@ -99,16 +99,15 @@ def test_final_review_construct_keeps_uploaded_record_metadata():
     assert cr.metadata["source_dbxrefs"]==["Project:demo"]
 
 
-def test_circular_map_separates_sense_antisense_and_uses_external_leader_lines():
+def test_circular_map_uses_directional_feature_tags_and_omits_source_ring():
     features=[
         {"type":"CDS","start":100,"end":650,"strand":1,"label":"forward_feature"},
         {"type":"CDS","start":700,"end":1150,"strand":-1,"label":"reverse_feature"},
         {"type":"source","start":0,"end":2000,"strand":1,"label":"synthetic construct"},
     ]
     svg=annotated_plasmid_svg(2000,features,"strand test")
-    assert "outer track = sense (+)" in svg
-    assert "inner track = antisense" in svg
     assert "forward_feature" in svg and "reverse_feature" in svg
-    assert "polyline" in svg
+    assert 'data-kind="feature-arrow"' in svg
+    assert 'data-feature-count="2"' in svg
     # Whole-plasmid source metadata stays out of the feature ring to avoid obscuring useful annotations.
     assert "synthetic construct" not in svg

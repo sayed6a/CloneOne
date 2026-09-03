@@ -32,6 +32,28 @@ HANDLER_IMPORTS = {
     "crispr_guide_finder": "cloneone.ui.crispr_guide_finder:render_crispr_guide_finder_tool",
 }
 
+BASIC_TOOL_GROUP_IDS = (
+    (
+        "Sequence Analysis",
+        ("orf_finder", "dna_translation", "protein_analysis", "reverse_complement"),
+    ),
+    (
+        "Primer and Mapping",
+        ("primer_design", "restriction_sites", "plasmid_map"),
+    ),
+    (
+        "Molecular Design",
+        ("plasmid_design", "crispr_guide_finder"),
+    ),
+)
+
+LEGACY_BASIC_TOOL_LABELS = {
+    "Protein Analysis": "Protein Sequence Analysis",
+    "Restriction Mapper": "Find Restriction Sites & Map",
+    "Plasmid Mapper": "Illustrate Plasmid/Vector/Multiple CDS",
+    "Design Plasmid": "Design and Generate Plasmid/Vector",
+}
+
 
 @dataclass(frozen=True)
 class PublicReference:
@@ -133,6 +155,30 @@ def public_tool_by_slug(slug: str) -> PublicTool:
         if tool.slug == slug:
             return tool
     raise KeyError(f"Unknown public tool route: {slug}")
+
+
+@cache
+def basic_tool_groups() -> tuple[tuple[str, tuple[PublicTool, ...]], ...]:
+    """Return the canonical Basic Tools navigation hierarchy."""
+    by_id = {tool.tool_id: tool for tool in public_tools() if tool.kind == "basic"}
+    groups = tuple(
+        (heading, tuple(by_id[tool_id] for tool_id in tool_ids))
+        for heading, tool_ids in BASIC_TOOL_GROUP_IDS
+    )
+    grouped_ids = tuple(
+        tool.tool_id
+        for _, tools in groups
+        for tool in tools
+    )
+    if len(grouped_ids) != len(set(grouped_ids)) or set(grouped_ids) != set(by_id):
+        raise ValueError("The Basic Tools hierarchy must contain every basic public tool exactly once.")
+    return groups
+
+
+def canonical_basic_tool_label(label: str) -> str:
+    """Map a retained session's legacy label to the current public wording."""
+    value = str(label or "")
+    return LEGACY_BASIC_TOOL_LABELS.get(value, value)
 
 
 @cache

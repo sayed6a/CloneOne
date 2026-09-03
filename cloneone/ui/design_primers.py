@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 
 import pandas as pd
@@ -10,20 +11,19 @@ import streamlit as st
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys, session_upload_bytes
 from cloneone.security import guarded_operation
+from cloneone.services.export_branding import branded_download_button
 from cloneone.services.primer_design import (
     LONG_READ_PROFILES,
     PrimerMode,
     adaptive_detection_range,
     analyze_local_specificity,
-    build_primer_workbook,
     design_cloning_primers,
     design_detection_primers,
     design_qpcr_primers,
     design_sequencing_primers,
-    envelope_json,
     primer_csv,
-    primer_fasta,
     primer_rows,
+    screen_terminal_restriction_sites,
     validate_target_region,
 )
 from cloneone.services.sequence_io import parse_uploaded_sequences
@@ -33,7 +33,7 @@ from cloneone.ui.sequence_input import (
     render_shared_sequence_input,
 )
 from cloneone.ui.upload_controls import limited_file_uploader
-from enzyme_data import ENZYMES
+from enzyme_data import conventional_site_addition_names
 
 RESULT_KEY = "primer_design_result_v2142"
 INPUT_KEY = "primer_design_input_v2142"
@@ -144,13 +144,58 @@ def _render_cloning_anatomy(primer: dict) -> None:
     st.markdown("".join(blocks), unsafe_allow_html=True)
 
 
-def _render_primer_details(envelope: ResultEnvelope) -> None:
+def _render_template_highlights(
+    envelope: ResultEnvelope,
+    document: SequenceDocument,
+) -> None:
+    """Show the complete template with separately labelled forward/reverse matches."""
+    st.markdown("#### Primer binding verification")
+    st.caption(
+        "The template is shown 5′→3′. Green marks the exact binding interval; the reverse primer "
+        "oligo itself is reported 5′→3′ in its own row and is reverse-complemented for this view."
+    )
+    template = document.sequence
+    for primer in envelope.results.get("primers", []):
+        start = max(0, int(primer.get("target_start_0b", 0)))
+        end = min(document.length, int(primer.get("target_end_0b", 0)))
+        if end <= start:
+            continue
+        orientation = str(primer.get("orientation", "")).casefold()
+        label = "Forward primer" if orientation == "forward" else "Reverse primer"
+        before = html.escape(template[:start])
+        match = html.escape(template[start:end])
+        after = html.escape(template[end:])
+        st.markdown(
+            f"**{html.escape(label)} · {html.escape(str(primer['name']))} · "
+            f"template coordinates {html.escape(str(primer['target_coordinates_1b']))}**",
+        )
+        st.markdown(
+            "<div style='font-family:monospace;line-height:1.8;overflow-wrap:anywhere'>"
+            f"{before}<mark style='background:#B7E4C7;padding:2px 3px;border-radius:4px'>{match}</mark>{after}"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+
+def _render_primer_details(
+    envelope: ResultEnvelope,
+    document: SequenceDocument | None = None,
+) -> None:
     st.markdown("### 5. Primer results")
-    st.dataframe(pd.DataFrame(primer_rows(envelope)), width="stretch", hide_index=True)
+    st.dataframe(
+        pd.DataFrame(primer_rows(envelope, document)),
+        width="stretch",
+        hide_index=True,
+    )
+    if document is not None:
+        _render_template_highlights(envelope, document)
     for primer in envelope.results["primers"]:
         with st.container(border=True):
             heading, length = st.columns([4, 1])
-            heading.markdown(f"#### {primer['name']} · {primer['orientation']}")
+            orientation = (
+                "Forward primer" if primer["orientation"] == "forward" else "Reverse primer"
+            )
+            heading.markdown(f"#### {primer['name']} · {orientation}")
             length.metric(
                 "Full / annealing", f"{primer['complete_length']} / {primer['annealing_length']} nt"
             )
@@ -203,9 +248,12 @@ def _render_primer_details(envelope: ResultEnvelope) -> None:
         st.code(amplicon["sequence"], language=None, wrap_lines=True)
 
 
-def render_primer_result_details(envelope: ResultEnvelope) -> None:
+def render_primer_result_details(
+    envelope: ResultEnvelope,
+    document: SequenceDocument | None = None,
+) -> None:
     """Render the shared validated primer result presentation."""
-    _render_primer_details(envelope)
+    _render_primer_details(envelope, document)
 
 
 def _render_specificity(envelope: ResultEnvelope) -> None:
@@ -316,6 +364,7 @@ def render_design_primers_tool() -> None:
             st.error(str(exc))
             region = None
         settings: dict = {}
+        internal_site_confirmation_required = False
         if region and mode == PrimerMode.DETECTION.value:
             default_min, default_max = adaptive_detection_range(region.length)
             minimum_amplicon = min(46, region.length)
@@ -346,19 +395,38 @@ def render_design_primers_tool() -> None:
                 f"Adaptive default for this {region.length:,} bp target: {default_min}–{default_max} bp."
             )
         elif region and mode == PrimerMode.CLONING.value:
-            enzyme_names = tuple(ENZYMES)
+            enzyme_names = tuple(conventional_site_addition_names())
             columns = st.columns(2)
-            settings["forward_enzyme"] = columns[0].selectbox(
-                "Forward restriction enzyme",
-                enzyme_names,
-                index=enzyme_names.index("EcoRI"),
-                key="primer_design_cloning_forward_enzyme_v2142",
+            forward_site_enabled = columns[0].checkbox(
+                "Add a restriction site to the forward primer",
+                value=False,
+                key="primer_design_cloning_forward_site_enabled_v2184",
             )
-            settings["reverse_enzyme"] = columns[1].selectbox(
-                "Reverse restriction enzyme",
-                enzyme_names,
-                index=enzyme_names.index("XhoI"),
-                key="primer_design_cloning_reverse_enzyme_v2142",
+            reverse_site_enabled = columns[1].checkbox(
+                "Add a restriction site to the reverse primer",
+                value=False,
+                key="primer_design_cloning_reverse_site_enabled_v2184",
+            )
+            enzyme_columns = st.columns(2)
+            settings["forward_enzyme"] = (
+                enzyme_columns[0].selectbox(
+                    "Forward restriction enzyme",
+                    enzyme_names,
+                    index=enzyme_names.index("EcoRI") if "EcoRI" in enzyme_names else 0,
+                    key="primer_design_cloning_forward_enzyme_v2142",
+                )
+                if forward_site_enabled
+                else None
+            )
+            settings["reverse_enzyme"] = (
+                enzyme_columns[1].selectbox(
+                    "Reverse restriction enzyme",
+                    enzyme_names,
+                    index=enzyme_names.index("XhoI") if "XhoI" in enzyme_names else 0,
+                    key="primer_design_cloning_reverse_enzyme_v2142",
+                )
+                if reverse_site_enabled
+                else None
             )
             additions = st.columns(2)
             settings["forward_addition"] = (
@@ -394,6 +462,8 @@ def render_design_primers_tool() -> None:
                     key="primer_design_cloning_forward_protective_v2142",
                 )
                 .upper()
+                if forward_site_enabled
+                else ""
             )
             settings["reverse_protective"] = (
                 protective[1]
@@ -402,6 +472,8 @@ def render_design_primers_tool() -> None:
                     key="primer_design_cloning_reverse_protective_v2142",
                 )
                 .upper()
+                if reverse_site_enabled
+                else ""
             )
             codons = st.columns(2)
             settings["start_control"] = codons[0].selectbox(
@@ -419,6 +491,85 @@ def render_design_primers_tool() -> None:
                 value=True,
                 key="primer_design_cloning_frame_v2142",
             )
+            selected_enzymes = bool(
+                settings["forward_enzyme"] or settings["reverse_enzyme"]
+            )
+            if selected_enzymes:
+                st.markdown("#### Terminal restriction-site pre-screen")
+                try:
+                    screen_rows = screen_terminal_restriction_sites(
+                        document,
+                        region,
+                        forward_enzyme=settings["forward_enzyme"],
+                        reverse_enzyme=settings["reverse_enzyme"],
+                        start_control=settings["start_control"],
+                        stop_control=settings["stop_control"],
+                    )
+                except ValueError as exc:
+                    screen_rows = []
+                    internal_site_confirmation_required = True
+                    st.error(str(exc))
+                if screen_rows:
+                    st.dataframe(
+                        pd.DataFrame(
+                            [
+                                {
+                                    "Primer end": row["terminal"],
+                                    "Enzyme": row["enzyme"],
+                                    "Recognition site": row["recognition_site"],
+                                    "Target sites": row["target_count"],
+                                    "Target positions (1-based)": ", ".join(
+                                        str(value)
+                                        for value in row["target_positions_1b"]
+                                    )
+                                    or "None",
+                                    "Whole-input sites": row["whole_sequence_count"],
+                                    "Whole-input positions (1-based)": ", ".join(
+                                        str(value)
+                                        for value in row["whole_sequence_positions_1b"]
+                                    )
+                                    or "None",
+                                    "Status": row["status"],
+                                }
+                                for row in screen_rows
+                            ]
+                        ),
+                        width="stretch",
+                        hide_index=True,
+                    )
+                    conflicts = [
+                        row for row in screen_rows if int(row["target_count"]) > 0
+                    ]
+                    if conflicts:
+                        st.warning(
+                            "At least one selected enzyme cuts inside the cloning target. "
+                            "Choose another enzyme or explicitly confirm continuation."
+                        )
+                        signature = hashlib.sha1(
+                            (
+                                f"{document.record_id}|{region.start_0b}|{region.end_0b}|"
+                                f"{settings['forward_enzyme']}|{settings['reverse_enzyme']}|"
+                                f"{settings['start_control']}|{settings['stop_control']}"
+                            ).encode()
+                        ).hexdigest()[:12]
+                        confirmed = st.checkbox(
+                            "I understand the selected enzyme(s) cut inside the target and want to continue",
+                            value=False,
+                            key=f"primer_design_confirm_internal_sites_{signature}_v2184",
+                        )
+                        settings["confirm_internal_sites"] = confirmed
+                        internal_site_confirmation_required = not confirmed
+                    else:
+                        settings["confirm_internal_sites"] = False
+                        st.success(
+                            "No selected restriction-enzyme recognition site was detected inside the target."
+                        )
+            else:
+                settings["confirm_internal_sites"] = False
+                st.info(
+                    "No terminal restriction site selected. Restriction sites and protective bases "
+                    "will be omitted from both primers."
+                )
             lengths = st.columns(3)
             settings["min_annealing_length"] = lengths[0].number_input(
                 "Minimum annealing length",
@@ -536,7 +687,7 @@ def render_design_primers_tool() -> None:
             "Design primers and run local specificity",
             type="primary",
             width="stretch",
-            disabled=region is None,
+            disabled=region is None or internal_site_confirmation_required,
             key="run_primer_design_v2142",
         ):
             try:
@@ -553,51 +704,29 @@ def render_design_primers_tool() -> None:
         return
     for warning in envelope.warnings:
         st.warning(warning)
-    _render_primer_details(envelope)
+    _render_primer_details(envelope, result_input)
     _render_specificity(envelope)
 
-    st.markdown("### 7. Exports")
-    workbook = build_primer_workbook(envelope, result_input)
-    downloads = st.columns(4)
-    downloads[0].download_button(
-        "Primer FASTA",
-        primer_fasta(envelope),
-        file_name=f"{result_input.name}_primers.fasta",
-        mime="text/plain",
-        width="stretch",
-        key="primer_design_fasta_v2142",
-    )
-    downloads[1].download_button(
-        "Primer table CSV",
-        primer_csv(envelope),
+    st.markdown("### 7. Export Output")
+    branded_download_button(
+        st,
+        "Download primer table as CSV",
+        primer_csv(envelope, result_input),
         file_name=f"{result_input.name}_primers.csv",
         mime="text/csv",
+        tool="Design Primers",
         width="stretch",
         key="primer_design_csv_v2142",
     )
-    downloads[2].download_button(
-        "Design report JSON",
-        envelope_json(envelope),
-        file_name=f"{result_input.name}_primer_design.json",
-        mime="application/json",
-        width="stretch",
-        key="primer_design_json_v2142",
-    )
-    downloads[3].download_button(
-        "Expanded Excel workbook",
-        workbook,
-        file_name=f"{result_input.name}_primer_design.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        width="stretch",
-        key="primer_design_excel_v2142",
-    )
-    with st.expander("Methods, evidence and limitations", expanded=False):
+
+    st.markdown("### 8. Method and References")
+    with st.expander("Evidence, design parameters and limitations", expanded=False):
         for evidence in envelope.evidence:
             st.markdown(f"- **{evidence.kind.value}:** {evidence.statement}")
             if evidence.limitations:
                 st.caption(evidence.limitations)
         for reference in envelope.references:
-            st.markdown(f"[{reference.title}]({reference.url})")
+            st.markdown(f"- [{reference.title}]({reference.url})")
         st.warning(
             "In-silico result—experimental validation recommended. Local off-target screening "
             "does not replace a current database search or wet-lab specificity testing."

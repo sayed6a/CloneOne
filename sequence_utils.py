@@ -20,6 +20,7 @@ IUPAC_DNA=set("ACGTRYSWKMBDHVN")
 SEQUENCE_UPLOAD_EXTENSIONS = [
     "fasta", "fa", "fas", "fna", "ffn", "frn",
     "txt", "seq", "gb", "gbk", "gbff", "genbank", "ape", "embl", "dna",
+    "faa", "aa", "pep", "prot", "protein",
 ]
 
 def clean_sequence(text):
@@ -646,6 +647,17 @@ def parse_sequence_upload(uploaded_file):
         return [pack(rec,"GenBank") for rec in SeqIO.parse(io.StringIO(text),"genbank")]
     if ext=="embl":
         return [pack(rec,"EMBL") for rec in SeqIO.parse(io.StringIO(text),"embl")]
+    if ext in {"faa", "aa", "pep", "prot", "protein"}:
+        if not text.lstrip().startswith(">"):
+            # Some protein tools export a bare one-line sequence.  Let the
+            # canonical adapter classify that content instead of asking the
+            # FASTA parser to interpret it as a headerless record.
+            ext = "txt"
+        else:
+            records = []
+            for rec in SeqIO.parse(io.StringIO(text), "fasta"):
+                records.append(pack(rec, "Protein FASTA"))
+            return records
     if ext in {"fasta","fa","fas","fna","ffn","frn"}:
         return [pack(rec,"FASTA") for rec in SeqIO.parse(io.StringIO(text),"fasta")]
 

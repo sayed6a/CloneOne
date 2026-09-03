@@ -16,10 +16,18 @@ from cloneone.public_tools import (
     public_tool_by_slug,
     resolve_public_tool_handler,
 )
+from cloneone.ui.basic_style import render_basic_tools_css
 
 
 def _clear_direct_tool() -> None:
-    clear_all_session_data(st.session_state, preserve_navigation=False)
+    # Rotate the uploader widget as well as clearing its parsed result.  Without
+    # the one-shot hint the browser can keep the previous file object selected
+    # while the rest of the direct page has already reset.
+    clear_all_session_data(
+        st.session_state,
+        preserve_navigation=False,
+        show_empty_uploader=True,
+    )
     st.session_state["cloneone_direct_route_notice_v2180"] = (
         "All uploaded files, pasted sequences and calculated results were cleared from this session."
     )
@@ -38,6 +46,13 @@ def _render_direct_sidebar(
             icon=":material/home:",
             width="stretch",
         )
+        if "basic-tools" in navigation_pages:
+            st.page_link(
+                navigation_pages["basic-tools"],
+                label="All Basic Tools",
+                icon=":material/apps:",
+                width="stretch",
+            )
         st.button(
             "Clear all session data",
             icon=":material/delete_sweep:",
@@ -90,6 +105,7 @@ def _render_related_tools(tool: PublicTool, navigation_pages: Mapping[str, Any])
 
 
 def render_direct_tool_page(slug: str, navigation_pages: Mapping[str, Any]) -> None:
+    render_basic_tools_css()
     tool = public_tool_by_slug(slug)
     _render_direct_sidebar(tool, navigation_pages)
     notice = st.session_state.pop("cloneone_direct_route_notice_v2180", None)

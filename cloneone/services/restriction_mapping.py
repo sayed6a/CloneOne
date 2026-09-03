@@ -241,8 +241,8 @@ def scan_restriction_sites(
                 url=BIOPYTHON_RESTRICTION_URL,
             ),
         ],
-        export_targets=["CSV", "JSON", "FASTA", "SVG"],
-        handoff_targets=["Plasmid Mapper"],
+        export_targets=["CSV", "PNG"],
+        handoff_targets=[],
     )
 
 
@@ -410,8 +410,8 @@ def digest_sequence(
             )
         ],
         references=list(scan.references),
-        export_targets=["CSV", "FASTA", "JSON", "SVG"],
-        handoff_targets=["Plasmid Mapper"],
+        export_targets=["CSV"],
+        handoff_targets=[],
     )
 
 
@@ -495,38 +495,102 @@ def restriction_map_svg(
     title: str,
     selected_enzymes: Iterable[str] = (),
 ) -> str:
-    """Render a deterministic linear or circular restriction-site overview."""
+    """Render every calculated site with collision-aware, uncapped labels."""
     length = max(1, int(sequence_length))
-    sites = list(site_rows)
+    sites = sorted(
+        site_rows,
+        key=lambda row: (int(row.get("cut_boundary_0b", 0)), str(row.get("enzyme", ""))),
+    )
     selected = set(selected_enzymes)
     safe_title = html.escape(str(title or "Restriction map"))
+
+    def distribute(entries: list[dict], top: float, bottom: float) -> None:
+        for side in ("left", "right"):
+            group = sorted(
+                (entry for entry in entries if entry["side"] == side),
+                key=lambda entry: entry["desired_y"],
+            )
+            if not group:
+                continue
+            gap = min(18.0, (bottom - top) / max(1, len(group) - 1))
+            positions: list[float] = []
+            for entry in group:
+                label_y = max(top, min(bottom, entry["desired_y"]))
+                if positions:
+                    label_y = max(label_y, positions[-1] + gap)
+                positions.append(label_y)
+            if positions[-1] > bottom:
+                shift = positions[-1] - bottom
+                positions = [position - shift for position in positions]
+            for index in range(len(positions) - 2, -1, -1):
+                positions[index] = min(positions[index], positions[index + 1] - gap)
+            if positions[0] < top:
+                shift = top - positions[0]
+                positions = [position + shift for position in positions]
+            for entry, label_y in zip(group, positions, strict=True):
+                entry["label_y"] = label_y
+
     if str(topology).lower() == "circular":
-        width = height = 620
-        cx = cy = 310
         radius = 175
+        preliminary = []
+        side_counts = {"left": 0, "right": 0}
+        longest_label = 0
+        for site in sites:
+            boundary = int(site["cut_boundary_0b"]) % length
+            angle = 2 * math.pi * boundary / length - math.pi / 2
+            label = f"{site['enzyme']} · {site['cut_boundary']}"
+            side = "right" if math.cos(angle) >= 0 else "left"
+            side_counts[side] += 1
+            longest_label = max(longest_label, len(label))
+            preliminary.append(
+                {
+                    "site": site,
+                    "angle": angle,
+                    "label": label,
+                    "side": side,
+                }
+            )
+        label_room = max(110.0, longest_label * 6.2)
+        width = max(760, int(2 * (radius + 92 + label_room)))
+        height = max(620, int(72 + max(side_counts.values(), default=0) * 18))
+        cx, cy = width / 2, height / 2
+        for entry in preliminary:
+            entry["desired_y"] = cy + (radius + 46) * math.sin(entry["angle"])
+        distribute(preliminary, 28, height - 28)
         output = [
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="Circular restriction map">',
-            '<rect width="100%" height="100%" fill="white"/>',
-            f'<circle cx="{cx}" cy="{cy}" r="{radius}" fill="none" stroke="#64748B" stroke-width="4"/>',
+            (
+                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+                f'role="img" aria-label="Circular restriction map" data-site-count="{len(sites)}">'
+            ),
+            '<rect width="100%" height="100%" fill="#FCFDFA"/>',
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{radius}" fill="none" stroke="#26363D" stroke-width="4"/>',
         ]
-        for index, site in enumerate(sites):
-            angle = 2 * math.pi * int(site["cut_boundary_0b"]) / length - math.pi / 2
+        for entry in preliminary:
+            site = entry["site"]
+            angle = entry["angle"]
             x1 = cx + (radius - 9) * math.cos(angle)
             y1 = cy + (radius - 9) * math.sin(angle)
             x2 = cx + (radius + 18) * math.cos(angle)
             y2 = cy + (radius + 18) * math.sin(angle)
-            colour = "#0B69C7" if site["enzyme"] in selected else "#D64545"
+            colour = "#5F8192" if site["enzyme"] in selected else "#69767C"
+            elbow_x = cx + radius + 54 if entry["side"] == "right" else cx - radius - 54
+            label_x = cx + radius + 74 if entry["side"] == "right" else cx - radius - 74
+            line_end = label_x - 7 if entry["side"] == "right" else label_x + 7
+            anchor = "start" if entry["side"] == "right" else "end"
             output.append(
                 f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{colour}" stroke-width="3"/>'
             )
-            if index < 36:
-                lx = cx + (radius + 42 + 12 * (index % 2)) * math.cos(angle)
-                ly = cy + (radius + 42 + 12 * (index % 2)) * math.sin(angle)
-                anchor = "start" if lx >= cx else "end"
-                output.append(
-                    f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" font-family="Arial" font-size="10" fill="#263238">'
-                    f'{html.escape(site["enzyme"])} · {site["cut_boundary"]}</text>'
-                )
+            output.append(
+                f'<polyline points="{x2:.1f},{y2:.1f} {elbow_x:.1f},{entry["label_y"]:.1f} '
+                f'{line_end:.1f},{entry["label_y"]:.1f}" fill="none" stroke="{colour}" '
+                f'stroke-width="1.2" data-kind="restriction-site-leader"/>'
+            )
+            output.append(
+                f'<text x="{label_x:.1f}" y="{entry["label_y"]:.1f}" text-anchor="{anchor}" '
+                f'dominant-baseline="middle" font-family="Arial,sans-serif" font-size="10" '
+                f'fill="#38464B" data-kind="restriction-site-label">'
+                f'{html.escape(entry["label"])}</text>'
+            )
         output.extend(
             [
                 f'<text x="{cx}" y="{cy - 5}" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700">{safe_title}</text>',
@@ -536,36 +600,389 @@ def restriction_map_svg(
         )
         return "".join(output)
 
-    width, height = 1100, 250
-    x0, x1, y = 65, 1035, 120
+    width = 1100
+    x0, x1 = 65, 1035
     scale = (x1 - x0) / length
-    output = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="Linear restriction map">',
-        '<rect width="100%" height="100%" fill="white"/>',
-        f'<text x="{width / 2}" y="28" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700">{safe_title}</text>',
-        f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="#64748B" stroke-width="5"/>',
-    ]
-    for index, site in enumerate(sites):
-        x = x0 + int(site["cut_boundary_0b"]) * scale
-        colour = "#0B69C7" if site["enzyme"] in selected else "#D64545"
-        up = index % 2 == 0
-        label_y = 65 if up else 188
-        output.append(
-            f'<line x1="{x:.1f}" y1="{y - 15}" x2="{x:.1f}" y2="{y + 15}" stroke="{colour}" stroke-width="3"/>'
+    labels = []
+    lane_rights: list[float] = []
+    for site in sites:
+        site_x = x0 + int(site["cut_boundary_0b"]) * scale
+        label = f"{site['enzyme']} · {site['cut_boundary']}"
+        half_width = max(24.0, len(label) * 3.1)
+        label_x = max(half_width + 8, min(width - half_width - 8, site_x))
+        lane = 0
+        while lane < len(lane_rights) and label_x - half_width <= lane_rights[lane] + 8:
+            lane += 1
+        if lane == len(lane_rights):
+            lane_rights.append(label_x + half_width)
+        else:
+            lane_rights[lane] = label_x + half_width
+        labels.append(
+            {
+                "site": site,
+                "site_x": site_x,
+                "label_x": label_x,
+                "label": label,
+                "lane": lane,
+            }
         )
-        if index < 60:
-            output.append(
-                f'<line x1="{x:.1f}" y1="{y + (-15 if up else 15)}" x2="{x:.1f}" y2="{label_y + (7 if up else -12)}" stroke="{colour}" stroke-width="1"/>'
-            )
-            output.append(
-                f'<text x="{x:.1f}" y="{label_y}" text-anchor="middle" font-family="Arial" font-size="10" fill="#263238">'
-                f'{html.escape(site["enzyme"])} · {site["cut_boundary"]}</text>'
-            )
+    height = max(250, 175 + max(1, len(lane_rights)) * 18)
+    y = height - 72
+    output = [
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+            f'role="img" aria-label="Linear restriction map" data-site-count="{len(sites)}">'
+        ),
+        '<rect width="100%" height="100%" fill="#FCFDFA"/>',
+        f'<text x="{width / 2}" y="28" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700">{safe_title}</text>',
+        f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="#26363D" stroke-width="5"/>',
+    ]
+    for entry in labels:
+        site = entry["site"]
+        colour = "#5F8192" if site["enzyme"] in selected else "#69767C"
+        label_y = 56 + entry["lane"] * 18
+        output.append(
+            f'<line x1="{entry["site_x"]:.1f}" y1="{y - 15}" x2="{entry["site_x"]:.1f}" '
+            f'y2="{y + 15}" stroke="{colour}" stroke-width="3"/>'
+        )
+        output.append(
+            f'<polyline points="{entry["site_x"]:.1f},{y - 15:.1f} '
+            f'{entry["site_x"]:.1f},{label_y + 7:.1f} {entry["label_x"]:.1f},{label_y + 7:.1f}" '
+            f'fill="none" stroke="{colour}" stroke-width="1" data-kind="restriction-site-leader"/>'
+        )
+        output.append(
+            f'<text x="{entry["label_x"]:.1f}" y="{label_y:.1f}" text-anchor="middle" '
+            f'font-family="Arial,sans-serif" font-size="10" fill="#38464B" '
+            f'data-kind="restriction-site-label">{html.escape(entry["label"])}</text>'
+        )
     for fraction in (0, 0.25, 0.5, 0.75, 1):
         x = x0 + (x1 - x0) * fraction
         base = round(length * fraction)
         output.append(
-            f'<text x="{x:.1f}" y="238" text-anchor="middle" font-family="Arial" font-size="10" fill="#64748B">{base:,} bp</text>'
+            f'<text x="{x:.1f}" y="{height - 12}" text-anchor="middle" font-family="Arial" '
+            f'font-size="10" fill="#64748B">{base:,} bp</text>'
         )
     output.append("</svg>")
     return "".join(output)
+
+
+def _restriction_tick_values(sequence_length: int, *, target_intervals: int = 6) -> tuple[int, ...]:
+    """Return readable whole-sequence ticks using a 1/2/5 decimal step."""
+    length = max(1, int(sequence_length))
+    raw_step = length / max(1, int(target_intervals))
+    magnitude = 10 ** math.floor(math.log10(max(1.0, raw_step)))
+    step = next(
+        int(magnitude * multiplier)
+        for multiplier in (1, 2, 5, 10)
+        if magnitude * multiplier >= raw_step
+    )
+    values = list(range(0, length + 1, max(1, step)))
+    if values[-1] != length:
+        values.append(length)
+    return tuple(values)
+
+
+def restriction_map_display_settings(
+    sequence_length: int,
+    site_rows: Iterable[dict],
+    *,
+    title: str,
+) -> dict[str, object]:
+    """Resolve bounded map typography from title length and label density.
+
+    Sequence length changes coordinate precision and tick spacing, but never
+    directly shrinks the restriction-site text. Site density and unusually
+    long labels can reduce that text within a deliberately narrow readable
+    range; collision lanes then provide the remaining separation.
+    """
+    length = max(1, int(sequence_length))
+    sites = list(site_rows)
+    labels = [
+        f"{site.get('enzyme', 'site')} · {site.get('cut_boundary', 'cut')}"
+        for site in sites
+    ]
+    longest_label = max((len(label) for label in labels), default=0)
+    site_count = len(sites)
+    if site_count <= 12:
+        label_size = 26
+    elif site_count <= 30:
+        label_size = 24
+    elif site_count <= 60:
+        label_size = 22
+    elif site_count <= 100:
+        label_size = 20
+    else:
+        label_size = 18
+    if longest_label > 36:
+        label_size -= 2
+    label_size = max(18, min(26, label_size))
+
+    title_text = str(title or "Restriction map")
+    estimated_fit = int(1900 / max(1.0, len(title_text) * 0.58))
+    title_size = max(24, min(38, estimated_fit))
+    ticks = _restriction_tick_values(length)
+    longest_tick = max(len(f"{tick:,} bp") for tick in ticks)
+    tick_size = 18 if longest_tick > 12 else 20
+    return {
+        "title_font_px": title_size,
+        "label_font_px": label_size,
+        "tick_font_px": tick_size,
+        "subtitle_font_px": 19,
+        "lane_gap_px": max(36, label_size + 14),
+        "tick_values": ticks,
+        "site_count": site_count,
+        "longest_label_characters": longest_label,
+    }
+
+
+def restriction_map_png(
+    sequence_length: int,
+    site_rows: Iterable[dict],
+    *,
+    topology: str,
+    title: str,
+    dpi: int = 600,
+) -> bytes:
+    """Render the complete restriction map as a collision-free PNG.
+
+    Linear maps use measured horizontal lanes. Circular maps distribute labels
+    into left and right columns. Both layouts preserve a bounded readable type
+    scale while expanding the canvas when label density requires more room.
+    """
+    from PIL import Image, ImageDraw, ImageFont
+
+    length = max(1, int(sequence_length))
+    sites = sorted(
+        site_rows,
+        key=lambda row: (int(row.get("cut_boundary_0b", 0)), str(row.get("enzyme", ""))),
+    )
+    output_dpi = max(72, int(dpi or 600))
+    display = restriction_map_display_settings(length, sites, title=title)
+
+    def font(size: int):
+        for path in (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+        ):
+            try:
+                return ImageFont.truetype(path, size)
+            except OSError:
+                continue
+        return ImageFont.load_default()
+
+    title_font = font(int(display["title_font_px"]))
+    label_font = font(int(display["label_font_px"]))
+    tick_font = font(int(display["tick_font_px"]))
+    small_font = font(int(display["subtitle_font_px"]))
+    lane_gap = int(display["lane_gap_px"])
+    tick_values = tuple(int(value) for value in display["tick_values"])
+
+    if str(topology or "linear").casefold() == "circular":
+        width = 2200
+        radius = 650
+        draw_probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+        labels: list[dict] = []
+        side_counts = {"left": 0, "right": 0}
+        for site in sites:
+            boundary = int(site.get("cut_boundary_0b", 0)) % length
+            angle = (2 * math.pi * boundary / length) - math.pi / 2
+            label = f"{site.get('enzyme', 'site')} · {site.get('cut_boundary', 'cut')}"
+            bbox = draw_probe.textbbox((0, 0), label, font=label_font)
+            side = "right" if math.cos(angle) >= 0 else "left"
+            side_counts[side] += 1
+            labels.append(
+                {
+                    "site": site,
+                    "angle": angle,
+                    "label": label,
+                    "side": side,
+                    "text_width": bbox[2] - bbox[0],
+                }
+            )
+
+        # The circle remains a constant size, so sequence length never makes
+        # labels visually tiny or huge. Only a dense side grows the canvas.
+        busiest_side = max(side_counts.values(), default=0)
+        height = max(2200, 250 + busiest_side * lane_gap)
+        cx, cy = width // 2, height // 2
+        label_top, label_bottom = 150, height - 100
+        for item in labels:
+            item["desired_y"] = cy + (radius + 65) * math.sin(float(item["angle"]))
+
+        for side in ("left", "right"):
+            group = sorted(
+                (item for item in labels if item["side"] == side),
+                key=lambda item: float(item["desired_y"]),
+            )
+            positions: list[float] = []
+            for item in group:
+                label_y = max(label_top, min(label_bottom, float(item["desired_y"])))
+                if positions:
+                    label_y = max(label_y, positions[-1] + lane_gap)
+                positions.append(label_y)
+            if positions and positions[-1] > label_bottom:
+                overflow = positions[-1] - label_bottom
+                positions = [position - overflow for position in positions]
+            for index in range(len(positions) - 2, -1, -1):
+                positions[index] = min(positions[index], positions[index + 1] - lane_gap)
+            if positions and positions[0] < label_top:
+                underflow = label_top - positions[0]
+                positions = [position + underflow for position in positions]
+            for item, label_y in zip(group, positions, strict=True):
+                item["label_y"] = label_y
+
+        image = Image.new("RGB", (width, height), "white")
+        draw = ImageDraw.Draw(image)
+        draw.text((cx, 45), str(title or "Restriction map"), fill="#16324F", font=title_font, anchor="ma")
+        draw.text(
+            (cx, 92),
+            f"{length:,} bp · circular · coordinate scale starts at 0",
+            fill="#64748B",
+            font=small_font,
+            anchor="ma",
+        )
+        draw.ellipse(
+            (cx - radius, cy - radius, cx + radius, cy + radius),
+            outline="#64748B",
+            width=8,
+        )
+        draw.line((cx, cy - radius - 18, cx, cy - radius + 18), fill="#16324F", width=4)
+        draw.text(
+            (cx, cy - radius + 45),
+            f"0 / {length:,} bp",
+            fill="#64748B",
+            font=tick_font,
+            anchor="ma",
+        )
+        draw.text((cx, cy), "circular DNA", fill="#16324F", font=title_font, anchor="mm")
+
+        # Add a readable coordinate scale around the complete circle. The
+        # existing 0/length labels remain explicit; these intermediate ticks
+        # make site positions followable when circular mode is selected too.
+        for tick in tick_values:
+            distance_from_origin = min(tick, length - tick) / length
+            if tick in {0, length} or distance_from_origin < 0.06:
+                continue
+            angle = (2 * math.pi * tick / length) - math.pi / 2
+            tick_inner = radius - 28
+            tick_outer = radius - 8
+            x_inner = cx + tick_inner * math.cos(angle)
+            y_inner = cy + tick_inner * math.sin(angle)
+            x_outer = cx + tick_outer * math.cos(angle)
+            y_outer = cy + tick_outer * math.sin(angle)
+            draw.line((x_inner, y_inner, x_outer, y_outer), fill="#94A3B8", width=3)
+            label_radius = radius - 58
+            draw.text(
+                (
+                    cx + label_radius * math.cos(angle),
+                    cy + label_radius * math.sin(angle),
+                ),
+                f"{tick:,} bp",
+                fill="#64748B",
+                font=small_font,
+                anchor="mm",
+            )
+
+        for item in labels:
+            site = item["site"]
+            angle = float(item["angle"])
+            colour = "#0B69C7" if str(site.get("end_type", "")) == "blunt" else "#C23B3B"
+            inner = radius - 14
+            outer = radius + 24
+            x_inner = cx + inner * math.cos(angle)
+            y_inner = cy + inner * math.sin(angle)
+            x_outer = cx + outer * math.cos(angle)
+            y_outer = cy + outer * math.sin(angle)
+            is_right = item["side"] == "right"
+            label_y = float(item["label_y"])
+            text_width = float(item["text_width"])
+            text_x = width - 55 if is_right else 55
+            elbow_x = cx + radius + 55 if is_right else cx - radius - 55
+            line_end_x = text_x - text_width - 10 if is_right else text_x + text_width + 10
+            draw.line((x_inner, y_inner, x_outer, y_outer), fill=colour, width=6)
+            draw.line(
+                (x_outer, y_outer, elbow_x, label_y, line_end_x, label_y),
+                fill=colour,
+                width=2,
+            )
+            anchor = "rm" if is_right else "lm"
+            draw.text(
+                (text_x, label_y),
+                item["label"],
+                fill="#263238",
+                font=label_font,
+                anchor=anchor,
+            )
+
+        draw.text(
+            (100, height - 35),
+            "Restriction sites are calculated from the supplied sequence; cleavage conditions require experimental verification.",
+            fill="#64748B",
+            font=small_font,
+            anchor="ls",
+        )
+        output = io.BytesIO()
+        image.save(output, format="PNG", dpi=(output_dpi, output_dpi), optimize=True)
+        return output.getvalue()
+
+    width = 2200
+    left, right = 100, width - 100
+    scale = (right - left) / length
+
+    labels: list[dict] = []
+    lane_rights: list[float] = []
+    for site in sites:
+        x = left + int(site.get("cut_boundary_0b", 0)) * scale
+        label = f"{site.get('enzyme', 'site')} · {site.get('cut_boundary', 'cut')}"
+        bbox = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), label, font=label_font)
+        half_width = (bbox[2] - bbox[0]) / 2 + 10
+        lane = 0
+        while lane < len(lane_rights) and x - half_width <= lane_rights[lane]:
+            lane += 1
+        if lane == len(lane_rights):
+            lane_rights.append(x + half_width)
+        else:
+            lane_rights[lane] = x + half_width
+        labels.append({"site": site, "x": x, "label": label, "lane": lane})
+
+    lane_count = max(1, len(lane_rights))
+    height = 250 + lane_count * lane_gap
+    baseline = height - 92
+    image = Image.new("RGB", (width, height), "white")
+    draw = ImageDraw.Draw(image)
+    draw.text((width / 2, 28), str(title or "Restriction map"), fill="#16324F", font=title_font, anchor="ma")
+    draw.text(
+        (width / 2, 68),
+        f"{length:,} bp · {str(topology or 'linear').lower()} · coordinate scale starts at 0",
+        fill="#64748B",
+        font=small_font,
+        anchor="ma",
+    )
+    draw.line((left, baseline, right, baseline), fill="#64748B", width=6)
+    draw.line((left, baseline - 12, left, baseline + 12), fill="#16324F", width=3)
+    draw.line((right, baseline - 12, right, baseline + 12), fill="#16324F", width=3)
+
+    for tick in tick_values:
+        x = left + tick * scale
+        draw.line((x, baseline + 2, x, baseline + 18), fill="#64748B", width=2)
+        draw.text((x, baseline + 25), f"{tick:,} bp", fill="#64748B", font=tick_font, anchor="ma")
+
+    for item in labels:
+        site = item["site"]
+        x = item["x"]
+        colour = "#0B69C7" if str(site.get("end_type", "")) == "blunt" else "#C23B3B"
+        draw.line((x, baseline - 14, x, baseline + 14), fill=colour, width=5)
+        label_y = baseline - 28 - item["lane"] * lane_gap
+        draw.line((x, baseline - 15, x, label_y + 18), fill=colour, width=2)
+        draw.text((x, label_y), item["label"], fill="#263238", font=label_font, anchor="ms")
+
+    draw.text(
+        (left, height - 25),
+        "Restriction sites are calculated from the supplied sequence; cleavage conditions require experimental verification.",
+        fill="#64748B",
+        font=small_font,
+        anchor="ls",
+    )
+    output = io.BytesIO()
+    image.save(output, format="PNG", dpi=(output_dpi, output_dpi), optimize=True)
+    return output.getvalue()

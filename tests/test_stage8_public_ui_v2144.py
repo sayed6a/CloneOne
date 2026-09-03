@@ -37,39 +37,23 @@ def test_public_crispr_workflow_is_manual_memory_only_and_has_auditable_exports(
     )
     assert app.button(key="crispr_guide_run_offtargets_v2144").disabled
     assert [button.label for button in app.get("download_button")] == [
-        "All guide FASTA",
-        "Guide CSV",
-        "Audit JSON",
-        "Expanded Excel",
-        "Off-target CSV",
+        "Download guide candidates as CSV",
+        "Download off-target results as CSV",
     ]
 
     selector = app.multiselect(key="crispr_guide_selected_ids_v2144")
     selector.select(selector.options[0]).run(timeout=30)
     assert not app.exception
-    assert not app.button(key="crispr_guide_run_offtargets_v2144").disabled
+    assert app.button(key="crispr_guide_run_offtargets_v2144").disabled
     assert [button.label for button in app.get("download_button")] == [
-        "All guide FASTA",
-        "Guide CSV",
-        "Audit JSON",
-        "Expanded Excel",
-        "Off-target CSV",
-        "Selected annotated GenBank",
-        "Selected map SVG",
-        "Selected map PNG",
+        "Download guide candidates as CSV",
+        "Download off-target results as CSV",
     ]
 
-    app.button(key="crispr_guide_run_offtargets_v2144").click().run(timeout=30)
-    assert not app.exception
-    assert any(
-        "No alternate strict-PAM site" in item.value
-        for item in app.info
-    )
     visible_text = " ".join(
         item.value for kind in (app.warning, app.caption, app.info) for item in kind
     )
     assert "do not guarantee cleavage" in visible_text
-    assert "Bulges" in visible_text
     assert "Project Directory and server-side saving are unavailable" in visible_text
 
 
@@ -82,11 +66,10 @@ def test_crispr_reset_clears_loaded_input_and_results():
     assert not any(metric.label == "Candidates" for metric in app.metric)
 
 
-def test_crispr_handoff_opens_mapper_with_selected_candidate_annotation():
+def test_crispr_has_no_explicit_handoff_action():
     app = _load_single_candidate(_open_crispr_tool())
     selector = app.multiselect(key="crispr_guide_selected_ids_v2144")
     selector.select(selector.options[0]).run(timeout=30)
-    app.button(key="crispr_guide_handoff_plasmid_mapper_v2144").click().run(timeout=30)
     assert not app.exception
-    assert app.subheader[0].value == "Plasmid Mapper"
-    assert any("1 source annotation" in item.value for item in app.caption)
+    assert app.subheader[0].value == "CRISPR-Cas Guide RNA and PAM Site Finder"
+    assert not any("handoff" in button.label.casefold() for button in app.button)

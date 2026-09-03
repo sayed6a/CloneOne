@@ -51,6 +51,13 @@ def _render_home_route() -> None:
             render_basic_tools_workspace()
 
 
+def _render_basic_tools_route() -> None:
+    """Expose the complete Basic Tools workspace as a stable direct route."""
+    st.session_state["cloneone_surface_v2137"] = "tools"
+    st.session_state["cloneone_tools_workspace_v2150"] = "basic"
+    render_basic_tools_workspace()
+
+
 _NAVIGATION_PAGES: dict[str, object] = {}
 
 
@@ -64,6 +71,12 @@ home_page = st.Page(
     icon="🧬",
     default=True,
 )
+basic_tools_page = st.Page(
+    _render_basic_tools_route,
+    title=f"All Basic Tools | CloneOne",
+    icon="🧰",
+    url_path="basic-tools",
+)
 tool_pages = [
     st.Page(
         partial(_render_direct_route, tool.slug),
@@ -74,11 +87,15 @@ tool_pages = [
     for tool in public_tools()
 ]
 _NAVIGATION_PAGES["home"] = home_page
+_NAVIGATION_PAGES["basic-tools"] = basic_tools_page
 _NAVIGATION_PAGES.update(
     {tool.slug: page for tool, page in zip(public_tools(), tool_pages, strict=True)}
 )
 
 # CloneOne retains its intentional custom Home/Tools UI. Position="hidden"
 # registers stable URLs without adding a second automatic navigation surface.
-selected_page = st.navigation([home_page, *tool_pages], position="hidden")
+selected_page = st.navigation(
+    [home_page, basic_tools_page, *tool_pages],
+    position="hidden",
+)
 selected_page.run()

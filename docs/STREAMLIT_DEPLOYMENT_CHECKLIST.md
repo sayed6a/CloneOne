@@ -129,19 +129,19 @@ Do not publish while any item above is unresolved.
 - [ ] Find Restriction Sites & Map shows Popular set and Choose enzymes together,
       uses one registry and finds expected unique/multiple/non-cutters on synthetic
       linear and circular fixtures and confirms fragment-length conservation.
-- [ ] Plasmid Mapper preserves compound/reverse/circular-origin features through
+- [ ] Illustrate Plasmid/Vector/Multiple CDS preserves compound/reverse/circular-origin features through
       an annotated GenBank round trip and exports SVG plus 300/600 dpi PNG.
-- [ ] Design Plasmid states that it contains no bundled backbones or biological
+- [ ] Design and Generate Plasmid/Vector states that it contains no bundled backbones or biological
       parts and accepts only user-supplied sequences.
-- [ ] Guided and Manual Design Plasmid modes expose purpose, propagation host,
+- [ ] Guided and Manual Design and Generate Plasmid/Vector modes expose purpose, propagation host,
       final host, topology and assembly-method-specific settings.
-- [ ] Design Plasmid assembles an exact synthetic fixture at the selected
+- [ ] Design and Generate Plasmid/Vector assembles an exact synthetic fixture at the selected
       0-based boundary and preserves annotated GenBank coordinates on round trip.
 - [ ] An unconfirmed T7-polymerase context, non-unique intended MCS site or
       incompatible in-frame MCS blocks the design with an explicit finding.
 - [ ] Host/vector incompatibilities and missing essential components block
-      Design Plasmid hand-offs; rule-based findings are not labelled as AI.
-- [ ] Design Plasmid draft exports and all four hand-offs work without server-side
+      Design and Generate Plasmid/Vector hand-offs; rule-based findings are not labelled as AI.
+- [ ] Design and Generate Plasmid/Vector draft exports and all four hand-offs work without server-side
       saving; AI Review remains preview-only and performs no external call.
 - [ ] Audit JSON identifies the component source policy as `user-supplied-only`
       and warns that rights, provenance and experimental suitability are not verified.

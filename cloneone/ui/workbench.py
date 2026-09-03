@@ -16,11 +16,33 @@ from cloneone.ai.registry import labels as ai_option_labels
 from cloneone.ai.requests import DATA_LEVELS
 from cloneone.deployment import clear_all_session_data, clear_keys as clear_session_keys
 from cloneone.legal import ADMIN_EMAIL, CONTACT_EMAIL, PRIVACY_EMAIL, SUPPORT_EMAIL
+from cloneone.services.export_branding import branded_download_button
 from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
+from cloneone.ui.basic_style import render_basic_tools_css
 from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
 from cloneone.ui.upload_controls import limited_file_uploader
 
 VERSION_SLUG = "v" + __version__.replace(".", "_")
+
+
+def _cloning_download(
+    container,
+    label,
+    data,
+    file_name,
+    mime="application/octet-stream",
+    **kwargs,
+):
+    """Use the same immutable CloneOne branding for every workflow export."""
+    return branded_download_button(
+        container,
+        label,
+        data,
+        file_name,
+        mime,
+        tool="Cloning workflow",
+        **kwargs,
+    )
 
 from sequence_utils import (
     clean_sequence,validate_dna,gc_percent,translate,reverse_complement,
@@ -54,7 +76,7 @@ from verification_export_tools import (
     line_alignment_pdf, build_confirmation_zip,
 )
 from visualization import (
-    plasmid_svg,linear_map_svg,sequence_window_html,protein_window_html,
+    plasmid_pdf,plasmid_raster,plasmid_svg,linear_map_svg,sequence_window_html,protein_window_html,
     coverage_svg,sanger_tracks_svg,
 )
 from construct_review_tools import (
@@ -70,8 +92,7 @@ from expression_architecture import DONOR_GROUPS, EXPRESSION_HOSTS, COMPONENT_LI
 from expression_report import build_expression_package
 from expression_visualization import legend_html, final_construct_html, full_design_change_table_rows
 from final_review_tools import (
-    FRAME_LABELS, annotated_plasmid_pdf, annotated_plasmid_raster, annotated_plasmid_svg,
-    apply_review_edit, codon_protein_rows, construct_from_record, merge_features, normalize_strict_dna,
+    FRAME_LABELS, apply_review_edit, codon_protein_rows, construct_from_record, merge_features, normalize_strict_dna,
     metadata_auto_annotations, suggested_gene_name, six_frame_translations,
 )
 
@@ -91,6 +112,7 @@ if not EMBEDDED_SHELL:
     )
     st.markdown(cloneone_logo_svg(width=260), unsafe_allow_html=True)
     st.caption(f"CloneOne {__version__} — cross-platform molecular design, cloning and verification workbench.")
+render_basic_tools_css()
 
 TAB_EXPRESSION="GOI Optimization Tool"
 st.caption("Configure the GOI optimization settings first. The sequence workspace is kept below the settings panel for a cleaner tool layout.")
@@ -1298,10 +1320,10 @@ if active_workflow_tab==TAB_EXPRESSION:
             st.session_state.get("expr_host_selected_v22",expression_host),
             design,opt,assess,buffers or [],full_rows,
         )
-        st.markdown("### Download / continue")
+        st.markdown("### Export Output")
         a_export,a_next=st.columns(2)
         with a_export:
-            st.download_button(
+            _cloning_download(st,
                 "Download GOI expression report (.zip)",
                 package,
                 f"CloneOne_{VERSION_SLUG}_expression_report.zip",
@@ -1325,6 +1347,12 @@ if active_workflow_tab==TAB_EXPRESSION:
             header=f"{str(goi_name or 'goi')}_optimized_goi",
         )
         st.caption("The report contains DNA FASTA, protein FASTA, PDF, modification log, JSON summary and optional purification guidance.")
+        st.markdown("### Method and References")
+        with st.expander("Optimization method and limitations", expanded=False):
+            st.markdown(
+                "Codon changes and expression assessments are deterministic, sequence-derived design aids. "
+                "They do not establish expression, folding, toxicity, regulatory suitability or experimental success."
+            )
 
 elif active_workflow_tab==TAB_INPUTS:
     reset_b,head_b=st.columns([1,5])
@@ -1406,7 +1434,7 @@ elif active_workflow_tab==TAB_INPUTS:
                         for f in design.fragments
                     ]),width="stretch",hide_index=True)
                     st.text_area("Joined targeting construct sequence",design.construct,height=180,disabled=True,key="joined_recomb_view_v27")
-                    st.download_button(
+                    _cloning_download(st,
                         "Download joined construct FASTA",
                         data=f">{st.session_state.get('project_name','CloneOne')}_targeting_construct\n{design.construct}\n",
                         file_name="targeting_construct.fasta",mime="text/plain",key="download_recomb_construct_v27",
@@ -1757,13 +1785,14 @@ elif active_workflow_tab==TAB_INPUTS:
 
                         st.divider()
                         st.markdown("#### Output — Prepared GOI")
+                        st.markdown("##### Export Output")
                         if not prepared:
                             st.info("Create the new prepared GOI above to enable downloads and the next step.")
                         else:
                             project=st.session_state.get("project_name","CloneOne").replace(" ","_")
                             a,b=st.columns(2)
-                            a.download_button("Download prepared GOI (.fasta)",f">{project}_prepared_GOI\n{prepared}\n",f"{project}_prepared_GOI.fasta","text/plain",width="stretch",key="download_prepared_fasta_v28")
-                            b.download_button("Download prepared GOI (.txt)",prepared+"\n",f"{project}_prepared_GOI.txt","text/plain",width="stretch",key="download_prepared_txt_v28")
+                            _cloning_download(a, "Download prepared GOI (.fasta)",f">{project}_prepared_GOI\n{prepared}\n",f"{project}_prepared_GOI.fasta","text/plain",width="stretch",key="download_prepared_fasta_v28")
+                            _cloning_download(b, "Download prepared GOI (.txt)",prepared+"\n",f"{project}_prepared_GOI.txt","text/plain",width="stretch",key="download_prepared_txt_v28")
                             if second and second.valid:
                                 st.button("Continue → Digested sequences",type="primary",width="stretch",on_click=_set_restriction_step,args=(steps[2],),key="restriction_step2_next_v28")
 
@@ -1835,6 +1864,7 @@ elif active_workflow_tab==TAB_INPUTS:
 
                         st.divider()
                         st.markdown("#### Output — Digested sequences")
+                        st.markdown("##### Export Output")
                         digest=st.session_state.get("restriction_digest_v28")
                         selected=st.session_state.get("selected_vector_fragment_v28")
                         if not digest or not digest.success or not selected:
@@ -1843,7 +1873,7 @@ elif active_workflow_tab==TAB_INPUTS:
                             frag=next(f for f in digest.vector_fragments if f["id"]==selected)
                             project=st.session_state.get("project_name","CloneOne").replace(" ","_")
                             digest_fasta=f">{project}_{selected}_digested_vector\n{frag['sequence']}\n>{project}_digested_GOI\n{digest.digested_insert}\n"
-                            st.download_button("Download selected digest fragments (.fasta)",digest_fasta,f"{project}_digested_fragments.fasta","text/plain",width="stretch",key="download_digest_fasta_v28")
+                            _cloning_download(st, "Download selected digest fragments (.fasta)",digest_fasta,f"{project}_digested_fragments.fasta","text/plain",width="stretch",key="download_digest_fasta_v28")
                             ok,msgs=selected_fragment_ligation_check(digest,selected)
                             if ok:
                                 st.button("Confirm digest & continue → Ligation & clone",type="primary",width="stretch",on_click=_confirm_digest_for_ligation,args=(steps[3],),key="restriction_step3_next_v281")
@@ -1886,6 +1916,7 @@ elif active_workflow_tab==TAB_INPUTS:
 
                     st.divider()
                     st.markdown("#### Output — Rough cloned vector")
+                    st.markdown("##### Export Output")
                     new=st.session_state.get("restriction_ligation_v28")
                     if not new or not new.success:
                         st.info("Generate the rough ligated clone above to enable sequence downloads and final review.")
@@ -1893,8 +1924,8 @@ elif active_workflow_tab==TAB_INPUTS:
                         project=st.session_state.get("project_name","CloneOne").replace(" ","_")
                         st.text_area("Full rough ligated sequence",new.sequence,height=190,disabled=True,key="rough_ligation_sequence_v28")
                         a,b=st.columns(2)
-                        a.download_button("Download cloned vector (.fasta)",f">{project}_rough_cloned_vector\n{new.sequence}\n",f"{project}_rough_cloned_vector.fasta","text/plain",width="stretch",key="download_ligation_fasta_v28")
-                        b.download_button("Download cloned vector (.txt)",new.sequence+"\n",f"{project}_rough_cloned_vector.txt","text/plain",width="stretch",key="download_ligation_txt_v28")
+                        _cloning_download(a, "Download cloned vector (.fasta)",f">{project}_rough_cloned_vector\n{new.sequence}\n",f"{project}_rough_cloned_vector.fasta","text/plain",width="stretch",key="download_ligation_fasta_v28")
+                        _cloning_download(b, "Download cloned vector (.txt)",new.sequence+"\n",f"{project}_rough_cloned_vector.txt","text/plain",width="stretch",key="download_ligation_txt_v28")
                         _save_to_cloneone_panel(
                             new.sequence,
                             f"{str(st.session_state.get('insert_name_v293') or project)}_cloned_vector.fasta",
@@ -1978,6 +2009,14 @@ elif active_workflow_tab==TAB_INPUTS:
                     st.success(f"Expected Golden Gate construct created: {len(new.sequence):,} bp")
             if st.session_state.get("construct"):
                 st.button("Continue → Final Construct Validation",type="primary",width="stretch",on_click=_send_current_clone_to_final_review,key="gg_to_final_v27")
+
+    st.markdown("### Method and References")
+    with st.expander("Cloning method and limitations", expanded=False):
+        st.markdown(
+            "Restriction, Gibson, Golden Gate and homology models are calculated from the supplied sequences "
+            "and explicitly selected settings. They are planning aids; verify junctions, orientation, "
+            "enzyme conditions and construct identity experimentally."
+        )
 
 elif active_workflow_tab==TAB_CONSTRUCT:
     reset_c,head_c=st.columns([1.15,5])
@@ -2302,25 +2341,42 @@ elif active_workflow_tab==TAB_CONSTRUCT:
             dpi_choice=_mouse_choice("Image resolution",["300 dpi","600 dpi"],"review_map_dpi_choice_v2101",default="300 dpi",columns=2)
             dpi=600 if str(dpi_choice).startswith("600") else 300
             if map_topology=="Circular":
-                components.html(annotated_plasmid_svg(len(seq),cr.features or [],map_title),height=660)
+                components.html(
+                    plasmid_svg(
+                        len(seq),
+                        features=cr.features or [],
+                        title=map_title,
+                        size=620,
+                        width=760,
+                        height=620,
+                    ),
+                    height=660,
+                )
                 try:
-                    png=annotated_plasmid_raster(len(seq),cr.features or [],map_title,"PNG",dpi)
-                    jpg=annotated_plasmid_raster(len(seq),cr.features or [],map_title,"JPEG",dpi)
-                    tif=annotated_plasmid_raster(len(seq),cr.features or [],map_title,"TIFF",dpi)
-                    pdf=annotated_plasmid_pdf(len(seq),cr.features or [],map_title)
+                    map_kwargs={
+                        "features":cr.features or [],
+                        "title":map_title,
+                        "width":760,
+                        "height":620,
+                        "dpi":dpi,
+                    }
+                    png=plasmid_raster(len(seq),fmt="PNG",**map_kwargs)
+                    jpg=plasmid_raster(len(seq),fmt="JPEG",**map_kwargs)
+                    tif=plasmid_raster(len(seq),fmt="TIFF",**map_kwargs)
+                    pdf=plasmid_pdf(len(seq),**map_kwargs)
                     d1,d2,d3,d4=st.columns(4)
                     safe_name="".join(c if c.isalnum() or c in "-_" else "_" for c in map_title) or "CloneOne_map"
-                    d1.download_button("PNG",png,f"{safe_name}_{dpi}dpi.png","image/png",width="stretch",key="review_dl_png_v29")
-                    d2.download_button("JPG",jpg,f"{safe_name}_{dpi}dpi.jpg","image/jpeg",width="stretch",key="review_dl_jpg_v29")
-                    d3.download_button("TIFF",tif,f"{safe_name}_{dpi}dpi.tif","image/tiff",width="stretch",key="review_dl_tif_v29")
-                    d4.download_button("PDF",pdf,f"{safe_name}.pdf","application/pdf",width="stretch",key="review_dl_pdf_v29")
+                    _cloning_download(d1, "Download final map as PNG",png,f"{safe_name}_{dpi}dpi.png","image/png",width="stretch",key="review_dl_png_v29")
+                    _cloning_download(d2, "Download final map as JPG",jpg,f"{safe_name}_{dpi}dpi.jpg","image/jpeg",width="stretch",key="review_dl_jpg_v29")
+                    _cloning_download(d3, "Download final map as TIFF",tif,f"{safe_name}_{dpi}dpi.tif","image/tiff",width="stretch",key="review_dl_tif_v29")
+                    _cloning_download(d4, "Download final map as PDF",pdf,f"{safe_name}.pdf","application/pdf",width="stretch",key="review_dl_pdf_v29")
                 except Exception as exc:
                     st.error(f"Could not render map export: {exc}")
             else:
                 components.html(linear_map_svg(len(seq),cr.left_junction,cr.right_junction,features=cr.features),height=260)
 
         st.divider()
-        st.markdown("## Final output files")
+        st.markdown("## Final output files · Export Output")
         cr=st.session_state.get("review_construct_v29");seq=cr.sequence
         map_topology=st.session_state.get("review_map_topology_v29","Circular" if review_circular else "Linear")
         topology="circular" if map_topology=="Circular" else "linear"
@@ -2330,11 +2386,17 @@ elif active_workflow_tab==TAB_CONSTRUCT:
         six=st.session_state.get("review_six_frames_v29") or six_frame_translations(st.session_state.get("review_translation_snapshot_v29") or seq)
         protein_fasta="".join(f">{project}_frame_{label.replace('+','plus').replace('-','minus')}\n{protein}\n" for label,protein in six.items())
         f1,f2,f3,f4=st.columns(4)
-        f1.download_button("DNA FASTA",fasta,f"{project}_final.fasta","text/plain",width="stretch",key="review_final_fasta_v29")
-        f2.download_button("DNA TXT",seq+"\n",f"{project}_final.txt","text/plain",width="stretch",key="review_final_txt_v29")
-        f3.download_button("GenBank",gb,f"{project}_final.gb","text/plain",width="stretch",key="review_final_gb_v29")
-        f4.download_button("6-frame protein FASTA",protein_fasta,f"{project}_six_frame_translation.fasta","text/plain",width="stretch",key="review_final_protein_v29")
+        _cloning_download(f1, "Download final DNA as FASTA",fasta,f"{project}_final.fasta","text/plain",width="stretch",key="review_final_fasta_v29")
+        _cloning_download(f2, "Download final DNA as TXT",seq+"\n",f"{project}_final.txt","text/plain",width="stretch",key="review_final_txt_v29")
+        _cloning_download(f3, "Download final construct as GenBank",gb,f"{project}_final.gb","text/plain",width="stretch",key="review_final_gb_v29")
+        _cloning_download(f4, "Download six-frame protein as FASTA",protein_fasta,f"{project}_six_frame_translation.fasta","text/plain",width="stretch",key="review_final_protein_v29")
         st.button("Continue → Suggested Cloning Primers",type="primary",width="stretch",on_click=_continue_to_suggested_primers,key="review_to_suggested_primers_v2150")
+        st.markdown("### Method and References")
+        with st.expander("Validation method and limitations", expanded=False):
+            st.markdown(
+                "Construct validation compares the supplied sequence and annotations with the selected review "
+                "settings. A calculated match or map is not proof of identity, purity, expression or safety."
+            )
 
 elif active_workflow_tab==TAB_PRIMERS:
     primer_construct=st.session_state.get("review_construct_v29")
@@ -2630,7 +2692,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 else:
                     st.success("No consensus differences or read conflicts detected for this clone.")
 
-                st.markdown("### Export CloneOne report")
+                st.markdown("### Export Output")
                 notes=st.text_area(
                     "Optional report notes",
                     placeholder="Example: Clone 02 retained for resequencing; Clone 01 selected for downstream work.",
@@ -2672,9 +2734,9 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 },indent=2)
 
                 e1,e2,e3=st.columns(3)
-                e1.download_button("Download CSV summary",csv_text,"CloneOne_clone_summary.csv","text/csv")
-                e2.download_button("Download PDF report",pdf_bytes,"CloneOne_verification_report.pdf","application/pdf")
-                e3.download_button("Download project JSON",project_json,"CloneOne_project.json","application/json")
+                _cloning_download(e1, "Download CSV summary",csv_text,"CloneOne_clone_summary.csv","text/csv")
+                _cloning_download(e2, "Download PDF report",pdf_bytes,"CloneOne_verification_report.pdf","application/pdf")
+                _cloning_download(e3, "Download project JSON",project_json,"CloneOne_project.json","application/json")
 
                 package_bytes,package_meta=build_project_package(
                     project_name=st.session_state.get("project_name","My cloning project"),
@@ -2686,7 +2748,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     notes=notes,
                     ab1_summary=st.session_state.get("ab1_summary",[])
                 )
-                st.download_button(
+                _cloning_download(st,
                     "Download complete CloneOne project package",
                     package_bytes,
                     f"CloneOne_{VERSION_SLUG}_project_package.zip",
@@ -3020,10 +3082,11 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 visual_tif=image_bytes(visual_image,"TIFF",dpi=dpi)
                 visual_pdf=comparison_visual_pdf(visual_image,dpi=dpi)
                 st.image(visual_png,width="stretch")
+                st.markdown("#### Export Output")
                 v1,v2,v3=st.columns(3)
-                v1.download_button("Download visual PNG",visual_png,f"{query_name}_comparison_{dpi}dpi.png","image/png",width="stretch",key="assembly_png_v211")
-                v2.download_button("Download visual TIF",visual_tif,f"{query_name}_comparison_{dpi}dpi.tif","image/tiff",width="stretch",key="assembly_tif_v211")
-                v3.download_button("Download visual PDF",visual_pdf,f"{query_name}_comparison.pdf","application/pdf",width="stretch",key="assembly_visual_pdf_v211")
+                _cloning_download(v1, "Download visual PNG",visual_png,f"{query_name}_comparison_{dpi}dpi.png","image/png",width="stretch",key="assembly_png_v211")
+                _cloning_download(v2, "Download visual TIF",visual_tif,f"{query_name}_comparison_{dpi}dpi.tif","image/tiff",width="stretch",key="assembly_tif_v211")
+                _cloning_download(v3, "Download visual PDF",visual_pdf,f"{query_name}_comparison.pdf","application/pdf",width="stretch",key="assembly_visual_pdf_v211")
 
                 st.markdown("### Line-by-line alignment")
                 alignment_display=alignment_text(result,ref_name,query_name,width=72)
@@ -3034,7 +3097,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 zip_bytes=build_confirmation_zip(
                     expected,aligned_query,result,regions,ref_name,query_name,metadata,dpi=dpi
                 )
-                st.download_button(
+                _cloning_download(st,
                     "Download complete Sequenced Construct Validation (.zip)",
                     zip_bytes,
                     f"{query_name}_CloneOne_confirmation.zip",
@@ -3052,6 +3115,13 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 "The recommended routine cloning workflow is Sanger FASTA alignment or direct whole-plasmid assembly comparison."
             )
 
+    st.markdown("### Method and References")
+    with st.expander("Sequencing validation method and limitations", expanded=False):
+        st.markdown(
+            "Reads are trimmed, oriented and compared against the supplied reference using deterministic local "
+            "alignment and coverage calculations. Thresholds and calls require review against the original data."
+        )
+
 elif active_workflow_tab==TAB_AI_REVIEW:
     st.subheader("AI Review")
     st.info(
@@ -3061,7 +3131,7 @@ elif active_workflow_tab==TAB_AI_REVIEW:
     )
     if st.session_state.pop("ai_review_handoff_content_v2143",None):
         st.success(
-            "The Design Plasmid audit JSON was transferred into the review context. "
+            "The Design and Generate Plasmid/Vector audit JSON was transferred into the review context. "
             "It remains local to this session and has not been sent."
         )
     st.markdown("### Prepare a manual review")
@@ -3138,7 +3208,7 @@ elif active_workflow_tab==TAB_AI_REVIEW:
     if preview:
         st.markdown("### Request preview")
         st.json(preview)
-        st.download_button(
+        _cloning_download(st,
             "Download request preview",
             json.dumps(preview,indent=2).encode("utf-8"),
             "CloneOne_AI_review_request_preview.json",
@@ -3149,6 +3219,12 @@ elif active_workflow_tab==TAB_AI_REVIEW:
         st.warning(
             "This preview has not been sent. AI output must not overwrite deterministic CloneOne results "
             "or be presented as experimental validation."
+        )
+    st.markdown("### Method and References")
+    with st.expander("Review method and limitations", expanded=False):
+        st.markdown(
+            "AI Review creates a user-controlled request preview only. It does not contact an external provider "
+            "in this release, and any future model output must remain separate from deterministic results."
         )
 
 elif active_workflow_tab==TAB_TUTORIAL:

@@ -108,7 +108,8 @@ def test_plasmid_design_context_blocks_incompatible_t7_and_nonunique_mcs():
 
 def test_design_plasmid_exposes_guided_and_manual_modes_and_host_roles():
     app = _tools_page()
-    app.button(key=f"showcase_basic_{_stable_key('Design Plasmid')}_v2160").click().run(timeout=30)
+    label = "Design and Generate Plasmid/Vector"
+    app.button(key=f"showcase_basic_{_stable_key(label)}_v2160").click().run(timeout=30)
     assert not app.exception
     assert app.radio(key="design_plasmid_mode_v2160").options == [
         "Guided default",

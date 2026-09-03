@@ -445,8 +445,12 @@ def _envelope(
         + ["In-silico primer design requires experimental optimization and validation."],
         evidence=_base_evidence(),
         references=(references or _reference_records()),
-        export_targets=["FASTA", "CSV", "JSON", "Excel"],
-        handoff_targets=["Find Restriction Sites & Map", "Plasmid Mapper", "Cloning Tools"],
+        export_targets=["CSV"],
+        handoff_targets=[
+            "Find Restriction Sites & Map",
+            "Illustrate Plasmid/Vector/Multiple CDS",
+            "Cloning Tools",
+        ],
     )
 
 
@@ -518,12 +522,86 @@ def _codon_control(
     return target, forward_added, reverse_added, warnings
 
 
+def screen_terminal_restriction_sites(
+    document: SequenceDocument,
+    region: TargetRegion,
+    *,
+    forward_enzyme: str | None = None,
+    reverse_enzyme: str | None = None,
+    start_control: str = "Preserve sequence",
+    stop_control: str = "Preserve sequence",
+) -> list[dict[str, object]]:
+    """Screen optional terminal enzymes against the target and complete input.
+
+    Target coordinates account for an explicitly removed start codon. Whole-
+    input coordinates retain the submitted sequence topology. The returned
+    rows are suitable for both the UI pre-screen and the result audit record.
+    """
+    _validate_document(document)
+    if not isinstance(region, TargetRegion):
+        raise TypeError("Restriction-site screening requires a validated target region.")
+    if not 0 <= region.start_0b < region.end_0b <= document.length:
+        raise ValueError("The target region is outside the submitted DNA sequence.")
+
+    selected = (
+        ("Forward", forward_enzyme),
+        ("Reverse", reverse_enzyme),
+    )
+    for _, enzyme_name in selected:
+        if enzyme_name and enzyme_name not in ENZYMES:
+            raise ValueError(f"Unknown commercial restriction enzyme: {enzyme_name}")
+
+    raw_target = document.sequence[region.start_0b : region.end_0b]
+    target, _, _, _ = _codon_control(raw_target, start_control, stop_control)
+    target_offset = region.start_0b + (
+        3
+        if raw_target.startswith("ATG") and start_control == "Remove existing ATG"
+        else 0
+    )
+    circular = document.topology == "circular"
+    rows: list[dict[str, object]] = []
+    for terminal, enzyme_name in selected:
+        if not enzyme_name:
+            continue
+        target_positions = [
+            target_offset + position + 1
+            for position in restriction_sites(target, enzyme_name)
+        ]
+        whole_positions = [
+            position + 1
+            for position in restriction_sites(
+                document.sequence,
+                enzyme_name,
+                circular=circular,
+            )
+        ]
+        if target_positions:
+            status = "Internal target site — confirmation required"
+        elif whole_positions:
+            status = "No target site; site occurs elsewhere in input"
+        else:
+            status = "No internal site detected"
+        rows.append(
+            {
+                "terminal": terminal,
+                "enzyme": enzyme_name,
+                "recognition_site": str(ENZYMES[enzyme_name]["site"]),
+                "target_count": len(target_positions),
+                "target_positions_1b": target_positions,
+                "whole_sequence_count": len(whole_positions),
+                "whole_sequence_positions_1b": whole_positions,
+                "status": status,
+            }
+        )
+    return rows
+
+
 def design_cloning_primers(
     document: SequenceDocument,
     region: TargetRegion,
     *,
-    forward_enzyme: str,
-    reverse_enzyme: str,
+    forward_enzyme: str | None = None,
+    reverse_enzyme: str | None = None,
     forward_protective: str = "",
     reverse_protective: str = "",
     forward_addition: str = "",
@@ -533,12 +611,13 @@ def design_cloning_primers(
     start_control: str = "Preserve sequence",
     stop_control: str = "Preserve sequence",
     preserve_reading_frame: bool = True,
+    confirm_internal_sites: bool = False,
     target_tm: float = DEFAULT_PRIMER_TM,
     min_annealing_length: int = 18,
     max_annealing_length: int = 28,
 ) -> ResultEnvelope:
     for enzyme_name in (forward_enzyme, reverse_enzyme):
-        if enzyme_name not in ENZYMES:
+        if enzyme_name and enzyme_name not in ENZYMES:
             raise ValueError(f"Unknown commercial restriction enzyme: {enzyme_name}")
     raw_target = document.sequence[region.start_0b : region.end_0b]
     target, forward_codon, reverse_codon, warnings = _codon_control(
@@ -546,34 +625,65 @@ def design_cloning_primers(
         start_control,
         stop_control,
     )
+    terminal_screen = screen_terminal_restriction_sites(
+        document,
+        region,
+        forward_enzyme=forward_enzyme,
+        reverse_enzyme=reverse_enzyme,
+        start_control=start_control,
+        stop_control=stop_control,
+    )
+    conflicts = [row for row in terminal_screen if int(row["target_count"]) > 0]
+    if conflicts and not confirm_internal_sites:
+        details = "; ".join(
+            f"{row['terminal']} {row['enzyme']} at "
+            + ", ".join(str(position) for position in row["target_positions_1b"])
+            for row in conflicts
+        )
+        raise ValueError(
+            "Selected restriction enzyme(s) cut inside the cloning target: "
+            f"{details}. Select another enzyme or explicitly confirm these internal sites."
+        )
     forward_ann, reverse_ann = optimize_terminal_annealing_primers(
         target,
         target_tm=target_tm,
         min_len=min_annealing_length,
         max_len=max_annealing_length,
     )
-    forward_meta = ENZYMES[forward_enzyme]
-    reverse_meta = ENZYMES[reverse_enzyme]
-    forward_site = str(forward_meta["site"])
-    reverse_site = str(reverse_meta["site"])
-    forward_protective = (
-        forward_protective
-        or suggest_ladder(
-            forward_site,
-            [reverse_site],
-            forward_codon + forward_addition + forward_linker,
-            forward_ann,
-        )
-    ).upper()
-    reverse_protective = (
-        reverse_protective
-        or suggest_ladder(
-            reverse_site,
-            [forward_site],
-            reverse_codon + reverse_addition + reverse_linker,
-            reverse_ann,
-        )
-    ).upper()
+    forward_site = str(ENZYMES[forward_enzyme]["site"]) if forward_enzyme else ""
+    reverse_site = str(ENZYMES[reverse_enzyme]["site"]) if reverse_enzyme else ""
+    if forward_site:
+        forward_protective = (
+            forward_protective
+            or suggest_ladder(
+                forward_site,
+                [site for site in (reverse_site,) if site],
+                forward_codon + forward_addition + forward_linker,
+                forward_ann,
+            )
+        ).upper()
+    else:
+        if forward_protective:
+            warnings.append(
+                "Forward protective bases were ignored because no forward restriction site was selected."
+            )
+        forward_protective = ""
+    if reverse_site:
+        reverse_protective = (
+            reverse_protective
+            or suggest_ladder(
+                reverse_site,
+                [site for site in (forward_site,) if site],
+                reverse_codon + reverse_addition + reverse_linker,
+                reverse_ann,
+            )
+        ).upper()
+    else:
+        if reverse_protective:
+            warnings.append(
+                "Reverse protective bases were ignored because no reverse restriction site was selected."
+            )
+        reverse_protective = ""
     for label, value in {
         "forward protective bases": forward_protective,
         "reverse protective bases": reverse_protective,
@@ -584,37 +694,46 @@ def design_cloning_primers(
     }.items():
         if set(value.upper()) - set("ACGT"):
             raise ValueError(f"{label.title()} must contain A/C/G/T only.")
-    forward_ok, forward_ladder_warnings = validate_ladder(
-        forward_protective,
-        forward_site,
-        [reverse_site],
-        forward_codon + forward_addition + forward_linker,
-        forward_ann,
+    forward_ok, forward_ladder_warnings = (
+        validate_ladder(
+            forward_protective,
+            forward_site,
+            [site for site in (reverse_site,) if site],
+            forward_codon + forward_addition + forward_linker,
+            forward_ann,
+        )
+        if forward_site
+        else (True, [])
     )
-    reverse_ok, reverse_ladder_warnings = validate_ladder(
-        reverse_protective,
-        reverse_site,
-        [forward_site],
-        reverse_codon + reverse_addition + reverse_linker,
-        reverse_ann,
+    reverse_ok, reverse_ladder_warnings = (
+        validate_ladder(
+            reverse_protective,
+            reverse_site,
+            [site for site in (forward_site,) if site],
+            reverse_codon + reverse_addition + reverse_linker,
+            reverse_ann,
+        )
+        if reverse_site
+        else (True, [])
     )
     warnings.extend(forward_ladder_warnings + reverse_ladder_warnings)
     internal_sites = {
-        forward_enzyme: [
-            position + region.start_0b + 1
-            for position in restriction_sites(raw_target, forward_enzyme)
-        ],
-        reverse_enzyme: [
-            position + region.start_0b + 1
-            for position in restriction_sites(raw_target, reverse_enzyme)
-        ],
+        str(row["enzyme"]): list(row["target_positions_1b"])
+        for row in terminal_screen
     }
-    for enzyme_name, positions in internal_sites.items():
-        if positions:
+    if confirm_internal_sites:
+        warned: set[tuple[str, tuple[int, ...]]] = set()
+        for row in conflicts:
+            enzyme_name = str(row["enzyme"])
+            positions = tuple(int(value) for value in row["target_positions_1b"])
+            signature = (enzyme_name, positions)
+            if signature in warned:
+                continue
+            warned.add(signature)
             warnings.append(
                 f"{enzyme_name} cuts inside the selected target at recognition-site start(s) "
                 + ", ".join(str(position) for position in positions)
-                + "."
+                + "; continuation was explicitly confirmed."
             )
     if preserve_reading_frame:
         for side, addition in (
@@ -626,9 +745,11 @@ def design_cloning_primers(
                     f"The {side} user/codon/linker addition is not a multiple of three bases; "
                     "reading-frame preservation cannot be confirmed."
                 )
-        warnings.append(
-            "Restriction-site/scar reading frame depends on the destination-vector junction and must be verified in the assembled construct."
-        )
+        if forward_site or reverse_site:
+            warnings.append(
+                "Restriction-site/scar reading frame depends on the destination-vector junction "
+                "and must be verified in the assembled construct."
+            )
     amplicon_sequence = target
     forward = _primer_record(
         name="CLN-F",
@@ -701,6 +822,8 @@ def design_cloning_primers(
             "forward_enzyme": forward_enzyme,
             "reverse_enzyme": reverse_enzyme,
             "internal_site_screen": internal_sites,
+            "terminal_restriction_screen": terminal_screen,
+            "internal_sites_confirmed": bool(confirm_internal_sites and conflicts),
             "forward_ladder_valid": forward_ok,
             "reverse_ladder_valid": reverse_ok,
             "start_control": start_control,
@@ -1264,7 +1387,57 @@ def analyze_local_specificity(
     return result
 
 
-def primer_rows(envelope: ResultEnvelope) -> list[dict]:
+def _primer_template_export_fields(
+    primer: dict,
+    document: SequenceDocument | None,
+) -> dict[str, str]:
+    """Return one machine-readable template view for a primer export row.
+
+    A primer oligo is reported once in its own 5′→3′ orientation.  The template
+    match is reported separately in template 5′→3′ orientation so a reverse
+    primer can be checked without presenting a duplicate "complement primer".
+    Bracket markers are deliberately plain text because CSV has no colour model.
+    """
+    if document is None:
+        return {
+            "Template binding region 5′→3′": "",
+            "Primer match on template 5′→3′": "",
+            "Template sequence with labeled primer region": "",
+        }
+    start = max(0, int(primer.get("target_start_0b", 0)))
+    end = min(document.length, int(primer.get("target_end_0b", 0)))
+    if end <= start:
+        return {
+            "Template binding region 5′→3′": "",
+            "Primer match on template 5′→3′": "",
+            "Template sequence with labeled primer region": "",
+        }
+    template_region = document.sequence[start:end]
+    orientation = str(primer.get("orientation", "")).casefold()
+    primer_match = (
+        reverse_complement(str(primer.get("annealing_sequence", "")))
+        if orientation == "reverse"
+        else str(primer.get("annealing_sequence", ""))
+    )
+    marker = "FORWARD_PRIMER" if orientation == "forward" else "REVERSE_PRIMER"
+    marked = (
+        document.sequence[:start]
+        + f"[{marker}]"
+        + template_region
+        + f"[/{marker}]"
+        + document.sequence[end:]
+    )
+    return {
+        "Template binding region 5′→3′": template_region,
+        "Primer match on template 5′→3′": primer_match,
+        "Template sequence with labeled primer region": marked,
+    }
+
+
+def primer_rows(
+    envelope: ResultEnvelope,
+    document: SequenceDocument | None = None,
+) -> list[dict]:
     rows: list[dict] = []
     specificity = envelope.results.get("specificity") or {}
     sites = specificity.get("target_alternative_sites", []) + specificity.get(
@@ -1272,12 +1445,12 @@ def primer_rows(envelope: ResultEnvelope) -> list[dict]:
     )
     for primer in envelope.results.get("primers", []):
         primer_sites = [site for site in sites if site["primer"] == primer["name"]]
-        rows.append(
-            {
+        row = {
                 "Primer name": primer["name"],
-                "Orientation": primer["orientation"],
-                "Complete sequence 5′→3′": primer["full_sequence"],
-                "Annealing sequence 5′→3′": primer["annealing_sequence"],
+                "Orientation": (
+                    "Forward primer" if primer["orientation"] == "forward" else "Reverse primer"
+                ),
+                "Primer sequence 5′→3′": primer["full_sequence"],
                 "Complete length": primer["complete_length"],
                 "Annealing length": primer["annealing_length"],
                 "GC (%)": primer["gc_percent"],
@@ -1303,12 +1476,13 @@ def primer_rows(envelope: ResultEnvelope) -> list[dict]:
                     else "No alternative local site above threshold"
                 ),
             }
-        )
+        row.update(_primer_template_export_fields(primer, document))
+        rows.append(row)
     return rows
 
 
-def primer_csv(envelope: ResultEnvelope) -> str:
-    rows = primer_rows(envelope)
+def primer_csv(envelope: ResultEnvelope, document: SequenceDocument | None = None) -> str:
+    rows = primer_rows(envelope, document)
     output = io.StringIO()
     if not rows:
         return ""
