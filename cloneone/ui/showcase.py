@@ -318,7 +318,7 @@ def _render_home_detail(section: str) -> None:
             ),
             (
                 "Eukaryotic CDS & Transcript Analysis",
-                "Reviews declared CDS, transcript or annotated genomic input without inferring splice isoforms from raw genomic DNA.",
+                "Lists imported exon/intron structures or bounded raw-sequence splice hypotheses, joins model exons, supports GenPept .gp annotations and translates only after manual selection.",
             ),
             (
                 "Protein Targeting & Secretion Analysis",

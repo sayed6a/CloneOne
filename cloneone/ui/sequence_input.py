@@ -153,8 +153,8 @@ def _render_source_controls(
             key=f"{key_prefix}_upload_{generation}",
             accept_multiple_files=accept_multiple_files,
             help=(
-                "DNA/protein FASTA, .faa/.pep, GenBank/ApE, EMBL, TXT/SEQ and SnapGene .dna. "
-                "Multi-record or multi-file uploads remain selectable."
+                "DNA/protein FASTA, .faa/.pep, GenBank/ApE, GenPept .gp/.gpt, EMBL, "
+                "TXT/SEQ and SnapGene .dna. Multi-record or multi-file uploads remain selectable."
             ),
         )
         if st.button(

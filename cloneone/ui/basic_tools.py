@@ -104,7 +104,7 @@ TOOL_DESCRIPTIONS = {
     ),
     "CRISPR-Cas Guide RNA and PAM Finder": "Effector-specific guide and PAM/PFS discovery.",
     "Eukaryotic CDS & Transcript Analysis": (
-        "Annotation-aware CDS, transcript and genomic-record inspection with manual translation."
+        "Raw/annotated exon-intron models, joined CDSs, GenPept processing annotations and manual translation."
     ),
     "Protein Targeting & Secretion Analysis": (
         "Transparent targeting, secretion and processing-motif screening for proteins."

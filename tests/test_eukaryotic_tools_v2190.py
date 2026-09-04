@@ -2,6 +2,11 @@ import csv
 import io
 from pathlib import Path
 
+import pytest
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
 from streamlit.testing.v1 import AppTest
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
@@ -11,12 +16,16 @@ from cloneone.services.eukaryotic_analysis import (
     analyze_protein_targeting,
     eukaryotic_cassette_csv,
     eukaryotic_sequence_csv,
+    final_peptide_products,
     inspect_eukaryotic_sequence,
+    joined_exon_fasta,
+    peptide_products_fasta,
     protein_fasta,
     protein_targeting_csv,
     translate_eukaryotic_candidate,
     validate_eukaryotic_cassette,
 )
+from cloneone.services.sequence_io import parse_uploaded_sequences
 from cloneone.ui.showcase import _stable_key
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,7 +98,7 @@ def test_transcript_analysis_requires_an_explicit_translation_action():
     assert protein_fasta(protein).endswith("MG*\n")
 
 
-def test_unannotated_genomic_dna_is_not_presented_as_a_confirmed_cds():
+def test_unannotated_genomic_dna_models_are_explicitly_heuristic_and_manual():
     document = _document("ATG" + "AAA" * 20 + "TAA")
     envelope = inspect_eukaryotic_sequence(
         document,
@@ -97,8 +106,167 @@ def test_unannotated_genomic_dna_is_not_presented_as_a_confirmed_cds():
         host_profile="Saccharomyces cerevisiae",
     )
 
-    assert envelope.results["cds_candidates"] == []
+    assert envelope.results["cds_candidates"]
+    assert envelope.results["cds_candidates"][0]["evidence"].startswith("Heuristic prediction")
     assert any("not translated automatically" in warning for warning in envelope.warnings)
+
+
+def test_raw_genomic_analysis_lists_joins_and_translates_candidate_exons():
+    exon_1 = "ATG" + "AAA" * 20 + "CAG"
+    intron = "GT" + "C" * 40 + "AG"
+    exon_2 = "GGG" * 5 + "TAA"
+    document = _document(exon_1 + intron + exon_2, name="raw_spliced_gene")
+
+    envelope = inspect_eukaryotic_sequence(
+        document,
+        input_type="Unannotated genomic DNA",
+        host_profile="HEK293",
+    )
+
+    model = envelope.results["splice_models"][0]
+    candidate = envelope.results["cds_candidates"][0]
+    assert model["model_class"] == "Motif-derived spliced ORF hypothesis"
+    assert [(item["ui_start"], item["ui_end"]) for item in model["exons"]] == [
+        (1, len(exon_1)),
+        (len(exon_1) + len(intron) + 1, len(document.sequence)),
+    ]
+    assert len(model["introns"]) == 1
+    assert model["introns"][0]["splice_class"] == "Canonical GT-AG"
+    assert candidate["sequence"] == exon_1 + exon_2
+    assert "joined_exons=2" in joined_exon_fasta(document, candidate)
+    protein = translate_eukaryotic_candidate(document, candidate)
+    assert protein.sequence.endswith("GGGGG*")
+
+
+def test_raw_splice_prediction_rejects_unbounded_genome_scale_search():
+    document = _document("A" * 250_001, name="oversized_raw_region")
+    with pytest.raises(ValueError, match="limited to 250,000 nt"):
+        inspect_eukaryotic_sequence(
+            document,
+            input_type="Unannotated genomic DNA",
+            host_profile="HEK293",
+        )
+
+
+def test_raw_splice_prediction_preserves_reverse_strand_biological_order():
+    exon_1 = "ATG" + "AAA" * 20 + "CAG"
+    intron = "GT" + "C" * 40 + "AG"
+    exon_2 = "GGG" * 5 + "TAA"
+    reverse_document = _document(
+        str(Seq(exon_1 + intron + exon_2).reverse_complement()),
+        name="reverse_spliced_gene",
+    )
+
+    envelope = inspect_eukaryotic_sequence(
+        reverse_document,
+        input_type="Unannotated genomic DNA",
+        host_profile="HEK293",
+    )
+
+    model = envelope.results["splice_models"][0]
+    assert model["strand"] == -1
+    assert model["joined_sequence"] == exon_1 + exon_2
+    assert [item["ordinal"] for item in model["exons"]] == [1, 2]
+
+
+def test_annotated_compound_cds_preserves_exons_introns_and_join_order():
+    exon_1 = "ATG" + "AAA" * 20 + "CAG"
+    intron = "GT" + "T" * 40 + "AG"
+    exon_2 = "GGG" * 5 + "TAA"
+    sequence = exon_1 + intron + exon_2
+    features = [
+        {
+            "feature_id": "cds-joined",
+            "type": "CDS",
+            "label": "annotated CDS",
+            "start": 0,
+            "end": len(sequence),
+            "strand": 1,
+            "parts": [
+                {"start": 0, "end": len(exon_1), "strand": 1},
+                {
+                    "start": len(exon_1) + len(intron),
+                    "end": len(sequence),
+                    "strand": 1,
+                },
+            ],
+        }
+    ]
+    document = _document(sequence, name="annotated_gene", features=features)
+
+    envelope = inspect_eukaryotic_sequence(
+        document,
+        input_type="Annotated genomic DNA",
+        host_profile="Saccharomyces cerevisiae",
+    )
+
+    model = envelope.results["splice_models"][0]
+    candidate = envelope.results["cds_candidates"][0]
+    assert model["evidence"] == "Imported source annotation"
+    assert len(model["exons"]) == 2
+    assert len(model["introns"]) == 1
+    assert candidate["sequence"] == exon_1 + exon_2
+    csv_report = eukaryotic_sequence_csv(envelope)
+    assert "Exon" in csv_report
+    assert "Intron" in csv_report
+    assert candidate["sequence"] not in csv_report
+
+
+class _Upload(io.BytesIO):
+    def __init__(self, name: str, content: bytes):
+        super().__init__(content)
+        self.name = name
+
+
+def test_genpept_gp_import_reports_processing_ptm_and_final_peptides():
+    record = SeqRecord(
+        Seq("MKKAASTVVVV"),
+        id="XP_TEST",
+        name="XP_TEST",
+        description="annotated protein fixture",
+    )
+    record.annotations["molecule_type"] = "protein"
+    record.features = [
+        SeqFeature(
+            FeatureLocation(0, 2),
+            type="sig_peptide",
+            qualifiers={"note": ["annotated cleavage segment"]},
+        ),
+        SeqFeature(
+            FeatureLocation(2, 11),
+            type="mat_peptide",
+            qualifiers={"product": ["mature test peptide"]},
+        ),
+        SeqFeature(
+            FeatureLocation(5, 6),
+            type="Site",
+            qualifiers={"site_type": ["phosphorylation"]},
+        ),
+    ]
+    buffer = io.StringIO()
+    SeqIO.write(record, buffer, "genbank")
+
+    document = parse_uploaded_sequences(
+        _Upload("annotated_protein.gp", buffer.getvalue().encode("utf-8"))
+    )[0]
+    assert document.molecule_type is MoleculeType.PROTEIN
+    assert document.source.format == "GenPept"
+
+    envelope = inspect_eukaryotic_sequence(
+        document,
+        input_type="Coding sequence (CDS/cDNA)",
+        host_profile="HEK293",
+    )
+    processing = envelope.results["processing_annotations"]
+    products = final_peptide_products(document)
+    assert {item["category"] for item in processing} == {
+        "Signal peptide",
+        "Mature peptide product",
+        "Annotated protein site",
+    }
+    assert products[0]["sequence"] == "KAASTVVVV"
+    assert "mature_test_peptide" in peptide_products_fasta(products)
+    assert document.sequence not in eukaryotic_sequence_csv(envelope)
 
 
 def test_targeting_analysis_reports_transparent_motifs_and_csv_only():
@@ -191,6 +359,33 @@ def test_eukaryotic_sequence_ui_offers_fasta_only_after_manual_translation():
     assert [item.label for item in app.get("download_button")] == [
         "Download sequence analysis as CSV",
         "Download generated protein as FASTA",
+    ]
+
+
+def test_raw_splice_ui_lists_components_and_exports_joined_exons_before_translation():
+    exon_1 = "ATG" + "AAA" * 20 + "CAG"
+    intron = "GT" + "C" * 40 + "AG"
+    exon_2 = "GGG" * 5 + "TAA"
+    app = AppTest.from_file(str(DIRECT_APP))
+    app.session_state["direct_route_slug_v2180"] = "eukaryotic-sequence-analysis"
+    app.run(timeout=30)
+    app.selectbox(key="eukaryotic_sequence_input_type_v2190").select("Unannotated genomic DNA").run(
+        timeout=30
+    )
+    app.text_area(key="eukaryotic_sequence_input_v2190_paste_text").set_value(
+        exon_1 + intron + exon_2
+    )
+    app.button(key="eukaryotic_sequence_input_v2190_load_paste").click().run(timeout=30)
+    app.button(key="eukaryotic_sequence_run_v2190").click().run(timeout=30)
+
+    assert not app.exception
+    assert "eukaryotic_sequence_protein_v2190" not in app.session_state
+    assert app.button(key="eukaryotic_sequence_translate_v2190").label == (
+        "Translate selected joined CDS"
+    )
+    assert [item.label for item in app.get("download_button")] == [
+        "Download sequence analysis as CSV",
+        "Download joined exon sequence as FASTA",
     ]
 
 

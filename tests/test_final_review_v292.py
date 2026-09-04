@@ -15,26 +15,27 @@ def _workbench_source():
 
 def test_final_review_prioritizes_only_explicitly_transferred_clone_source():
     source = _workbench_source()
-    assert 'if incoming is not None:' in source
-    assert 'Load imported clone vector' in source
+    assert 'transferred=bool(' in source
+    assert '(cr.metadata or {}).get("review_source")=="newly_cloned_ligated_vector"' in source
+    assert 'if transferred:' in source
+    assert 'Upload and paste controls are hidden to preserve continuity.' in source
     assert 'Another plasmid / clone' not in source
     assert 'Use previous cloning / ligation result' not in source
     assert '_send_current_clone_to_final_review' in source
     assert 'on_click=_send_current_clone_to_final_review' in source
 
 
-def test_final_review_sections_are_clickable_tabs_and_outputs_remain_inline():
+def test_final_review_steps_are_vertical_and_primers_are_a_main_workflow_item():
     source = _workbench_source()
     assert '"review_analysis_section_v210"' in source
-    for label in [
-        'Translate cloned vector and verify',
-        'Annotate final Vector',
-        'Suggested Cloning Primers',
-    ]:
+    for label in ['Translate cloned vector and verify', 'Annotate final vector']:
         assert label in source
+    assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
+    assert 'elif active_workflow_tab==TAB_PRIMERS:' in source
+    assert 'render_suggested_cloning_primers(' in source
     assert '## Final output files' in source
     assert '1 · Imported clone / plasmid' not in source
-    assert 'Input Cloned Construct / plasmid' in source
+    assert 'Input cloned construct / plasmid' in source
 
 
 def test_annotation_uses_manual_and_metadata_auto_annotation_without_prokka():

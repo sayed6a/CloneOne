@@ -1,4 +1,4 @@
-# CloneOne 2.19.0
+# CloneOne 2.19.1
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -50,11 +50,14 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 
 ## Active scientific tools
 
-- Eukaryotic CDS & Transcript Analysis for declared CDS/cDNA, transcript/mRNA,
-  annotated genomic DNA and unannotated genomic DNA. Imported features remain
-  distinct from transparent Kozak/polyadenylation motif candidates; unannotated
-  genomic DNA is not translated as a confirmed gene, and protein generation
-  requires an explicit manual translation action.
+- Eukaryotic CDS & Transcript Analysis for raw/annotated genomic DNA,
+  CDS/cDNA, transcript/mRNA and annotated GenPept `.gp/.gpt` protein records.
+  Imported exon/CDS models and bounded raw-sequence splice hypotheses remain
+  explicitly separated. Exons are listed in biological order, intervening
+  introns are reported, multi-exon models are joined, and a selected CDS is
+  translated only after an explicit manual action. Imported protein processing
+  and PTM annotations explain whether a feature changes mature-product
+  boundaries, chemical state or covalent connectivity.
 - Protein Targeting & Secretion Analysis for transparent N-X-S/T,
   hydrophobic-region, basic-cluster/NLS-like, ER-retention-like and PTS1-like
   screens. These are review candidates, not SignalP/DeepLoc-equivalent model
@@ -254,6 +257,6 @@ GPL obligations; do not distribute a CloneOne source or binary package without
 qualified licence review. The public service publishes no CloneOne source or
 binary download.
 
-CloneOne 2.19.0 contains no bundled vector or biological-part sequence database.
+CloneOne 2.19.1 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible
 for authorization, provenance, licensing and experimental suitability.

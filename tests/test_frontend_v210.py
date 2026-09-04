@@ -35,13 +35,13 @@ def test_v210_optimize_goi_matches_card_based_frontend_structure():
     assert "Strong optimization makes the largest synonymous change set" in source
 
 
-def test_v210_final_review_uses_large_click_navigation_without_decorative_section_cards():
+def test_final_review_uses_vertical_steps_and_separate_primer_page():
     source=_source()
     assert '"review_analysis_section_v210"' in source
     for token in [
-        '("dna","Translate cloned vector and verify")',
-        '("annotate","Annotate final Vector")',
-        '("primers","Suggested Cloning Primers")',
+        '"1. Translate cloned vector and verify"',
+        '"2. Annotate final vector"',
+        'TAB_PRIMERS="Suggested Cloning Primers"',
     ]:
         assert token in source
     assert "border-radius: 8px" in source

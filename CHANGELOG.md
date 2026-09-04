@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.19.1
+
+- Extended Eukaryotic CDS & Transcript Analysis with exon/intron model tables,
+  biological-order exon joining and final peptide/product lists.
+- Added a bounded two-strand GT-AG splice-site/ORF heuristic for raw genomic
+  sequence. Every raw model is labelled as a prediction requiring transcript,
+  protein or evidence-aware gene-prediction validation.
+- Added GenPept `.gp/.gpt` parsing and imported protein processing/PTM feature
+  interpretation, including signal/transit peptides, propeptides, mature
+  peptides/chains, modified sites, glycans and covalent bonds.
+- Preserved explicit manual translation. Joined-exon FASTA is offered only for
+  a generated multi-exon sequence; protein/peptide FASTA is offered only after
+  manual translation or extraction of an annotated mature product.
+- Added raw, annotated compound-CDS, GenPept, PTM/product, UI and workload-bound
+  regression coverage.
+
 ## 2.19.0
 
 - Separated Basic Tools into Prokaryotic Analysis and Eukaryotic Analysis while

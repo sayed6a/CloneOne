@@ -189,15 +189,17 @@
     "kind": "basic",
     "category": "Eukaryotic sequence analysis",
     "page_title": "Eukaryotic CDS & Transcript Analysis | CloneOne",
-    "meta_description": "Inspect declared eukaryotic CDS, transcript or annotated genomic records with coordinate-aware annotations and manual protein translation.",
-    "summary": "Inspect eukaryotic CDS, cDNA, transcript or annotated genomic records while separating imported features from transparent sequence-motif candidates.",
-    "input_summary": ["DNA or RNA sequence", "Declared sequence interpretation", "Eukaryotic host profile and genetic code"],
-    "output_summary": ["Coordinate-assigned annotation and candidate analysis as CSV", "Protein FASTA only after manual translation generates a sequence"],
-    "search_terms": ["eukaryotic CDS analysis", "transcript ORF", "Kozak context", "mRNA translation", "eukaryotic sequence analysis"],
+    "meta_description": "Inspect raw or annotated eukaryotic DNA, exon-intron models, joined CDSs, transcripts and GenPept processing annotations with manual translation.",
+    "summary": "List imported or explicitly heuristic exon/intron models, join model exons, translate a selected CDS manually, and inspect imported protein processing/PTM annotations.",
+    "input_summary": ["Raw or annotated DNA/RNA", "GenBank or GenPept .gp annotation", "Eukaryotic host profile and genetic code"],
+    "output_summary": ["Exon, intron, splice-model and processing analysis as CSV", "Joined-exon FASTA for multi-exon models", "Protein/peptide FASTA only when a new sequence is generated or annotation-extracted"],
+    "search_terms": ["eukaryotic CDS analysis", "exon intron finder", "join exons", "raw genomic gene prediction", "GenPept gp analysis", "transcript ORF", "Kozak context", "mRNA translation", "eukaryotic sequence analysis"],
     "related_tool_ids": ["protein_targeting", "protein_analysis", "plasmid_design"],
     "references": [
       {"label": "Kozak 1987", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC306349/"},
-      {"label": "NCBI genetic codes", "url": "https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi"}
+      {"label": "INSDC feature table", "url": "https://www.insdc.org/submitting-standards/feature-table/"},
+      {"label": "AUGUSTUS gene prediction", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1538822/"},
+      {"label": "UniProt sequence annotation", "url": "https://www.uniprot.org/help/sequence_annotation"}
     ]
   },
   {
