@@ -1,0 +1,241 @@
+[
+  {
+    "id": "codon_optimization",
+    "display_name": "GOI Optimization Tool",
+    "slug": "codon-optimization",
+    "handler_id": "goi_optimization",
+    "kind": "workflow",
+    "category": "Gene expression",
+    "page_title": "Codon Optimization for Gene Expression | CloneOne",
+    "meta_description": "Optimize a coding sequence for a selected expression host while tracking synonymous changes, GC content, tags and design warnings.",
+    "summary": "Prepare an expression-oriented coding sequence with explicit donor host, expression host, codon strategy, GC range, restriction-site and fusion-component choices.",
+    "input_summary": ["DNA coding sequence", "Donor and expression hosts", "User-selected expression-design settings"],
+    "output_summary": ["Optimized coding sequence", "Synonymous change log", "Protein-preservation and expression assessment"],
+    "search_terms": ["codon optimization", "optimize GOI", "gene optimization", "codon usage optimization", "expression construct design"],
+    "related_tool_ids": ["dna_translation", "protein_analysis", "primer_design"],
+    "references": [
+      {"label": "NCBI genetic codes", "url": "https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi"}
+    ]
+  },
+  {
+    "id": "orf_finder",
+    "display_name": "ORF Finder",
+    "slug": "orf-finder",
+    "handler_id": "orf_finder",
+    "kind": "basic",
+    "category": "Sequence analysis",
+    "page_title": "ORF Finder & Six-Frame DNA Analysis | CloneOne",
+    "meta_description": "Find and rank complete or partial open reading frames across all six DNA reading frames with explicit coordinates and evidence labels.",
+    "summary": "Enumerate and inspect complete or partial ORF candidates in all six reading frames with strand-aware coordinates and configurable NCBI genetic codes.",
+    "input_summary": ["DNA sequence", "Genetic code", "ORF completeness and start-codon settings"],
+    "output_summary": ["Ranked ORF candidates", "Identified regulatory context with coordinates", "Selected ORF DNA and Translate hand-off"],
+    "search_terms": ["ORF finder", "open reading frame finder", "six frame translation", "find coding sequence", "DNA ORF analysis"],
+    "related_tool_ids": ["dna_translation", "protein_analysis", "reverse_complement"],
+    "references": [
+      {"label": "NCBI genetic codes", "url": "https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi"}
+    ]
+  },
+  {
+    "id": "dna_translation",
+    "display_name": "Translate",
+    "slug": "dna-translation",
+    "handler_id": "dna_translation",
+    "kind": "basic",
+    "category": "Sequence analysis",
+    "page_title": "DNA to Protein Translation Tool | CloneOne",
+    "meta_description": "Translate DNA directly across six reading frames, select a frame, view highlighted source DNA and export protein FASTA.",
+    "summary": "Review six direct protein translations, select one frame for optional Protein Sequence Analysis, export all frames as CSV or export the selected frame as FASTA.",
+    "input_summary": ["DNA sequence", "Genetic code", "Optional selected ORF DNA from ORF Finder"],
+    "output_summary": ["Six separate +1, +2, +3, -1, -2 and -3 protein sequences", "Optional selected-frame highlighted source DNA", "All-six-frame protein CSV or selected-frame protein FASTA"],
+    "search_terms": ["DNA translation", "DNA to protein", "translate nucleotide sequence", "six frame translation", "codon translator"],
+    "related_tool_ids": ["orf_finder", "protein_analysis", "codon_optimization"],
+    "references": [
+      {"label": "NCBI genetic codes", "url": "https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi"},
+      {"label": "ExPASy ProtParam methods", "url": "https://web.expasy.org/protparam/protparam-doc.html"}
+    ]
+  },
+  {
+    "id": "reverse_complement",
+    "display_name": "Complement and Reverse",
+    "slug": "reverse-complement",
+    "handler_id": "reverse_complement",
+    "kind": "basic",
+    "category": "Sequence analysis",
+    "page_title": "Reverse Complement DNA Tool | CloneOne",
+    "meta_description": "Calculate DNA complement, reverse and reverse-complement sequences with complete ambiguous IUPAC nucleotide handling.",
+    "summary": "Create complement, reverse or reverse-complement DNA while preserving valid ambiguous IUPAC nucleotide symbols.",
+    "input_summary": ["DNA sequence", "One or more manually selected sequence operations"],
+    "output_summary": ["Complement", "Reverse sequence", "Reverse-complement sequence"],
+    "search_terms": ["reverse complement", "DNA complement", "reverse DNA sequence", "IUPAC reverse complement", "complementary DNA tool"],
+    "related_tool_ids": ["orf_finder", "dna_translation", "primer_design"],
+    "references": [
+      {"label": "NC-IUB nucleotide nomenclature", "url": "https://academic.oup.com/nar/article/13/9/3021/2381659"}
+    ]
+  },
+  {
+    "id": "protein_analysis",
+    "display_name": "Protein Sequence Analysis",
+    "slug": "protein-analysis",
+    "handler_id": "protein_analysis",
+    "kind": "basic",
+    "category": "Protein analysis",
+    "page_title": "Protein Sequence Analysis, pI & Molecular Weight | CloneOne",
+    "meta_description": "Calculate protein molecular weight, theoretical pI, composition, extinction coefficients, instability, aliphatic index and GRAVY, with a PDF report.",
+    "summary": "Calculate method-labelled physicochemical properties from pasted or uploaded protein files, including .faa, and export a PDF report.",
+    "input_summary": ["Protein sequence", "Half-life model context"],
+    "output_summary": ["Molecular weight and theoretical pI", "Composition and extinction coefficients", "Instability, aliphatic index and GRAVY", "Sequence-first PDF report"],
+    "search_terms": ["protein pI calculator", "protein molecular weight", "ProtParam alternative", "protein analysis", "GRAVY calculator"],
+    "related_tool_ids": ["dna_translation", "orf_finder", "codon_optimization"],
+    "references": [
+      {"label": "ExPASy ProtParam methods", "url": "https://web.expasy.org/protparam/protparam-doc.html"},
+      {"label": "Gasteiger et al. 2003", "url": "https://academic.oup.com/nar/article/31/13/3784/2904185"}
+    ]
+  },
+  {
+    "id": "primer_design",
+    "display_name": "Design Primers",
+    "slug": "primer-design",
+    "handler_id": "primer_design",
+    "kind": "basic",
+    "category": "Primers and mapping",
+    "page_title": "PCR, qPCR & Cloning Primer Design | CloneOne",
+    "meta_description": "Design detection, cloning, qPCR, TaqMan and sequencing primers with explicit constraints, amplicons and quality checks.",
+    "summary": "Design task-specific primer pairs and probes with explicit target regions, thermodynamic constraints, amplicon sequences and method-labelled checks.",
+    "input_summary": ["DNA template", "Primer workflow", "Target and thermodynamic constraints"],
+    "output_summary": ["Forward/reverse primer table with all report fields", "Template binding regions marked for verification", "Single primer-table CSV export"],
+    "search_terms": ["primer design", "PCR primer design", "qPCR primers", "TaqMan probe design", "cloning primers"],
+    "related_tool_ids": ["restriction_sites", "codon_optimization", "reverse_complement"],
+    "references": [
+      {"label": "Primer3", "url": "https://primer3.org/"}
+    ]
+  },
+  {
+    "id": "restriction_sites",
+    "display_name": "Find Restriction Sites & Map",
+    "slug": "restriction-sites",
+    "handler_id": "restriction_sites",
+    "kind": "basic",
+    "category": "Primers and mapping",
+    "page_title": "Restriction Site Finder & DNA Map | CloneOne",
+    "meta_description": "Find restriction enzyme recognition sites, filter popular or custom enzyme sets, and inspect linear or circular DNA maps.",
+    "summary": "Find and map restriction recognition sites using one canonical enzyme registry with popular-set and manually selected enzyme controls.",
+    "input_summary": ["DNA sequence", "Linear or circular topology", "Popular or manually selected enzymes"],
+    "output_summary": ["Cutter and non-cutter enzyme CSV", "Whole-sequence restriction map PNG", "In-silico digest fragments CSV"],
+    "search_terms": ["restriction site finder", "restriction enzyme map", "DNA digest map", "restriction mapper", "enzyme recognition sites"],
+    "related_tool_ids": ["plasmid_map", "primer_design", "plasmid_design"],
+    "references": [
+      {"label": "REBASE", "url": "https://rebase.neb.com/rebase/rebase.html"}
+    ]
+  },
+  {
+    "id": "plasmid_map",
+    "display_name": "Illustrate Plasmid/Vector/Multiple CDS",
+    "slug": "plasmid-map",
+    "handler_id": "plasmid_map",
+    "kind": "basic",
+    "category": "Primers and mapping",
+    "page_title": "Plasmid, Vector & Multiple-CDS Illustration Tool | CloneOne",
+    "meta_description": "Create circular or linear annotated plasmid maps from sequence files while preserving supported source features and coordinates.",
+    "summary": "Inspect annotated plasmid or linear DNA records and generate maps while retaining supported sequence features and topology.",
+    "input_summary": ["DNA sequence or annotated sequence file", "Topology", "Source or user-confirmed features"],
+    "output_summary": ["Circular or linear sequence map", "PNG illustration", "Annotated GenBank file only"],
+    "search_terms": ["plasmid map", "plasmid mapper", "circular DNA map", "GenBank plasmid viewer", "annotate plasmid"],
+    "related_tool_ids": ["restriction_sites", "plasmid_design", "primer_design"],
+    "references": [
+      {"label": "NCBI GenBank format", "url": "https://www.ncbi.nlm.nih.gov/genbank/samplerecord/"}
+    ]
+  },
+  {
+    "id": "plasmid_design",
+    "display_name": "Design and Generate Plasmid/Vector",
+    "slug": "plasmid-design",
+    "handler_id": "plasmid_design",
+    "kind": "basic",
+    "category": "Molecular design",
+    "page_title": "Plasmid & Vector Design and Generation Tool | CloneOne",
+    "meta_description": "Assemble a host-aware plasmid design from user-supplied annotated parts with explicit topology, cassette and assembly checks.",
+    "summary": "Build a guided or manual plasmid design with explicit propagation host, final host, backbone, cassette, biological-part and assembly choices.",
+    "input_summary": ["One or more user-supplied backbones", "Propagation and final hosts", "Annotated modules and manual components"],
+    "output_summary": ["Assembled plasmid sequence", "Feature-aware plasmid map", "Mandatory-module compatibility and assembly checks"],
+    "search_terms": ["plasmid design", "vector design", "expression plasmid builder", "expression cassette design", "synthetic biology plasmid"],
+    "related_tool_ids": ["plasmid_map", "restriction_sites", "codon_optimization"],
+    "references": [
+      {"label": "NCBI sequence records", "url": "https://www.ncbi.nlm.nih.gov/nuccore/"}
+    ]
+  },
+  {
+    "id": "crispr_guide_finder",
+    "display_name": "CRISPR-Cas Guide RNA and PAM Finder",
+    "slug": "crispr-guide-finder",
+    "handler_id": "crispr_guide_finder",
+    "kind": "basic",
+    "category": "Molecular design",
+    "page_title": "CRISPR Guide RNA & PAM Finder | CloneOne",
+    "meta_description": "Find candidate CRISPR guide RNAs and PAM or PFS motifs using manually selected effector-specific targeting rules.",
+    "summary": "Discover strand-aware guide candidates using explicit effector, PAM or PFS and guide-length rules with stated limitations.",
+    "input_summary": ["DNA target sequence", "CRISPR effector", "Guide and PAM/PFS settings"],
+    "output_summary": ["All guide candidates as CSV", "PAM/PFS coordinates and strand", "Optional off-target results as CSV"],
+    "search_terms": ["CRISPR guide finder", "gRNA design", "PAM finder", "Cas9 guide RNA", "CRISPR target finder"],
+    "related_tool_ids": ["primer_design", "reverse_complement", "plasmid_design"],
+    "references": [
+      {"label": "CRISPR-Cas systems review", "url": "https://www.nature.com/articles/nrmicro3279"}
+    ]
+  },
+  {
+    "id": "eukaryotic_sequence_analysis",
+    "display_name": "Eukaryotic CDS & Transcript Analysis",
+    "slug": "eukaryotic-sequence-analysis",
+    "handler_id": "eukaryotic_sequence_analysis",
+    "kind": "basic",
+    "category": "Eukaryotic sequence analysis",
+    "page_title": "Eukaryotic CDS & Transcript Analysis | CloneOne",
+    "meta_description": "Inspect declared eukaryotic CDS, transcript or annotated genomic records with coordinate-aware annotations and manual protein translation.",
+    "summary": "Inspect eukaryotic CDS, cDNA, transcript or annotated genomic records while separating imported features from transparent sequence-motif candidates.",
+    "input_summary": ["DNA or RNA sequence", "Declared sequence interpretation", "Eukaryotic host profile and genetic code"],
+    "output_summary": ["Coordinate-assigned annotation and candidate analysis as CSV", "Protein FASTA only after manual translation generates a sequence"],
+    "search_terms": ["eukaryotic CDS analysis", "transcript ORF", "Kozak context", "mRNA translation", "eukaryotic sequence analysis"],
+    "related_tool_ids": ["protein_targeting", "protein_analysis", "plasmid_design"],
+    "references": [
+      {"label": "Kozak 1987", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC306349/"},
+      {"label": "NCBI genetic codes", "url": "https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi"}
+    ]
+  },
+  {
+    "id": "protein_targeting",
+    "display_name": "Protein Targeting & Secretion Analysis",
+    "slug": "protein-targeting",
+    "handler_id": "protein_targeting",
+    "kind": "basic",
+    "category": "Eukaryotic sequence analysis",
+    "page_title": "Protein Targeting & Secretion Analysis | CloneOne",
+    "meta_description": "Screen protein sequences for transparent secretion, membrane, glycosylation, nuclear and terminal targeting motif candidates.",
+    "summary": "Screen a supplied protein for explicit motif and hydrophobic-region candidates without presenting heuristic results as model-based localization or experimental evidence.",
+    "input_summary": ["Protein sequence", "Mammalian, insect, yeast or other eukaryotic host profile"],
+    "output_summary": ["Motif and region findings as CSV", "Method-labelled limitations and references"],
+    "search_terms": ["protein targeting", "secretion signal", "N glycosylation motif", "NLS motif", "eukaryotic protein localization"],
+    "related_tool_ids": ["eukaryotic_sequence_analysis", "protein_analysis", "plasmid_design"],
+    "references": [
+      {"label": "SignalP 6.0", "url": "https://www.nature.com/articles/s41587-021-01156-3"},
+      {"label": "DeepLoc 2.0", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9252801/"}
+    ]
+  },
+  {
+    "id": "eukaryotic_cassette_validator",
+    "display_name": "Eukaryotic Expression Cassette Validator",
+    "slug": "eukaryotic-cassette-validator",
+    "handler_id": "eukaryotic_cassette_validator",
+    "kind": "basic",
+    "category": "Eukaryotic molecular design",
+    "page_title": "Eukaryotic Expression Cassette Validator | CloneOne",
+    "meta_description": "Review annotated mammalian, insect and yeast expression cassettes using purpose-aware module and host-context checks.",
+    "summary": "Validate only coordinate-assigned user annotations against transient, integrating, episomal/shuttle or baculovirus-transfer design intent.",
+    "input_summary": ["Annotated DNA or vector record", "Eukaryotic host profile", "Expression mode and propagation requirements"],
+    "output_summary": ["Purpose-aware cassette checks as CSV", "Identified coordinate-assigned modules and review flags"],
+    "search_terms": ["expression cassette validator", "mammalian vector analysis", "yeast shuttle vector", "Pichia vector", "baculovirus transfer vector"],
+    "related_tool_ids": ["plasmid_design", "plasmid_map", "eukaryotic_sequence_analysis"],
+    "references": [
+      {"label": "Sikorski and Hieter 1989", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1203683/"},
+      {"label": "Smith, Summers and Fraser 1983", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC370086/"}
+    ]
+  }
+]

@@ -1,5 +1,405 @@
 # Changelog
 
+## 2.19.0
+
+- Separated Basic Tools into Prokaryotic Analysis and Eukaryotic Analysis while
+  retaining one integrated Cloning Workflow and one implementation of every
+  shared protein, primer, mapping, plasmid-design and CRISPR engine.
+- Added Eukaryotic CDS & Transcript Analysis with DNA/RNA input, declared input
+  interpretation, imported feature coordinates, Kozak/polyadenylation candidate
+  screens and explicit manual translation of a selected CDS.
+- Added Protein Targeting & Secretion Analysis with clearly labelled exact-motif
+  and hydrophobic-window screens for mammalian, insect, yeast and Pichia-oriented
+  review; results do not claim model-based localization or experimental evidence.
+- Added Eukaryotic Expression Cassette Validator with purpose-aware transient,
+  integrating, episomal/shuttle and baculovirus-transfer checks. A classical MCS
+  is optional, and a eukaryotic origin is not required solely for integration.
+- Added host profiles for HEK293, CHO, Sf9/Sf21, High Five,
+  *Saccharomyces cerevisiae* and *Komagataella phaffii* (Pichia) without bundling
+  vector or biological-part sequences.
+- Applied the new-tool export rule: analyses and properties use branded CSV;
+  sequence FASTA appears only after a user action generates a new protein.
+- Expanded the allowlisted direct-route registry from ten to thirteen tools and
+  added workload guards, navigation-state preservation and regression tests for
+  the new eukaryotic services and interfaces.
+
+## 2.18.1
+
+- Separated Translate from ORF analysis: ORF hand-offs now require a manual
+  translation click, six direct protein frames visually mark complete M-to-stop
+  segments, and exports are all-frame CSV or selected-frame FASTA.
+- Renamed the visible standalone tool to Protein Sequence Analysis and grouped
+  Basic Tools consistently as Sequence Analysis, Primer and Mapping, and
+  Molecular Design.
+- Added optional cloning-primer restriction tails with target/full-input site
+  pre-screening and explicit confirmation for internal target cuts.
+- Added visible CloneOne logo/version/date provenance to PDFs and raster maps,
+  plus visible CloneOne/version/date comment rows in CSV downloads.
+- Removed the Vectors & Biological Parts Database, bundled reference-vector
+  records and all database-backed sequence selectors from the shipped source.
+- Changed Design Plasmid to accept only user-supplied backbones and explicitly
+  ordered user-supplied components while preserving deterministic assembly,
+  validation, maps and exports.
+- Added proprietary source, copyright, third-party software, trademark and asset
+  provenance notices for the private-repository hosted-service deployment model.
+- Replaced Hira Ahmad with Hizbullah Khan as the intended service operator while
+  retaining Sayed Abdullah as the stated software rights holder.
+- Replaced the tag-triggered source-archive workflow with private deployment
+  verification; no public source or binary package is produced.
+- Added user-input ownership, temporary processing permission, rights warranty,
+  takedown contact and no-patent/no-freedom-to-operate terms.
+- Removed vendor-inspired descriptions from independently designed map code and
+  documented descriptive third-party trademark use.
+
+## 2.18.0
+
+- Added ten stable, top-level direct Streamlit routes for the eight established
+  Basic Tools, GOI Optimization and standalone Protein Sequence Analysis.
+- Added one validated public-tool registry for route slugs, browser titles,
+  descriptions, search phrases, related tools, references and allowlisted lazy
+  handlers.
+- Added a standalone Protein Sequence Analysis interface that uses the same validated
+  physicochemical-property service as Translate.
+- Routed GOI Optimization through the existing shared expression service while
+  retaining the established cloning-workflow UI, session keys and exports.
+- Added related-tool and Back to Home page links without adding a second visible
+  automatic navigation menu.
+- Added centralized cloneone.de/application base URLs, canonical-page manifest
+  generation and truthful SoftwareApplication JSON-LD data for the separate
+  server-rendered website.
+- Added disabled-by-default, content-free direct-route analytics containing only
+  the allowlisted event, tool ID and application version.
+- Documented the cloneone.de canonical-page, sitemap, robots, structured-data and
+  deployment workflow. Cross-origin iframe and CORS/XSRF relaxation remain off.
+- Preserved the public, free, advertising-free, no-login, memory/session-only
+  model and all 2.17.0/2.17.1 operations, admin and contact-email safeguards.
+
+## 2.17.1
+
+- Added the confirmed `cloneone.de` mailbox and forwarding-alias contacts to the
+  public Support, Impressum, Privacy and Terms views.
+- Assigned `contact@cloneone.de` to general enquiries,
+  `support@cloneone.de` to technical/security reports,
+  `privacy@cloneone.de` to privacy requests and `admin@cloneone.de` to operator
+  administration.
+- Documented that published contact addresses do not grant administrator access
+  and that forwarding configuration and credentials remain outside source code.
+- Expanded deployment checks to verify delivery, reply behavior, monitoring and
+  restricted access for every published address.
+
+## 2.17.0
+
+- Added safe deployment-readiness checks for public/admin role separation,
+  expected version, deployed commit, monitored URL and optional comments.
+- Added one anonymous application-session event and an offline aggregate log
+  summarizer that never reproduces unrelated log text or user input.
+- Added scheduled Streamlit health checks and tag-triggered release evidence
+  with complete tests, packages, source archive and SHA-256 checksums.
+- Expanded the private admin portal with safe provider-dashboard links and
+  decoupled it from the optional comments database.
+- Preserved security rate windows and the anonymous session marker when users
+  clear scientific session data, preventing reset-based throttle bypass.
+- Added a provider-boundary deployment architecture and read-only Supabase
+  permission-verification queries.
+
+## 2.16.2
+
+- Moved the Scientific Guides and Vectors & Biological Parts Database from Basic Tools to Resources.
+- Added a vertical Resources display with four independently opened guide/database panels and **Back to Resources** navigation.
+- Added pre-parse upload count/name checks, scientific workload limits and bounded
+  per-process execution slots for overload protection.
+- Hardened the optional comments API with explicit enablement, HTTPS host validation,
+  redirect/response limits, session throttling and least-privilege database grants.
+- Added admin login throttling, stronger PBKDF2/TOTP validation, idle/absolute
+  session expiry and privacy-safe operational security events.
+- Added CodeQL, dependency auditing, Dependabot, incident response and operations
+  runbooks. Removed the obsolete unreachable authentication helper.
+
+## 2.16.1
+
+- Changed tool-workspace return actions to **Back to Tools**, returning users to the Tools window rather than Home.
+- Added an anonymous Support comment interface with explicit public-display consent, moderation-ready pending submission, approved comment history and admin replies.
+- Added a production comments database schema that permits public read access only to approved comments and gives public users no update or delete permissions.
+- Added separate-admin deployment guidance; scientific sequences, uploaded files and raw IP addresses are not written to comments or analytics storage.
+
+## 2.16.0
+
+### Original showcase redesign and scientifically constrained design tools
+
+- Removed the duplicate Open Tools control and changed every Home Explore card
+  into a dedicated informational page with no tool-launch or workflow-start action.
+- Reduced the Tools landing page to one Basic Tools section and one Cloning
+  Tools section; removed cross-workspace duplicates from the tool sidebars.
+- Removed CloneOne distribution downloads and installation guidance from the
+  public Resources page while preserving scientific result exports.
+- Renamed Restriction Mapper to Find Restriction Sites & Map and placed the
+  Popular set and Choose enzymes controls side by side over one canonical registry.
+- Rebuilt Design Plasmid around Guided default and Manual assembly modes with
+  explicit purpose, propagation host, final host, topology and assembly method.
+- Added separate propagation, selection and GOI-cassette concepts; distinct DNA
+  spacers, protein linkers and homology overlaps; T7-system checks; MCS uniqueness
+  and optional frame checks; and Golden Gate/Gibson-specific settings.
+- Simplified each Scientific Guide to exactly one strategy selector followed by
+  the selected evidence-linked article and textual CloneOne support status. Removed
+  search, comparison, downloads, saves, AI hand-off and tool-launch actions.
+- Renamed the catalog to Vectors & Biological Parts Database, removed record
+  downloads, clarified exact/reference/protein-level match semantics and expanded
+  its small source-linked reference set for tags, linkers, reporters, localization,
+  recombination and CRISPR components.
+- Preserved the public, free, ad-free, no-login, memory/session-only deployment,
+  disabled Project Directory, upload limits and all existing cloning calculations.
+
+## 2.15.0
+
+### Unified public interface and connected cloning workflow
+
+- Replaced the former side-by-side Home sections with one CloneOne Overview
+  and clickable detail cards for Cloning Tools, Basic Tools, Resources,
+  Databases, Scientific Guides, Learning & Courses and About CloneOne.
+- Added 19 source-linked learning tracks spanning sequence retrieval, primer
+  design, PCR and gels, RNA/qPCR, construct design and cloning, transformation,
+  protein workflows, genome editing, sequencing and alignment.
+- Consolidated Basic Tools, Cloning Tools, Scientific Guides, Databases and
+  Post-application Tools within one Tools surface; renamed all return actions
+  to Back to Home.
+- Changed Resources to one continuous Tutorial then Downloads page, and Support
+  to one continuous Contact & Support, FAQ, then Legal & Privacy page.
+- Reordered the cloning workflow to GOI Optimization, GOI Cloning, Final
+  Construct Validation, Suggested Cloning Primers and AI Review, followed by
+  Sequenced Construct Validation under Post-application Tools.
+- Preserved construct topology, annotations and provenance across the GOI
+  Cloning handoff. Final Construct Validation now hides direct input after a
+  handoff, exposes an editable construct name, and restores direct input only
+  after an explicit reset or direct entry.
+- Made validation sequential: translate and verify, annotate, then continue to
+  the separate Suggested Cloning Primers page.
+- Added the Primer3-backed Suggested Cloning Primers page with explicit target
+  selection, complete primer/amplicon details and CSV, FASTA, GenBank, JSON,
+  Excel, SVG, PNG and full-report downloads. The page intentionally has no
+  automatic next or proceed action.
+- Preserved all validated scientific services and the open, advertising-free,
+  no-login, memory/session-only public model, upload limits and disabled Project
+  Directory/project saving.
+
+## 2.14.5
+
+### Stage 9 scientific guides and final integration
+
+- Activated Cloning Strategy, Genome Integration and CRISPR-Cas System Guides
+  with a versioned, immutable, source-linked reference catalog and explicit
+  pending independent scientific-review status.
+- Added structured principles, components, workflow overviews, use cases,
+  advantages, limitations, sequence/organism constraints, failure modes,
+  validation expectations and primary-source evidence.
+- Added 13 cloning-strategy articles, 10 organism-aware genome-integration
+  articles and six Cas9/Cas12a/Cas13 system profiles.
+- Added manual text/category filtering and side-by-side comparison of up to
+  three user-selected articles without automatic ranking or method selection.
+- Added auditable JSON, CSV and Markdown exports and guarded navigation to
+  already validated design tools; guide text never auto-fills a design.
+- Limited CRISPR finder hand-offs to its validated native SpCas9, SaCas9,
+  AsCas12a and LbCas12a rules. Cas13 remains educational only.
+- Added manual, preview-only AI Review hand-off; no provider is contacted and
+  no guide content is transmitted automatically.
+- Preserved the open, ad-free, no-login, memory/session-only public deployment,
+  all upload limits and disabled Project Directory/project saving.
+
+## 2.14.4
+
+### Stage 8 CRISPR guide RNA and PAM Site Finder
+
+- Activated strict native-PAM guide discovery for SpCas9, SaCas9, AsCas12a and
+  LbCas12a with versioned, source-linked effector rules and an explicit pending
+  independent scientific-review status.
+- Added both-strand guide/PAM orientation, 0-based internal and 1-based displayed
+  coordinates, expected Cas9 blunt and Cas12a staggered cleavage boundaries,
+  selectable SaCas9 spacer lengths and conservative PAM-proximal seed definitions.
+- Added explicit GC, homopolymer, low-complexity, U6-context and sequence
+  self-complementarity warnings without presenting the heuristic as RNAfold or
+  a validated on-target activity score.
+- Added optional local strict-PAM off-target nomination against target and
+  submitted multi-record background sequences, including total/seed mismatches,
+  risk category, annotation-derived functional context and explicit exclusion of
+  bulges, non-canonical PAMs, chromatin and cellular context.
+- Added FASTA, CSV, off-target CSV, JSON, expanded Excel, annotated GenBank, SVG
+  and PNG exports plus explicit hand-offs to Plasmid Mapper, Restriction Mapper,
+  Design Primers and preview-only AI Review.
+- Added exact synthetic forward/reverse orientation, PAM, spacer, cut-boundary,
+  mismatch, annotation, export and public-interface regression gates.
+- Preserved the open, ad-free, no-login, memory/session-only deployment, all
+  upload limits, and disabled Project Directory/project saving.
+
+## 2.14.3
+
+### Stage 7 biological parts and plasmid design
+
+- Activated a searchable, versioned, offline Biological Parts Database with
+  host/category/source/status filters, record details, citations, limitations,
+  warnings and auditable catalog-release metadata.
+- Added explicit redistributable and reference-only sequence states; citation-only
+  records cannot expose sequence copy or design hand-offs.
+- Bundled checksum-verified NCBI pBR322 (`J01749.1`) and pUC19 (`L09137.2`)
+  reference-vector reconstructions and a source-linked pre-release set of
+  bacterial parts plus reference-only yeast, mammalian, insect, plant and phage examples.
+- Activated host-aware Design Plasmid with compatible vector-type filtering,
+  user or verified-reference backbones, ordered catalog/custom components,
+  orientation control and exact 0-based insertion boundaries.
+- Added deterministic missing-component, host, orientation/frame, duplicate-origin,
+  marker, restriction-site, size, repeat, overlap and viral-completeness findings.
+- Added annotated draft GenBank, FASTA, feature CSV, audit JSON and SVG output,
+  with guarded hand-offs to Plasmid Mapper, Restriction Mapper, Design Primers
+  and preview-only AI Review.
+- Preserved the open, ad-free, no-login, memory/session-only public deployment,
+  all upload limits, and disabled Project Directory/project saving.
+- Marked independent scientific curator approval as an unresolved public-launch
+  gate instead of presenting automated source checks as human curation.
+
+## 2.14.2
+
+### Stage 6 primer design
+
+- Activated Design Primers with adaptive detection, cloning, qPCR, optional
+  **TaqMan strategy only**, Sanger and platform-aware long-read workflows.
+- Added Primer3-backed annealing-region Tm, GC, hairpin, homodimer, heterodimer,
+  repeat, low-complexity and 3′ composition reporting with explicit limitations.
+- Added target-region selection, cloning-primer component anatomy, commercial
+  restriction-enzyme validation, protective-base ladders, codon controls,
+  linker/addition fields, internal-site screening and frame warnings.
+- Added qPCR pair ΔTm reporting and internal TaqMan probe placement with explicit
+  reporter/quencher labels and MIQE 2.0 method references.
+- Added Sanger coverage/gap reporting and long-read workflow guidance without
+  guessing changing platform adapter, tail or index sequences.
+- Added target-first, both-strand local specificity against optional submitted
+  multi-record background FASTA, including mismatch and 3′ mismatch positions,
+  >79% identity flagging and plausible facing primer-pair products.
+- Added primer FASTA, table CSV, auditable JSON and expanded Excel exports with
+  Input, Target, Primers, Probes when applicable, Amplicons, Off-targets,
+  Settings, Warnings and Methods sheets.
+- Preserved the open, ad-free, no-login, memory/session-only public deployment;
+  Project Directory and result persistence remain unavailable, and all existing
+  upload/privacy limits remain unchanged.
+
+## 2.14.1
+
+### Stage 5 restriction and plasmid mapping
+
+- Activated Restriction Mapper with searchable commercial enzymes, popular and
+  manual sets, cutter/end filters, explicit site and cut-boundary coordinates,
+  linear/circular maps and evidence-labelled REBASE/Biopython provenance.
+- Added deterministic single/multiple in-silico digestion with physical fragment
+  sequences, terminal-end metadata, circular-origin logic, exact reconstruction
+  and total-length conservation checks.
+- Added restriction tables and digest downloads in CSV, FASTA, JSON and SVG.
+- Activated Plasmid Mapper with circular/linear maps, explicit metadata-presence
+  reporting, editable names/categories/colours/coordinates/directions and manual
+  feature creation.
+- Preserved reverse-strand and compound/circular-origin feature parts, qualifiers,
+  topology, description and cross-references in annotated GenBank round trips.
+- Added SVG, annotated GenBank, feature-table CSV, report JSON and 300/600 dpi PNG
+  exports with explicit source-annotation versus direct-calculation evidence.
+- Kept the no-login, ad-free, memory/session-only Streamlit deployment model,
+  disabled Project Directory and all 2.14.0 upload/privacy limits unchanged.
+
+## 2.14.0
+
+### Public Streamlit deployment
+
+- Removed the login/account gate and authentication dependency; all currently
+  validated tools now open directly.
+- Removed the OIDC secrets template and all public-interface password, billing,
+  pricing, subscription and advertising surfaces.
+- Disabled Project Directory, project-file selection and project saving in the
+  public interface.
+- Added memory-only session lifecycle controls, tool reset, full-session clear,
+  return-to-showcase cleanup and a short disconnected-session expiry.
+- Enforced 1 MB plasmid/vector, 1 MB GOI/insert, 25 MB genome and 30 MB total
+  session upload limits before scientific parsing.
+- Routed every Streamlit upload through one validated upload wrapper and retained
+  only filename/category/size metadata for cumulative-limit accounting.
+- Added public Privacy, Terms, Impressum and scientific-disclaimer pages.
+- Identified Hira Ahmad as intended operator and retained an explicit launch
+  warning until a legally serviceable operator address is confirmed.
+- Added Streamlit Community Cloud hardening configuration, deployment checklist,
+  security policy and public-data restrictions.
+- Activated the Stage 4 ORF Finder and Translate routes while preserving their
+  verified shared scientific engine and Stage 3 functionality.
+- Updated release metadata from the unfinished 2.13.8 Stage 4 source to 2.14.0.
+
+## 2.13.8
+
+### Stage 3 low-risk shared sequence tools
+
+- Activated Complement and Reverse as the first scientific Basic Tool.
+- Added independent complement, reverse and reverse-complement actions with no operation selected by default.
+- Added complete IUPAC DNA complement handling, including ambiguous R/Y, S/W, K/M, B/V and D/H symbols.
+- Added the shared Paste, Upload and Active project input surface with multi-record selection, molecule detection, validation, annotations and source provenance.
+- Added FASTA and text downloads, native copy controls, explicit project saving and lazy Untitled creation only on Save.
+- Added typed sequence handoffs with parent provenance and explicit coordinate transforms.
+- Kept internal coordinates 0-based half-open and documented UI/export coordinates as 1-based inclusive.
+- Preserved the public showcase, managed OIDC gate, Project Directory and existing Cloning Tools behavior.
+
+## 2.13.7
+
+### Stage 2 showcase and workspace shell
+
+- Added a public showcase with Home, Tools, Resources and Support navigation.
+- Added Home sections for CloneOne Overview and About.
+- Added explicit Basic Tools and Cloning Tools workspace choices.
+- Added Resources sections for Tutorial, Downloads and installation guidance.
+- Added public Contact & Support and FAQ content.
+- Added smooth rounded blue hover states for showcase navigation and outlined login/account actions.
+- Kept project directories and scientific workspaces behind the managed OpenID Connect gate while leaving showcase content public.
+
+### Project Directory and Basic Tools
+
+- Consolidated project description, creation, existing-project selection and saved directories into one Project Directory panel.
+- Made the creation workspace editable while keeping selected saved-project paths read-only.
+- Kept explicit project selection, lazy Untitled creation on Save and stale-project clearing after workspace changes.
+- Added the approved unified Basic Tools sidebar with twelve reserved tools plus Project Directory.
+- Kept every Stage 2 Basic Tool scientifically disabled until its later evidence and validation gate.
+
+### Compatibility
+
+- Routed the CLI and source launcher through a thin application shell.
+- Preserved the established Cloning Tools workspace, navigation order and scientific engines.
+- Added authenticated, unauthenticated, navigation, project-state and UI smoke tests.
+
+## 2.13.6
+
+### Shared scientific architecture foundation
+
+- Added canonical sequence documents with molecule type, topology, original-content retention, parser findings, and source provenance.
+- Added explicit 0-based half-open coordinate contracts with 1-based inclusive display conversions and circular-origin interval support.
+- Added evidence, reference, validation-finding, and result-envelope contracts for future tool hand-offs and exports.
+- Added Streamlit-independent upload and project-file adapters around the existing validated sequence parser.
+- Added compatibility result adapters for six-frame translation, protein properties, primer metrics, restriction scans, and sequence maps.
+- Added parity tests confirming that compatibility adapters return the same scientific values as the existing engines.
+- Preserved the complete 2.13.5 interface and made no change to visible workflows, authentication, or scientific calculations.
+
+## 2.13.5
+
+### Project and navigation structure
+
+- Split project management into separate Create Project Directory and Select Directory workspaces.
+- Moved active-project selection out of the sidebar and into Select Directory.
+- Removed the global Start new analysis button while preserving the tool-specific reset controls.
+- Reorganized the sidebar into Project Directory, Tools, Resources, and Company.
+
+### Resources and company pages
+
+- Made Tutorial, Download, and FAQ & Comments separate Resources pages.
+- Moved How to install under Download and removed download controls from Tutorial.
+- Added fixed right-column spaces for Google Ads and Newsletter & blog content on Tutorial.
+- Added Company pages for About CloneOne, Premium & Pricing, and Contact & Support.
+- Added local comments, support-request drafts, and bug-report storage outside visible project directories.
+
+### Authentication and branding
+
+- Added a login-first OpenID Connect gate before project creation, directory selection, or scientific-tool use.
+- Added the exact Free use — login required message and a temporary first-display login card.
+- Added an explicit development-only authentication bypass for local testing.
+- Reduced the logo to 260 px and increased the top spacing so the full mark remains visible.
+
 ## 2.13.4
 
 ### Tutorial and downloads

@@ -1,35 +1,125 @@
-# CloneOne 2.13.4
+# CloneOne 2.19.0
 
-CloneOne is a molecular sequence design, expression, cloning and verification workspace. Version 2.13.4 adds installation/download guidance and a manual, preview-only AI Review foundation while preserving deterministic scientific calculations.
+CloneOne is a free, advertising-free molecular sequence design, expression,
+cloning and verification research application. This release is prepared for a
+public Streamlit Community Cloud beta: implemented tools are open without an
+account, user inputs are handled in the current session, and Project Directory
+is unavailable.
 
-## Highlights
+## Public beta behavior
 
-- Installable `cloneone` Python package.
-- Streamlit workbench under `cloneone/ui/`.
-- Streamlit-independent core/service/storage/platform layers.
-- Cross-platform CLI and environment diagnostics.
-- Python 3.11–3.13 support; Python 3.12 recommended for development.
-- Automated tests/builds prepared for Windows, macOS and Linux.
-- Git/VS Code repository configuration included.
-- Explicit ATG start-codon control and safer C-terminal stop/tag handling.
-- Color-coded final CDS audit view plus one complete expression-report ZIP export.
-- Wrapped PDF report tables for readable long text and modification records.
-- Direct sequence import for FASTA-family/plain text plus annotation-aware GenBank/NCBI/ApE, EMBL, and binary SnapGene `.dna` plasmid files.
-- Multi-record and annotated-CDS selection for uploaded sequence files.
-- Stateful workflow tabs with one-click progression from Expression Design to Construct & Expression Vector/Plasmid, Cloning Strategy, Construct Review, and Verification & Report.
-- Structured primer workspace with separate cloning, detection/confirmation, and Sanger sequencing tabs.
-- Restriction-cloning primer anatomy with a 6-base 5′ ladder/clamp, labeled enzyme site, optional frame bases, and construct-complementary region.
-- C-For/C-Rev, D-For/D-Rev and sequencing-primer naming plus a downloadable Excel primer/construct workbook.
-- Circular-plasmid-aware flanking primer placement, including designs that cross the linearized plasmid origin.
-- Tutorial pages for installation and the connected CloneOne workflow.
-- Configurable web and desktop release links shared by Tutorial and About.
-- Manual AI Review request previews with no automatic provider selection or data transmission.
+- No login, user account, payment, subscription, billing or advertising.
+- Basic Tools is separated into **Prokaryotic Analysis** and **Eukaryotic
+  Analysis**. Shared protein, primer, mapping, plasmid-design and CRISPR engines
+  remain available in both groups without duplicating scientific code.
+- ORF Finder, Translate, standalone Protein Sequence Analysis, Complement and
+  Reverse, Design Primers, Find Restriction Sites & Map, Illustrate
+  Plasmid/Vector/Multiple CDS, Design and Generate Plasmid/Vector, CRISPR-Cas
+  Guide RNA and PAM Site Finder, the three eukaryotic tools, and the unified
+  Cloning Workflow open directly.
+- Cloning Strategy, Genome Integration and CRISPR-Cas System Guides provide one
+  manual strategy selector and a source-linked educational guide. They do not
+  rank methods, launch tools, transfer data or provide guide downloads.
+- Tools that have not passed their scientific validation stage remain disabled.
+- Project Directory, project-file selection and project saving are disabled.
+- User sequences and calculated results are not intentionally written to disk,
+  a database, shared cache or application log by the public interface.
+- Tool reset, **Clear all session data**, workspace changes and return-to-showcase
+  controls release the corresponding application session values.
+- A disconnected Streamlit session expires after the configured short timeout.
+  This is lifecycle cleanup, not a promise of cryptographic erasure from RAM.
+- Expensive tools use bounded workload and concurrency gates. Busy or oversized
+  work is rejected with a retry/reduce-input message instead of being queued
+  without a bound.
+- One anonymous session-start event and allowlisted tool outcome/size/duration
+  buckets support operational monitoring without storing IP addresses or inputs.
+- Optional direct-route view events are disabled by default. When explicitly
+  enabled they contain only the route's allowlisted tool ID and application version.
 
-## Quick start
+Upload limits are enforced before parsing:
 
-Create an isolated Python environment and install the project from this directory.
+| Input category | Per-file limit |
+|---|---:|
+| Plasmid/vector | 1 MB |
+| Gene of interest/insert | 1 MB |
+| Genome | 25 MB |
+| All uploaded files in one session | 30 MB total |
 
-### macOS / Linux
+Compressed archives are not accepted. Do not upload identifiable human genetic,
+patient, clinical, confidential or proprietary sequence data to the public beta.
+
+## Active scientific tools
+
+- Eukaryotic CDS & Transcript Analysis for declared CDS/cDNA, transcript/mRNA,
+  annotated genomic DNA and unannotated genomic DNA. Imported features remain
+  distinct from transparent Kozak/polyadenylation motif candidates; unannotated
+  genomic DNA is not translated as a confirmed gene, and protein generation
+  requires an explicit manual translation action.
+- Protein Targeting & Secretion Analysis for transparent N-X-S/T,
+  hydrophobic-region, basic-cluster/NLS-like, ER-retention-like and PTS1-like
+  screens. These are review candidates, not SignalP/DeepLoc-equivalent model
+  predictions or experimental localization results.
+- Eukaryotic Expression Cassette Validator with mammalian, HEK293, CHO,
+  Sf9/Sf21, High Five, *Saccharomyces cerevisiae* and
+  *Komagataella phaffii* (Pichia) profiles. Requirements change with transient,
+  stable/integrating, episomal/shuttle or baculovirus-transfer intent, and only
+  coordinate-assigned user annotations are treated as identified modules.
+- Six-frame ORF Finder with alternative starts, partial candidates, selectable
+  NCBI genetic codes, strand-aware coordinates and evidence-labelled context.
+- Direct six-frame Translate with ambiguous-codon handling, complete M-to-stop
+  visual highlighting, all-frame CSV and selected-frame protein FASTA exports.
+- Standalone Protein Sequence Analysis using the validated service for molecular
+  weight, theoretical pI, composition, extinction coefficients, half-life
+  context, instability, aliphatic index and GRAVY.
+- Deterministic IUPAC complement, reverse and reverse-complement operations.
+- Primer3-backed detection, cloning, qPCR, optional **TaqMan strategy only**,
+  Sanger and platform-aware long-read primer workflows with explicit coordinates,
+  structure/repeat checks and local-only specificity analysis against the target
+  plus an optional user-supplied background FASTA. Optional cloning restriction
+  tails are pre-screened against the target and complete input sequence.
+- Commercial REBASE-backed restriction-site mapping with explicit cutter/end
+  filters, linear/circular maps, conserved in-silico digests, CSV tables and a
+  600 dpi PNG map export.
+- Annotation-preserving circular/linear plasmid mapping with editable feature
+  presentation, compound-location safeguards, PNG maps and annotated GenBank
+  exports.
+- Host- and purpose-aware Design and Generate Plasmid/Vector with guided and manual modes,
+  propagation/final-host separation, assembly-method-specific settings,
+  user-supplied backbones and explicit user-supplied ordered components, T7/MCS
+  safeguards, deterministic compatibility checks and annotated draft exports.
+- CRISPR-Cas Guide RNA and PAM Site Finder with strict native rules for SpCas9,
+  SaCas9, AsCas12a and LbCas12a; both-strand candidate coordinates; expected
+  cut boundaries; explicit GC, homopolymer and sequence self-match warnings;
+  and optional local strict-PAM mismatch/seed screening against a submitted
+  background FASTA or annotated GenBank/EMBL file.
+- CRISPR results do not invent a universal on-target activity score, do not
+  search bulges or engineered/non-canonical PAM variants, and do not claim that
+  sequence nominations establish editing activity, specificity or safety.
+- Three versioned Scientific Guides cover 13 cloning strategies, 10
+  organism-aware integration approaches and six Cas9/Cas12a/Cas13 system
+  profiles. Only the already validated native SpCas9, SaCas9, AsCas12a and
+  LbCas12a rules link to DNA-guide design; Cas13 content is educational only.
+- A connected Cloning Workflow comprising GOI Optimization, GOI Cloning,
+  Final Construct Validation, Suggested Cloning Primers and preview-only AI
+  Review, followed by Sequenced Construct Validation under Post-application
+  Tools.
+- A one-page Home overview with informational Explore pages for tools,
+  resources, guides, learning and About CloneOne, plus 19
+  source-linked molecular-biology learning tracks. Explore pages do not launch tools.
+- Resources contains the public tutorial only; it does not expose CloneOne
+  application downloads or installation instructions.
+- Suggested Cloning Primers reuses the validated Primer3 service and exports
+  detailed primer, amplicon, construct, annotation, map and report artifacts.
+
+CloneOne is an in-silico research tool, not a diagnostic, clinical or regulated
+decision system. Results must be reviewed and experimentally validated.
+
+## Private operator/developer installation
+
+These commands are for the private repository and approved deployment operators.
+CloneOne does not offer public source or binary downloads.
+
+Python 3.12 is recommended; Python 3.11–3.13 are supported.
 
 ```bash
 python3.12 -m venv .venv
@@ -39,7 +129,7 @@ python -m pip install -e ".[dev]"
 cloneone
 ```
 
-### Windows PowerShell
+Windows PowerShell activation:
 
 ```powershell
 py -3.12 -m venv .venv
@@ -49,68 +139,121 @@ python -m pip install -e ".[dev]"
 cloneone
 ```
 
-Alternative launch commands:
+Alternative launch and verification commands:
 
 ```bash
-python -m cloneone
 streamlit run app.py
-```
-
-Useful diagnostics:
-
-```bash
 cloneone --version
 cloneone --doctor
+cloneone --deployment-check
+cloneone --web-manifest
+cloneone --summarize-security-log downloaded-streamlit-log.txt
 python -m pytest -q
 ```
 
-See [`DEVELOPMENT.md`](DEVELOPMENT.md) for VS Code, GitHub and cross-platform development instructions and [`CHANGELOG.md`](CHANGELOG.md) for the release history.
+## Streamlit Community Cloud deployment
 
-## Download-link configuration
+1. Put this clean source in the deployment branch of the GitHub repository.
+2. In Streamlit Community Cloud, create an app from that repository and branch.
+3. Set the entrypoint to `app.py` and choose Python 3.12.
+4. Do not add authentication secrets; this release uses none.
+5. Add the non-secret deployment role, version, SHA and public URL settings
+   documented in `docs/DEPLOYMENT_ARCHITECTURE.md`.
+6. Deploy, then complete every item in
+   [`docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md`](docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md).
+7. Keep `cloneone.de` as the public landing/legal domain and link its launch
+   button to the final `*.streamlit.app` URL.
+8. Publish the thirteen canonical `/tools/<slug>` pages, root sitemap and robots file
+   described in [`docs/WEB_DISCOVERABILITY.md`](docs/WEB_DISCOVERABILITY.md).
 
-Tutorial and About read official release links from environment variables. Unconfigured links remain disabled and display **Coming soon**.
+CloneOne registers direct Streamlit routes including `/orf-finder`,
+`/dna-translation`, `/protein-analysis`, `/primer-design` and
+`/codon-optimization`, plus `/eukaryotic-sequence-analysis`,
+`/protein-targeting` and `/eukaryotic-cassette-validator`. The cloneone.de
+website owns the canonical nested paths, SEO metadata, structured data,
+`robots.txt` and `sitemap.xml`. The release links to Streamlit directly and does
+not use cross-origin iframe embedding.
+
+Dependencies are declared in `pyproject.toml`; `requirements.txt` is retained
+for Community Cloud compatibility. Streamlit is pinned to the verified release.
+
+## Deployment configuration
+
+`.streamlit/config.toml` enables XSRF protection, uses a headless server, hides
+detailed public error output, restricts message/upload size and applies a short
+disconnected-session lifetime. Streamlit Community Cloud may override some
+platform-managed settings.
+
+Optional public links can be supplied through environment variables:
 
 ```text
 CLONEONE_WEB_URL
-CLONEONE_DOWNLOAD_WINDOWS_URL
-CLONEONE_DOWNLOAD_MAC_APPLE_URL
-CLONEONE_DOWNLOAD_MAC_INTEL_URL
-CLONEONE_DOWNLOAD_LINUX_URL
-CLONEONE_SOURCE_URL
+CLONEONE_SUPPORT_URL
+CLONEONE_SUPPORT_EMAIL
+CLONEONE_PUBLIC_SITE_BASE_URL
+CLONEONE_PUBLIC_APP_BASE_URL
+CLONEONE_PUBLIC_ANALYTICS_ENABLED
 ```
 
-Only HTTP and HTTPS links are enabled.
+The built-in support email is `support@cloneone.de`.
 
-## Architecture
+## Public email contacts
 
-```text
-UI (Streamlit today; replaceable later)
-        ↓
-Service layer
-        ↓
-Scientific engines
-        ↓
-Core data models
-        ↓
-Project storage / database adapter
-```
+- General enquiries: `contact@cloneone.de`
+- Technical support and responsible security disclosure: `support@cloneone.de`
+- Privacy requests: `privacy@cloneone.de`
+- Operator administration: `admin@cloneone.de`
 
-The scientific service layer is intentionally separated from Streamlit. Transitional scientific modules remain top-level modules so the current workbench continues to function while functionality is progressively migrated into the `cloneone` package.
+The role-specific aliases may forward to the operator-controlled mailbox, but
+their published responsibilities remain distinct. Forwarding rules and mailbox
+access belong in the email provider, never in source code or Streamlit secrets.
 
-## Repository/data policy
+## Moderated comments and admin portal
 
-Source code, tests, documentation and small example sequences belong in Git. Local virtual environments, generated reports, user projects, large sequencing datasets, confidential constructs and secrets should remain outside version control. The supplied `.gitignore` applies safe defaults for these categories.
+The public Support page can accept anonymous, moderation-pending comments only when
+`CLONEONE_COMMENTS_ENABLED=true`, `CLONEONE_COMMENTS_URL` and
+`CLONEONE_COMMENTS_ANON_KEY` are configured. Supabase hosts are accepted by
+default; a reviewed alternative requires `CLONEONE_COMMENTS_ALLOWED_HOST`. Apply
+`deployment/supabase_comments.sql` in the comments database first. Deploy
+`admin_app.py` as a separate private Streamlit application (for example
+`admin.cloneone.de`), not as a page within the public app. Its deployment needs
+`CLONEONE_ADMIN_EMAIL`, a PBKDF2 password hash in `CLONEONE_ADMIN_PASSWORD_HASH`,
+`CLONEONE_ADMIN_TOTP_SECRET`. Add `CLONEONE_COMMENTS_SERVICE_ROLE_KEY` only
+when the admin app will moderate comments. Never place the service-role key or
+any administrator secret in the public deployment or Git repository.
+The private deployment may set `CLONEONE_ADMIN_EMAIL=admin@cloneone.de`; the
+published mailbox constant does not automatically grant administrator access.
 
-## Scientific status
+Runtime and incident guidance is in `SECURITY.md`,
+`docs/DEPLOYMENT_ARCHITECTURE.md`, `docs/OPERATIONS_RUNBOOK.md` and
+`docs/INCIDENT_RESPONSE.md`. Web routing and canonical publication guidance is
+in `docs/WEB_DISCOVERABILITY.md`. The application
+records content-free event/outcome/size/duration buckets, never sequence content,
+filenames, names, emails, comments or IP addresses in its own security events.
 
-CloneOne 2.13.4 is still a research/development tool. The existing host codon presets and several expression/design heuristics are prototype data inherited from the earlier workbench. They should be replaced by curated, versioned scientific datasets and validated methods before being used as experimentally predictive recommendations. AI Review is advisory and cannot replace deterministic checks, primary literature or experimental validation.
+## Legal launch blocker
 
-## Licensing note
+The intended operator is **Hizbullah Khan**, but the legally serviceable operator
+address is intentionally blank in `cloneone/legal.py`. Confirm that address and
+obtain final Privacy/Terms approval before making the app public. Independent
+qualified review of the source-linked CRISPR rule catalog and Scientific Guides
+is also required. Do not replace the
+blank value with an unverified home address.
 
-No project-level software license has yet been declared in this source tree. Before public distribution, choose an appropriate project license and review the licenses and redistribution requirements of all dependencies, including `primer3-py`.
-# CloneOne
+## Repository and licensing
 
+Do not commit virtual environments, generated reports, user datasets, secrets or
+deployment caches. See `PRIVACY.md`, `TERMS.md`, `SECURITY.md`, `DEVELOPMENT.md`
+and `CHANGELOG.md`.
 
-## Installation verification
+CloneOne's original source is proprietary and intended for a private-repository,
+hosted-service deployment. See `LICENSE`, `COPYRIGHT.md`,
+`THIRD_PARTY_NOTICES.md`, `TRADEMARKS.md` and `ASSET_PROVENANCE.md`. Third-party
+components keep their own licences. In particular, Primer3/primer3-py carries
+GPL obligations; do not distribute a CloneOne source or binary package without
+qualified licence review. The public service publishes no CloneOne source or
+binary download.
 
-CloneOne 2.13.0 checks the active Python runtime and scientific dependency stack before launching the UI. Python 3.12 is recommended; Python 3.11–3.13 are supported. Run `cloneone --doctor` for a readable check or `python verify_cloneone.py` to write `CloneOne_environment_report.txt` and `CloneOne_environment_report.json`. If NumPy, pandas, Biopython or another compiled dependency cannot import cleanly, CloneOne stops before UI launch and prints a repair command using the same Python interpreter.
+CloneOne 2.19.0 contains no bundled vector or biological-part sequence database.
+Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible
+for authorization, provenance, licensing and experimental suitability.
