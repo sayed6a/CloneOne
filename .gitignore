@@ -49,3 +49,4 @@ CloneOne_environment_report.txt
 CloneOne_environment_report.json
 CloneOne_2_13_0_from_current.patch
 .agents/
+.venv_old/

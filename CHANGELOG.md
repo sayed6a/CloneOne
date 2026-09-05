@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- First public production release of CloneOne.
+- Includes the finalized eukaryotic tools and existing molecular biology workflows.
+- Prepared for public Streamlit deployment.
+
 ## 2.19.1
 
 - Extended Eukaryotic CDS & Transcript Analysis with exon/intron model tables,

@@ -2,7 +2,7 @@
 
 Last reviewed: 31 August 2026
 
-This draft describes CloneOne 2.19.1 as configured for Streamlit Community
+This draft describes CloneOne 1.0.0 as configured for Streamlit Community
 Cloud. It requires final review and the operator address before public launch.
 
 ## Operator and contact
@@ -61,7 +61,7 @@ not intentionally include sequence content, filenames, names, email addresses,
 comment text or IP addresses in these application events. Provider-managed logs
 and security systems may independently process connection metadata.
 
-CloneOne 2.19.1 also emits one anonymous application-start event per Streamlit
+CloneOne 1.0.0 also emits one anonymous application-start event per Streamlit
 session. An offline command can aggregate CloneOne events from a downloaded log
 into session/tool counts and size/duration buckets. It ignores and does not repeat
 other log lines. These counts are operational estimates, not user profiles.

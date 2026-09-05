@@ -196,7 +196,7 @@ wheels = [
 
 [[package]]
 name = "cloneone"
-version = "2.19.1"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "biopython" },
