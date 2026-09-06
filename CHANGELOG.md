@@ -1,3 +1,12 @@
+## 1.2.0
+
+- Expanded Protein Sequence Analysis into host-aware soluble-expression profiling.
+- Added separate prokaryotic and eukaryotic protein-context rules while preserving the same user-facing tool name in each Basic Tools section.
+- Added conservative sequence-derived screening for N-terminal signal/signal-anchor candidates, Tat-like context, bacterial lipobox-like motifs, transmembrane-like hydrophobic segments, low-complexity regions, cysteine burden, eukaryotic N-X-S/T sequons, selected terminal motifs and functional motif candidates.
+- Added transparent host-compatibility interpretation for E. coli cytoplasm/periplasm, Bacillus secretion, HEK293/HEK293T, CHO, insect cells, yeast and Pichia/Komagataella contexts.
+- Added external validation catalog for NCBI CDD, Pfam/HMMER, InterPro, UniProt, PROSITE, SignalP, Phobius, DeepTMHMM, IUPred, NetSurfP, Protein-Sol, AGGRESCAN3D, Foldseek, PSORTb/DeepLoc and phage-specific PHROGs/HHpred without bundling external databases.
+- Preserved existing ProtParam-style physicochemical calculations and CDS/RNA workflows.
+
 # Changelog
 
 ## 1.1.0

@@ -1,4 +1,4 @@
-# CloneOne 1.1.0
+# CloneOne 1.2.0
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -273,6 +273,6 @@ GPL obligations; do not distribute a CloneOne source or binary package without
 qualified licence review. The public service publishes no CloneOne source or
 binary download.
 
-CloneOne 1.1.0 contains no bundled vector or biological-part sequence database.
+CloneOne 1.2.0 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible
 for authorization, provenance, licensing and experimental suitability.

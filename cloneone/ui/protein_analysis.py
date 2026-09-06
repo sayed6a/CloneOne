@@ -15,6 +15,12 @@ from cloneone.services.protein_analysis import (
     protein_analysis_pdf,
     protein_property_references,
 )
+from cloneone.services.protein_profiling import (
+    HOSTS,
+    ORIGINS,
+    profile_protein_expression,
+    protein_profiling_references,
+)
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
@@ -22,14 +28,16 @@ from cloneone.ui.sequence_input import (
 )
 
 RESULT_KEY = "protein_analysis_result_v2180"
+PROFILE_KEY = "protein_expression_profile_v1200"
 INPUT_ID_KEY = "protein_analysis_input_id_v2180"
+PROFILE_INPUT_ID_KEY = "protein_expression_profile_input_id_v1200"
 
 
 def _reset_tool() -> None:
     clear_keys(
         st.session_state,
         prefixes=("protein_analysis_",),
-        exact=(INPUT_DOCS_KEY, INPUT_SOURCE_KEY, RESULT_KEY, INPUT_ID_KEY),
+        exact=(INPUT_DOCS_KEY, INPUT_SOURCE_KEY, RESULT_KEY, PROFILE_KEY, INPUT_ID_KEY, PROFILE_INPUT_ID_KEY),
     )
 
 
@@ -63,7 +71,7 @@ def _atomic_rows(properties: dict) -> list[dict]:
     ]
 
 
-def render_protein_analysis_tool() -> None:
+def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
     title.subheader("Protein Sequence Analysis")
     reset.button(
@@ -72,9 +80,11 @@ def render_protein_analysis_tool() -> None:
         key="reset_protein_analysis_v2180",
         on_click=_reset_tool,
     )
+    domain_label = "Prokaryotic" if biological_domain == "prokaryotic" else "Eukaryotic"
+    st.caption(f"{domain_label} protein profiling")
     st.write(
-        "Calculate the same method-labelled protein properties used by CloneOne Translate. "
-        "This standalone view accepts a protein sequence directly and does not infer an ORF."
+        "Analyze physicochemical properties and build a conservative, host-aware protein-expression profile. "
+        "Sequence-derived flags are kept separate from database-backed domain/function evidence."
     )
 
     document = render_shared_sequence_input(
@@ -116,6 +126,19 @@ def render_protein_analysis_tool() -> None:
             key="protein_analysis_half_life_context_v2180",
             help="The N-end-rule estimate differs among experimental model contexts.",
         )
+        origin = st.selectbox(
+            "Protein origin/context",
+            ORIGINS[biological_domain],
+            key=f"protein_profile_origin_{biological_domain}_v1200",
+        )
+        host = st.selectbox(
+            "Expression host to assess",
+            HOSTS[biological_domain],
+            key=f"protein_profile_host_{biological_domain}_v1200",
+        )
+        st.caption(
+            "Host compatibility is a transparent rule-based interpretation of detected sequence features, not a probability of soluble expression."
+        )
 
     valid_input = bool(
         isinstance(document, SequenceDocument)
@@ -123,7 +146,7 @@ def render_protein_analysis_tool() -> None:
         and document.molecule_type is MoleculeType.PROTEIN
     )
     if st.button(
-        "Calculate protein properties",
+        "Analyze protein and expression profile",
         type="primary",
         width="stretch",
         disabled=not valid_input,
@@ -135,8 +158,16 @@ def render_protein_analysis_tool() -> None:
                     document.sequence,
                     half_life_context=half_life_context,
                 )
+                profile = profile_protein_expression(
+                    document.sequence,
+                    domain=biological_domain,
+                    origin=origin,
+                    host=host,
+                )
             st.session_state[RESULT_KEY] = result
+            st.session_state[PROFILE_KEY] = profile
             st.session_state[INPUT_ID_KEY] = document.record_id
+            st.session_state[PROFILE_INPUT_ID_KEY] = document.record_id
         except Exception as exc:  # noqa: BLE001 - scientific validation is user-facing.
             st.error(str(exc))
 
@@ -173,7 +204,72 @@ def render_protein_analysis_tool() -> None:
         for limitation in result.get("limitations", []):
             st.markdown(f"- {limitation}")
 
-    st.markdown("### 5. Export Output")
+    profile = st.session_state.get(PROFILE_KEY)
+    if isinstance(profile, dict) and st.session_state.get(PROFILE_INPUT_ID_KEY) == document.record_id:
+        st.markdown("### 5. Protein identity, motifs and expression liabilities")
+        st.caption(profile.get("interpretation", ""))
+        features = profile.get("features", {})
+        signal = features.get("signal_peptide_candidate")
+        if signal:
+            st.warning(
+                f"{signal['type']} · residues {signal['start']}–{signal['end']}. "
+                f"{signal['limitation']}"
+            )
+        tm_rows = [
+            {
+                "Feature": "Transmembrane-like hydrophobic region",
+                "Start": item["start"],
+                "End": item["end"],
+                "Evidence": f"mean hydropathy up to {item['max_mean_hydropathy']:.2f}",
+            }
+            for item in features.get("tm_candidates", [])
+        ]
+        motif_rows = [
+            {"Feature": item["name"], "Start": item["start"], "End": item["end"], "Evidence": item["interpretation"]}
+            for item in features.get("terminal_motifs", []) + features.get("functional_motif_candidates", [])
+        ]
+        low_rows = [
+            {"Feature": "Low-complexity region", "Start": item["start"], "End": item["end"], "Evidence": item["evidence"]}
+            for item in features.get("low_complexity_regions", [])
+        ]
+        feature_rows = tm_rows + motif_rows + low_rows
+        if feature_rows:
+            st.dataframe(pd.DataFrame(feature_rows), width="stretch", hide_index=True)
+        else:
+            st.success("No major sequence-derived motif/topology/low-complexity feature was flagged by the built-in screening layer.")
+
+        feature_metrics = st.columns(4)
+        feature_metrics[0].metric("TM-like regions", len(features.get("tm_candidates", [])))
+        feature_metrics[1].metric("Cysteines", features.get("cysteine_count", 0))
+        feature_metrics[2].metric("Low-complexity regions", len(features.get("low_complexity_regions", [])))
+        feature_metrics[3].metric("N-X-S/T sequons", len(features.get("n_glycosylation_sequons", [])))
+        if biological_domain == "eukaryotic" and features.get("n_glycosylation_sequons"):
+            st.caption(
+                "N-X-S/T sequons are candidate glycosylation contexts, not proof of glycosylation; occupancy depends on topology and cellular context."
+            )
+
+        st.markdown("#### Soluble-expression liabilities")
+        st.dataframe(pd.DataFrame(profile.get("liabilities", [])), width="stretch", hide_index=True)
+
+        assessment = profile.get("host_assessment", {})
+        with st.container(border=True):
+            st.markdown(f"#### Host assessment · {assessment.get('host', host)}")
+            st.markdown(f"**{assessment.get('rating', 'Compatible with caveats')}**")
+            for reason in assessment.get("supporting_reasons", []):
+                st.markdown(f"- ✓ {reason}")
+            for concern in assessment.get("concerns", []):
+                st.markdown(f"- ⚠ {concern}")
+            if not assessment.get("supporting_reasons") and not assessment.get("concerns"):
+                st.markdown("- No strong host-specific conclusion can be made from the built-in sequence screen alone.")
+
+        st.markdown("### 6. Domain/function evidence and external validation")
+        st.info(
+            "CloneOne does not fabricate CDD, Pfam, InterPro, UniProt, SignalP, DeepTMHMM, HHpred or PHROGs hits. "
+            "These resources are listed as validation layers and can be connected through optional adapters without bundling large databases."
+        )
+        st.dataframe(pd.DataFrame(profile.get("external_validation", [])), width="stretch", hide_index=True)
+
+    st.markdown("### 7. Export Output")
     report = protein_analysis_pdf(document.name, document.sequence, result)
     branded_download_button(
         st,
@@ -190,7 +286,7 @@ def render_protein_analysis_tool() -> None:
         "oligomerization and experimental buffer conditions are not modelled."
     )
 
-    st.markdown("### 6. Method and References")
+    st.markdown("### 8. Method and References")
     with st.expander("Evidence and calculation notes", expanded=False):
         st.markdown(
             "The report is calculated from the supplied protein sequence only. It does not infer "
@@ -198,3 +294,5 @@ def render_protein_analysis_tool() -> None:
         )
         for reference in protein_property_references():
             st.markdown(f"- [{reference.citation}]({reference.url})")
+        for reference in protein_profiling_references():
+            st.markdown(f"- [{reference['label']}]({reference['url']})")

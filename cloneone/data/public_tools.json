@@ -165,25 +165,31 @@
     "handler_id": "protein_analysis",
     "kind": "basic",
     "category": "Protein analysis",
-    "page_title": "Protein Sequence Analysis, pI & Molecular Weight | CloneOne",
-    "meta_description": "Calculate protein molecular weight, theoretical pI, composition, extinction coefficients, instability, aliphatic index and GRAVY, with a PDF report.",
-    "summary": "Calculate method-labelled physicochemical properties from pasted or uploaded protein files, including .faa, and export a PDF report.",
+    "page_title": "Protein Sequence Analysis & Soluble Expression Profiling | CloneOne",
+    "meta_description": "Profile protein physicochemistry, signal/TM candidates, motifs, expression liabilities and host compatibility with optional domain-database validation.",
+    "summary": "Profile protein physicochemistry, candidate signal/TM and terminal motifs, low-complexity and folding liabilities, and host-aware soluble-expression compatibility without fabricating external database hits.",
     "input_summary": [
       "Protein sequence",
+      "Biological context/origin",
+      "Expression host",
       "Half-life model context"
     ],
     "output_summary": [
-      "Molecular weight and theoretical pI",
-      "Composition and extinction coefficients",
-      "Instability, aliphatic index and GRAVY",
-      "Sequence-first PDF report"
+      "Physicochemical profile",
+      "Candidate signal/TM and motif features",
+      "Expression liabilities and host compatibility",
+      "External domain/function validation plan",
+      "PDF physicochemical report"
     ],
     "search_terms": [
+      "protein solubility prediction",
+      "protein expression profiling",
+      "protein domain analysis",
+      "signal peptide analysis",
+      "transmembrane protein prediction",
+      "protein motif analysis",
       "protein pI calculator",
-      "protein molecular weight",
-      "ProtParam alternative",
-      "protein analysis",
-      "GRAVY calculator"
+      "recombinant protein expression host"
     ],
     "related_tool_ids": [
       "dna_translation",
@@ -196,8 +202,20 @@
         "url": "https://web.expasy.org/protparam/protparam-doc.html"
       },
       {
-        "label": "Gasteiger et al. 2003",
-        "url": "https://academic.oup.com/nar/article/31/13/3784/2904185"
+        "label": "SignalP 6.0",
+        "url": "https://www.nature.com/articles/s41587-021-01156-3"
+      },
+      {
+        "label": "NCBI Conserved Domain Database",
+        "url": "https://www.ncbi.nlm.nih.gov/Structure/cdd/cdd.shtml"
+      },
+      {
+        "label": "InterPro",
+        "url": "https://www.ebi.ac.uk/interpro/"
+      },
+      {
+        "label": "Foldseek",
+        "url": "https://www.nature.com/articles/s41587-023-01773-0"
       }
     ]
   },
