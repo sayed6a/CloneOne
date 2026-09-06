@@ -11,8 +11,8 @@ def _read(relative: str) -> str:
 
 
 def test_version_operator_and_legal_notices_are_consistent():
-    assert __version__ == "1.1.0"
-    assert 'version = "1.1.0"' in _read("pyproject.toml")
+    assert __version__ == "1.2.0"
+    assert 'version = "1.2.0"' in _read("pyproject.toml")
     assert OPERATOR_NAME == "Hizbullah Khan"
     for relative in (
         "LICENSE",
