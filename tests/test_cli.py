@@ -5,7 +5,7 @@ from cloneone.cli import doctor_report, streamlit_command, workbench_path
 def test_workbench_is_packaged():
     path = workbench_path()
     assert path.is_file()
-    assert path.name == "workbench.py"
+    assert path.name == "application.py"
     assert path.parent.name == "ui"
 
 

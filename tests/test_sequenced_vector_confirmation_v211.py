@@ -100,10 +100,10 @@ def test_workbench_renames_verification_and_adds_whole_plasmid_upload_and_zip():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     source = (root / "cloneone" / "ui" / "workbench.py").read_text()
-    assert 'TAB_VERIFICATION="Construct Alignment Tool"' in source
+    assert 'TAB_VERIFICATION="Sequenced Construct Validation"' in source
     assert '"Upload your sequence file"' in source
     assert 'assembly_upload_v211' in source
     assert 'Paste your DNA sequence here...' in source
     assert 'Backbone → GOI → whole-vector confirmation' in source
-    assert '"Download complete Construct Alignment Tool (.zip)"' in source
+    assert '"Download complete Sequenced Construct Validation (.zip)"' in source
     assert 'st.markdown("### Workflow navigation")' not in source

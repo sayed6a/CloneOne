@@ -8,5 +8,5 @@ from pathlib import Path
 import runpy
 
 
-workbench = Path(__file__).resolve().parent / "cloneone" / "ui" / "workbench.py"
-runpy.run_path(str(workbench), run_name="__main__")
+application = Path(__file__).resolve().parent / "cloneone" / "ui" / "application.py"
+runpy.run_path(str(application), run_name="__main__")

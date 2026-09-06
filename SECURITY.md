@@ -1,0 +1,65 @@
+# Security and responsible disclosure
+
+Report a suspected security or privacy issue privately to
+**support@cloneone.de**. Do not include real sequences, credentials, patient
+information or confidential files. Provide the affected page, app version,
+approximate time and reproducible steps using synthetic data.
+
+Use **privacy@cloneone.de** for privacy requests, **contact@cloneone.de** for
+general enquiries and **admin@cloneone.de** for operator administration. These
+addresses are public contact routes; they are not application credentials.
+
+## Public deployment controls
+
+- No login, password, account database, billing integration or advertising SDK.
+- XSRF/CORS protections enabled; detailed public exception output hidden.
+- Per-file, file-count and 30 MB session limits enforced before parsing.
+- Scientific workload-size gates, eight per-process calculation slots and one
+  genome-scale slot prevent an unbounded queue from exhausting the process.
+- Project Directory and public server-side result saving disabled.
+- No user sequence logging, user tracking SDK or shared sequence-result cache.
+- Tool/session cleanup controls and a short disconnected-session expiry.
+
+## Comments and administrator boundary
+
+Comments are disabled unless explicitly enabled with a reviewed HTTPS host. The
+public API key can insert pending comments and read approved public fields only;
+database RLS prevents public approval, update and deletion. Redirects, private
+network endpoints and oversized API responses are rejected. A session limiter and
+database burst/queue guards reduce basic abuse.
+
+The administrator portal must be a separate private deployment. It uses a bounded
+PBKDF2-SHA256 password hash, TOTP, failed-attempt throttling, 15-minute idle expiry
+and eight-hour absolute expiry. The Supabase service-role key must never enter the
+public app or repository.
+
+## Monitoring and recovery
+
+CloneOne records only coarse operation names, outcomes, size buckets and duration
+buckets. It does not pass sequences, filenames, names, emails, comment text or IP
+addresses to its application security logger. One anonymous start event is recorded
+per Streamlit session. The offline log summarizer accepts only allowlisted event
+fields and never echoes unrelated log lines. GitHub Actions run tests, CodeQL,
+static checks, dependency auditing, scheduled health checks and verified release
+builds; Dependabot proposes dependency updates.
+
+Follow **docs/INCIDENT_RESPONSE.md** and **docs/OPERATIONS_RUNBOOK.md** for
+containment, secret rotation, clean redeployment and rollback. These controls
+reduce risk but cannot guarantee that attacks, outages or source exposure are
+impossible. Streamlit Community Cloud capacity and perimeter controls remain
+provider-managed.
+
+Cloudflare or another edge provider protects only traffic that actually passes
+through that provider. Protecting cloneone.de does not protect direct access to
+the separate streamlit.app URL. See **docs/DEPLOYMENT_ARCHITECTURE.md**.
+
+## Supported data
+
+Use synthetic, public or non-confidential research sequences only. Identifiable
+human genetic, patient, clinical, regulated, confidential and proprietary data
+are outside the public beta's accepted use.
+
+## Maintainer response
+
+Do not publish a suspected vulnerability before the operator has had a reasonable
+opportunity to investigate and release a correction.

@@ -1,0 +1,27 @@
+name: Deployment health
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  health-check:
+    name: Public app health check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLONEONE_PUBLIC_APP_URL: ${{ vars.CLONEONE_PUBLIC_APP_URL }}
+
+    steps:
+      - name: Require configured public URL
+        run: test -n "$CLONEONE_PUBLIC_APP_URL"
+
+      - name: Check Streamlit health endpoint
+        run: |
+          curl --fail --silent --show-error --location \
+            --max-time 20 \
+            "${CLONEONE_PUBLIC_APP_URL%/}/_stcore/health"

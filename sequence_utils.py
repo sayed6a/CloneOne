@@ -20,6 +20,7 @@ IUPAC_DNA=set("ACGTRYSWKMBDHVN")
 SEQUENCE_UPLOAD_EXTENSIONS = [
     "fasta", "fa", "fas", "fna", "ffn", "frn",
     "txt", "seq", "gb", "gbk", "gbff", "genbank", "ape", "embl", "dna",
+    "faa", "aa", "pep", "prot", "protein", "gp", "gpt",
 ]
 
 def clean_sequence(text):
@@ -550,11 +551,11 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
 def parse_sequence_upload(uploaded_file):
     """Parse common molecular-sequence uploads into annotation-aware records.
 
-    FASTA/plain-text inputs provide sequence only. GenBank/NCBI, EMBL and
-    SnapGene ``.dna`` inputs retain record metadata, topology and annotated
-    features (promoters, CDSs, tags, terminators, primer sites, etc.) whenever
-    Biopython exposes them. Compound and circular feature locations are retained
-    as ordered parts so feature extraction remains correct across the origin.
+    FASTA/plain-text inputs provide sequence only. GenBank/NCBI, GenPept
+    ``.gp/.gpt``, EMBL and SnapGene ``.dna`` inputs retain record metadata,
+    topology and annotated features whenever Biopython exposes them. Compound
+    and circular feature locations are retained as ordered parts so feature
+    extraction remains correct across the origin.
     """
     if uploaded_file is None:
         return []
@@ -644,8 +645,21 @@ def parse_sequence_upload(uploaded_file):
 
     if ext in {"gb","gbk","gbff","genbank","ape"}:
         return [pack(rec,"GenBank") for rec in SeqIO.parse(io.StringIO(text),"genbank")]
+    if ext in {"gp", "gpt"}:
+        return [pack(rec, "GenPept") for rec in SeqIO.parse(io.StringIO(text), "genbank")]
     if ext=="embl":
         return [pack(rec,"EMBL") for rec in SeqIO.parse(io.StringIO(text),"embl")]
+    if ext in {"faa", "aa", "pep", "prot", "protein"}:
+        if not text.lstrip().startswith(">"):
+            # Some protein tools export a bare one-line sequence.  Let the
+            # canonical adapter classify that content instead of asking the
+            # FASTA parser to interpret it as a headerless record.
+            ext = "txt"
+        else:
+            records = []
+            for rec in SeqIO.parse(io.StringIO(text), "fasta"):
+                records.append(pack(rec, "Protein FASTA"))
+            return records
     if ext in {"fasta","fa","fas","fna","ffn","frn"}:
         return [pack(rec,"FASTA") for rec in SeqIO.parse(io.StringIO(text),"fasta")]
 

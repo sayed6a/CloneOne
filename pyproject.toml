@@ -4,9 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cloneone"
-version = "2.13.4"
+version = "1.1.0"
 description = "CloneOne molecular sequence design, expression, cloning and verification workspace"
 readme = "README.md"
+license = "LicenseRef-Proprietary"
 requires-python = ">=3.11,<3.14"
 keywords = ["molecular biology", "cloning", "sequence design", "primer design", "bioinformatics"]
 classifiers = [
@@ -18,16 +19,18 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = [
-  "streamlit>=1.60,<2",
+  "streamlit==1.62.0",
   "biopython>=1.83",
   "sgffp>=0.21,<0.22",
   "pandas>=2.2",
   "primer3-py>=2.0.3",
   "reportlab>=4.2",
+  "pypdf>=5.0",
   "xlsxwriter>=3.2",
   "Pillow>=10.0",
-    "numpy",
+  "numpy>=1.26",
 ]
 
 [project.optional-dependencies]
@@ -50,7 +53,7 @@ py-modules = [
 ]
 
 [tool.setuptools.package-data]
-cloneone = ["assets/*.png"]
+cloneone = ["assets/*.png", "data/*.json"]
 
 [tool.setuptools.packages.find]
 where = ["."]
