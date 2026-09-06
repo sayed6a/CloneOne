@@ -16,8 +16,6 @@ def test_final_review_shows_preserved_source_record_metadata_and_feature_locatio
     assert '→ sense' in source
 
 
-def test_project_directory_has_create_but_no_rename_control():
-    source=_source()
-    project=source[source.index('if active_workflow_tab==TAB_PROJECTS:'):source.index('elif active_workflow_tab==TAB_EXPRESSION:')]
-    assert 'Create new project' in project
-    assert 'Rename project' not in project
+def test_project_directory_ui_is_not_shipped_in_public_beta():
+    root=Path(__file__).resolve().parents[1]
+    assert not (root/"cloneone"/"ui"/"project_directory.py").exists()

@@ -70,16 +70,17 @@ def test_v29_workflow_labels_upload_and_resets_are_present():
     source = (root / "cloneone" / "ui" / "workbench.py").read_text()
     assert 'TAB_EXPRESSION="GOI Optimization Tool"' in source
     assert 'TAB_INPUTS="GOI Cloning Tool"' in source
-    assert 'TAB_CONSTRUCT="Construct Annotation Tool"' in source
+    assert 'TAB_CONSTRUCT="Final Construct Validation"' in source
+    assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
     assert 'GOI optimization for expression' in source
     assert 'st.markdown("### Input your GOI")' in source
     assert 'st.markdown("### Add Tags")' in source
     assert 'st.markdown("### Optimize Codons")' in source
     assert 'type=SEQUENCE_UPLOAD_EXTENSIONS' in source
-    assert '"Start new analysis"' in source
+    assert '"Start new analysis"' not in source
     assert '"Reset GOI Optimization Tool"' in source
     assert '"Reset GOI Cloning Tool"' in source
-    assert '"Reset final review"' in source
+    assert '"Reset Final Construct Validation"' in source
     assert '"Update translation"' in source
 
 
@@ -98,16 +99,15 @@ def test_final_review_construct_keeps_uploaded_record_metadata():
     assert cr.metadata["source_dbxrefs"]==["Project:demo"]
 
 
-def test_circular_map_separates_sense_antisense_and_uses_external_leader_lines():
+def test_circular_map_uses_directional_feature_tags_and_omits_source_ring():
     features=[
         {"type":"CDS","start":100,"end":650,"strand":1,"label":"forward_feature"},
         {"type":"CDS","start":700,"end":1150,"strand":-1,"label":"reverse_feature"},
         {"type":"source","start":0,"end":2000,"strand":1,"label":"synthetic construct"},
     ]
     svg=annotated_plasmid_svg(2000,features,"strand test")
-    assert "outer track = sense (+)" in svg
-    assert "inner track = antisense" in svg
     assert "forward_feature" in svg and "reverse_feature" in svg
-    assert "polyline" in svg
+    assert 'data-kind="feature-arrow"' in svg
+    assert 'data-feature-count="2"' in svg
     # Whole-plasmid source metadata stays out of the feature ring to avoid obscuring useful annotations.
     assert "synthetic construct" not in svg

@@ -1,6 +1,19 @@
 from __future__ import annotations
+
 import re
+
 from Bio.Seq import Seq
+
+from .coordinates import from_ui_interval, to_ui_interval
+
+__all__ = [
+    "clean_dna",
+    "from_ui_interval",
+    "gc_percent",
+    "reverse_complement",
+    "to_ui_interval",
+    "translate_dna",
+]
 
 
 def clean_dna(seq: str) -> str:
@@ -25,16 +38,3 @@ def translate_dna(seq: str, *, trim_partial: bool=True) -> str:
     if not seq:
         return ""
     return str(Seq(seq).translate())
-
-
-def to_ui_interval(start: int, end: int) -> tuple[int,int]:
-    """Convert internal 0-based half-open [start,end) to 1-based inclusive."""
-    if start < 0 or end < start:
-        raise ValueError("Invalid interval")
-    return start+1, end
-
-
-def from_ui_interval(start_1based: int, end_1based: int) -> tuple[int,int]:
-    if start_1based < 1 or end_1based < start_1based:
-        raise ValueError("Invalid interval")
-    return start_1based-1, end_1based

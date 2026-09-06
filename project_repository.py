@@ -134,7 +134,11 @@ def repair_project(root: str | Path, project_name: str) -> ProjectInfo:
 def list_projects(root: str | Path) -> list[ProjectInfo]:
     root_path = ensure_workspace(root)
     projects = []
-    for path in sorted((p for p in root_path.iterdir() if p.is_dir()), key=lambda p: p.name.lower()):
+    visible_directories=(
+        path for path in root_path.iterdir()
+        if path.is_dir() and not path.name.startswith(".")
+    )
+    for path in sorted(visible_directories, key=lambda p: p.name.lower()):
         try:
             # Invalid/legacy over-length directories are ignored rather than
             # silently renamed.

@@ -9,14 +9,15 @@ def _source():
 def test_reset_chain_is_directional_and_upstream_preserving():
     source=_source()
     assert 'def _reset_optimize_goi():' in source
-    assert 'Reset GOI Optimization Tool",use_container_width=True,on_click=_reset_optimize_goi' in source
+    assert 'Reset GOI Optimization Tool",width="stretch",on_click=_reset_optimize_goi' in source
 
     clone=source[source.index('def _reset_clone_tab():'):source.index('def _reset_final_review():')]
     assert 'expression_insert_for_cloning' in clone
     assert 'workflow_tabs"]=TAB_INPUTS' in clone
 
     review=source[source.index('def _reset_final_review():'):source.index('def _reset_verification():')]
-    assert 'review_incoming_construct_v292' in review
+    assert 'prefixes=("review_"' in review
+    assert 'prefixes=("suggested_cloning_primer_",)' in review
     assert 'workflow_tabs"]=TAB_CONSTRUCT' in review
 
     verify=source[source.index('def _reset_verification():'):source.index('def _go_to_workflow_tab', source.index('def _reset_verification():'))]

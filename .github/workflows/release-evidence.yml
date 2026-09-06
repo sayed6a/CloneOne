@@ -1,0 +1,44 @@
+name: Release verification
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-private-deployment-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Run test evidence
+        run: python -m pytest -q
+
+      - name: Verify runtime metadata
+        run: |
+          cloneone --version
+          cloneone --doctor
+
+      - name: Confirm no public package step is configured
+        run: |
+          test ! -e dist
+          test ! -e release-evidence

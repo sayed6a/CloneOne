@@ -2,6 +2,13 @@
 
 CloneOne is designed to use the same repository on macOS, Windows and Linux. Python 3.12 is the recommended development version; the package metadata supports Python 3.11–3.13.
 
+## Public access model
+
+The public CloneOne 2.16.2 application has no authentication flow, account store or development login
+bypass. The implemented tools open directly. Project Directory and server-side
+project saving are disabled in the public interface. Do not add authentication
+secrets to Streamlit Community Cloud for this release.
+
 ## 1. Use one stable working directory
 
 Do not develop inside a ZIP archive and do not keep changing the working-folder name for every release. Keep one repository directory named `CloneOne`; Git records the versions.
@@ -125,7 +132,7 @@ Then, from the `CloneOne` folder:
 git init -b main
 git status
 git add .
-git commit -m "Initialize CloneOne 2.1"
+git commit -m "Release CloneOne 2.16.1 navigation and moderated support update"
 git remote add origin <YOUR-GITHUB-REPOSITORY-URL>
 git push -u origin main
 ```
@@ -159,7 +166,13 @@ git push -u origin feature/my-change
 
 Open a pull request and merge only after tests pass. The supplied GitHub Actions workflow is prepared to test Python 3.12 on Windows, macOS and Linux whenever code is pushed or a pull request is opened.
 
-## 8. Repository/data policy
+## 8. Streamlit deployment
+
+Deploy `app.py` from the reviewed GitHub branch with Python 3.12. Keep the
+repository private unless and until a source licence is deliberately selected.
+Complete `docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md` before making the app public.
+
+## 9. Repository/data policy
 
 The included `.gitignore` excludes virtual environments, caches, secrets, generated reports and the default root-level `data/`, `projects/`, and `outputs/` folders.
 

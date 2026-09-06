@@ -1,0 +1,367 @@
+"""Method-labelled physicochemical protein properties for CloneOne Stage 4."""
+
+from __future__ import annotations
+
+import io
+from collections import Counter
+from typing import Any
+from xml.sax.saxutils import escape
+
+from Bio.SeqUtils.ProtParam import ProteinAnalysis
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import inch
+from reportlab.platypus import (
+    Paragraph,
+    Preformatted,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+
+from cloneone.core.contracts import ReferenceRecord
+
+STANDARD_AMINO_ACIDS = "ACDEFGHIKLMNPQRSTVWY"
+HALF_LIFE_CONTEXTS = (
+    "Mammalian reticulocytes (in vitro)",
+    "Yeast (in vivo)",
+    "E. coli (in vivo)",
+)
+
+_HALF_LIFE = {
+    "A": ("4.4 hours", ">20 hours", ">10 hours"),
+    "R": ("1 hour", "2 minutes", "2 minutes"),
+    "N": ("1.4 hours", "3 minutes", ">10 hours"),
+    "D": ("1.1 hours", "3 minutes", ">10 hours"),
+    "C": ("1.2 hours", ">20 hours", ">10 hours"),
+    "Q": ("0.8 hours", "10 minutes", ">10 hours"),
+    "E": ("1 hour", "30 minutes", ">10 hours"),
+    "G": ("30 hours", ">20 hours", ">10 hours"),
+    "H": ("3.5 hours", "10 minutes", ">10 hours"),
+    "I": ("20 hours", "30 minutes", ">10 hours"),
+    "L": ("5.5 hours", "3 minutes", "2 minutes"),
+    "K": ("1.3 hours", "3 minutes", "2 minutes"),
+    "M": ("30 hours", ">20 hours", ">10 hours"),
+    "F": ("1.1 hours", "3 minutes", "2 minutes"),
+    "P": (">20 hours", ">20 hours", "Not determined"),
+    "S": ("1.9 hours", ">20 hours", ">10 hours"),
+    "T": ("7.2 hours", ">20 hours", ">10 hours"),
+    "W": ("2.8 hours", "3 minutes", "2 minutes"),
+    "Y": ("2.8 hours", "10 minutes", "2 minutes"),
+    "V": ("100 hours", ">20 hours", ">10 hours"),
+}
+
+# Elemental composition of residues within a polypeptide chain; terminal H2O is added below.
+_RESIDUE_ATOMS = {
+    "A": {"C": 3, "H": 5, "N": 1, "O": 1},
+    "R": {"C": 6, "H": 12, "N": 4, "O": 1},
+    "N": {"C": 4, "H": 6, "N": 2, "O": 2},
+    "D": {"C": 4, "H": 5, "N": 1, "O": 3},
+    "C": {"C": 3, "H": 5, "N": 1, "O": 1, "S": 1},
+    "E": {"C": 5, "H": 7, "N": 1, "O": 3},
+    "Q": {"C": 5, "H": 8, "N": 2, "O": 2},
+    "G": {"C": 2, "H": 3, "N": 1, "O": 1},
+    "H": {"C": 6, "H": 7, "N": 3, "O": 1},
+    "I": {"C": 6, "H": 11, "N": 1, "O": 1},
+    "L": {"C": 6, "H": 11, "N": 1, "O": 1},
+    "K": {"C": 6, "H": 12, "N": 2, "O": 1},
+    "M": {"C": 5, "H": 9, "N": 1, "O": 1, "S": 1},
+    "F": {"C": 9, "H": 9, "N": 1, "O": 1},
+    "P": {"C": 5, "H": 7, "N": 1, "O": 1},
+    "S": {"C": 3, "H": 5, "N": 1, "O": 2},
+    "T": {"C": 4, "H": 7, "N": 1, "O": 2},
+    "W": {"C": 11, "H": 10, "N": 2, "O": 1},
+    "Y": {"C": 9, "H": 9, "N": 1, "O": 2},
+    "V": {"C": 5, "H": 9, "N": 1, "O": 1},
+}
+
+
+def _pdf_safe_text(value: Any) -> str:
+    """Keep report text in ReportLab's built-in Helvetica character set.
+
+    The interactive UI can use typographic symbols, but the standalone PDF
+    should never replace units or interpretation text with square glyphs when
+    a runtime does not embed a Unicode font.
+    """
+    replacements = str.maketrans(
+        {
+            "—": "-",
+            "–": "-",
+            "−": "-",
+            "≥": ">=",
+            "≤": "<=",
+            "′": "'",
+            "″": '"',
+            "→": "->",
+            "•": "-",
+            "·": "-",
+            "°": " deg",
+        }
+    )
+    return str(value if value is not None else "").translate(replacements)
+
+
+def protein_property_references() -> list[ReferenceRecord]:
+    return [
+        ReferenceRecord(
+            source_id="expasy_protparam_2003",
+            title="ExPASy: the proteomics server for in-depth protein knowledge and analysis",
+            citation="Gasteiger E et al. Nucleic Acids Research 31(13):3784–3788 (2003)",
+            doi="10.1093/nar/gkg563",
+            url="https://academic.oup.com/nar/article/31/13/3784/2904185",
+        ),
+        ReferenceRecord(
+            source_id="expasy_protparam_docs",
+            title="ProtParam documentation",
+            citation="SIB Swiss Institute of Bioinformatics",
+            url="https://web.expasy.org/protparam/protparam-doc.html",
+        ),
+    ]
+
+
+def _atomic_composition(sequence: str) -> dict[str, Any]:
+    atoms = Counter({"C": 0, "H": 2, "N": 0, "O": 1, "S": 0})
+    for residue in sequence:
+        atoms.update(_RESIDUE_ATOMS[residue])
+    formula = "".join(
+        f"{element}{atoms[element]}"
+        for element in ("C", "H", "N", "O", "S")
+        if atoms[element]
+    )
+    return {"counts": dict(atoms), "formula": formula, "total_atoms": sum(atoms.values())}
+
+
+def calculate_protein_properties(
+    protein: str,
+    *,
+    half_life_context: str = "E. coli (in vivo)",
+) -> dict[str, Any]:
+    """Calculate ProtParam-style properties with explicit assumptions and limitations."""
+    if half_life_context not in HALF_LIFE_CONTEXTS:
+        raise ValueError(f"Unknown half-life context: {half_life_context}")
+    sequence = str(protein or "").upper().replace("*", "")
+    if not sequence:
+        raise ValueError("Protein sequence is empty.")
+    counts = Counter(sequence)
+    unknown = sorted(set(sequence) - set(STANDARD_AMINO_ACIDS))
+    composition = [
+        {
+            "amino_acid": amino_acid,
+            "count": counts.get(amino_acid, 0),
+            "percent": round(100 * counts.get(amino_acid, 0) / len(sequence), 4),
+        }
+        for amino_acid in STANDARD_AMINO_ACIDS
+    ]
+    if unknown:
+        composition.extend(
+            {
+                "amino_acid": symbol,
+                "count": counts[symbol],
+                "percent": round(100 * counts[symbol] / len(sequence), 4),
+            }
+            for symbol in unknown
+        )
+        return {
+            "status": "Partial — ambiguous amino acids present",
+            "protein_length_aa": len(sequence),
+            "sequence": sequence,
+            "unknown_symbols": unknown,
+            "amino_acid_composition": composition,
+            "molecular_weight_da": None,
+            "molecular_weight_kda": None,
+            "theoretical_pi": None,
+            "atomic_composition": None,
+            "extinction_coefficient_reduced_molar": None,
+            "extinction_coefficient_disulfide_molar": None,
+            "estimated_half_life": None,
+            "instability_index": None,
+            "instability_interpretation": "Not assessable",
+            "aliphatic_index": None,
+            "gravy": None,
+            "half_life_context": half_life_context,
+            "limitations": [
+                "One or more codons translated to an unknown amino acid. Composition is reported, but formula-dependent properties are not calculated from an incomplete sequence."
+            ],
+        }
+
+    analysis = ProteinAnalysis(sequence)
+    percentages = {item["amino_acid"]: item["percent"] for item in composition}
+    instability = analysis.instability_index()
+    extinction_reduced, extinction_disulfide = analysis.molar_extinction_coefficient()
+    half_life_values = dict(zip(HALF_LIFE_CONTEXTS, _HALF_LIFE[sequence[0]], strict=True))
+    return {
+        "status": "Calculated",
+        "protein_length_aa": len(sequence),
+        "sequence": sequence,
+        "unknown_symbols": [],
+        "molecular_weight_da": round(analysis.molecular_weight(), 6),
+        "molecular_weight_kda": round(analysis.molecular_weight() / 1000, 6),
+        "theoretical_pi": round(analysis.isoelectric_point(), 6),
+        "amino_acid_composition": composition,
+        "atomic_composition": _atomic_composition(sequence),
+        "extinction_coefficient_reduced_molar": extinction_reduced,
+        "extinction_coefficient_disulfide_molar": extinction_disulfide,
+        "estimated_half_life": half_life_values[half_life_context],
+        "estimated_half_life_all_contexts": half_life_values,
+        "half_life_context": half_life_context,
+        "n_terminal_residue": sequence[0],
+        "instability_index": round(instability, 6),
+        "instability_interpretation": (
+            "Predicted stable by the instability-index threshold (<40)"
+            if instability < 40
+            else "Predicted potentially unstable by the instability-index threshold (≥40)"
+        ),
+        "aliphatic_index": round(
+            percentages["A"]
+            + 2.9 * percentages["V"]
+            + 3.9 * (percentages["I"] + percentages["L"]),
+            6,
+        ),
+        "gravy": round(analysis.gravy(), 6),
+        "assumptions": {
+            "molecular_weight": "Average isotopic residue masses; unmodified single polypeptide.",
+            "extinction_coefficient": "Water at 280 nm; reduced and all-paired-cystine limits; no other chromophores.",
+            "half_life": "N-end-rule estimate for the selected model context; not applicable to N-terminally modified proteins.",
+            "instability_index": "Dipeptide-composition estimate; threshold 40 is predictive, not an experimental measurement.",
+            "aliphatic_index": "Ikai composition formula using Ala, Val, Ile and Leu mole percentages.",
+            "gravy": "Kyte–Doolittle hydropathy values averaged across residues.",
+        },
+        "limitations": [
+            "Post-translational modifications, cofactors, oligomerization and experimental conditions are not modelled.",
+            "Estimated half-life is context-dependent and is not a direct measurement of intracellular stability.",
+        ],
+    }
+
+
+def protein_analysis_pdf(
+    sequence_name: str,
+    protein: str,
+    properties: dict[str, Any],
+) -> bytes:
+    """Create the standalone protein report with sequence-first ordering."""
+    buffer = io.BytesIO()
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        pageCompression=0,
+        rightMargin=0.55 * inch,
+        leftMargin=0.55 * inch,
+        topMargin=0.55 * inch,
+        bottomMargin=0.55 * inch,
+        title=f"{sequence_name} protein analysis",
+        author="CloneOne",
+    )
+    styles = getSampleStyleSheet()
+    styles.add(
+        ParagraphStyle(
+            name="CloneOneTitle",
+            parent=styles["Title"],
+            alignment=TA_CENTER,
+            textColor=colors.HexColor("#145DA0"),
+            spaceAfter=12,
+        )
+    )
+    styles.add(
+        ParagraphStyle(
+            name="CloneOneSection",
+            parent=styles["Heading2"],
+            textColor=colors.HexColor("#145DA0"),
+            spaceBefore=10,
+            spaceAfter=6,
+        )
+    )
+    story = [
+        Paragraph(
+            f"{escape(_pdf_safe_text(sequence_name or 'Protein'))} - Protein Sequence Analysis",
+            styles["CloneOneTitle"],
+        ),
+        Paragraph("Protein sequence", styles["CloneOneSection"]),
+        Preformatted(
+            "\n".join(
+                str(protein or "")[index : index + 80]
+                for index in range(0, len(str(protein or "")), 80)
+            ),
+            styles["Code"],
+        ),
+        Spacer(1, 8),
+        Paragraph("Length and properties", styles["CloneOneSection"]),
+    ]
+    rows = [
+        ["Property", "Value", "Interpretation"],
+        ["Protein length", properties.get("protein_length_aa", ""), "amino acids"],
+        ["Status", properties.get("status", ""), "calculation status"],
+        ["Molecular weight", properties.get("molecular_weight_kda", ""), "kDa; average isotopic masses"],
+        ["Theoretical pI", properties.get("theoretical_pi", ""), "sequence-derived"],
+        ["Atomic formula", (properties.get("atomic_composition") or {}).get("formula", ""), "unmodified polypeptide"],
+        ["Extinction coefficient - reduced", properties.get("extinction_coefficient_reduced_molar", ""), "M^-1 cm^-1 at 280 nm"],
+        ["Extinction coefficient - disulfides", properties.get("extinction_coefficient_disulfide_molar", ""), "M^-1 cm^-1 at 280 nm"],
+        ["Estimated half-life", properties.get("estimated_half_life", ""), properties.get("half_life_context", "")],
+        ["Instability index", properties.get("instability_index", ""), properties.get("instability_interpretation", "")],
+        ["Aliphatic index", properties.get("aliphatic_index", ""), "Ikai composition formula"],
+        ["GRAVY", properties.get("gravy", ""), "Kyte-Doolittle average"],
+    ]
+    rows = [[_pdf_safe_text(value) for value in row] for row in rows]
+    table = Table(rows, colWidths=(1.75 * inch, 1.45 * inch, 4.55 * inch), repeatRows=1)
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#145DA0")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F5F9FD")]),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+    story.append(table)
+    story.append(Paragraph("Amino-acid composition", styles["CloneOneSection"]))
+    composition = [["Residue", "Count", "Percent"]]
+    composition.extend(
+        [
+            _pdf_safe_text(row.get("amino_acid", "")),
+            _pdf_safe_text(row.get("count", "")),
+            _pdf_safe_text(f"{row.get('percent', '')}%"),
+        ]
+        for row in properties.get("amino_acid_composition", [])
+    )
+    composition_table = Table(composition, colWidths=(1.5 * inch, 1.25 * inch, 1.25 * inch), repeatRows=1)
+    composition_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#145DA0")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F5F9FD")]),
+            ]
+        )
+    )
+    story.append(composition_table)
+    atomic = properties.get("atomic_composition") or {}
+    if atomic:
+        story.append(Paragraph("Atomic composition report", styles["CloneOneSection"]))
+        story.append(
+            Paragraph(
+                escape(
+                    _pdf_safe_text(
+                        f"Formula: {atomic.get('formula', '')}; total atoms: {atomic.get('total_atoms', '')}"
+                    )
+                ),
+                styles["BodyText"],
+            )
+        )
+    limitations = properties.get("limitations") or []
+    assumptions = properties.get("assumptions") or {}
+    story.append(Paragraph("Assumptions and limitations", styles["CloneOneSection"]))
+    for value in [*assumptions.values(), *limitations]:
+        story.append(Paragraph(f"- {escape(_pdf_safe_text(value))}", styles["BodyText"]))
+    document.build(story)
+    return buffer.getvalue()
