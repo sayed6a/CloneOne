@@ -1,4 +1,9 @@
-# CloneOne 1.2.0
+# CloneOne 1.3.0
+
+Scientific/expression revision (8 September 2026): see
+[update notes](docs/SCIENTIFIC_EXPRESSION_UPDATE.md) for the RNA repairs,
+host-aware protein/CDS analysis, model-evidence formats and reference tests.
+The package version remains 1.3.0.
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -15,9 +20,8 @@ is unavailable.
 - ORF Finder, Translate, standalone Protein Sequence Analysis, Complement and
   Reverse, Design Primers, Find Restriction Sites & Map, Illustrate
   Plasmid/Vector/Multiple CDS, Design and Generate Plasmid/Vector, CRISPR-Cas
-  Guide RNA and PAM Site Finder, the three established eukaryotic tools, two
-  domain-specific RNA Sequence Analysis routes and the RNA Expression Cloning
-  workflow open directly.
+  Guide RNA and PAM Site Finder, the three established eukaryotic tools and the
+  RNA Expression Cloning workflow open directly.
 - Cloning Strategy, Genome Integration and CRISPR-Cas System Guides provide one
   manual strategy selector and a source-linked educational guide. They do not
   rank methods, launch tools, transfer data or provide guide downloads.
@@ -51,15 +55,13 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 
 ## Active scientific tools
 
-- **RNA Sequence Analysis** appears under both Prokaryotic Analysis and Eukaryotic
-  Analysis with the same visible tool name but separate biological rules. The
-  prokaryotic route focuses on bacterial/supported prokaryotic rRNA, tRNA, tmRNA
-  and regulatory RNA; the eukaryotic route focuses on cytosolic/organellar rRNA,
-  tRNA, snRNA, snoRNA, miRNA and other supported ncRNA classes. Imported
-  annotations take priority over conservative raw-sequence screening.
-- ORF Finder and Translate retain their existing CDS behavior but now detect
-  RNA-alphabet or supported RNA-gene evidence and recommend the matching RNA
-  Sequence Analysis tool instead of presenting RNA as an ordinary CDS.
+- RNA classification is no longer exposed as a standalone Basic Tool. ORF Finder
+  and Translate retain lightweight RNA awareness so likely functional RNA is not
+  presented as an ordinary CDS; those tools recommend **RNA Expression Cloning**
+  when RNA-specific expression design is needed.
+- RNA Expression Cloning resolves RNA versus DNA input orientation, distinguishes
+  genomic plus/minus strand from an already supplied 5′→3′ RNA transcript, and
+  preserves the functional RNA sequence by default.
 - Eukaryotic CDS & Transcript Analysis for raw/annotated genomic DNA,
   CDS/cDNA, transcript/mRNA and annotated GenPept `.gp/.gpt` protein records.
   Imported exon/CDS models and bounded raw-sequence splice hypotheses remain
@@ -115,11 +117,15 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 - The cloning workspace is separated into **CDS Expression Cloning** and
   **RNA Expression Cloning**. CDS Expression Cloning preserves the established
   GOI Optimization, GOI Cloning, Final Construct Validation, Suggested Cloning
-  Primers and preview-only AI Review stages. RNA Expression Cloning uses an
-  independent prokaryotic/eukaryotic RNA-expression plan and can assemble a DNA
-  cassette only from user-supplied regulatory/processing components; it does not
-  codon-optimize structural or regulatory RNA. Sequenced Construct Validation
-  remains under Post-application Tools.
+  Primers and preview-only AI Review stages. RNA Expression Cloning remains a
+  separate user-facing workflow: it prepares and finalizes the RNA-specific DNA
+  cassette first, then reveals **Proceed to Cloning Strategy** inside the same
+  RNA window. Promoter/MCS/generic terminator architecture is taken from the
+  selected expression vector when compatible, while RNA-specific processing
+  context stays with the insert only when needed. The RNA page internally reuses
+  the same restriction, Gibson, Golden Gate and homology/recombination engines
+  as CDS cloning without redirecting the user to the CDS interface. Sequenced
+  Construct Validation remains under Post-application Tools.
 - A one-page Home overview with informational Explore pages for tools,
   resources, guides, learning and About CloneOne, plus 19
   source-linked molecular-biology learning tracks. Explore pages do not launch tools.
@@ -273,6 +279,6 @@ GPL obligations; do not distribute a CloneOne source or binary package without
 qualified licence review. The public service publishes no CloneOne source or
 binary download.
 
-CloneOne 1.2.0 contains no bundled vector or biological-part sequence database.
+CloneOne 1.3.0 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible
 for authorization, provenance, licensing and experimental suitability.

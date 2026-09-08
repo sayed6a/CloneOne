@@ -21,7 +21,7 @@ HYDROPATHY = {
 
 # Small, transparent motif screen. These are candidate patterns, not domain calls.
 COMMON_MOTIFS = (
-    ("P-loop NTP-binding candidate", re.compile(r"[AGX]{0,1}[A-Z]{2,3}G....GK[ST]"), "internal", "Functional motif candidate; confirm with CDD/Pfam/InterPro/HMM evidence."),
+    ("P-loop NTP-binding candidate", re.compile(r"[AG]....GK[ST]"), "internal", "Functional motif candidate; confirm with CDD/Pfam/InterPro/HMM evidence."),
     ("HExxH metalloprotease candidate", re.compile(r"HE..H"), "internal", "Metal-binding/catalytic motif candidate; verify domain context before interpretation."),
     ("Cys2His2 zinc-finger-like candidate", re.compile(r"C.{2,4}C.{10,14}H.{3,5}H"), "eukaryotic", "Possible C2H2-like motif; requires domain/profile confirmation."),
     ("RGD recognition motif", re.compile(r"RGD"), "eukaryotic", "Short recognition motif; context and accessibility determine function."),
@@ -85,7 +85,7 @@ def _low_complexity_regions(seq: str, width: int = 24) -> list[dict[str, Any]]:
 
 
 def _nglyc_sites(seq: str) -> list[int]:
-    return [m.start() + 1 for m in re.finditer(r"N[^P][ST]", seq)]
+    return [m.start() + 1 for m in re.finditer(r"(?=(N[^P][ST]))", seq)]
 
 
 def _candidate_signal(seq: str, domain: str) -> dict[str, Any] | None:
@@ -101,7 +101,8 @@ def _candidate_signal(seq: str, domain: str) -> dict[str, Any] | None:
     rr = re.search(r"RR", n[:15])
     return {
         "start": 1,
-        "end": min(35, len(seq)),
+        "end": first["end"],
+        "cleavage_site": None,
         "type": "Tat-like N-terminal signal candidate" if domain == "prokaryotic" and rr else "N-terminal secretion/signal-anchor candidate",
         "evidence": "N-terminal hydrophobic segment" + (" with twin-arginine-like motif" if rr else ""),
         "limitation": "Sequence-derived screen only; confirm with SignalP and a joint signal-peptide/TM predictor such as Phobius.",
@@ -130,8 +131,10 @@ def _motifs(seq: str, domain: str) -> list[dict[str, Any]]:
     for name, pattern, scope, note in COMMON_MOTIFS:
         if scope not in {"internal", domain}:
             continue
-        for match in pattern.finditer(seq):
-            hits.append({"name": name, "start": match.start() + 1, "end": match.end(), "sequence": match.group(), "interpretation": note})
+        for i in range(len(seq)):
+            match=pattern.match(seq,i)
+            if match:
+                hits.append({"name": name, "start": match.start() + 1, "end": match.end(), "sequence": match.group(), "interpretation": note})
     return hits
 
 
@@ -188,7 +191,9 @@ def _host_assessment(domain: str, host: str, features: dict[str, Any]) -> dict[s
 
 def profile_protein_expression(sequence: str, *, domain: str, origin: str, host: str) -> dict[str, Any]:
     """Return conservative, host-aware sequence-derived expressibility evidence."""
-    seq = str(sequence or "").upper().replace("*", "")
+    seq = "".join(str(sequence or "").split()).upper().removesuffix("*")
+    if "*" in seq:
+        raise ValueError("Internal stop symbols: select an uninterrupted protein product; stops are never silently deleted.")
     invalid = sorted(set(seq) - set(HYDROPATHY))
     if not seq:
         raise ValueError("Protein sequence is empty.")
@@ -199,22 +204,28 @@ def profile_protein_expression(sequence: str, *, domain: str, origin: str, host:
 
     hydrophobic = _hydrophobic_regions(seq)
     signal = _candidate_signal(seq, domain)
-    tm = [r for r in hydrophobic if not signal or r["start"] > signal["end"] - 8]
+    tm = [dict(r, overlaps_signal_candidate=bool(signal and r["start"] <= signal["end"])) for r in hydrophobic]
     lc = _low_complexity_regions(seq)
-    ng = _nglyc_sites(seq) if domain == "eukaryotic" else []
+    ng = _nglyc_sites(seq)
     features = {
         "signal_peptide_candidate": signal,
         "tm_candidates": tm,
         "hydrophobic_regions": hydrophobic,
         "low_complexity_regions": lc,
-        "terminal_motifs": _terminal_motifs(seq, domain),
-        "functional_motif_candidates": _motifs(seq, domain),
+        "terminal_motifs": _terminal_motifs(seq, "prokaryotic") + _terminal_motifs(seq, "eukaryotic"),
+        "functional_motif_candidates": _motifs(seq, "prokaryotic") + [h for h in _motifs(seq, "eukaryotic") if h not in _motifs(seq, "prokaryotic")],
         "n_glycosylation_sequons": ng,
         "cysteine_count": seq.count("C"),
         "cysteine_percent": round(100 * seq.count("C") / len(seq), 2),
         "proline_percent": round(100 * seq.count("P") / len(seq), 2),
         "charged_percent": round(100 * sum(seq.count(x) for x in "DEKR") / len(seq), 2),
     }
+    for group in ('tm_candidates','hydrophobic_regions','low_complexity_regions','terminal_motifs','functional_motif_candidates'):
+        for hit in features[group]:
+            hit['sequence']=seq[hit['start']-1:hit['end']]
+            hit['position_class']='N-terminal' if hit['start']<=35 else 'C-terminal' if hit['end']>=len(seq)-9 else 'Internal'
+            hit['evidence_kind']='motif_based_prediction'
+    if signal: signal['sequence']=seq[:signal['end']]
     assessment = _host_assessment(domain, host, features)
 
     liabilities: list[dict[str, str]] = []
@@ -232,6 +243,8 @@ def profile_protein_expression(sequence: str, *, domain: str, origin: str, host:
         liabilities.append({"feature": "Major sequence-derived liabilities", "level": "Low in this screen", "reason": "No major membrane/export/high-cysteine/low-complexity flag was detected. Experimental solubility is still host- and condition-dependent."})
 
     return {
+        "sequence":seq,
+        "sequence_identity_note":"One terminal stop may be removed; all residue coordinates refer to the unchanged protein.",
         "domain": domain,
         "origin": origin,
         "host_assessment": assessment,

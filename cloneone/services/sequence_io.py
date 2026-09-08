@@ -134,9 +134,18 @@ def document_from_legacy_record(
     """Convert an existing parser record without changing its scientific content."""
     sequence = str(record.get("sequence") or "").upper()
     molecule_type = _annotated_molecule_type(record)
+    normalized_rna = molecule_type is MoleculeType.RNA and 'T' in sequence and set(sequence) <= IUPAC_DNA
+    if normalized_rna:
+        # INSDC RNA records commonly serialize their sequence using DNA letters.
+        # Preserve the uploaded bytes while making the molecule/alphabet contract explicit.
+        sequence = sequence.replace('T', 'U')
     symbols, symbol_findings = _symbol_findings(sequence, molecule_type)
     findings = _warning_findings(record)
     findings.extend(symbol_findings)
+    if normalized_rna:
+        findings.append(ValidationFinding(code='annotated_rna_t_to_u',
+            message='Imported RNA annotation uses T notation; represented as U without changing coordinates. Original upload is retained.',
+            severity=FindingSeverity.INFO))
 
     filename = str(record.get("source_filename") or "")
     source_metadata = {}

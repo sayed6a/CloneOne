@@ -37,12 +37,6 @@ HANDLER_IMPORTS = {
     "eukaryotic_cassette_validator": (
         "cloneone.ui.eukaryotic_tools:render_eukaryotic_cassette_tool"
     ),
-    "prokaryotic_rna_analysis": (
-        "cloneone.ui.rna_tools:render_prokaryotic_rna_sequence_analysis_tool"
-    ),
-    "eukaryotic_rna_analysis": (
-        "cloneone.ui.rna_tools:render_eukaryotic_rna_sequence_analysis_tool"
-    ),
     "rna_expression_cloning": (
         "cloneone.ui.rna_tools:render_rna_expression_cloning_tool"
     ),
@@ -58,7 +52,6 @@ PROKARYOTIC_TOOL_GROUP_IDS = (
             "dna_translation",
             "protein_analysis",
             "reverse_complement",
-            "prokaryotic_rna_analysis",
         ),
     ),
     (
@@ -79,7 +72,6 @@ EUKARYOTIC_TOOL_GROUP_IDS = (
             "protein_targeting",
             "protein_analysis",
             "reverse_complement",
-            "eukaryotic_rna_analysis",
         ),
     ),
     (

@@ -81,6 +81,9 @@ class GuideCandidate:
     on_target_method: str
     compatibility: str
     rank: int = 0
+    wraps_origin: bool = False
+    target_parts_0b: tuple = ()
+    pam_parts_0b: tuple = ()
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -243,6 +246,12 @@ def _site_from_oriented(
         target_start, target_end = length - oriented_target_end, length - oriented_target_start
         pam_start, pam_end = length - oriented_pam_end, length - oriented_pam_start
         cuts = tuple(length - boundary for boundary in oriented_cuts)
+    if document.topology=='circular':
+        target_start%=length;target_end=target_start+guide_length
+        pam_start%=length;pam_end=pam_start+len(rule.pam_iupac)
+        cuts=tuple(c%length for c in cuts)
+    def parts(a,b):
+        return ((a,length),(0,b-length)) if b>length else ((a,b),)
     return {
         "target_sequence": target_sequence,
         "pam_sequence": pam_sequence,
@@ -252,6 +261,8 @@ def _site_from_oriented(
         "pam_start_0b": pam_start,
         "pam_end_0b": pam_end,
         "cleavage_boundaries_0b": cuts,
+        "target_parts_0b":parts(target_start,target_end),"pam_parts_0b":parts(pam_start,pam_end),
+        "wraps_origin":target_end>length or pam_end>length,
     }
 
 
@@ -271,8 +282,12 @@ def _iter_sites(
         ("+", document.sequence),
         ("-", str(Seq(document.sequence).reverse_complement())),
     ):
+        if document.topology=="circular":
+            if guide_length+pam_length>document.length: continue
+            oriented=oriented*3
         for match in pam_pattern.finditer(oriented):
             pam_start = match.start()
+            if document.topology=="circular" and not document.length<=pam_start<2*document.length: continue
             pam_end = pam_start + pam_length
             if rule.pam_side == "3prime":
                 target_start = pam_start - guide_length
@@ -280,7 +295,7 @@ def _iter_sites(
             else:
                 target_start = pam_end
                 target_end = pam_end + guide_length
-            if target_start < 0 or target_end > document.length:
+            if target_start < 0 or target_end > len(oriented):
                 continue
             target = oriented[target_start:target_end]
             if set(target) - STRICT_DNA:
@@ -317,8 +332,7 @@ def find_guides(
     guides: list[GuideCandidate] = []
     for site in _iter_sites(document, rule, resolved_length):
         if not (
-            region_start <= int(site["target_start_0b"])
-            and int(site["target_end_0b"]) <= region_end
+            all(region_start<=a and b<=region_end for a,b in site["target_parts_0b"])
         ):
             continue
         target_sequence = str(site["target_sequence"])
@@ -349,14 +363,11 @@ def find_guides(
                 strand=str(site["strand"]),
                 target_start_0b=int(site["target_start_0b"]),
                 target_end_0b=int(site["target_end_0b"]),
-                target_coordinates_1b=(
-                    f"{int(site['target_start_0b']) + 1}..{int(site['target_end_0b'])}"
-                ),
+                target_coordinates_1b=" / ".join(f"{a+1}..{b}" for a,b in site["target_parts_0b"]),
                 pam_start_0b=int(site["pam_start_0b"]),
                 pam_end_0b=int(site["pam_end_0b"]),
-                pam_coordinates_1b=(
-                    f"{int(site['pam_start_0b']) + 1}..{int(site['pam_end_0b'])}"
-                ),
+                pam_coordinates_1b=" / ".join(f"{a+1}..{b}" for a,b in site["pam_parts_0b"]),
+                wraps_origin=site["wraps_origin"],target_parts_0b=site["target_parts_0b"],pam_parts_0b=site["pam_parts_0b"],
                 cleavage_boundaries_0b=tuple(site["cleavage_boundaries_0b"]),
                 cleavage_labels=rule.cleavage_labels,
                 gc_percent=gc,
@@ -393,7 +404,7 @@ def find_guides(
         "Candidate discovery verifies sequence compatibility only; it does not predict experimental activity, editing outcome or safety.",
         "No organism-agnostic on-target activity score is reported in this release.",
         "RNA secondary structure is not thermodynamically calculated; the displayed self-complementarity warning is a sequence heuristic.",
-        "Origin-spanning candidates in circular molecules are not enumerated in this release.",
+        "Circular origin-spanning PAM/guide candidates are included; coordinates are split at the origin.",
     ]
     if truncated:
         warnings.append(
@@ -756,7 +767,7 @@ def guide_features(envelope: ResultEnvelope, *, selected_ids: Iterable[str] | No
                 "start": start,
                 "end": end,
                 "strand": strand,
-                "parts": [{"start": start, "end": end, "strand": strand}],
+                "parts": [{"start":a,"end":b,"strand":strand} for a,b in (list(guide.get("target_parts_0b") or [(start,end)]) if strand==1 else list(reversed(guide.get("target_parts_0b") or [(start,end)])))],
                 "qualifiers": {
                     "label": [f"{guide['effector']} guide {guide['rank']}"],
                     "note": [

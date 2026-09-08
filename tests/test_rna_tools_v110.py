@@ -12,8 +12,10 @@ from cloneone.services.rna_analysis import (
 )
 from cloneone.services.rna_expression import (
     RNAExpressionRequest,
+    RNA_INPUT_ORIENTATIONS,
     assemble_rna_expression_cassette,
     plan_rna_expression,
+    resolve_rna_expression_sequence,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,20 +43,13 @@ def _rna_feature(feature_type: str, label: str, length: int):
     }
 
 
-def test_same_rna_sequence_analysis_name_exists_in_both_basic_tool_domains():
+def test_standalone_rna_sequence_analysis_is_removed_from_basic_tools():
     domains = dict(basic_tool_domains())
     for domain in (PROKARYOTIC_DOMAIN, EUKARYOTIC_DOMAIN):
         labels = [tool.display_name for _, tools in domains[domain] for tool in tools]
-        assert labels.count("RNA Sequence Analysis") == 1
-    rna_routes = [tool for tool in public_tools() if tool.display_name == "RNA Sequence Analysis"]
-    assert {tool.tool_id for tool in rna_routes} == {
-        "prokaryotic_rna_analysis",
-        "eukaryotic_rna_analysis",
-    }
-    assert {tool.slug for tool in rna_routes} == {
-        "prokaryotic-rna-analysis",
-        "eukaryotic-rna-analysis",
-    }
+        assert "RNA Sequence Analysis" not in labels
+    assert all(tool.display_name != "RNA Sequence Analysis" for tool in public_tools())
+    assert any(tool.display_name == "RNA Expression Cloning" for tool in public_tools())
 
 
 def test_annotated_prokaryotic_16s_is_rna_not_cds():
@@ -64,18 +59,21 @@ def test_annotated_prokaryotic_16s_is_rna_not_cds():
     classification = result.results["classification"]
     assert classification["rna_class"] == "rRNA"
     assert classification["subtype"] == "16S / SSU rRNA"
-    assert classification["confidence"] == "High"
+    # Imported annotation has no independent family-model validation.
+    assert classification["confidence"] == "Moderate"
+    assert "not independently verified" in classification["basis"]
     assert "Do not codon-optimize" in result.results["expression_context"]["sequence_optimization"]
 
 
-def test_raw_bacterial_16s_signature_is_only_moderate_screening_evidence():
+def test_raw_bacterial_16s_signature_is_only_low_screening_evidence():
     head = "AGAGTTTGATCCTGGCTCAG"
     doc = _document(head + "A" * (1500 - len(head)))
     result = classify_rna_sequence(doc, domain=PROKARYOTIC_DOMAIN)
     classification = result.results["classification"]
     assert classification["rna_class"] == "rRNA"
     assert classification["subtype"] == "16S / SSU rRNA candidate"
-    assert classification["confidence"] == "Moderate"
+    assert classification["confidence"] == "Low"
+    assert classification["structural_rna_likely"] is False
     assert any("Rfam/Infernal" in warning for warning in result.warnings)
 
 
@@ -86,13 +84,16 @@ def test_raw_human_like_18s_signature_routes_to_eukaryotic_rna():
     classification = result.results["classification"]
     assert classification["rna_class"] == "rRNA"
     assert classification["subtype"] == "18S / SSU rRNA candidate"
-    assert classification["confidence"] == "Moderate"
+    assert classification["confidence"] == "Low"
+    assert classification["structural_rna_likely"] is False
 
 
 def test_actual_rna_alphabet_is_detected_even_when_biotype_is_unresolved():
     doc = _document("AUGCUUUGGCAU", molecule=MoleculeType.RNA)
     detection = lightweight_rna_detection(doc, domain=PROKARYOTIC_DOMAIN)
-    assert detection["is_rna_like"] is True
+    # Molecule alphabet alone must not route a potentially coding mRNA away from CDS tools.
+    assert detection["is_rna_like"] is False
+    assert detection["structural_rna_likely"] is False
     assert detection["rna_class"] == "RNA"
     assert "RNA alphabet" in detection["reason"]
 
@@ -109,6 +110,8 @@ def test_eukaryotic_pol_i_pol_iii_and_pol_ii_routes_are_separate():
     )
     assert pol_i.results["polymerase"] == "RNA polymerase I"
     assert any(item["role"] == "five_prime_context" and item["required"] for item in pol_i.results["components"])
+    assert any(item["role"] == "promoter" for item in pol_i.results["vector_requirements"])
+    assert all(item["role"] not in {"promoter", "terminator"} for item in pol_i.results["components"])
 
     pol_iii = plan_rna_expression(
         RNAExpressionRequest(
@@ -144,11 +147,13 @@ def test_prokaryotic_ribosome_incorporation_requires_processing_context():
         )
     )
     required = {item["role"] for item in plan.results["components"] if item["required"]}
-    assert {"promoter", "five_prime_context", "rna_gene", "three_prime_context", "terminator"} <= required
+    assert {"five_prime_context", "rna_gene", "three_prime_context"} <= required
+    vector_roles = {item["role"] for item in plan.results["vector_requirements"]}
+    assert {"promoter", "terminator"} <= vector_roles
     assert any("does not by itself" in warning for warning in plan.warnings)
 
 
-def test_user_supplied_cassette_preserves_rna_primary_sequence_and_requires_parts():
+def test_rna_cassette_uses_vector_architecture_and_preserves_rna_primary_sequence():
     plan = plan_rna_expression(
         RNAExpressionRequest(
             domain=EUKARYOTIC_DOMAIN,
@@ -162,7 +167,7 @@ def test_user_supplied_cassette_preserves_rna_primary_sequence_and_requires_part
         assemble_rna_expression_cassette(
             name="missing",
             rna_sequence="AUGCUU",
-            component_sequences={"promoter": "AAAA"},
+            component_sequences={},
             required_components=plan.results["components"],
         )
 
@@ -170,26 +175,51 @@ def test_user_supplied_cassette_preserves_rna_primary_sequence_and_requires_part
         name="complete",
         rna_sequence="AUGCUU",
         component_sequences={
-            "promoter": "AAAA",
             "five_prime_context": "CCCC",
             "three_prime_context": "GGGG",
-            "terminator": "TTTT",
         },
         required_components=plan.results["components"],
     )
-    assert cassette.sequence == "AAAACCCCATGCTTGGGGTTTT"
+    assert cassette.sequence == "CCCCATGCTTGGGG"
+    assert "AAAA" not in cassette.sequence
     assert cassette.annotations["component_source_policy"] == "user-supplied-only"
     rna_feature = next(feature for feature in cassette.features if feature["label"] == "RNA gene")
     assert cassette.sequence[rna_feature["start"] : rna_feature["end"]] == "ATGCTT"
+
+
+def test_rna_orientation_resolution_reverse_complements_negative_strand_dna():
+    plus = resolve_rna_expression_sequence(
+        "AACCGG", molecule_type=MoleculeType.DNA, orientation=RNA_INPUT_ORIENTATIONS[1]
+    )
+    minus = resolve_rna_expression_sequence(
+        "AACCGG", molecule_type=MoleculeType.DNA, orientation=RNA_INPUT_ORIENTATIONS[2]
+    )
+    rna = resolve_rna_expression_sequence(
+        "AACCGU", molecule_type=MoleculeType.RNA, orientation=RNA_INPUT_ORIENTATIONS[0]
+    )
+    assert plus["dna_insert"] == "AACCGG"
+    assert minus["dna_insert"] == "CCGGTT"
+    assert minus["source_strand"] == "−"
+    assert rna["dna_insert"] == "AACCGT"
+    assert rna["rna_transcript"] == "AACCGU"
 
 
 def test_cds_tools_contain_rna_guardrail_routing_without_embedding_rna_analysis_logic():
     orf_source = (ROOT / "cloneone" / "ui" / "orf_finder.py").read_text(encoding="utf-8")
     translate_source = (ROOT / "cloneone" / "ui" / "translate.py").read_text(encoding="utf-8")
     workbench = (ROOT / "cloneone" / "ui" / "workbench.py").read_text(encoding="utf-8")
-    assert "Open RNA Sequence Analysis" in orf_source
-    assert "Open RNA Sequence Analysis" in translate_source
+    assert "Open RNA Expression Cloning" in orf_source
+    assert "Open RNA Expression Cloning" in translate_source
+    assert "RNA Sequence Analysis" not in orf_source
+    assert "RNA Sequence Analysis" not in translate_source
     assert "Open RNA Expression Cloning" in workbench
     assert "structural_rna_likely" in workbench
     assert 'TAB_RNA_EXPRESSION="RNA Expression Cloning"' in workbench
     assert '("CDS Expression Cloning"' in workbench
+    rna_ui = (ROOT / "cloneone" / "ui" / "rna_tools.py").read_text(encoding="utf-8")
+    assert "Proceed to Cloning Strategy" in rna_ui
+    assert "gibson_design" in rna_ui
+    assert "ligate_selected_restriction_fragment" in rna_ui
+    assert "golden_gate_design" in rna_ui
+    assert "homology_design" in rna_ui
+    assert 'st.session_state["workflow_tabs"] = "RNA Expression Cloning"' not in rna_ui

@@ -29,6 +29,7 @@ class MoleculeType(str, Enum):
 class EvidenceKind(str, Enum):
     DIRECT_CALCULATION = "direct_sequence_calculation"
     DATABASE_ANNOTATION = "database_annotation"
+    IMPORTED_ANNOTATION = "imported_annotation"
     MOTIF_PREDICTION = "motif_based_prediction"
     MODEL_PREDICTION = "model_based_prediction"
     AI_RECOMMENDATION = "ai_assisted_recommendation"

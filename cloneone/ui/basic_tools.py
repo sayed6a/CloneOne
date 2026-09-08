@@ -27,10 +27,6 @@ from cloneone.ui.eukaryotic_tools import (
 from cloneone.ui.orf_finder import render_orf_finder_tool
 from cloneone.ui.plasmid_mapper import render_plasmid_mapper_tool
 from cloneone.ui.protein_analysis import render_protein_analysis_tool
-from cloneone.ui.rna_tools import (
-    render_eukaryotic_rna_sequence_analysis_tool,
-    render_prokaryotic_rna_sequence_analysis_tool,
-)
 from cloneone.ui.restriction_mapper import render_restriction_mapper_tool
 from cloneone.ui.scientific_guides import (
     render_cloning_strategy_guide,
@@ -70,7 +66,6 @@ IMPLEMENTED_TOOLS = frozenset(
         "Eukaryotic CDS & Transcript Analysis",
         "Protein Targeting & Secretion Analysis",
         "Eukaryotic Expression Cassette Validator",
-        "RNA Sequence Analysis",
         "Cloning Strategy Guide",
         "Genome Integration Guide",
         "CRISPR-Cas System Guide",
@@ -116,9 +111,6 @@ TOOL_DESCRIPTIONS = {
     ),
     "Eukaryotic Expression Cassette Validator": (
         "Purpose-aware validation of annotated mammalian, insect and yeast expression cassettes."
-    ),
-    "RNA Sequence Analysis": (
-        "Domain-specific RNA classification, evidence, structure options and RNA-expression hand-off."
     ),
 }
 
@@ -249,13 +241,6 @@ def render_basic_tools_workspace() -> None:
         render_protein_analysis_tool(
             biological_domain="eukaryotic" if domain == "Eukaryotic Analysis" else "prokaryotic"
         )
-        return
-    if active == "RNA Sequence Analysis":
-        domain = st.session_state.get("basic_tools_domain_v2190", BASIC_TOOL_DOMAINS[0])
-        if domain == "Eukaryotic Analysis":
-            render_eukaryotic_rna_sequence_analysis_tool()
-        else:
-            render_prokaryotic_rna_sequence_analysis_tool()
         return
     if active == "Design Primers":
         render_design_primers_tool()

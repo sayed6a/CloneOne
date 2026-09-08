@@ -142,7 +142,9 @@ def calculate_protein_properties(
     """Calculate ProtParam-style properties with explicit assumptions and limitations."""
     if half_life_context not in HALF_LIFE_CONTEXTS:
         raise ValueError(f"Unknown half-life context: {half_life_context}")
-    sequence = str(protein or "").upper().replace("*", "")
+    sequence = "".join(str(protein or "").split()).upper().removesuffix("*")
+    if "*" in sequence:
+        raise ValueError("Internal stop symbols delimit distinct translation products. Select one uninterrupted protein/ORF before property analysis.")
     if not sequence:
         raise ValueError("Protein sequence is empty.")
     counts = Counter(sequence)

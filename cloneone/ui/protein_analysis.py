@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import pandas as pd
+from cloneone.services.analysis_identity import fingerprint, invalidate_changed
+from cloneone.services.expression_host_analysis import analyze_expression_hosts
+from cloneone.services.protein_dna_design import analyze_coding_dna
+from cloneone.ui.protein_expression_panels import resolve_protein_input, expression_settings, render_expression_results
 import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
@@ -36,7 +41,7 @@ PROFILE_INPUT_ID_KEY = "protein_expression_profile_input_id_v1200"
 def _reset_tool() -> None:
     clear_keys(
         st.session_state,
-        prefixes=("protein_analysis_",),
+        prefixes=("protein_analysis_", "protein_design_", "protein_dna_fold_"),
         exact=(INPUT_DOCS_KEY, INPUT_SOURCE_KEY, RESULT_KEY, PROFILE_KEY, INPUT_ID_KEY, PROFILE_INPUT_ID_KEY),
     )
 
@@ -89,9 +94,10 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
 
     document = render_shared_sequence_input(
         key_prefix="protein_analysis_v2180",
-        accepted_molecule="PROTEIN",
+        accepted_molecule=("PROTEIN", "DNA", "RNA"),
         default_category="insert",
     )
+    document=resolve_protein_input(document)
     if isinstance(document, SequenceDocument):
         with st.container(border=True):
             st.markdown("### 2. Protein sequence")
@@ -115,8 +121,21 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
             if "*" in document.sequence:
                 st.caption(
                     "The full translated sequence is shown above. Stop symbols (*) are retained "
-                    "for review and excluded when physicochemical properties are calculated."
+                    "for review. Only one terminal stop can be excluded; internal stops require selection of an uninterrupted protein product."
                 )
+    if document is not None and '*' in document.sequence.removesuffix('*'):
+        import re
+        segments=[(m.start(),m.end()) for m in re.finditer(r'[^*]+',document.sequence)]
+        selected=st.selectbox('Select an uninterrupted protein product',[-1]+list(range(len(segments))),
+            format_func=lambda i:'Select a product before analysis' if i==-1 else f"Residues {segments[i][0]+1}–{segments[i][1]}",key='protein_analysis_product')
+        if selected>=0:
+            a,b=segments[selected];document=deepcopy(document)
+            document.sequence=document.sequence[a:b]
+            document.record_id+=':'+str(a)+':'+str(b)
+            cds=document.annotations.get('coding_dna','')
+            if cds: document.annotations['coding_dna']=cds[a*3:b*3]
+            document.annotations['source_protein_interval_0b']=[a,b]
+            st.caption(f'Explicit product selection: original residues {a+1}–{b}. Analysis coordinates restart at 1 for this selected product.')
     with st.container(border=True):
         st.markdown("### 3. Calculation context")
         half_life_context = st.selectbox(
@@ -140,6 +159,10 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
             "Host compatibility is a transparent rule-based interpretation of detected sequence features, not a probability of soluble expression."
         )
 
+    context=expression_settings(document,biological_domain)
+    analysis_identity=fingerprint(document,biological_domain,half_life_context,origin,host,context)
+    invalidate_changed(st.session_state,'protein_analysis_dependency_signature',analysis_identity,
+        exact=(RESULT_KEY,PROFILE_KEY,INPUT_ID_KEY,PROFILE_INPUT_ID_KEY,'protein_design_result'))
     valid_input = bool(
         isinstance(document, SequenceDocument)
         and document.is_valid
@@ -153,17 +176,20 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
         key="run_protein_analysis_v2180",
     ):
         try:
-            with guarded_operation("protein_analysis", document.length):
+            with guarded_operation("protein_expression", document.length):
                 result = calculate_protein_properties(
                     document.sequence,
                     half_life_context=half_life_context,
                 )
-                profile = profile_protein_expression(
+                profile = analyze_expression_hosts(
                     document.sequence,
                     domain=biological_domain,
                     origin=origin,
-                    host=host,
+                    host=host,goal=context["goal"],require_native_glycosylation=context["require_native_glycosylation"],evidence=context["evidence"],
                 )
+                if context["coding_dna"].strip():
+                    profile["dna_analysis"]=analyze_coding_dna(profile["sequence"],context["coding_dna"],genetic_code=context["genetic_code"],domain=biological_domain,upstream_5=context["upstream_5"],regions=profile["regions"])
+                profile["input_fingerprint"]=analysis_identity
             st.session_state[RESULT_KEY] = result
             st.session_state[PROFILE_KEY] = profile
             st.session_state[INPUT_ID_KEY] = document.record_id
@@ -207,67 +233,11 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
     profile = st.session_state.get(PROFILE_KEY)
     if isinstance(profile, dict) and st.session_state.get(PROFILE_INPUT_ID_KEY) == document.record_id:
         st.markdown("### 5. Protein identity, motifs and expression liabilities")
-        st.caption(profile.get("interpretation", ""))
-        features = profile.get("features", {})
-        signal = features.get("signal_peptide_candidate")
-        if signal:
-            st.warning(
-                f"{signal['type']} · residues {signal['start']}–{signal['end']}. "
-                f"{signal['limitation']}"
-            )
-        tm_rows = [
-            {
-                "Feature": "Transmembrane-like hydrophobic region",
-                "Start": item["start"],
-                "End": item["end"],
-                "Evidence": f"mean hydropathy up to {item['max_mean_hydropathy']:.2f}",
-            }
-            for item in features.get("tm_candidates", [])
-        ]
-        motif_rows = [
-            {"Feature": item["name"], "Start": item["start"], "End": item["end"], "Evidence": item["interpretation"]}
-            for item in features.get("terminal_motifs", []) + features.get("functional_motif_candidates", [])
-        ]
-        low_rows = [
-            {"Feature": "Low-complexity region", "Start": item["start"], "End": item["end"], "Evidence": item["evidence"]}
-            for item in features.get("low_complexity_regions", [])
-        ]
-        feature_rows = tm_rows + motif_rows + low_rows
-        if feature_rows:
-            st.dataframe(pd.DataFrame(feature_rows), width="stretch", hide_index=True)
-        else:
-            st.success("No major sequence-derived motif/topology/low-complexity feature was flagged by the built-in screening layer.")
-
-        feature_metrics = st.columns(4)
-        feature_metrics[0].metric("TM-like regions", len(features.get("tm_candidates", [])))
-        feature_metrics[1].metric("Cysteines", features.get("cysteine_count", 0))
-        feature_metrics[2].metric("Low-complexity regions", len(features.get("low_complexity_regions", [])))
-        feature_metrics[3].metric("N-X-S/T sequons", len(features.get("n_glycosylation_sequons", [])))
-        if biological_domain == "eukaryotic" and features.get("n_glycosylation_sequons"):
-            st.caption(
-                "N-X-S/T sequons are candidate glycosylation contexts, not proof of glycosylation; occupancy depends on topology and cellular context."
-            )
-
-        st.markdown("#### Soluble-expression liabilities")
-        st.dataframe(pd.DataFrame(profile.get("liabilities", [])), width="stretch", hide_index=True)
-
-        assessment = profile.get("host_assessment", {})
-        with st.container(border=True):
-            st.markdown(f"#### Host assessment · {assessment.get('host', host)}")
-            st.markdown(f"**{assessment.get('rating', 'Compatible with caveats')}**")
-            for reason in assessment.get("supporting_reasons", []):
-                st.markdown(f"- ✓ {reason}")
-            for concern in assessment.get("concerns", []):
-                st.markdown(f"- ⚠ {concern}")
-            if not assessment.get("supporting_reasons") and not assessment.get("concerns"):
-                st.markdown("- No strong host-specific conclusion can be made from the built-in sequence screen alone.")
-
-        st.markdown("### 6. Domain/function evidence and external validation")
-        st.info(
-            "CloneOne does not fabricate CDD, Pfam, InterPro, UniProt, SignalP, DeepTMHMM, HHpred or PHROGs hits. "
-            "These resources are listed as validation layers and can be connected through optional adapters without bundling large databases."
-        )
-        st.dataframe(pd.DataFrame(profile.get("external_validation", [])), width="stretch", hide_index=True)
+        st.caption(profile.get('interpretation',''))
+        render_expression_results(profile,document)
+        with st.expander('Additional model / database validation options',expanded=False):
+            st.caption('Only imported results shown above supplied evidence. Listed tools have not been run by CloneOne.')
+            st.dataframe(pd.DataFrame(profile.get('external_validation',[])),width='stretch',hide_index=True)
 
     st.markdown("### 7. Export Output")
     report = protein_analysis_pdf(document.name, document.sequence, result)

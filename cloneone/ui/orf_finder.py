@@ -36,16 +36,17 @@ NOTICE_KEY = "orf_finder_notice_v2139"
 ORF_HANDOFF_KEY = "orf_selection_handoff_v2139"
 
 
-def _open_rna_analysis(domain: str) -> None:
-    st.session_state["basic_tools_domain_v2190"] = domain
-    st.session_state["showcase_basic_domain_v2190"] = domain
-    st.session_state["basic_tools_active_v2137"] = "RNA Sequence Analysis"
+def _open_rna_expression(domain: str) -> None:
+    st.session_state["cloneone_surface_v2137"] = "tools"
+    st.session_state["cloneone_tools_workspace_v2150"] = "cloning"
+    st.session_state["workflow_tabs"] = "RNA Expression Cloning"
+    st.session_state["rna_expression_domain_v130"] = domain
 
 
 def _render_rna_guardrail(document: SequenceDocument | None) -> dict | None:
     if not isinstance(document, SequenceDocument) or not document.sequence:
         return None
-    detection = lightweight_rna_detection(document, domain="Prokaryotic Analysis")
+    detection = lightweight_rna_detection(document)
     if not detection.get("is_rna_like"):
         return detection
     st.warning(
@@ -57,14 +58,14 @@ def _render_rna_guardrail(document: SequenceDocument | None) -> dict | None:
         f"{detection.get('confidence')} · {detection.get('reason')}"
     )
     st.button(
-        "Open RNA Sequence Analysis",
+        "Open RNA Expression Cloning",
         width="stretch",
-        key="orf_open_rna_analysis_v110",
-        on_click=_open_rna_analysis,
+        key="orf_open_rna_expression_v130",
+        on_click=_open_rna_expression,
         args=(str(detection.get("suggested_domain") or "Prokaryotic Analysis"),),
     )
     if document.molecule_type is MoleculeType.RNA:
-        st.info("RNA-alphabet input is not run through the DNA ORF engine. Convert/inspect it in RNA Sequence Analysis instead.")
+        st.info("RNA-alphabet input is not run through the DNA ORF engine. Use RNA Expression Cloning for RNA-specific expression design instead.")
     return detection
 
 

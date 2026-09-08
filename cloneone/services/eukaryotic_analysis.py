@@ -7,6 +7,7 @@ matches are never presented as experimentally verified features.
 
 from __future__ import annotations
 
+import copy
 import csv
 import hashlib
 import io
@@ -14,11 +15,14 @@ import math
 import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
+from difflib import SequenceMatcher
 from itertools import pairwise
 from typing import Any
+from urllib.parse import quote
 
 from Bio.Data import CodonTable
 from Bio.Seq import Seq
+from PIL import Image, ImageDraw, ImageFont
 
 from cloneone import __version__
 from cloneone.core.contracts import (
@@ -35,12 +39,15 @@ from cloneone.services.plasmid_design import detect_plasmid_modules
 EUKARYOTIC_INPUT_TYPES = (
     "Coding sequence (CDS/cDNA)",
     "Transcript or mRNA",
+    "Genomic DNA + transcript/cDNA",
     "Annotated genomic DNA",
     "Unannotated genomic DNA",
     "Annotated protein (GenPept/.gp)",
 )
 
 ANNOTATED_PROTEIN_INPUT_TYPE = "Annotated protein (GenPept/.gp)"
+TRANSCRIPT_ALIGNMENT_INPUT_TYPE = "Genomic DNA + transcript/cDNA"
+ANNOTATION_UPLOAD_EXTENSIONS = ("gff", "gff3", "gtf", "bed", "genepred")
 RAW_SPLICE_MAX_SEQUENCE_NT = 250_000
 RAW_SPLICE_MAX_MODELS = 25
 RAW_SPLICE_MAX_INTRONS = 4
@@ -122,6 +129,18 @@ EUKARYOTIC_SEQUENCE_REFERENCES = (
         title="UniProt sequence annotation (features)",
         citation="UniProt Consortium",
         url="https://www.uniprot.org/help/sequence_annotation",
+    ),
+    ReferenceRecord(
+        source_id="ucsc_blat_spec",
+        title="UCSC BLAT user guide",
+        citation="UCSC Genome Browser",
+        url="https://genome.ucsc.edu/goldenpath/help/blatSpec.html",
+    ),
+    ReferenceRecord(
+        source_id="ucsc_rest_api",
+        title="UCSC Genome Browser REST API",
+        citation="UCSC Genome Browser",
+        url="https://genome.ucsc.edu/goldenpath/help/api.html",
     ),
 )
 
@@ -360,7 +379,6 @@ def _ordered_feature_parts(
                 "strand": -1 if part_strand in {-1, "-1"} else strand,
             }
         )
-    parts.sort(key=lambda item: item["start"], reverse=strand == -1)
     return parts
 
 
@@ -455,6 +473,308 @@ def _splice_components(
     return exons, introns
 
 
+def _annotation_attributes(text: str) -> dict[str, list[str]]:
+    attributes: dict[str, list[str]] = {}
+    for field in str(text).strip().strip(";").split(";"):
+        field = field.strip()
+        if not field:
+            continue
+        if "=" in field:
+            key, value = field.split("=", 1)
+        elif " " in field:
+            key, value = field.split(None, 1)
+        else:
+            key, value = field, ""
+        attributes.setdefault(key.strip(), []).append(value.strip().strip('"'))
+    return attributes
+
+
+def parse_gff_annotations(text: str, *, sequence_length: int, seqid: str = "") -> list[dict[str, Any]]:
+    from cloneone.services.transcript_annotations import import_transcript_annotations
+    rows=[line for line in text.splitlines() if line.strip() and not line.startswith('#')]
+    contigs={line.split('\t')[0] for line in rows}
+    if not seqid:
+        if len(contigs)!=1: raise ValueError('Choose an annotation contig identifier; a multi-contig file cannot be assigned to one record implicitly.')
+        seqid=next(iter(contigs))
+    format='GFF3' if any('=' in line.split('\t')[-1] for line in rows) else 'GTF'
+    features=import_transcript_annotations(text,format=format,sequence_id=seqid,sequence_length=sequence_length)['features']
+    groups={}
+    for feature in features:
+        if feature['type']=='exon': groups.setdefault(feature['qualifiers']['transcript_id'][0],[]).append(feature)
+    for name,exons in groups.items():
+        strand=exons[0]['strand'];parts=[{'start':e['start'],'end':e['end'],'strand':strand} for e in exons]
+        features.append({'type':'transcript','feature_id':name+':transcript','label':name,'start':min(p['start'] for p in parts),
+                         'end':max(p['end'] for p in parts),'strand':strand,'parts':parts,'qualifiers':{'transcript_id':[name],'source':[format]}})
+    return features
+
+
+def parse_bed12_annotations(text: str, *, sequence_length: int, seqid: str = "") -> list[dict[str, Any]]:
+    """Parse BED12 transcript blocks using native 0-based half-open coordinates."""
+    contigs={line.split('\t')[0] for line in text.splitlines() if line.strip() and not line.startswith(('#','track','browser'))}
+    if not seqid and len(contigs)>1: raise ValueError('Choose a contig identifier for a multi-contig BED12 file.')
+    features: list[dict[str, Any]] = []
+    for line_number, raw in enumerate(str(text or "").splitlines(), start=1):
+        if not raw.strip() or raw.startswith(("#", "track", "browser")):
+            continue
+        columns = raw.split("\t")
+        if seqid and columns[0]!=seqid: continue
+        if len(columns) < 12:
+            raise ValueError(f"BED line {line_number} is not BED12.")
+        try:
+            start, end, count = int(columns[1]), int(columns[2]), int(columns[9])
+            sizes = [int(value) for value in columns[10].rstrip(",").split(",")]
+            offsets = [int(value) for value in columns[11].rstrip(",").split(",")]
+        except ValueError as exc:
+            raise ValueError(f"BED line {line_number} contains a non-integer field.") from exc
+        if start < 0 or end <= start or end > sequence_length:
+            raise ValueError(f"BED line {line_number} lies outside the loaded sequence.")
+        if count != len(sizes) or count != len(offsets):
+            raise ValueError(f"BED line {line_number} blockCount does not match block arrays.")
+        if columns[5] not in ("+","-"): raise ValueError("BED12 transcript strand is unresolved.")
+        if count<=0 or any(size<=0 for size in sizes): raise ValueError("BED12 needs positive nonempty blocks.")
+        strand = -1 if columns[5] == "-" else 1
+        parts = [
+            {"start": start + offset, "end": start + offset + size, "strand": strand}
+            for size, offset in zip(sizes, offsets, strict=True)
+        ]
+        if any(part["start"] < start or part["end"] > end for part in parts):
+            raise ValueError(f"BED line {line_number} has a block outside chromStart/chromEnd.")
+        ordered=sorted(parts,key=lambda part:part["start"])
+        if any(a["end"]>b["start"] for a,b in zip(ordered,ordered[1:])): raise ValueError("BED12 exon blocks overlap.")
+        parts=ordered if strand==1 else list(reversed(ordered))
+        features.append(
+            {
+                "feature_id": f"bed12-{line_number}",
+                "type": "transcript",
+                "label": columns[3] or f"BED12 transcript {line_number}",
+                "start": start,
+                "end": end,
+                "strand": strand,
+                "parts": parts,
+                "qualifiers": {
+                    "transcript_id": [columns[3]],
+                    "chromosome": [columns[0]],
+                    "source": ["BED12"],
+                },
+            }
+        )
+    return features
+
+
+def document_with_annotation_text(
+    document: SequenceDocument, annotation_text: str, *, filename: str, seqid: str = ""
+) -> SequenceDocument:
+    suffix = filename.rsplit(".", 1)[-1].casefold() if "." in filename else ""
+    if suffix in {"gff", "gff3", "gtf"}:
+        features = parse_gff_annotations(
+            annotation_text, sequence_length=document.length, seqid=seqid
+        )
+        annotation_format = "GFF3/GTF"
+    elif suffix == "bed":
+        features = parse_bed12_annotations(annotation_text, sequence_length=document.length, seqid=seqid)
+        annotation_format = "BED12"
+    elif suffix=='genepred':
+        from cloneone.services.transcript_annotations import import_transcript_annotations
+        if not seqid: raise ValueError('Specify the contig identifier for genePred import.')
+        features=import_transcript_annotations(annotation_text,format='genePred',sequence_id=seqid,sequence_length=document.length)['features']
+        annotation_format='genePred'
+    else:
+        raise ValueError("Annotation upload must be .gff, .gff3, .gtf, BED12 .bed or explicit .genepred.")
+    if not features:
+        raise ValueError("No in-range annotation features were found in the uploaded file.")
+    annotated = copy.deepcopy(document)
+    annotated.features.extend(features)
+    annotated.annotations["supplemental_annotation"] = {
+        "filename": filename,
+        "format": annotation_format,
+        "feature_count": len(features),
+        "annotation_sha256":hashlib.sha256(annotation_text.encode("utf-8")).hexdigest(),"seqid":seqid,
+    }
+    annotated.record_id+=":"+hashlib.sha256(annotation_text.encode("utf-8")).hexdigest()[:12]
+    return annotated
+
+
+def _decorate_splice_model(model: dict[str, Any]) -> dict[str, Any]:
+    coding = (
+        str(model.get("feature_type") or "").casefold()
+        in {"cds", "coding_sequence", "predicted_cds"}
+        or "orf" in str(model.get("model_class") or "").casefold()
+    )
+    cumulative = 0
+    offset=int(model.get("codon_start",1))-1
+    for index,exon in enumerate(model.get("exons", [])):
+        exon["region_class"] = "Coding exon" if coding else "Transcript exon; CDS/UTR not resolved"
+        exon["phase"] = (offset if index==0 else (3-(cumulative-offset)%3)%3) if coding else None
+        cumulative += int(exon.get("length_nt") or 0)
+    for index, intron in enumerate(model.get("introns", [])):
+        preceding = sum(
+            int(item.get("length_nt") or 0) for item in model.get("exons", [])[: index + 1]
+        )
+        intron["phase"] = preceding % 3 if coding else None
+    model["frame_status"] = (
+        "Frame-continuous length"
+        if coding and (cumulative-offset) % 3 == 0
+        else "Coding length not divisible by three"
+        if coding
+        else "Not evaluated; CDS boundaries unavailable"
+    )
+    return model
+
+
+def align_transcript_to_genome(
+    genomic_document: SequenceDocument,
+    transcript_document: SequenceDocument,
+    *,
+    minimum_block_nt: int = 12,
+) -> dict[str, Any]:
+    """Build a local exact-block model for high-identity transcript evidence."""
+    genome = _nucleic_sequence(genomic_document)
+    transcript = _nucleic_sequence(transcript_document)
+    if len(genome) > RAW_SPLICE_MAX_SEQUENCE_NT or len(transcript) > 100_000:
+        raise ValueError(
+            "Transcript alignment is limited to 250,000 genomic and 100,000 transcript nt."
+        )
+    if len(transcript) < minimum_block_nt:
+        raise ValueError(f"Transcript evidence must contain at least {minimum_block_nt} nt.")
+    from cloneone.services.transcript_matching import exact_blocks
+    alignments=exact_blocks(genome,transcript,minimum_block_nt)
+    coverage, strand, blocks = max(alignments, key=lambda item: item[0])
+    if not blocks:
+        raise ValueError("No transcript/genome alignment block met the minimum exact-match length.")
+    parts, intervals = [], []
+    for genomic_start, transcript_start, size in blocks:
+        start, end = (
+            (genomic_start, genomic_start + size)
+            if strand == 1
+            else (len(genome) - genomic_start - size, len(genome) - genomic_start)
+        )
+        parts.append({"start": start, "end": end, "strand": strand})
+        intervals.append((transcript_start, transcript_start + size))
+    model_id = f"transcript-alignment:{hashlib.sha1((genomic_document.record_id + transcript_document.record_id).encode()).hexdigest()[:12]}"
+    label = f"{transcript_document.name} aligned transcript"
+    exons, introns = _splice_components(
+        genomic_document,
+        parts,
+        model_id=model_id,
+        model_label=label,
+        component_role="Transcript-supported exon block",
+        evidence="User-supplied transcript-to-genome alignment",
+    )
+    for exon, interval in zip(exons, intervals, strict=True):
+        exon.update(
+            {
+                "transcript_start": interval[0],
+                "transcript_end": interval[1],
+                "transcript_ui_start": interval[0] + 1,
+                "transcript_ui_end": interval[1],
+            }
+        )
+    joined = "".join(
+        _oriented_interval_sequence(genomic_document, part["start"], part["end"], strand)
+        for part in parts
+    )
+    return _decorate_splice_model(
+        {
+            "model_id": model_id,
+            "label": label,
+            "model_class": "Transcript-supported splice model",
+            "source": "Local high-identity transcript/genome alignment",
+            "evidence": "User-supplied transcript-to-genome alignment",
+            "feature_id": transcript_document.record_id,
+            "feature_type": "transcript",
+            "strand": strand,
+            "exons": exons,
+            "introns": introns,
+            "joined_sequence": joined,
+            "joined_length_nt": len(joined),
+            "coordinate_scope": "Genomic coordinates; transcript blocks ordered 5′ to 3′",
+            "heuristic_score": None,
+            "alignment_identity": 100.0,
+            "alignment_identity_scope":"Exact matched blocks only; coverage is reported separately",
+            "complete_transcript_reconstruction":joined==transcript,
+            "unmatched_transcript_nt":len(transcript)-sum(size for _,_,size in blocks),
+            "alignment_method":"Bounded SequenceMatcher exact blocks; not a splice-aware aligner",
+            "alignment_coverage": round(coverage * 100, 3),
+            "transcript_name": transcript_document.name,
+        }
+    )
+
+
+def isoform_comparison_rows(models: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    model_list = list(models)
+    if not model_list:
+        return []
+    reference = [(item["start"], item["end"]) for item in model_list[0].get("exons", [])]
+    rows = []
+    for model in model_list:
+        exons = [(item["start"], item["end"]) for item in model.get("exons", [])]
+        rows.append(
+            {
+                "model_id": model.get("model_id"),
+                "transcript": model.get("label"),
+                "evidence": model.get("evidence"),
+                "strand": model.get("strand"),
+                "exon_count": len(exons),
+                "transcript_length_nt": model.get("joined_length_nt"),
+                "alternative_first_exon": bool(exons and reference and exons[0] != reference[0]),
+                "alternative_last_exon": bool(exons and reference and exons[-1] != reference[-1]),
+                "possible_exon_skipping": len(set(exons) & set(reference)) < len(reference)
+                and len(exons) < len(reference),
+                "frame_status": model.get("frame_status"),
+            }
+        )
+    return rows
+
+
+def ucsc_browser_url(*, assembly: str, chromosome: str, start: int, end: int) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,40}", assembly or "") or not re.fullmatch(
+        r"[A-Za-z0-9_.-]{1,80}", chromosome or ""
+    ):
+        raise ValueError("Invalid UCSC assembly or chromosome identifier.")
+    if int(start) < 1 or int(end) < int(start):
+        raise ValueError("UCSC coordinates must be 1-based with end ≥ start.")
+    return f"https://genome.ucsc.edu/cgi-bin/hgTracks?db={quote(assembly)}&position={quote(f'{chromosome}:{int(start)}-{int(end)}', safe=':-')}"
+
+
+def gene_model_png(models: Iterable[dict[str, Any]], *, sequence_length: int, title: str) -> bytes:
+    model_list = list(models)
+    if sequence_length <= 0 or not model_list:
+        raise ValueError("At least one splice model and a positive sequence length are required.")
+    width, row_height = 1800, 86
+    image = Image.new("RGB", (width, 150 + row_height * len(model_list)), "white")
+    draw, font, left, right = ImageDraw.Draw(image), ImageFont.load_default(), 190, width - 70
+    draw.text((left, 25), title[:120], fill="#17324D", font=font)
+    draw.line((left, 90, right, 90), fill="#52636A", width=3)
+    for tick in range(6):
+        coordinate = round(sequence_length * tick / 5)
+        x = left + round((right - left) * coordinate / sequence_length)
+        draw.line((x, 82, x, 98), fill="#52636A", width=2)
+        draw.text((x - 18, 62), f"{coordinate:,}", fill="#52636A", font=font)
+    for index, model in enumerate(model_list):
+        y = 140 + index * row_height
+        draw.text((20, y - 8), str(model.get("label") or "model")[:26], fill="#172A3A", font=font)
+        exons = list(model.get("exons") or [])
+        if exons:
+            x1 = left + round(
+                (right - left) * min(item["start"] for item in exons) / sequence_length
+            )
+            x2 = left + round((right - left) * max(item["end"] for item in exons) / sequence_length)
+            draw.line((x1, y, x2, y), fill="#67757C", width=3)
+        for exon in exons:
+            x1 = left + round((right - left) * exon["start"] / sequence_length)
+            x2 = max(x1 + 4, left + round((right - left) * exon["end"] / sequence_length))
+            draw.rectangle((x1, y - 12, x2, y + 12), fill="#78BFA3", outline="#17324D")
+        draw.text(
+            (right + 10, y - 7),
+            ">" if model.get("strand", 1) == 1 else "<",
+            fill="#17324D",
+            font=font,
+        )
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", dpi=(300, 300), optimize=True)
+    return buffer.getvalue()
+
+
 def _splice_model_from_feature(
     document: SequenceDocument,
     feature: dict[str, Any],
@@ -491,6 +811,8 @@ def _splice_model_from_feature(
         "evidence": evidence,
         "feature_id": feature_id,
         "feature_type": str(feature.get("type") or "feature"),
+        "codon_start":int((_qualifier_text(feature,"codon_start") or "1")),
+
         "strand": -1 if feature.get("strand") in {-1, "-1"} else 1,
         "exons": exons,
         "introns": introns,
@@ -675,6 +997,9 @@ def _candidate(
     }
 
 
+from cloneone.services.cds_annotations import annotated_cds, translate_annotated_cds
+
+
 def _annotated_cds_candidates(
     document: SequenceDocument,
     stop_codons: set[str],
@@ -684,7 +1009,8 @@ def _annotated_cds_candidates(
         if str(feature.get("type") or "").casefold() not in {"cds", "coding_sequence"}:
             continue
         bounds = _feature_bounds(feature, document.length)
-        sequence = _feature_sequence(document, feature)
+        annotation = annotated_cds(document.sequence, feature)
+        sequence = annotation["sequence"]
         splice_model = _splice_model_from_feature(document, feature, index)
         if bounds is None or not sequence:
             continue
@@ -710,6 +1036,9 @@ def _annotated_cds_candidates(
                 evidence="Imported coordinate-assigned CDS annotation",
             )
         )
+        output[-1].update(annotation)
+        from Bio.Data import CodonTable
+        output[-1]["complete_stop"] = sequence[-3:] in CodonTable.unambiguous_dna_by_id[annotation["translation_table"]].stop_codons
     return output
 
 
@@ -1317,6 +1646,7 @@ def inspect_eukaryotic_sequence(
     input_type: str,
     host_profile: str,
     genetic_code: int = 1,
+    transcript_document: SequenceDocument | None = None,
 ) -> ResultEnvelope:
     """Inspect eukaryotic gene structure, transcript/CDS or GenPept annotations."""
     profile = _require_profile(host_profile)
@@ -1330,6 +1660,11 @@ def inspect_eukaryotic_sequence(
         effective_input_type = ANNOTATED_PROTEIN_INPUT_TYPE
     elif input_type == ANNOTATED_PROTEIN_INPUT_TYPE:
         raise ValueError("The annotated protein interpretation requires a protein/GenPept record.")
+    if effective_input_type == TRANSCRIPT_ALIGNMENT_INPUT_TYPE:
+        if transcript_document is None or not transcript_document.is_valid:
+            raise ValueError("A valid transcript/cDNA sequence is required for genomic alignment.")
+        if transcript_document.molecule_type not in {MoleculeType.DNA, MoleculeType.RNA}:
+            raise ValueError("Transcript/cDNA evidence must be DNA or RNA.")
 
     try:
         table = CodonTable.unambiguous_dna_by_id[int(genetic_code)]
@@ -1421,6 +1756,41 @@ def inspect_eukaryotic_sequence(
         if not candidates:
             warnings.append(
                 "No complete AUG-to-stop transcript ORF candidate was found in the three sense frames."
+            )
+    elif effective_input_type == TRANSCRIPT_ALIGNMENT_INPUT_TYPE:
+        model = align_transcript_to_genome(document, transcript_document)
+        splice_models = [model]
+        candidates, truncated = _transcript_candidates(str(model["joined_sequence"]), stop_codons) if model["complete_transcript_reconstruction"] else ([],False)
+        if not model["complete_transcript_reconstruction"]:
+            warnings.append("Partial exact-block alignment: unmatched transcript sequence is not deleted to invent a CDS. Import a complete splice-aware transcript model.")
+        for index, candidate in enumerate(candidates, start=1):
+            candidate.update(
+                {
+                    "candidate_id": f"transcript-alignment:{model['model_id']}:{index}",
+                    "label": f"{model['label']} ORF {index}",
+                    "source": "User-supplied transcript alignment plus AUG-to-stop scan",
+                    "candidate_class": "ORF candidate in transcript-supported exons",
+                    "start": min(item["start"] for item in model["exons"]),
+                    "end": max(item["end"] for item in model["exons"]),
+                    "ui_start": min(item["ui_start"] for item in model["exons"]),
+                    "ui_end": max(item["ui_end"] for item in model["exons"]),
+                    "strand": model["strand"],
+                    "exons": list(model["exons"]),
+                    "introns": list(model["introns"]),
+                    "splice_model_id": model["model_id"],
+                    "coordinate_scope": f"Genomic model span; ORF at joined positions {candidate['ui_start']}–{candidate['ui_end']}",
+                    "evidence": "Transcript-supported model plus motif-based ORF nomination",
+                }
+            )
+        if truncated:
+            warnings.append("The aligned-transcript ORF list was limited to 500 intervals.")
+        if model["alignment_coverage"] < 95:
+            warnings.append(
+                f"Only {model['alignment_coverage']:.1f}% of the transcript aligned in exact blocks; confirm with a splice-aware aligner."
+            )
+        if not candidates:
+            warnings.append(
+                "No complete AUG-to-stop ORF was found in the aligned transcript model."
             )
     elif effective_input_type == "Annotated genomic DNA":
         splice_models = _annotation_splice_models(document)
@@ -1550,6 +1920,8 @@ def inspect_eukaryotic_sequence(
             "host-specific RNA-processing model for insect, yeast or other eukaryotic systems."
         )
 
+    splice_models = [_decorate_splice_model(model) for model in splice_models]
+    isoform_comparison = isoform_comparison_rows(splice_models)
     exon_count = sum(len(model.get("exons") or []) for model in splice_models)
     intron_count = sum(len(model.get("introns") or []) for model in splice_models)
     length_unit = "aa" if document.molecule_type is MoleculeType.PROTEIN else "nt"
@@ -1557,7 +1929,8 @@ def inspect_eukaryotic_sequence(
     return ResultEnvelope(
         tool_id="eukaryotic_sequence_analysis",
         method_version=__version__,
-        input_ids=[document.record_id],
+        input_ids=[document.record_id]
+        + ([transcript_document.record_id] if transcript_document else []),
         settings={
             "input_type": effective_input_type,
             "requested_input_type": input_type,
@@ -1590,6 +1963,7 @@ def inspect_eukaryotic_sequence(
             },
             "annotations": annotations,
             "splice_models": splice_models,
+            "isoform_comparison": isoform_comparison,
             "cds_candidates": candidates,
             "polyadenylation_candidates": polyadenylation,
             "processing_annotations": processing_annotations,
@@ -1637,19 +2011,12 @@ def translate_eukaryotic_candidate(
     document: SequenceDocument,
     candidate: dict[str, Any],
     *,
-    genetic_code: int = 1,
+    genetic_code: int | None = None,
+    override_annotation: bool = False,
 ) -> SequenceDocument:
     """Translate one explicitly selected CDS candidate into a new protein document."""
-    sequence = str(candidate.get("sequence") or "").replace("U", "T")
-    usable = sequence[: len(sequence) - (len(sequence) % 3)]
-    if not usable:
-        raise ValueError("The selected CDS candidate has no complete codon to translate.")
-    try:
-        protein = str(Seq(usable).translate(table=int(genetic_code)))
-    except (KeyError, ValueError) as exc:
-        raise ValueError(
-            f"The selected CDS could not be translated with genetic code {genetic_code}."
-        ) from exc
+    protein, validation = translate_annotated_cds(candidate,genetic_code=genetic_code,override_annotation=override_annotation)
+    genetic_code=validation['genetic_code']
     name_token = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(candidate.get("label") or "translated_CDS"))
     name = f"{document.name}_{name_token}_protein"[:160]
     return SequenceDocument(
@@ -1674,6 +2041,9 @@ def translate_eukaryotic_candidate(
         annotations={
             "molecule_type": "protein",
             "source_candidate": str(candidate.get("candidate_id") or ""),
+            "coding_dna":validation["coding_dna"],"genetic_code":genetic_code,
+            "translation_validation":validation,
+            "source_coordinates_0b":candidate.get("source_coordinates_0b",[]),
         },
     )
 
@@ -1780,13 +2150,17 @@ def eukaryotic_sequence_csv(envelope: ResultEnvelope) -> str:
                 {
                     "Result type": "Exon",
                     "Name": model.get("label"),
-                    "Type": exon.get("role"),
+                    "Type": exon.get("region_class") or exon.get("role"),
                     "Start (1-based)": exon.get("ui_start"),
                     "End (1-based)": exon.get("ui_end"),
                     "Strand": exon.get("strand"),
                     "Length": exon.get("length_nt"),
                     "Value": exon.get("ordinal"),
-                    "Interpretation": "Exon order is 5′ to 3′ in the selected model.",
+                    "Interpretation": (
+                        "Exon order is 5′ to 3′ in the selected model; "
+                        f"phase={exon.get('phase')}; transcript="
+                        f"{exon.get('transcript_ui_start', '')}–{exon.get('transcript_ui_end', '')}"
+                    ),
                     "Evidence": exon.get("evidence"),
                 }
             )
@@ -1802,7 +2176,8 @@ def eukaryotic_sequence_csv(envelope: ResultEnvelope) -> str:
                     "Length": intron.get("length_nt"),
                     "Value": intron.get("ordinal"),
                     "Interpretation": (
-                        f"donor={intron.get('donor')}; acceptor={intron.get('acceptor')}"
+                        f"donor={intron.get('donor')}; acceptor={intron.get('acceptor')}; "
+                        f"phase={intron.get('phase')}"
                     ),
                     "Evidence": intron.get("evidence"),
                 }
@@ -1823,6 +2198,22 @@ def eukaryotic_sequence_csv(envelope: ResultEnvelope) -> str:
                     f"in-frame length={candidate.get('in_frame_length')}; upstream AUGs={candidate.get('upstream_aug_count')}"
                 ),
                 "Evidence": f"{candidate.get('source')}; {candidate.get('kozak_scope', '')}",
+            }
+        )
+    for isoform in envelope.results.get("isoform_comparison", []):
+        rows.append(
+            {
+                "Result type": "Isoform comparison",
+                "Name": isoform.get("transcript"),
+                "Type": isoform.get("frame_status"),
+                "Length": isoform.get("transcript_length_nt"),
+                "Value": isoform.get("exon_count"),
+                "Interpretation": (
+                    f"alternative first exon={isoform.get('alternative_first_exon')}; "
+                    f"alternative last exon={isoform.get('alternative_last_exon')}; "
+                    f"possible exon skipping={isoform.get('possible_exon_skipping')}"
+                ),
+                "Evidence": isoform.get("evidence"),
             }
         )
     for motif in envelope.results.get("polyadenylation_candidates", []):

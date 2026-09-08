@@ -1,4 +1,4 @@
-"""Domain-aware RNA sequence analysis for CloneOne.
+"""Internal domain-aware RNA classification for CloneOne.
 
 The service is deliberately conservative. It prioritizes imported sequence
 annotations and uses only small transparent motif/length checks for a handful of
@@ -12,6 +12,8 @@ from __future__ import annotations
 import csv
 import io
 import math
+import re
+from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES
 from dataclasses import dataclass
 from typing import Any
 
@@ -119,124 +121,61 @@ def _document_text(document: SequenceDocument) -> str:
 
 
 def _call_from_text(text: str, domain: str) -> RnaCall | None:
-    """Resolve a family from explicit imported annotation/metadata text."""
-    normalized = text.casefold()
-
-    if "trna" in normalized or "transfer rna" in normalized:
-        return RnaCall("tRNA", "tRNA", "High", "Imported annotation/metadata identifies tRNA", EvidenceKind.DATABASE_ANNOTATION)
-
-    if "tmrna" in normalized or "transfer-messenger" in normalized:
-        return RnaCall("tmRNA", "tmRNA", "High", "Imported annotation/metadata identifies tmRNA", EvidenceKind.DATABASE_ANNOTATION)
-
-    if "riboswitch" in normalized:
-        return RnaCall("Regulatory RNA", "riboswitch", "High", "Imported annotation/metadata identifies a riboswitch", EvidenceKind.DATABASE_ANNOTATION)
-    if "ribozyme" in normalized:
-        return RnaCall("Ribozyme", "ribozyme", "High", "Imported annotation/metadata identifies a ribozyme", EvidenceKind.DATABASE_ANNOTATION)
-
-    if "snrna" in normalized or "small nuclear rna" in normalized:
-        for subtype in ("u1", "u2", "u4atac", "u4", "u5", "u6atac", "u6", "u11", "u12"):
-            if subtype in normalized:
-                return RnaCall("snRNA", subtype.upper(), "High", f"Imported annotation/metadata identifies {subtype.upper()} snRNA", EvidenceKind.DATABASE_ANNOTATION)
-        return RnaCall("snRNA", "snRNA", "High", "Imported annotation/metadata identifies snRNA", EvidenceKind.DATABASE_ANNOTATION)
-
-    if "snorna" in normalized or "small nucleolar rna" in normalized:
-        subtype = "snoRNA"
-        if "h/aca" in normalized or "haca" in normalized:
-            subtype = "H/ACA box snoRNA"
-        elif "c/d" in normalized or "c-d" in normalized:
-            subtype = "C/D box snoRNA"
-        return RnaCall("snoRNA", subtype, "High", "Imported annotation/metadata identifies snoRNA", EvidenceKind.DATABASE_ANNOTATION)
-
-    if "mirna" in normalized or "micro rna" in normalized or "microrna" in normalized:
-        return RnaCall("miRNA", "miRNA / precursor", "High", "Imported annotation/metadata identifies miRNA", EvidenceKind.DATABASE_ANNOTATION)
-    if "lncrna" in normalized or "long noncoding rna" in normalized or "long non-coding rna" in normalized:
-        return RnaCall("lncRNA", "lncRNA", "High", "Imported annotation/metadata identifies lncRNA", EvidenceKind.DATABASE_ANNOTATION)
-
-    rna_words = ("rrna", "ribosomal rna", "ribosomal_rna")
-    if any(word in normalized for word in rna_words):
-        if domain == PROKARYOTIC_DOMAIN:
-            for token, subtype in (("16s", "16S / SSU rRNA"), ("23s", "23S / LSU rRNA"), ("5s", "5S rRNA")):
-                if token in normalized:
-                    return RnaCall("rRNA", subtype, "High", f"Imported annotation/metadata identifies {subtype}", EvidenceKind.DATABASE_ANNOTATION)
-            return RnaCall("rRNA", "prokaryotic rRNA", "High", "Imported annotation/metadata identifies rRNA", EvidenceKind.DATABASE_ANNOTATION)
-        for token, subtype in (
-            ("18s", "18S / SSU rRNA"),
-            ("5.8s", "5.8S rRNA"),
-            ("28s", "28S / LSU rRNA"),
-            ("5s", "5S rRNA"),
-        ):
-            if token in normalized:
-                return RnaCall("rRNA", subtype, "High", f"Imported annotation/metadata identifies {subtype}", EvidenceKind.DATABASE_ANNOTATION)
-        if "mitochond" in normalized:
-            return RnaCall("rRNA", "mitochondrial rRNA", "High", "Imported annotation/metadata identifies mitochondrial rRNA", EvidenceKind.DATABASE_ANNOTATION)
-        return RnaCall("rRNA", "eukaryotic rRNA", "High", "Imported annotation/metadata identifies rRNA", EvidenceKind.DATABASE_ANNOTATION)
-
-    if "ncrna" in normalized or "non-coding rna" in normalized or "noncoding rna" in normalized or "misc_rna" in normalized:
-        return RnaCall("Other ncRNA", "non-protein-coding RNA", "Moderate", "Imported annotation/metadata identifies non-coding RNA without a resolved family", EvidenceKind.DATABASE_ANNOTATION)
+    """Interpret *scoped RNA feature* text. Labels alone never call this path."""
+    text=text.casefold().replace('_',' ')
+    def token(value):
+        return re.search(r'(?<![a-z0-9.])'+re.escape(value)+r'(?![a-z0-9])',text) is not None
+    def call(cls,subtype):
+        return RnaCall(cls,subtype,'Moderate','Imported RNA feature annotation; not independently verified',EvidenceKind.IMPORTED_ANNOTATION)
+    if 'mitochond' in text:
+        if token('trna') or 'transfer rna' in text: return call('tRNA','Mitochondrial tRNA')
+        if token('rrna') or 'ribosomal rna' in text: return call('rRNA','Mitochondrial rRNA')
+    if token('tmrna') or 'transfer-messenger' in text: return call('tmRNA','tmRNA')
+    if token('trna') or 'transfer rna' in text: return call('tRNA','tRNA')
+    if token('snrna') or 'small nuclear rna' in text:
+        for subtype in ('u12','u11','u6atac','u4atac','u1','u2','u4','u5','u6'):
+            if token(subtype): return call('snRNA',subtype.upper())
+        return call('snRNA','snRNA')
+    if token('snorna') or 'small nucleolar rna' in text:
+        return call('snoRNA','H/ACA box snoRNA' if 'h/aca' in text else 'C/D box snoRNA' if 'c/d' in text else 'snoRNA')
+    if token('rrna') or 'ribosomal rna' in text:
+        for subtype in ('5.8S','16S','18S','23S','25S','28S','5S'):
+            if token(subtype.lower()):
+                suffix=' / SSU rRNA' if subtype in ('16S','18S') else ' / LSU rRNA' if subtype in ('23S','25S','28S') else ' rRNA'
+                return call('rRNA',subtype+suffix)
+        return call('rRNA','rRNA')
+    for pattern,cls,subtype in [('riboswitch','Regulatory RNA','riboswitch'),('ribozyme','Ribozyme','ribozyme'),
+                              ('mirna','miRNA','miRNA / precursor'),('lncrna','lncRNA','lncRNA'),('ncrna','Other ncRNA','non-protein-coding RNA')]:
+        if token(pattern): return call(cls,subtype)
+    if any(x in text for x in ('noncoding rna','non-coding rna','misc rna')): return call('Other ncRNA','non-protein-coding RNA')
     return None
 
 
 def _annotation_call(document: SequenceDocument, domain: str) -> tuple[RnaCall | None, list[dict[str, Any]]]:
-    relevant: list[dict[str, Any]] = []
-    for index, feature in enumerate(document.features):
-        text = _feature_text(feature)
-        call = _call_from_text(text, domain)
-        if call is None:
+    relevant=[]; calls=[]
+    for index,feature in enumerate(document.features):
+        if str(feature.get('type','')).casefold() not in RNA_FEATURE_TYPES:
             continue
-        relevant.append(
-            {
-                "index": index + 1,
-                "type": str(feature.get("type") or ""),
-                "label": str(feature.get("label") or ""),
-                "start": feature.get("start"),
-                "end": feature.get("end"),
-                "strand": feature.get("strand"),
-                "classification": call.subtype,
-            }
-        )
-    if relevant:
-        # Prefer the first explicit feature because user-selected records often
-        # contain one primary RNA feature plus nearby processing annotations.
-        primary_text = _feature_text(document.features[relevant[0]["index"] - 1])
-        return _call_from_text(primary_text, domain), relevant
-    return _call_from_text(_document_text(document), domain), relevant
+        call=_call_from_text(_feature_text(feature),domain)
+        if call:
+            relevant.append({'index':index+1,'type':feature.get('type'),'label':feature.get('label',''),
+                'start':feature.get('start'),'end':feature.get('end'),'strand':feature.get('strand'),
+                'classification':call.subtype,'source_record':document.record_id,'evidence':'imported annotation'})
+            calls.append(call)
+    # A genomic record with multiple genes is not itself a single RNA family.
+    has_cds=any(str(f.get('type','')).casefold()=='cds' for f in document.features)
+    if len(calls)==1 and not has_cds:
+        return calls[0],relevant
+    return None,relevant
 
 
 def _raw_sequence_call(document: SequenceDocument, domain: str) -> RnaCall | None:
-    dna = _dna_string(document.sequence)
-    length = len(dna)
-    first_100 = dna[:100]
-
-    if domain == PROKARYOTIC_DOMAIN:
-        if 1200 <= length <= 1800 and _PROK_16S_HEAD in first_100:
-            return RnaCall(
-                "rRNA",
-                "16S / SSU rRNA candidate",
-                "Moderate",
-                "Length plus a short bacterial-16S-compatible 5′ motif",
-                EvidenceKind.MOTIF_PREDICTION,
-            )
-        if document.molecule_type is MoleculeType.RNA and 2500 <= length <= 3500:
-            return RnaCall("rRNA", "23S / LSU rRNA candidate", "Low", "RNA molecule with LSU-rRNA-compatible length; family model validation recommended", EvidenceKind.MOTIF_PREDICTION)
-        if document.molecule_type is MoleculeType.RNA and 90 <= length <= 150:
-            return RnaCall("Small RNA", "5S/tRNA/small-RNA candidate", "Low", "Short RNA length is compatible with several prokaryotic RNA families; tRNAscan-SE/Rfam validation recommended", EvidenceKind.MOTIF_PREDICTION)
-    else:
-        if 1600 <= length <= 2300 and _EUK_18S_HEAD in first_100:
-            return RnaCall(
-                "rRNA",
-                "18S / SSU rRNA candidate",
-                "Moderate",
-                "Length plus a short eukaryotic-18S-compatible 5′ motif",
-                EvidenceKind.MOTIF_PREDICTION,
-            )
-        if document.molecule_type is MoleculeType.RNA and 3500 <= length <= 6000:
-            return RnaCall("rRNA", "28S / LSU rRNA candidate", "Low", "RNA molecule with LSU-rRNA-compatible length; family model validation recommended", EvidenceKind.MOTIF_PREDICTION)
-        if document.molecule_type is MoleculeType.RNA and 130 <= length <= 190:
-            return RnaCall("Small RNA", "5.8S/small-RNA candidate", "Low", "Short RNA length overlaps 5.8S and other RNA families; family model validation recommended", EvidenceKind.MOTIF_PREDICTION)
-        if document.molecule_type is MoleculeType.RNA and 90 <= length < 130:
-            return RnaCall("Small RNA", "5S/tRNA/snRNA candidate", "Low", "Short RNA length overlaps several eukaryotic RNA families; specialized validation recommended", EvidenceKind.MOTIF_PREDICTION)
+    dna=_dna_string(document.sequence)
+    motif,subtype=(_PROK_16S_HEAD,'16S / SSU rRNA candidate') if domain==PROKARYOTIC_DOMAIN else (_EUK_18S_HEAD,'18S / SSU rRNA candidate')
+    if motif in dna[:100]:
+        return RnaCall('rRNA',subtype,'Low','Short compatible motif only; family unresolved without model/alignment evidence',
+                       EvidenceKind.MOTIF_PREDICTION,structural_rna_likely=False)
     return None
-
 
 def _opposite_domain_signature(document: SequenceDocument, domain: str) -> str | None:
     dna = _dna_string(document.sequence)
@@ -296,7 +235,9 @@ def _expression_context(domain: str, call: RnaCall) -> dict[str, Any]:
             "sequence_optimization": "Preserve functional RNA sequence by default.",
         }
 
-    if any(token in subtype for token in ("18s", "5.8s", "28s")):
+    if "mitochond" in subtype:
+        system = "Mitochondrial transcription/processing machinery; host-specific validation required"
+    elif any(token in subtype for token in ("18s", "5.8s", "25s", "28s")):
         system = "RNA polymerase I / pre-rRNA processing context"
     elif "5s" in subtype or call.rna_class == "tRNA" or subtype in {"u6", "u6atac"}:
         system = "RNA polymerase III-aware context"
@@ -318,9 +259,9 @@ def classify_rna_sequence(document: SequenceDocument, *, domain: str) -> ResultE
     if domain not in RNA_DOMAINS:
         raise ValueError(f"Unknown RNA analysis domain: {domain}")
     if not isinstance(document, SequenceDocument):
-        raise TypeError("RNA Sequence Analysis requires a SequenceDocument.")
+        raise TypeError("RNA classification requires a SequenceDocument.")
     if document.molecule_type not in {MoleculeType.DNA, MoleculeType.RNA}:
-        raise ValueError("RNA Sequence Analysis accepts nucleotide DNA or RNA input.")
+        raise ValueError("RNA classification accepts nucleotide DNA or RNA input.")
     if not document.is_valid or not document.sequence:
         raise ValueError("Resolve the nucleotide input validation errors before RNA analysis.")
 
@@ -351,7 +292,7 @@ def classify_rna_sequence(document: SequenceDocument, *, domain: str) -> ResultE
     warnings: list[str] = []
     if opposite:
         warnings.append(
-            f"Sequence characteristics are more compatible with {opposite}. Consider opening that section's RNA Sequence Analysis tool."
+            f"Sequence characteristics are more compatible with {opposite}. Review the selected biological domain before RNA expression design."
         )
     if call.confidence in {"Low", "Moderate"} and annotation_call is None:
         warnings.append(
@@ -367,7 +308,7 @@ def classify_rna_sequence(document: SequenceDocument, *, domain: str) -> ResultE
             kind=call.evidence_kind,
             statement=f"RNA classification: {call.rna_class} — {call.subtype} ({call.confidence} confidence).",
             method=call.basis,
-            source_id="ncbi_pgap_rna" if call.evidence_kind is EvidenceKind.DATABASE_ANNOTATION else "cloneone_transparent_rna_rules",
+            source_id=document.record_id if call.evidence_kind is EvidenceKind.IMPORTED_ANNOTATION else "cloneone_transparent_rna_rules",
             limitations=(
                 "This public build does not bundle Rfam covariance models or tRNAscan-SE databases. "
                 "Motif/length rules are screening evidence, not family-model confirmation."
@@ -453,7 +394,7 @@ def lightweight_rna_detection(
         }
     if document.molecule_type is MoleculeType.RNA:
         return {
-            "is_rna_like": True,
+            "is_rna_like": False,
             "structural_rna_likely": False,
             "rna_class": "RNA",
             "subtype": "unresolved RNA biotype",
@@ -480,39 +421,15 @@ def viennarna_available() -> bool:
     return True
 
 
-def predict_secondary_structure(document: SequenceDocument) -> dict[str, Any]:
-    """Run optional local ViennaRNA calculations without making it a hard dependency."""
-    if document.length > 10_000:
-        raise ValueError("Optional whole-sequence RNA folding is limited to 10,000 nt in CloneOne.")
-    try:
-        import RNA  # type: ignore
-    except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(
-            "ViennaRNA is not installed in this CloneOne environment. RNA family classification remains available without it."
-        ) from exc
-    sequence = _rna_string(document.sequence)
-    fold = RNA.fold_compound(sequence)
-    mfe_structure, mfe = fold.mfe()
-    fold.exp_params_rescale(mfe)
-    _, ensemble_free_energy = fold.pf()
-    centroid_structure, centroid_distance = fold.centroid()
-    return {
-        "status": "calculated",
-        "method": "ViennaRNA fold_compound: MFE + partition function + centroid",
-        "mfe_structure": str(mfe_structure),
-        "mfe_kcal_mol": round(float(mfe), 4),
-        "ensemble_free_energy_kcal_mol": round(float(ensemble_free_energy), 4),
-        "centroid_structure": str(centroid_structure),
-        "centroid_distance": round(float(centroid_distance), 4),
-        "ensemble_diversity": round(float(fold.mean_bp_distance()), 4),
-        "limitations": "Computational secondary-structure prediction is not experimental structural validation.",
-    }
+def predict_secondary_structure(sequence: str, **settings) -> dict[str, Any]:
+    from cloneone.services.rna_folding import fold_rna
+    return fold_rna(sequence,**settings)
 
 
 def rna_analysis_csv(document: SequenceDocument, envelope: ResultEnvelope) -> str:
     output = io.StringIO(newline="")
     writer = csv.writer(output, lineterminator="\n")
-    writer.writerow(["CloneOne RNA Sequence Analysis", __version__])
+    writer.writerow(["CloneOne internal RNA classification", __version__])
     writer.writerow(["Sequence name", document.name])
     writer.writerow(["Input molecule", document.molecule_type.value])
     writer.writerow(["Length (nt)", document.length])

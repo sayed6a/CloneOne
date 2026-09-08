@@ -553,101 +553,6 @@
     ]
   },
   {
-    "id": "prokaryotic_rna_analysis",
-    "display_name": "RNA Sequence Analysis",
-    "slug": "prokaryotic-rna-analysis",
-    "handler_id": "prokaryotic_rna_analysis",
-    "kind": "basic",
-    "category": "Prokaryotic RNA analysis",
-    "page_title": "Prokaryotic RNA Sequence Analysis | CloneOne",
-    "meta_description": "Classify bacterial and supported prokaryotic rRNA, tRNA and other ncRNA using annotation-first, conservative RNA-specific evidence.",
-    "summary": "Analyze prokaryotic RNA genes independently from ORF and protein tools, with annotation-first classification, sequence evidence, expression context and optional local RNA structure support.",
-    "input_summary": [
-      "Prokaryotic DNA encoding an RNA gene or RNA sequence",
-      "Optional GenBank/EMBL RNA annotations",
-      "User-selected prokaryotic context"
-    ],
-    "output_summary": [
-      "RNA class and subtype with confidence/evidence",
-      "Sequence properties and recognized RNA annotations",
-      "RNA Expression Cloning hand-off"
-    ],
-    "search_terms": [
-      "prokaryotic RNA analysis",
-      "16S rRNA analysis",
-      "23S rRNA",
-      "bacterial tRNA analysis",
-      "ncRNA analysis"
-    ],
-    "related_tool_ids": [
-      "orf_finder",
-      "dna_translation",
-      "rna_expression_cloning"
-    ],
-    "references": [
-      {
-        "label": "NCBI PGAP non-coding RNA",
-        "url": "https://www.ncbi.nlm.nih.gov/refseq/annotation_prok/process/"
-      },
-      {
-        "label": "tRNAscan-SE 2.0",
-        "url": "https://academic.oup.com/nar/article/49/16/9077/6355886"
-      },
-      {
-        "label": "Rfam",
-        "url": "https://rfam.org/"
-      }
-    ]
-  },
-  {
-    "id": "eukaryotic_rna_analysis",
-    "display_name": "RNA Sequence Analysis",
-    "slug": "eukaryotic-rna-analysis",
-    "handler_id": "eukaryotic_rna_analysis",
-    "kind": "basic",
-    "category": "Eukaryotic RNA analysis",
-    "page_title": "Eukaryotic RNA Sequence Analysis | CloneOne",
-    "meta_description": "Analyze eukaryotic rRNA, tRNA, snRNA, snoRNA and other ncRNA separately from CDS and protein analysis with evidence labels.",
-    "summary": "Analyze eukaryotic RNA independently from CDS/protein tools, with RNA-family/subtype evidence, processing context, optional local structure prediction and RNA-expression routing.",
-    "input_summary": [
-      "Eukaryotic DNA encoding an RNA gene or RNA sequence",
-      "Optional annotated sequence record",
-      "Mammalian, yeast, insect or other eukaryotic context"
-    ],
-    "output_summary": [
-      "RNA class/subtype with evidence and confidence",
-      "Processing/transcription context",
-      "RNA Expression Cloning hand-off"
-    ],
-    "search_terms": [
-      "eukaryotic RNA analysis",
-      "18S rRNA analysis",
-      "28S rRNA",
-      "snRNA analysis",
-      "snoRNA analysis",
-      "tRNA analysis"
-    ],
-    "related_tool_ids": [
-      "eukaryotic_sequence_analysis",
-      "protein_targeting",
-      "rna_expression_cloning"
-    ],
-    "references": [
-      {
-        "label": "Rfam",
-        "url": "https://rfam.org/"
-      },
-      {
-        "label": "tRNAscan-SE 2.0",
-        "url": "https://academic.oup.com/nar/article/49/16/9077/6355886"
-      },
-      {
-        "label": "Molecular Cell 18S rRNA quality-control study",
-        "url": "https://www.cell.com/molecular-cell/fulltext/S1097-2765(25)00047-4"
-      }
-    ]
-  },
-  {
     "id": "rna_expression_cloning",
     "display_name": "RNA Expression Cloning",
     "slug": "rna-expression-cloning",
@@ -677,8 +582,6 @@
       "18S rRNA expression"
     ],
     "related_tool_ids": [
-      "prokaryotic_rna_analysis",
-      "eukaryotic_rna_analysis",
       "plasmid_design"
     ],
     "references": [

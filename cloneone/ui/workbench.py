@@ -11,6 +11,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from cloneone import __version__
+from cloneone.services.analysis_identity import fingerprint, invalidate_changed
+from cloneone.services.construct_validation import finalize_construct
 from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.ai import BIOLOGICAL_MODELS, GENERAL_REVIEWERS, ReviewRequestError, build_review_request
 from cloneone.ai.registry import labels as ai_option_labels
@@ -548,6 +550,12 @@ def _attach_source_metadata_to_construct(cr):
                 f["label"]=goi_name
         updated.append(f)
     cr.features=updated
+    if goi_record:
+        source_sequence=str(goi_record.get('selected_sequence') or goi_record.get('sequence') or '')
+        features=goi_record.get('features',[]) if source_sequence==goi_record.get('sequence') else []
+        if source_sequence:
+            payload=SequenceDocument(goi_name,source_sequence,MoleculeType.DNA,features=features)
+            cr=finalize_construct(cr,payload,circular=bool(st.session_state.get('cloning_circular',True)))
     return cr
 
 
@@ -961,6 +969,13 @@ def _sequence_input_control(label,key_prefix,default="",height=140,feature_selec
 
 active_workflow_tab=_workflow_nav()
 _scroll_to_top_if_requested()
+
+if active_workflow_tab==TAB_INPUTS:
+    cloning_settings={k:st.session_state[k] for k in st.session_state if
+        k in {'vector_sequence_input','insert_sequence_input','vector_name_v293','insert_name_v293','cloning_method_v27','cloning_circular'}
+        or k.startswith(('gg_','gibson_','homology_','restriction_left','restriction_right'))}
+    invalidate_changed(st.session_state,'cds_clone_dependency_signature',fingerprint(cloning_settings),
+        exact=('construct','original_construct','cloning_primer_rows','primers'))
 
 if active_workflow_tab==TAB_RNA_EXPRESSION:
     render_rna_expression_cloning_tool()
@@ -2027,7 +2042,7 @@ elif active_workflow_tab==TAB_INPUTS:
                     st.success(f"Unique {enz} site found; vector will be modeled as opened at cut position {pos+1}.")
             ov=st.slider("Assembly overlap length",15,40,20,key="gibson_overlap_v27")
             if st.button("Create Gibson assembly model",type="primary",disabled=not gibson_ready,key="create_gibson_v27"):
-                new,fp,rp=gibson_design(vector,insert,int(pos),int(ov),vector_features)
+                new,fp,rp=gibson_design(vector,insert,int(pos),int(ov),vector_features,circular=bool(circular))
                 new=_attach_source_metadata_to_construct(new)
                 if new.success:
                     st.session_state["construct"]=new
@@ -2049,12 +2064,9 @@ elif active_workflow_tab==TAB_INPUTS:
             enz=st.selectbox("Type IIS enzyme",list(TYPE_IIS),key="gg_enzyme_v27")
             vector_sites=internal_sites(vector,enz)
             insert_sites=internal_sites(insert,enz)
-            if len(vector_sites)==0:
-                st.error(f"No selected Type IIS restriction site found in the vector for {enz} ({TYPE_IIS[enz]['site']}). Select another destination vector/enzyme or engineer the required recipient-vector architecture.")
-            elif len(vector_sites)<2:
-                st.warning(f"Only one {enz} recognition site was detected in the vector. A standard Golden Gate destination architecture normally uses appropriately oriented Type IIS sites flanking the replaceable region.")
-            else:
-                st.success(f"Detected {len(vector_sites)} {enz} recognition sites in the vector; verify their orientation and destination-vector architecture.")
+            st.caption('This model prepares the vector by inverse PCR with Type IIS adapters. Overhang bases are added at the two payload boundaries.')
+            if vector_sites:
+                st.error(f'The vector has {len(vector_sites)} internal {enz} sites; select another enzyme or explicitly redesign its DNA.')
             if insert_sites:
                 st.error(f"The insert contains {len(insert_sites)} internal {enz} recognition site(s). Current CloneOne Golden Gate design does not automate domestication; choose another enzyme or redesign the insert.")
             pos=st.number_input("Insertion position (1-based)",1,len(vector),min(100,len(vector)),key="ggp_v27")
@@ -2063,19 +2075,22 @@ elif active_workflow_tab==TAB_INPUTS:
             roh=b.text_input("Right 4-nt fusion overhang","GCTT",max_chars=4,key="gg_right_v27")
             gg_warnings=validate_overhangs(loh,roh)
             for w in gg_warnings: st.warning(w)
-            gg_ready=len(vector_sites)>=2 and not insert_sites and not gg_warnings
+            gg_ready=not vector_sites and not insert_sites and not gg_warnings and bool(circular)
             if st.button("Create Golden Gate construct model",type="primary",disabled=not gg_ready,key="create_gg_v27"):
-                new=golden_gate_design(vector,insert,int(pos)-1,loh,roh,vector_features)
+                new=golden_gate_design(vector,insert,int(pos)-1,loh,roh,vector_features,enzyme=enz)
                 new=_attach_source_metadata_to_construct(new)
                 if new.success:
                     st.session_state["construct"]=new
                     st.session_state["original_construct"]=copy.deepcopy(new)
                     st.session_state["history"]=[]
                     st.session_state["primers"]={}
-                    st.session_state["cloning_primer_rows"]=[]
+                    st.session_state["cloning_primer_rows"]=[{'Primer':label+' '+direction,'Sequence 5′→3′':new.metadata[key][direction+'_primer']}
+                        for key,label in [('payload_preparation','Insert'),('vector_preparation','Vector')] for direction in ('forward','reverse')]
                     st.session_state["cloning_primer_design_v26"]={"method":method}
                     st.session_state["cloning_circular"]=bool(circular)
                     st.success(f"Expected Golden Gate construct created: {len(new.sequence):,} bp")
+                    st.dataframe(st.session_state["cloning_primer_rows"],hide_index=True,width="stretch")
+                else: st.error(new.message)
             if st.session_state.get("construct"):
                 st.button("Continue → Final Construct Validation",type="primary",width="stretch",on_click=_send_current_clone_to_final_review,key="gg_to_final_v27")
 
@@ -2566,15 +2581,26 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 role="insert",
                 slot="verification_sanger_uploads_v2140",
                 key="sanger_fasta_uploads_v2140",
-                type=["fasta","fa","fas","fna"],
+                type=["fasta","fa","fas","fna","fastq","fq","ab1","abi"],
+                help="FASTA, FASTQ or AB1; quality values are retained when available.",
                 accept_multiple_files=True
             )
 
             raw_reads=[]
             if files_in:
                 for f in files_in:
-                    parsed=parse_fasta_upload(f)
-                    for record_name,seq_read in parsed:
+                    from Bio import SeqIO
+                    from io import BytesIO, StringIO
+                    suffix=f.name.lower().rsplit('.',1)[-1]
+                    fmt='abi' if suffix in {'ab1','abi'} else 'fastq' if suffix in {'fq','fastq'} else 'fasta'
+                    handle=BytesIO(f.getvalue()) if fmt=='abi' else StringIO(f.getvalue().decode('utf-8'))
+                    try: parsed=list(SeqIO.parse(handle,fmt))
+                    except ValueError as exc:
+                        st.error(f'Cannot parse {f.name}: {exc}');continue
+                    for record in parsed:
+                        record_name,seq_read=record.id,str(record.seq)
+                        qualities=record.letter_annotations.get('phred_quality')
+                        if qualities is not None: qualities=qualities[int(trim_first):len(seq_read)-int(trim_last) if trim_last else None]
                         display_name=f.name if len(parsed)==1 else f"{f.name}:{record_name}"
                         trimmed=trim_sanger_sequence(seq_read,trim_first,trim_last)
                         if trimmed:
@@ -2584,6 +2610,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                                 "Sequence":trimmed,
                                 "Original length":len(seq_read),
                                 "Trimmed length":len(trimmed),
+                                "Qualities":qualities,
                             })
 
                 st.caption(f"Loaded {len(raw_reads)} sequence(s) after trimming.")
@@ -2600,8 +2627,10 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     )
                     clone_override=dict(zip(edited["Read"],edited["Clone"]))
 
+                    invalidate_changed(st.session_state,'sanger_input_signature',fingerprint(expected,raw_reads,clone_override,min_identity,min_support,min_fraction,junction_flank),
+                        exact=('sanger_alignments','sanger_depth','clone_results'))
                     if st.button("Align and verify all Sanger reads",type="primary"):
-                        read_pairs=[(r["Read"],r["Sequence"]) for r in raw_reads]
+                        read_pairs=[(r["Read"],r["Sequence"],r["Qualities"]) for r in raw_reads]
                         with st.spinner("Aligning reads in both orientations..."):
                             alns=align_many(expected,read_pairs)
 

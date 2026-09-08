@@ -1,3 +1,22 @@
+# CloneOne Changelog
+
+## 1.3.0 — scientific and expression revision (2026-09-08; version retained)
+
+- Preserved the latest transcript matching, annotation import, gene-model images, isoform comparison and UCSC additions.
+- Repaired RNA dependency state, feature extraction, evidence classification, compartment planning, construct validation and annotation exports.
+- Added host comparison, visible protein regions, linked CDS screening and explicit protein-region DNA design within Protein Sequence Analysis.
+- Added strict model-evidence imports, native SignalP/InterProScan/Infernal/tRNAscan-SE parsers and bounded optional local RNA folding.
+- Corrected Sanger indel/support handling, CDS qualifiers, reverse Type IIS coordinates, circular overlaps and compound-feature transforms.
+- Added scientific regressions and a separate, pinned NCBI development reference panel. See docs/SCIENTIFIC_EXPRESSION_UPDATE.md.
+
+## 1.3.0 — RNA expression workflow revision
+
+- Removed standalone RNA Sequence Analysis entries from Basic Tools; ORF Finder and Translate retain lightweight RNA-awareness routing.
+- Rebuilt RNA Expression Cloning around RNA/DNA input orientation, RNA-specific cassette preparation and vector-resident expression architecture.
+- Promoter and generic terminator sequences are no longer mandatory cassette inputs when they are already provided by a validated expression vector.
+- Added hidden reuse of CloneOne's existing restriction, Gibson, Golden Gate and homology/recombination cloning engines inside the RNA Expression Cloning window.
+- Added expression-vector input, architecture inspection, cloning strategy, RNA construct validation and final construct export without redirecting users to CDS Expression Cloning.
+
 ## 1.2.0
 
 - Expanded Protein Sequence Analysis into host-aware soluble-expression profiling.

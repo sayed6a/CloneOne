@@ -171,14 +171,16 @@ def _shannon_entropy(sequence: str) -> float:
     )
 
 
-def oligo_metrics(sequence: str, *, partner: str = "") -> dict:
+from cloneone.services.primer_thermodynamics import DEFAULT_CONDITIONS, calculate_tm, full_oligo_structures
+
+
+def oligo_metrics(sequence: str, *, partner: str = "", conditions=DEFAULT_CONDITIONS) -> dict:
     """Calculate Primer3 thermodynamics and transparent sequence heuristics."""
     seq = str(sequence or "").upper()
     if not seq or set(seq) - set("ACGT"):
         raise ValueError("Primer/probe thermodynamics require unambiguous A/C/G/T sequence.")
-    hairpin = _thermo_result(primer3.calc_hairpin(seq))
-    homodimer = _thermo_result(primer3.calc_homodimer(seq))
-    heterodimer = _thermo_result(primer3.calc_heterodimer(seq, partner)) if partner else None
+    structures=full_oligo_structures(seq,partner,conditions)
+    hairpin=structures["hairpin"];homodimer=structures["homodimer"];heterodimer=structures["heterodimer"]
     terminal = seq[-5:]
     terminal_gc = sum(base in "GC" for base in terminal)
     entropy = _shannon_entropy(seq)
@@ -203,7 +205,9 @@ def oligo_metrics(sequence: str, *, partner: str = "") -> dict:
         warnings.append("Primer3 predicts a pair heterodimer with Tm at or above 45 °C.")
     return {
         "length": len(seq),
-        "tm_c": round(float(primer3.calc_tm(seq)), 3),
+        "tm_c": round(calculate_tm(seq,conditions), 3),
+        "thermodynamic_conditions":structures["conditions"],"thermodynamic_method":structures["method"],
+        "thermodynamic_version":structures["version"],"thermodynamic_scope":structures["scope"],
         "gc_percent": round(gc_percent(seq), 3),
         "hairpin": hairpin,
         "homodimer": homodimer,
@@ -228,6 +232,10 @@ def _primer3_design(
     product_min, product_max = _product_range(product_min, product_max, len(template))
     global_args = {
         "PRIMER_TASK": "generic",
+        "PRIMER_SALT_MONOVALENT":DEFAULT_CONDITIONS.monovalent_mm,
+        "PRIMER_SALT_DIVALENT":DEFAULT_CONDITIONS.divalent_mm,
+        "PRIMER_DNTP_CONC":DEFAULT_CONDITIONS.dntp_mm,
+        "PRIMER_DNA_CONC":DEFAULT_CONDITIONS.oligo_nm,
         "PRIMER_PICK_LEFT_PRIMER": 1,
         "PRIMER_PICK_RIGHT_PRIMER": 1,
         "PRIMER_PICK_INTERNAL_OLIGO": 1 if pick_probe else 0,

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import io
+from copy import deepcopy
+from cloneone.services.feature_coordinates import extract_feature, feature_parts, RNA_FEATURE_TYPES
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +20,7 @@ from cloneone.core.contracts import (
     SourceProvenance,
 )
 from cloneone.services.rna_analysis import EUKARYOTIC_DOMAIN, PROKARYOTIC_DOMAIN
+from sequence_utils import reverse_complement
 
 RNA_OBJECTIVES = (
     "Produce RNA transcript",
@@ -36,6 +39,13 @@ RNA_OPTIMIZATION_MODES = (
     "Preserve native RNA sequence (recommended)",
     "Expression-context optimization only",
     "Manual RNA sequence changes (advanced; no automatic mutation)",
+)
+
+RNA_INPUT_ORIENTATIONS = (
+    "Intended RNA transcript / coding strand (5′→3′)",
+    "Genomic/reference + strand; RNA is on + strand",
+    "Genomic/reference + strand; RNA is on − strand",
+    "Determine from imported annotation when possible",
 )
 
 PROKARYOTIC_RNA_HOSTS = {
@@ -83,7 +93,58 @@ class RNAExpressionRequest:
     host: str
     objective: str
     optimization_mode: str = RNA_OPTIMIZATION_MODES[0]
+    source_taxon: str = "Unknown"
+    compartment: str = "Native / unspecified"
 
+
+def resolve_rna_expression_sequence(sequence: str, *, molecule_type: MoleculeType, orientation: str,
+                                    features=None, feature_index=None, selection_mode=None,
+                                    flank_5=0, flank_3=0) -> dict[str, Any]:
+    """Explicit whole-record or selected-feature extraction in biological 5′→3′ order."""
+    normalized=_clean_dna(sequence)
+    if not normalized: raise ValueError('An RNA or DNA sequence is required.')
+    if orientation not in RNA_INPUT_ORIENTATIONS: raise ValueError('Select an RNA orientation.')
+    features=features or []
+    candidates=[i for i,f in enumerate(features) if str(f.get('type','')).casefold() in RNA_FEATURE_TYPES]
+    mode=selection_mode or ('feature' if orientation==RNA_INPUT_ORIENTATIONS[3] else 'whole_record')
+    if mode not in ('feature','whole_record'): raise ValueError('Choose whole_record or feature extraction.')
+    selected=None
+    if mode=='feature':
+        if feature_index is None:
+            if len(candidates)!=1: raise ValueError('Select one RNA annotation; the annotation/strand is unresolved.')
+            feature_index=candidates[0]
+        if feature_index not in candidates: raise ValueError('Select a structured RNA feature annotation.')
+        selected=deepcopy(features[feature_index])
+        if orientation in RNA_INPUT_ORIENTATIONS[1:3]:
+            strand=-1 if orientation==RNA_INPUT_ORIENTATIONS[2] else 1
+            selected['strand']=strand
+            for part in selected.get('parts',[]): part['strand']=strand
+        resolved,source_map=extract_feature(normalized,selected)
+        parts=feature_parts(selected,len(normalized));strand=parts[0]['strand']
+        if flank_5 or flank_3:
+            if len(parts)!=1: raise ValueError('Precursor flanks for compound RNA features require an explicit precursor feature.')
+            if min(flank_5,flank_3)<0: raise ValueError('Flank lengths cannot be negative.')
+            start,end=parts[0]['start'],parts[0]['end']
+            start-=flank_5 if strand==1 else flank_3
+            end+=flank_3 if strand==1 else flank_5
+            if not 0<=start<end<=len(normalized): raise ValueError('Requested precursor flanks exceed the supplied record.')
+            precursor,precursor_map=extract_feature(normalized,{'start':start,'end':end,'strand':strand})
+        else: precursor,precursor_map=resolved,source_map
+        basis='Selected RNA feature extracted in transcript orientation; source coordinates retained.'
+    else:
+        if orientation==RNA_INPUT_ORIENTATIONS[3]:
+            raise ValueError('Whole-record orientation is not resolved by annotation. Specify the intended strand or select an RNA feature.')
+        strand=-1 if orientation==RNA_INPUT_ORIENTATIONS[2] and molecule_type is not MoleculeType.RNA else 1
+        resolved=reverse_complement(normalized) if strand==-1 else normalized
+        source_map=list(range(len(normalized)-1,-1,-1)) if strand==-1 else list(range(len(normalized)))
+        precursor,precursor_map=resolved,source_map
+        basis='The whole record is explicitly selected as the intended transcript/coding strand.'
+    return {'dna_insert':precursor,'rna_transcript':precursor.replace('T','U'),
+            'mature_rna':resolved.replace('T','U'),'source_strand':'−' if strand==-1 else '+',
+            'source_coordinates_0b':precursor_map,'mature_source_coordinates_0b':source_map,
+            'selected_feature':selected,'selection_mode':mode,'precursor_flanks':[flank_5,flank_3],
+            'partial':bool(selected and (selected.get('partial') or any(p.get(k) for p in (selected.get('parts') or [selected]) for k in ('start_fuzzy','end_fuzzy')))),
+            'basis':basis}
 
 def host_options(domain: str) -> tuple[str, ...]:
     if domain == PROKARYOTIC_DOMAIN:
@@ -173,7 +234,12 @@ def _prokaryotic_plan(req: RNAExpressionRequest) -> dict[str, Any]:
 def _eukaryotic_plan(req: RNAExpressionRequest) -> dict[str, Any]:
     subtype = req.subtype.casefold()
     rna_class = req.rna_class.casefold()
-    if any(token in subtype for token in ("18s", "5.8s", "28s")):
+    if "mitochond" in subtype or request_compartment(req)=="mitochondrial":
+        return {"system":"Mitochondrial RNA expression", "polymerase":"Mitochondrial transcription machinery",
+                "compatibility":"UNVERIFIED: organelle delivery, host and processing require specific evidence",
+                "components":[_component("RNA gene","rna_gene",required=True,rationale="Selected mitochondrial RNA")],
+                "warnings":["A nuclear promoter does not establish authentic mitochondrial transcription or RNA import."]}
+    if any(token in subtype for token in ("18s", "5.8s", "25s", "28s")):
         system = "RNA polymerase I / pre-rRNA processing-compatible architecture"
         polymerase = "RNA polymerase I"
         compatibility = "Recommended for native-like cytosolic rRNA biogenesis"
@@ -251,6 +317,10 @@ def _eukaryotic_plan(req: RNAExpressionRequest) -> dict[str, Any]:
     }
 
 
+def request_compartment(request):
+    return "mitochondrial" if "mitochond" in request.compartment.casefold() or "mitochond" in request.subtype.casefold() else request.compartment.casefold()
+
+
 def plan_rna_expression(request: RNAExpressionRequest) -> ResultEnvelope:
     if request.domain not in {PROKARYOTIC_DOMAIN, EUKARYOTIC_DOMAIN}:
         raise ValueError("Select a prokaryotic or eukaryotic RNA expression domain.")
@@ -263,6 +333,38 @@ def plan_rna_expression(request: RNAExpressionRequest) -> ResultEnvelope:
 
     plan = _prokaryotic_plan(request) if request.domain == PROKARYOTIC_DOMAIN else _eukaryotic_plan(request)
     warnings = list(plan.pop("warnings"))
+    if 'Other' in request.host or 'archae' in request.source_taxon.casefold():
+        plan['compatibility']='UNVERIFIED: host-specific transcription/processing evidence required'
+        warnings.append('Bacterial transcription rules do not establish archaeal expression compatibility.')
+    if 'cerevisiae' in request.host and '28s' in request.subtype.casefold():
+        plan['compatibility']='UNVERIFIED: budding yeast has 25S LSU rRNA; resolve heterologous processing/assembly'
+    plan['objective_scope']='Transcript production' if request.objective in {'Produce RNA transcript','Study RNA sequence / structure','Mutational analysis'} else 'Functional RNA: processing, localization and RNP evidence required'
+    if request.objective in {'Stable expression','Transient expression'}:
+        warnings.append('Stable versus transient expression requires vector maintenance/integration evidence; RNA class alone does not establish it.')
+    plan['architecture_status']='UNVERIFIED until vector, boundaries and host scope are checked'
+
+
+    # Promoter and generic transcription-termination elements usually belong to
+    # the selected expression vector, not to the RNA insert itself. Keep these
+    # as vector-architecture requirements while preserving RNA-specific
+    # precursor/processing context as insert components.
+    all_components = list(plan.get("components", []))
+    vector_requirements = []
+    insert_components = []
+    for component in all_components:
+        if component.get("role") in {"promoter", "terminator"}:
+            item = dict(component)
+            item["required_for_expression"] = bool(item["required"])
+            item["must_be_added_to_insert"] = False
+            item["required"] = False
+            item["source_preference"] = "existing expression vector"
+            vector_requirements.append(item)
+        else:
+            component["required_for_expression"] = bool(component["required"])
+            component["must_be_added_to_insert"] = bool(component["required"])
+            insert_components.append(component)
+    plan["components"] = insert_components
+    plan["vector_requirements"] = vector_requirements
     if request.optimization_mode == RNA_OPTIMIZATION_MODES[2]:
         warnings.append("Manual RNA sequence changes are not applied automatically. Review conserved/structural positions before editing.")
     elif request.optimization_mode == RNA_OPTIMIZATION_MODES[1]:
@@ -280,11 +382,13 @@ def plan_rna_expression(request: RNAExpressionRequest) -> ResultEnvelope:
             "host": request.host,
             "objective": request.objective,
             "optimization_mode": request.optimization_mode,
+            "source_taxon":request.source_taxon,"compartment":request_compartment(request),
         },
         results={
             **plan,
             "host_context": host_context,
             "sequence_policy": "Preserve the RNA gene sequence by default; no CDS codon optimization is performed.",
+            "vector_policy": "Use the promoter, MCS/insertion region and termination architecture already present in a validated RNA-expression vector when compatible; add or replace them only when the selected RNA biology requires it.",
         },
         warnings=warnings,
         evidence=[
@@ -386,10 +490,16 @@ def rna_expression_plan_csv(envelope: ResultEnvelope) -> str:
     writer.writerow(["Compatibility", envelope.results.get("compatibility", "")])
     writer.writerow(["Host context", envelope.results.get("host_context", "")])
     writer.writerow(["Sequence policy", envelope.results.get("sequence_policy", "")])
+    writer.writerow(["Vector policy", envelope.results.get("vector_policy", "")])
     writer.writerow([])
-    writer.writerow(["Component", "Role", "Required", "Rationale"])
+    writer.writerow(["RNA insert component", "Role", "Required", "Rationale"])
     for component in envelope.results.get("components", []):
         writer.writerow([component.get("name", ""), component.get("role", ""), component.get("required", False), component.get("rationale", "")])
+    if envelope.results.get("vector_requirements"):
+        writer.writerow([])
+        writer.writerow(["Vector architecture", "Role", "Required in insert", "Rationale"])
+        for component in envelope.results.get("vector_requirements", []):
+            writer.writerow([component.get("name", ""), component.get("role", ""), False, component.get("rationale", "")])
     for warning in envelope.warnings:
         writer.writerow(["Warning", warning])
     return output.getvalue()
