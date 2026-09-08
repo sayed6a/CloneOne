@@ -12,29 +12,38 @@ from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
 from cloneone.services.eukaryotic_analysis import (
     ANNOTATED_PROTEIN_INPUT_TYPE,
+    ANNOTATION_UPLOAD_EXTENSIONS,
     EUKARYOTIC_EXPRESSION_MODES,
     EUKARYOTIC_HOST_PROFILES,
     EUKARYOTIC_INPUT_TYPES,
+    TRANSCRIPT_ALIGNMENT_INPUT_TYPE,
     analyze_protein_targeting,
     candidate_by_id,
+    document_with_annotation_text,
     eukaryotic_cassette_csv,
     eukaryotic_sequence_csv,
     final_peptide_products,
+    gene_model_png,
     inspect_eukaryotic_sequence,
     joined_exon_fasta,
     peptide_products_fasta,
     protein_fasta,
     protein_targeting_csv,
     translate_eukaryotic_candidate,
+    ucsc_browser_url,
     validate_eukaryotic_cassette,
 )
 from cloneone.services.export_branding import branded_download_button, safe_export_stem
+from cloneone.services.sequence_io import parse_uploaded_sequences
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
     set_shared_input,
 )
+from cloneone.ui.upload_controls import limited_file_uploader
+
+from cloneone.services.analysis_identity import fingerprint, invalidate_changed
 
 GENETIC_CODE_OPTIONS = {
     "Standard nuclear code (NCBI table 1)": 1,
@@ -155,6 +164,8 @@ def _architecture_table(models: list[dict[str, Any]]) -> pd.DataFrame:
                     "Coordinates (1-based)": f"{exon.get('ui_start')}–{exon.get('ui_end')}",
                     "Strand": "+" if exon.get("strand") == 1 else "−",
                     "Length (nt)": exon.get("length_nt"),
+                    "Region": exon.get("region_class"),
+                    "Phase": exon.get("phase"),
                     "Junction": "",
                     "Evidence": exon.get("evidence"),
                 }
@@ -169,6 +180,8 @@ def _architecture_table(models: list[dict[str, Any]]) -> pd.DataFrame:
                     "Coordinates (1-based)": (f"{intron.get('ui_start')}–{intron.get('ui_end')}"),
                     "Strand": "+" if intron.get("strand") == 1 else "−",
                     "Length (nt)": intron.get("length_nt"),
+                    "Region": "Intron",
+                    "Phase": intron.get("phase"),
                     "Junction": (
                         f"{intron.get('donor', '')}-{intron.get('acceptor', '')} · "
                         f"{intron.get('splice_class', '')}"
@@ -261,11 +274,62 @@ def render_eukaryotic_sequence_tool() -> None:
         default_category="insert",
         section_title="2. Sequence input",
     )
+    transcript_document: SequenceDocument | None = None
+    annotation_upload = None
+    if input_type == TRANSCRIPT_ALIGNMENT_INPUT_TYPE:
+        with st.container(border=True):
+            st.markdown("### 2a. Transcript/cDNA evidence")
+            transcript_upload = limited_file_uploader(
+                "Upload transcript or cDNA",
+                role="insert",
+                slot="eukaryotic_transcript_upload_v2192",
+                key="eukaryotic_transcript_upload_v2192",
+                type=["fasta", "fa", "fna", "ffn", "gb", "gbk", "txt", "seq"],
+                help="Processed in memory and never sent to UCSC.",
+            )
+            if transcript_upload is not None:
+                try:
+                    loaded = parse_uploaded_sequences(
+                        transcript_upload, source_method="transcript evidence upload"
+                    )
+                    if loaded:
+                        selected_transcript=st.selectbox("Transcript record",range(len(loaded)),format_func=lambda i:loaded[i].name,key="euk_transcript_record")
+                        transcript_document=loaded[selected_transcript]
+                        transcript_document.record_id="transcript:"+fingerprint(transcript_document.sequence,transcript_document.features)[:16]
+                    else: transcript_document=None
+                    if transcript_document:
+                        st.caption(
+                            f"Loaded {transcript_document.name} · {transcript_document.length:,} nt"
+                        )
+                except Exception as exc:  # noqa: BLE001
+                    st.error(str(exc))
+    elif input_type == "Annotated genomic DNA":
+        with st.container(border=True):
+            st.markdown("### 2a. Optional exon/transcript annotation")
+            annotation_seqid=st.text_input("Annotation contig identifier (required for multiple contigs / genePred)",key="euk_annotation_seqid")
+            annotation_upload = limited_file_uploader(
+                "Upload GFF3, GTF or BED12 annotation",
+                role="insert",
+                slot="eukaryotic_annotation_upload_v2192",
+                key="eukaryotic_annotation_upload_v2192",
+                type=list(ANNOTATION_UPLOAD_EXTENSIONS),
+            )
+            if annotation_upload is not None and isinstance(document, SequenceDocument):
+                try:
+                    document = document_with_annotation_text(
+                        document,
+                        annotation_upload.getvalue().decode("utf-8", errors="replace"),
+                        filename=str(annotation_upload.name),seqid=annotation_seqid,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    st.error(str(exc))
     valid_input = (
         isinstance(document, SequenceDocument)
         and document.is_valid
         and document.molecule_type in {MoleculeType.DNA, MoleculeType.RNA, MoleculeType.PROTEIN}
     )
+    if input_type == TRANSCRIPT_ALIGNMENT_INPUT_TYPE:
+        valid_input = valid_input and transcript_document is not None
     effective_input_type = (
         ANNOTATED_PROTEIN_INPUT_TYPE
         if isinstance(document, SequenceDocument) and document.molecule_type is MoleculeType.PROTEIN
@@ -281,11 +345,15 @@ def render_eukaryotic_sequence_tool() -> None:
             "interpretation for this run."
         )
     context = (
-        document.record_id if isinstance(document, SequenceDocument) else "",
+        fingerprint(document) if isinstance(document, SequenceDocument) else "",
         effective_input_type,
         host_profile,
         genetic_code,
+        transcript_document.record_id if transcript_document else "",
+        str(getattr(annotation_upload, "name", "")),
     )
+    invalidate_changed(st.session_state,'euk_analysis_signature',fingerprint(context),
+        exact=(SEQUENCE_RESULT_KEY,SEQUENCE_RESULT_CONTEXT_KEY,TRANSLATED_PROTEIN_KEY,TRANSLATED_CANDIDATE_KEY))
     if st.button(
         "Analyze eukaryotic sequence",
         type="primary",
@@ -301,6 +369,7 @@ def render_eukaryotic_sequence_tool() -> None:
                     input_type=effective_input_type,
                     host_profile=host_profile,
                     genetic_code=genetic_code,
+                    transcript_document=transcript_document,
                 )
             st.session_state[SEQUENCE_RESULT_KEY] = envelope
             st.session_state[SEQUENCE_RESULT_CONTEXT_KEY] = context
@@ -385,6 +454,15 @@ def render_eukaryotic_sequence_tool() -> None:
                 width="stretch",
                 hide_index=True,
             )
+        st.markdown("#### Whole-locus gene model")
+        model_png = gene_model_png(
+            splice_models, sequence_length=document.length, title=f"{document.name} gene models"
+        )
+        st.image(model_png, width="stretch")
+        isoforms = envelope.results.get("isoform_comparison", [])
+        if isoforms:
+            st.markdown("#### Isoform comparison")
+            st.dataframe(pd.DataFrame(isoforms), width="stretch", hide_index=True)
     candidates = envelope.results.get("cds_candidates", [])
     if candidates:
         st.markdown("#### Joined CDS/ORF candidates")
@@ -510,7 +588,7 @@ def render_eukaryotic_sequence_tool() -> None:
                 protein = translate_eukaryotic_candidate(
                     document,
                     selected,
-                    genetic_code=genetic_code,
+                    genetic_code=None if selected.get("translation_table") else genetic_code,
                 )
                 st.session_state[TRANSLATED_PROTEIN_KEY] = protein
                 st.session_state[TRANSLATED_CANDIDATE_KEY] = selected_id
@@ -582,7 +660,7 @@ def render_eukaryotic_sequence_tool() -> None:
     output_stem = safe_export_stem(summary["sequence_name"], fallback="eukaryotic_sequence")
     translated = st.session_state.get(TRANSLATED_PROTEIN_KEY)
     translated_id = st.session_state.get(TRANSLATED_CANDIDATE_KEY)
-    export_columns = st.columns(3)
+    export_columns = st.columns(4)
     branded_download_button(
         export_columns[0],
         "Download sequence analysis as CSV",
@@ -640,6 +718,50 @@ def render_eukaryotic_sequence_tool() -> None:
                 "Protein FASTA appears only after manual translation or extraction of an "
                 "annotated mature peptide product."
             )
+    if splice_models:
+        branded_download_button(
+            export_columns[3],
+            "Download gene model as PNG",
+            gene_model_png(
+                splice_models, sequence_length=document.length, title=f"{document.name} gene models"
+            ),
+            file_name=f"{output_stem}_gene_models.png",
+            mime="image/png",
+            tool="Eukaryotic CDS & Transcript Analysis",
+            width="stretch",
+            key="eukaryotic_sequence_model_png_v2192",
+        )
+    else:
+        export_columns[3].caption("Gene-model PNG appears only when exon models are available.")
+
+    with st.expander("Optional UCSC Genome Browser context", expanded=False):
+        st.caption(
+            "This creates a coordinate-only link; no sequence or annotation is uploaded to UCSC."
+        )
+        ucsc_columns = st.columns(4)
+        assembly = ucsc_columns[0].text_input("Assembly", value="hg38", key="euk_ucsc_db_v2192")
+        chromosome = ucsc_columns[1].text_input(
+            "Chromosome/accession", value="chr1", key="euk_ucsc_chrom_v2192"
+        )
+        locus_start = ucsc_columns[2].number_input(
+            "Start (1-based)", min_value=1, value=1, key="euk_ucsc_start_v2192"
+        )
+        locus_end = ucsc_columns[3].number_input(
+            "End (1-based)", min_value=1, value=max(1, document.length), key="euk_ucsc_end_v2192"
+        )
+        try:
+            st.link_button(
+                "Open coordinates in UCSC Genome Browser",
+                ucsc_browser_url(
+                    assembly=assembly,
+                    chromosome=chromosome,
+                    start=int(locus_start),
+                    end=int(locus_end),
+                ),
+                width="stretch",
+            )
+        except ValueError as exc:
+            st.warning(str(exc))
 
     if len(generated_products) > 1:
         branded_download_button(

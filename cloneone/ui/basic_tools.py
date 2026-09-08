@@ -91,7 +91,7 @@ TOOL_DESCRIPTIONS = {
     "ORF Finder": "Six-frame open-reading-frame discovery and evidence-based candidate ranking.",
     "Translate": "Complete six-frame DNA translation with selected-frame hand-off.",
     "Protein Sequence Analysis": (
-        "Standalone pI, molecular-weight and physicochemical protein analysis."
+        "Host-aware protein identity, motif, domain-evidence and soluble-expression profiling."
     ),
     "Complement and Reverse": "Complement, reverse and reverse-complement sequence operations.",
     "Design Primers": "Detection, cloning, qPCR, TaqMan and sequencing primer workflows.",
@@ -237,7 +237,10 @@ def render_basic_tools_workspace() -> None:
         render_translate_tool()
         return
     if active == "Protein Sequence Analysis":
-        render_protein_analysis_tool()
+        domain = st.session_state.get("basic_tools_domain_v2190", BASIC_TOOL_DOMAINS[0])
+        render_protein_analysis_tool(
+            biological_domain="eukaryotic" if domain == "Eukaryotic Analysis" else "prokaryotic"
+        )
         return
     if active == "Design Primers":
         render_design_primers_tool()

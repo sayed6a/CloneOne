@@ -100,16 +100,25 @@ def six_frame_translation_result(
     This result intentionally contains no ORF candidates, ranking, suggested
     coding regions, or protein-analysis payload. Those are separate tools.
     """
-    if not isinstance(document, SequenceDocument) or document.molecule_type is not MoleculeType.DNA:
-        raise ValueError("Translate accepts DNA input only.")
+    if (
+        not isinstance(document, SequenceDocument)
+        or document.molecule_type not in {MoleculeType.DNA, MoleculeType.RNA}
+    ):
+        raise ValueError("Translate accepts DNA or RNA input.")
+
     if not document.is_valid or not document.sequence:
-        raise ValueError("Resolve the DNA input validation errors before translation.")
+        raise ValueError(
+            "Resolve the DNA or RNA input validation errors before translation."
+        )
+
     try:
         table = CodonTable.unambiguous_dna_by_id[int(genetic_code)]
     except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(f"Unknown NCBI genetic code table: {genetic_code}") from exc
+        raise ValueError(
+            f"Unknown NCBI genetic code table: {genetic_code}"
+        ) from exc
 
-    sequence = document.sequence.upper()
+    sequence = document.sequence.upper().replace("U", "T")
     reverse = str(Seq(sequence).reverse_complement())
     six_frames: list[dict[str, object]] = []
     for strand, oriented in ((1, sequence), (-1, reverse)):
@@ -124,6 +133,11 @@ def six_frame_translation_result(
                     "frame": frame,
                     "strand": strand,
                     "frame_offset": frame_offset,
+                    "coding_dna": oriented[
+                        frame_offset:frame_offset + len(codons) * 3
+                    ],
+                    "genetic_code": int(genetic_code),
+
                     "codon_count": len(codons),
                     "protein_sequence": _translate_frame_codons(codons, int(genetic_code)),
                     "translation_label": (

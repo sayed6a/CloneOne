@@ -27,7 +27,7 @@ from cloneone.core.contracts import (
     SequenceDocument,
 )
 from enzyme_data import ENZYMES
-from restriction_tools import cut_positions, restriction_sites
+from restriction_tools import cut_positions, restriction_sites, recognition_hits
 
 POPULAR_ENZYMES = tuple(
     name
@@ -172,24 +172,21 @@ def scan_restriction_sites(
             "cut_boundary_labels": [f"after base {position}" for position in cuts],
         }
         enzyme_rows.append(row)
-        for occurrence, (start, cut) in enumerate(zip(starts, cuts), start=1):
-            site_rows.append(
-                {
-                    "enzyme": name,
-                    "occurrence": occurrence,
-                    "recognition_start_0b": start,
-                    "recognition_start_1b": start + 1,
-                    "cut_boundary_0b": cut,
-                    "cut_boundary": f"after base {cut}",
-                    "recognition_site": catalog["recognition_site"],
-                    "cut_pattern": catalog["cut_pattern"],
-                    "end_type": catalog["end_type"],
-                    "overhang": catalog["overhang"],
-                    "reference_url": catalog["reference_url"],
-                }
-            )
+        for occurrence, hit in enumerate(recognition_hits(document.sequence,name,circular),start=1):
+            for cut_pair in hit['cuts'] or [{'top':None,'bottom':None,'supported':False}]:
+                start,cut=hit['start'],cut_pair['top']
+                site_rows.append({
+                    "enzyme":name,"occurrence":occurrence,"recognition_start_0b":start,
+                    "recognition_start_1b":start+1,"recognition_end_0b":hit['end'],"strand":hit['strand'],
+                    "cut_boundary_0b":cut,"cut_bottom_0b":cut_pair['bottom'],
+                    "cleavage_status":"supported geometry" if cut_pair['supported'] else "insufficient flanks / unsupported",
+                    "cut_boundary":f"after base {cut}" if cut_pair['supported'] else "not supported by flanks",
+                    "recognition_site":catalog['recognition_site'],"cut_pattern":catalog['cut_pattern'],
+                    "end_type":catalog['end_type'],"overhang":cut_pair.get('overhang_top_sequence') or catalog['overhang'],
+                    "reference_url":catalog['reference_url'],"wraps_origin":hit['wraps_origin'],
+                })
 
-    site_rows.sort(key=lambda row: (row["cut_boundary_0b"], row["enzyme"]))
+    site_rows.sort(key=lambda row: (row["recognition_start_0b"], row["enzyme"]))
     counts = {
         "all": len(enzyme_rows),
         "unique": sum(row["count"] == 1 for row in enzyme_rows),

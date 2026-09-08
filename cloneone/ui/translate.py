@@ -12,6 +12,7 @@ from cloneone.security import guarded_operation
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.orf_analysis import OrfSelectionHandoff, genetic_code_choices
 from cloneone.services.project_results import fasta_record_text
+from cloneone.services.rna_analysis import lightweight_rna_detection
 from cloneone.services.sequence_io import document_from_sequence
 from cloneone.services.sequence_operations import reverse_complement_iupac
 from cloneone.services.translation import (
@@ -35,6 +36,39 @@ INPUT_KEY = "translate_input_v2139"
 NOTICE_KEY = "translate_notice_v2139"
 FRAME_KEY = "translate_selected_frame_v2183"
 HANDOFF_CONTEXT_KEY = "translate_handoff_context_v2183"
+
+
+def _open_rna_expression(domain: str) -> None:
+    st.session_state["cloneone_surface_v2137"] = "tools"
+    st.session_state["cloneone_tools_workspace_v2150"] = "cloning"
+    st.session_state["workflow_tabs"] = "RNA Expression Cloning"
+    st.session_state["rna_expression_domain_v130"] = domain
+
+
+def _render_rna_guardrail(document: SequenceDocument | None) -> dict | None:
+    if not isinstance(document, SequenceDocument) or not document.sequence:
+        return None
+    detection = lightweight_rna_detection(document)
+    if not detection.get("is_rna_like"):
+        return detection
+    st.warning(
+        "Functional RNA sequence or RNA-gene evidence was detected. Six-frame translation may be inspected manually, "
+        "but it does not describe the biological function of rRNA, tRNA or other non-protein-coding RNA."
+    )
+    st.caption(
+        f"RNA evidence: {detection.get('rna_class') or 'RNA'} — {detection.get('subtype') or 'unresolved'} · "
+        f"{detection.get('confidence')}"
+    )
+    st.button(
+        "Open RNA Expression Cloning",
+        width="stretch",
+        key="translate_open_rna_expression_v130",
+        on_click=_open_rna_expression,
+        args=(str(detection.get("suggested_domain") or "Prokaryotic Analysis"),),
+    )
+    if document.molecule_type is MoleculeType.RNA:
+        st.info("RNA alphabet is converted U→T only for codon lookup; noncoding-RNA motifs do not establish a translated ORF.")
+    return detection
 
 
 def _reset_tool() -> None:
@@ -156,6 +190,7 @@ def _send_to_protein_analysis(document: SequenceDocument, frame: dict) -> None:
     protein_document.annotations.update(
         {
             "source_frame": str(frame["frame"]),
+            "coding_dna":frame.get("coding_dna",""),"genetic_code":frame.get("genetic_code",11),
             "translated_symbol_count": len(protein),
             "stop_symbol_count": protein.count("*"),
         }
@@ -263,9 +298,10 @@ def render_translate_tool() -> None:
 
     document = render_shared_sequence_input(
         key_prefix="translate_v2139",
-        accepted_molecule="DNA",
+        accepted_molecule=("DNA", "RNA"),
     )
     _render_handoff_context(document)
+    _render_rna_guardrail(document)
     with st.container(border=True):
         st.markdown("### 2. Translation settings")
         choices = genetic_code_choices()
@@ -282,7 +318,7 @@ def render_translate_tool() -> None:
         )
 
     valid_input = bool(
-        document and document.is_valid and document.molecule_type is MoleculeType.DNA
+        document and document.is_valid and document.molecule_type in {MoleculeType.DNA,MoleculeType.RNA}
     )
     if st.button(
         "Translate six reading frames",

@@ -8,6 +8,7 @@ from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocume
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
 from cloneone.services.export_branding import branded_download_button
+from cloneone.services.rna_analysis import lightweight_rna_detection
 from cloneone.services.orf_analysis import (
     OrfSettings,
     analyze_orfs,
@@ -33,6 +34,39 @@ INPUT_KEY = "orf_finder_input_v2139"
 SETTINGS_KEY = "orf_finder_settings_v2139"
 NOTICE_KEY = "orf_finder_notice_v2139"
 ORF_HANDOFF_KEY = "orf_selection_handoff_v2139"
+
+
+def _open_rna_expression(domain: str) -> None:
+    st.session_state["cloneone_surface_v2137"] = "tools"
+    st.session_state["cloneone_tools_workspace_v2150"] = "cloning"
+    st.session_state["workflow_tabs"] = "RNA Expression Cloning"
+    st.session_state["rna_expression_domain_v130"] = domain
+
+
+def _render_rna_guardrail(document: SequenceDocument | None) -> dict | None:
+    if not isinstance(document, SequenceDocument) or not document.sequence:
+        return None
+    detection = lightweight_rna_detection(document)
+    if not detection.get("is_rna_like"):
+        return detection
+    st.warning(
+        "RNA sequence or RNA-gene evidence was detected. ORF Finder is designed primarily for protein-coding DNA; "
+        "ORF-like stretches can occur inside functional RNA genes and should not automatically be interpreted as CDSs."
+    )
+    st.caption(
+        f"RNA evidence: {detection.get('rna_class') or 'RNA'} — {detection.get('subtype') or 'unresolved'} · "
+        f"{detection.get('confidence')} · {detection.get('reason')}"
+    )
+    st.button(
+        "Open RNA Expression Cloning",
+        width="stretch",
+        key="orf_open_rna_expression_v130",
+        on_click=_open_rna_expression,
+        args=(str(detection.get("suggested_domain") or "Prokaryotic Analysis"),),
+    )
+    if document.molecule_type is MoleculeType.RNA:
+        st.info("RNA-alphabet input is not run through the DNA ORF engine. Use RNA Expression Cloning for RNA-specific expression design instead.")
+    return detection
 
 
 def _reset_tool() -> None:
@@ -92,8 +126,9 @@ def render_orf_finder_tool() -> None:
 
     document = render_shared_sequence_input(
         key_prefix="orf_finder_v2139",
-        accepted_molecule="DNA",
+        accepted_molecule=("DNA", "RNA"),
     )
+    _render_rna_guardrail(document)
     settings = render_orf_settings(key_prefix="orf_finder")
     valid_input = bool(
         document and document.is_valid and document.molecule_type is MoleculeType.DNA

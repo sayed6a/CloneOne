@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import pandas as pd
+from cloneone.services.analysis_identity import fingerprint, invalidate_changed
+from cloneone.services.expression_host_analysis import analyze_expression_hosts
+from cloneone.services.protein_dna_design import analyze_coding_dna
+from cloneone.ui.protein_expression_panels import resolve_protein_input, expression_settings, render_expression_results
 import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
@@ -15,6 +20,12 @@ from cloneone.services.protein_analysis import (
     protein_analysis_pdf,
     protein_property_references,
 )
+from cloneone.services.protein_profiling import (
+    HOSTS,
+    ORIGINS,
+    profile_protein_expression,
+    protein_profiling_references,
+)
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
@@ -22,14 +33,16 @@ from cloneone.ui.sequence_input import (
 )
 
 RESULT_KEY = "protein_analysis_result_v2180"
+PROFILE_KEY = "protein_expression_profile_v1200"
 INPUT_ID_KEY = "protein_analysis_input_id_v2180"
+PROFILE_INPUT_ID_KEY = "protein_expression_profile_input_id_v1200"
 
 
 def _reset_tool() -> None:
     clear_keys(
         st.session_state,
-        prefixes=("protein_analysis_",),
-        exact=(INPUT_DOCS_KEY, INPUT_SOURCE_KEY, RESULT_KEY, INPUT_ID_KEY),
+        prefixes=("protein_analysis_", "protein_design_", "protein_dna_fold_"),
+        exact=(INPUT_DOCS_KEY, INPUT_SOURCE_KEY, RESULT_KEY, PROFILE_KEY, INPUT_ID_KEY, PROFILE_INPUT_ID_KEY),
     )
 
 
@@ -63,7 +76,7 @@ def _atomic_rows(properties: dict) -> list[dict]:
     ]
 
 
-def render_protein_analysis_tool() -> None:
+def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
     title.subheader("Protein Sequence Analysis")
     reset.button(
@@ -72,16 +85,19 @@ def render_protein_analysis_tool() -> None:
         key="reset_protein_analysis_v2180",
         on_click=_reset_tool,
     )
+    domain_label = "Prokaryotic" if biological_domain == "prokaryotic" else "Eukaryotic"
+    st.caption(f"{domain_label} protein profiling")
     st.write(
-        "Calculate the same method-labelled protein properties used by CloneOne Translate. "
-        "This standalone view accepts a protein sequence directly and does not infer an ORF."
+        "Analyze physicochemical properties and build a conservative, host-aware protein-expression profile. "
+        "Sequence-derived flags are kept separate from database-backed domain/function evidence."
     )
 
     document = render_shared_sequence_input(
         key_prefix="protein_analysis_v2180",
-        accepted_molecule="PROTEIN",
+        accepted_molecule=("PROTEIN", "DNA", "RNA"),
         default_category="insert",
     )
+    document=resolve_protein_input(document)
     if isinstance(document, SequenceDocument):
         with st.container(border=True):
             st.markdown("### 2. Protein sequence")
@@ -105,8 +121,21 @@ def render_protein_analysis_tool() -> None:
             if "*" in document.sequence:
                 st.caption(
                     "The full translated sequence is shown above. Stop symbols (*) are retained "
-                    "for review and excluded when physicochemical properties are calculated."
+                    "for review. Only one terminal stop can be excluded; internal stops require selection of an uninterrupted protein product."
                 )
+    if document is not None and '*' in document.sequence.removesuffix('*'):
+        import re
+        segments=[(m.start(),m.end()) for m in re.finditer(r'[^*]+',document.sequence)]
+        selected=st.selectbox('Select an uninterrupted protein product',[-1]+list(range(len(segments))),
+            format_func=lambda i:'Select a product before analysis' if i==-1 else f"Residues {segments[i][0]+1}–{segments[i][1]}",key='protein_analysis_product')
+        if selected>=0:
+            a,b=segments[selected];document=deepcopy(document)
+            document.sequence=document.sequence[a:b]
+            document.record_id+=':'+str(a)+':'+str(b)
+            cds=document.annotations.get('coding_dna','')
+            if cds: document.annotations['coding_dna']=cds[a*3:b*3]
+            document.annotations['source_protein_interval_0b']=[a,b]
+            st.caption(f'Explicit product selection: original residues {a+1}–{b}. Analysis coordinates restart at 1 for this selected product.')
     with st.container(border=True):
         st.markdown("### 3. Calculation context")
         half_life_context = st.selectbox(
@@ -116,27 +145,55 @@ def render_protein_analysis_tool() -> None:
             key="protein_analysis_half_life_context_v2180",
             help="The N-end-rule estimate differs among experimental model contexts.",
         )
+        origin = st.selectbox(
+            "Protein origin/context",
+            ORIGINS[biological_domain],
+            key=f"protein_profile_origin_{biological_domain}_v1200",
+        )
+        host = st.selectbox(
+            "Expression host to assess",
+            HOSTS[biological_domain],
+            key=f"protein_profile_host_{biological_domain}_v1200",
+        )
+        st.caption(
+            "Host compatibility is a transparent rule-based interpretation of detected sequence features, not a probability of soluble expression."
+        )
 
+    context=expression_settings(document,biological_domain)
+    analysis_identity=fingerprint(document,biological_domain,half_life_context,origin,host,context)
+    invalidate_changed(st.session_state,'protein_analysis_dependency_signature',analysis_identity,
+        exact=(RESULT_KEY,PROFILE_KEY,INPUT_ID_KEY,PROFILE_INPUT_ID_KEY,'protein_design_result'))
     valid_input = bool(
         isinstance(document, SequenceDocument)
         and document.is_valid
         and document.molecule_type is MoleculeType.PROTEIN
     )
     if st.button(
-        "Calculate protein properties",
+        "Analyze protein and expression profile",
         type="primary",
         width="stretch",
         disabled=not valid_input,
         key="run_protein_analysis_v2180",
     ):
         try:
-            with guarded_operation("protein_analysis", document.length):
+            with guarded_operation("protein_expression", document.length):
                 result = calculate_protein_properties(
                     document.sequence,
                     half_life_context=half_life_context,
                 )
+                profile = analyze_expression_hosts(
+                    document.sequence,
+                    domain=biological_domain,
+                    origin=origin,
+                    host=host,goal=context["goal"],require_native_glycosylation=context["require_native_glycosylation"],evidence=context["evidence"],
+                )
+                if context["coding_dna"].strip():
+                    profile["dna_analysis"]=analyze_coding_dna(profile["sequence"],context["coding_dna"],genetic_code=context["genetic_code"],domain=biological_domain,upstream_5=context["upstream_5"],regions=profile["regions"])
+                profile["input_fingerprint"]=analysis_identity
             st.session_state[RESULT_KEY] = result
+            st.session_state[PROFILE_KEY] = profile
             st.session_state[INPUT_ID_KEY] = document.record_id
+            st.session_state[PROFILE_INPUT_ID_KEY] = document.record_id
         except Exception as exc:  # noqa: BLE001 - scientific validation is user-facing.
             st.error(str(exc))
 
@@ -173,7 +230,16 @@ def render_protein_analysis_tool() -> None:
         for limitation in result.get("limitations", []):
             st.markdown(f"- {limitation}")
 
-    st.markdown("### 5. Export Output")
+    profile = st.session_state.get(PROFILE_KEY)
+    if isinstance(profile, dict) and st.session_state.get(PROFILE_INPUT_ID_KEY) == document.record_id:
+        st.markdown("### 5. Protein identity, motifs and expression liabilities")
+        st.caption(profile.get('interpretation',''))
+        render_expression_results(profile,document)
+        with st.expander('Additional model / database validation options',expanded=False):
+            st.caption('Only imported results shown above supplied evidence. Listed tools have not been run by CloneOne.')
+            st.dataframe(pd.DataFrame(profile.get('external_validation',[])),width='stretch',hide_index=True)
+
+    st.markdown("### 7. Export Output")
     report = protein_analysis_pdf(document.name, document.sequence, result)
     branded_download_button(
         st,
@@ -190,7 +256,7 @@ def render_protein_analysis_tool() -> None:
         "oligomerization and experimental buffer conditions are not modelled."
     )
 
-    st.markdown("### 6. Method and References")
+    st.markdown("### 8. Method and References")
     with st.expander("Evidence and calculation notes", expanded=False):
         st.markdown(
             "The report is calculated from the supplied protein sequence only. It does not infer "
@@ -198,3 +264,5 @@ def render_protein_analysis_tool() -> None:
         )
         for reference in protein_property_references():
             st.markdown(f"- [{reference.citation}]({reference.url})")
+        for reference in protein_profiling_references():
+            st.markdown(f"- [{reference['label']}]({reference['url']})")

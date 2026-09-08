@@ -1,0 +1,131 @@
+"""Run offline against accession- and byte-pinned GenBank records.
+
+Reference files are development data, shipped separately from the application.
+No external program, database download or network request occurs in this runner.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from copy import deepcopy
+from datetime import datetime, timezone
+import hashlib
+import io
+import json
+from pathlib import Path
+import random
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from Bio import SeqIO
+from Bio.Seq import Seq
+import Bio
+from cloneone import __version__
+from cloneone.core.contracts import SequenceDocument, MoleculeType
+from cloneone.services.cds_annotations import annotated_cds, translate_annotated_cds
+from cloneone.services.feature_coordinates import extract_feature, map_insert_features
+from cloneone.services.rna_analysis import classify_rna_sequence, PROKARYOTIC_DOMAIN, EUKARYOTIC_DOMAIN
+from cloneone.services.sequence_io import document_from_legacy_record
+from sequence_utils import _record_features
+
+
+RNA_TYPES={'rRNA','tRNA','ncRNA','tmRNA'}
+
+
+def evaluate_record(spec, root):
+    path=Path(root)/spec['filename']
+    result={'accession':spec['accession'],'filename':spec['filename'],'status':'NOT_RUN',
+            'source_url':spec['source_url'],'checks':[],'rna_cases':[]}
+    if not path.is_file():
+        result['reason']='Pinned reference file unavailable'
+        return result
+    raw=path.read_bytes()
+    if hashlib.sha256(raw).hexdigest()!=spec['file_sha256']:
+        result.update(status='FAIL',reason='Reference bytes differ from the pinned snapshot')
+        return result
+    record=SeqIO.read(io.StringIO(raw.decode('utf-8')),'genbank')
+    if record.id!=spec['accession']:
+        result.update(status='FAIL',reason='Accession/version differs from manifest')
+        return result
+    sequence=str(record.seq).upper()
+    features=_record_features(record)
+    def check(name,ok,details=''):
+        result['checks'].append({'check':name,'status':'PASS' if ok else 'FAIL','details':details})
+    domain=EUKARYOTIC_DOMAIN if 'Eukaryota' in record.annotations.get('taxonomy',[]) else PROKARYOTIC_DOMAIN
+    if spec['scope']=='cds':
+        document=document_from_legacy_record({'name':record.id,'sequence':sequence,
+            'annotations':record.annotations,'features':features},original_content=raw)
+        check('Imported molecule/alphabet usable',document.is_valid)
+        cds=[f for f in features if f['type']=='CDS']
+        check('Annotated CDS available',bool(cds))
+        for feature in cds:
+            try:
+                candidate=annotated_cds(sequence,feature)
+                protein,validation=translate_annotated_cds(candidate)
+                expected=''.join((feature.get('qualifiers',{}).get('translation') or []))
+                check('CDS equals imported reference translation',bool(expected) and protein.removesuffix('*')==expected,
+                      f'{feature.get("label", "CDS")}; {len(protein.removesuffix("*"))} aa; code {validation["genetic_code"]}')
+            except ValueError as exc: check('Annotated CDS translation',False,str(exc))
+        # Coding mRNA is a negative control for structural-RNA overclassification.
+        raw_call=classify_rna_sequence(SequenceDocument('blind',sequence,MoleculeType.DNA),domain=domain).results['classification']
+        check('Coding mRNA not assigned a structural RNA',not raw_call['structural_rna_likely'])
+    else:
+        original=[f for f in record.features if f.type in RNA_TYPES and f.location is not None]
+        parsed=[f for f in features if f['type'] in RNA_TYPES]
+        check('RNA feature inventory retained',len(original)==len(parsed) and bool(parsed))
+        for index,(source,feature) in enumerate(zip(original,parsed)):
+            label=feature.get('label') or f'RNA_{index+1}'
+            extracted,_=extract_feature(sequence,feature)
+            check('Feature equals INSDC extraction',extracted==str(source.extract(record.seq)),label)
+            mirror=map_insert_features([feature],0,len(sequence),len(sequence),strand=-1)[0]
+            # Only build the genome reverse complement once per record.
+            if index==0: reverse=str(Seq(sequence).reverse_complement())
+            check('Reverse-complement feature invariant',extract_feature(reverse,mirror)[0]==extracted,label)
+            scoped={'type':feature['type'],'start':0,'end':len(extracted),'strand':1,
+                    'label':label,'qualifiers':deepcopy(feature.get('qualifiers',{}))}
+            annotated=classify_rna_sequence(SequenceDocument('anonymous',extracted,MoleculeType.DNA,features=[scoped]),domain=domain).results['classification']
+            blind=classify_rna_sequence(SequenceDocument('anonymous',extracted,MoleculeType.DNA),domain=domain).results['classification']
+            case={'feature':label,'type':feature['type'],'length_nt':len(extracted),
+                  'annotation_call':annotated,'blind_call':blind,
+                  'truth_scope':'Imported reference feature; annotation consistency is not independent prediction accuracy.'}
+            if spec.get('expected_subtype'):
+                check('Small nuclear RNA subtype retained',annotated['subtype']==spec['expected_subtype'],label)
+            result['rna_cases'].append(case)
+    result['status']='PASS' if all(c['status']=='PASS' for c in result['checks']) else 'FAIL'
+    result['length_nt']=len(record)
+    result['file_sha256']=spec['file_sha256']
+    return result
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--data',type=Path,required=True)
+    parser.add_argument('--manifest',type=Path,default=Path(__file__).with_name('reference_panel.json'))
+    parser.add_argument('--output',type=Path,required=True)
+    args=parser.parse_args()
+    manifest=json.loads(args.manifest.read_text())
+    results=[]
+    for spec in manifest['records']:
+        try: results.append(evaluate_record(spec,args.data))
+        except (OSError,ValueError,KeyError) as exc:
+            results.append({'accession':spec['accession'],'status':'FAIL','reason':str(exc),'checks':[],'rna_cases':[]})
+    cases=[case for row in results for case in row['rna_cases']]
+    counts=Counter(row['status'] for row in results)
+    blind_supported=sum(case['blind_call']['structural_rna_likely'] for case in cases)
+    report={'generated_at':datetime.now(timezone.utc).isoformat(),'cloneone_version':__version__,
+            'python':sys.version.split()[0],'biopython':Bio.__version__,
+            'manifest_sha256':hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
+            'record_status_counts':dict(counts),'sequence_feature_checks':sum(len(r['checks']) for r in results),
+            'rna_feature_count':len(cases),'blind_supported_call_count':blind_supported,
+            'blind_unresolved_rate':(len(cases)-blind_supported)/len(cases) if cases else None,
+            'model_prediction_precision_recall':'NOT_RUN: no trained RNA family/topology/solubility model invoked',
+            'scientific_scope':'Parser, annotation translation and coordinate invariants on public records. These checks do not establish expression or biological predictive accuracy.',
+            'records':results}
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    args.output.write_text(json.dumps(report,indent=2)+'\n')
+    print(json.dumps({k:v for k,v in report.items() if k!='records'},indent=2))
+    return 1 if counts.get('FAIL') else 2 if counts.get('NOT_RUN') else 0
+
+
+if __name__=='__main__':
+    raise SystemExit(main())

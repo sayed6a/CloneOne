@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from Bio.Seq import Seq
 from Bio.Restriction import CommOnly
+from Bio.Data.IUPACData import ambiguous_dna_values
+import re
 
 from enzyme_data import ENZYMES
 from sequence_utils import reverse_complement
@@ -37,19 +39,41 @@ def cut_positions(seq: str, name: str, circular: bool = False) -> list[int]:
 
 
 def restriction_sites(seq: str, name: str, circular: bool = False) -> list[int]:
-    """Return zero-based recognition-site starts when inferable from the cut."""
-    enzyme = _enzyme(name)
-    cuts = cut_positions(seq, name, circular)
-    fst5 = int(getattr(enzyme, "fst5", 0))
-    n = len(seq)
-    starts = []
-    for cut in cuts:
-        start = cut - fst5
-        if circular and n:
-            start %= n
-        if 0 <= start < n:
-            starts.append(start)
-    return starts
+    """Recognition starts, independent of cleavage and available flanking DNA."""
+    return sorted({h['start'] for h in recognition_hits(seq, name, circular)})
+
+
+def recognition_hits(seq: str, name: str, circular: bool = False) -> list[dict]:
+    """Both-strand sites with distinct recognition intervals and cleavage boundaries.
+
+    Cleavage is a sequence geometry calculation; methylation/activity is not inferred.
+    Type IIB enzymes can produce two cleavage pairs per recognition occurrence.
+    """
+    enzyme=_enzyme(name); seq=seq.upper(); motif=str(enzyme.site).upper(); n=len(seq)
+    if not n or len(motif)>n:
+        return []
+    target=seq+seq[:len(motif)-1] if circular else seq
+    rc=str(Seq(motif).reverse_complement()); out=[]
+    for strand,site in [(1,motif)]+([] if rc==motif else [(-1,rc)]):
+        pattern=''.join('['+ambiguous_dna_values[b]+']' for b in site)
+        for match in re.finditer('(?=('+pattern+'))',target):
+            start=match.start()
+            if start>=n: continue
+            cuts=[]
+            for five,three in [('fst5','fst3'),('scd5','scd3')]:
+                a,b=getattr(enzyme,five,None),getattr(enzyme,three,None)
+                if a is None or b is None: continue
+                top,bottom=(start+int(a), start+len(motif)+int(b)) if strand==1 else (start-int(b),start+len(motif)-int(a))
+                supported=circular or (0<=top<=n and 0<=bottom<=n)
+                low,high=min(top,bottom),max(top,bottom)
+                overhang=''.join(seq[i%n] for i in range(low,high)) if supported else ''
+                cuts.append({'top':top%n if circular else top,'bottom':bottom%n if circular else bottom,
+                             'top_unwrapped':top,'bottom_unwrapped':bottom,'supported':supported,
+                             'overhang_top_sequence':overhang,'overhang_length':abs(top-bottom)})
+            out.append({'enzyme':name,'start':start,'end':start+len(motif),'strand':strand,
+                        'sequence':match.group(1),'recognition_site':motif,'cuts':cuts,
+                        'wraps_origin':start+len(motif)>n})
+    return sorted(out,key=lambda x:(x['start'],x['strand']))
 
 
 def commercial_site_scan(seq: str, circular: bool = False) -> list[dict]:

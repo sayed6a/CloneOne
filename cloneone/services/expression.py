@@ -10,6 +10,7 @@ from expression_architecture import (
 from expression_tools import (
     PREFERRED, optimize_cds, optimize_disfavored_cds,
     expression_assessment, buffer_guidance,
+    find_sites, RESTRICTION_SITES,
 )
 
 
@@ -73,6 +74,13 @@ def run_expression_design(req: ExpressionDesignRequest) -> ExpressionDesignResul
         opt.optimized_preferred_fraction=opt.original_preferred_fraction
         opt.protein_unchanged=True
         opt.changes=[]
+        opt.removed_sites=[]
+        opt.remaining_sites=find_sites(pre,sorted(set(RESTRICTION_SITES)|set(req.avoid_sites)))
+        opt.warnings=[]
+        if not lo<=opt.original_gc<=hi:
+            opt.warnings.append('Unchanged sequence remains outside the selected overall GC range.')
+        if any(name in req.avoid_sites for name,_,_ in opt.remaining_sites):
+            opt.warnings.append('Selected restriction sites remain because No codon changes preserves the supplied CDS.')
     elif req.codon_strategy=="Replace disfavored codons only":
         opt=optimize_disfavored_cds(
             pre,req.host_profile,target_gc_low=lo,target_gc_high=hi,avoid_sites=req.avoid_sites,

@@ -479,6 +479,7 @@ def _render_tools() -> None:
         st.write(
             "Choose one stage of the connected workflow for prokaryotic or eukaryotic constructs."
         )
+        st.markdown("#### CDS Expression Cloning")
         for target in (
             "GOI Optimization Tool",
             "GOI Cloning Tool",
@@ -493,6 +494,14 @@ def _render_tools() -> None:
                 on_click=_open_tools,
                 args=("cloning", target),
             )
+        st.markdown("#### RNA Expression Cloning")
+        st.button(
+            "RNA Expression Cloning",
+            width="stretch",
+            key=f"showcase_cloning_{_stable_key('RNA Expression Cloning')}_v2160",
+            on_click=_open_tools,
+            args=("cloning", "RNA Expression Cloning"),
+        )
         st.markdown("#### Post-application Tools")
         st.button(
             "Sequenced Construct Validation",
