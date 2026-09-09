@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pandas as pd
-import streamlit as st
+from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
@@ -298,9 +298,9 @@ def render_eukaryotic_sequence_tool() -> None:
                         transcript_document.record_id="transcript:"+fingerprint(transcript_document.sequence,transcript_document.features)[:16]
                     else: transcript_document=None
                     if transcript_document:
-                        st.caption(
-                            f"Loaded {transcript_document.name} · {transcript_document.length:,} nt"
-                        )
+                        from cloneone.ui.sequence_input import render_input_identity, render_input_summary
+                        transcript_document=render_input_identity(transcript_document,key_prefix='euk_transcript_metadata')
+                        render_input_summary(transcript_document)
                 except Exception as exc:  # noqa: BLE001
                     st.error(str(exc))
     elif input_type == "Annotated genomic DNA":

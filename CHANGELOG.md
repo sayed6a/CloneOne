@@ -1,3 +1,13 @@
+## 1.3.0 — input, host and interface revision (9 September 2026)
+
+- Reused shared sequence parsing for editable gene/CDS and organism identity, consistent GC/length/molecule summaries and conservative two-strand CDS evidence.
+- Kept the donor list; added a shared Prokaryotic/Eukaryotic recipient hierarchy with explicit custom taxonomy validation, codon surrogates and constraints-only modes.
+- Added input checks before GOI design, deduplicated existing terminal fusions and retained recipient-specific processing findings in reports.
+- Consolidated protein motif/hydropathy screens, retained exact regions, added HMMER domain-table imports and carried identity/evidence through protein-directed DNA design.
+- Shared navigation reset/scroll handling, repaired Home guide return paths and added responsive light/dark and persistent English/German/Chinese interface preferences.
+- Extended the existing moderated comments service with institution, public replies and an optional private GitHub storage adapter.
+- Preserved previous scientific/transcript/RNA/cloning repairs. See docs/INPUT_HOST_INTERFACE_UPDATE.md and the final validation evidence.
+
 # CloneOne Changelog
 
 ## 1.3.0 — scientific and expression revision (2026-09-08; version retained)

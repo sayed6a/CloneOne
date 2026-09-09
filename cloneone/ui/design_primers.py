@@ -6,7 +6,7 @@ import hashlib
 import html
 
 import pandas as pd
-import streamlit as st
+from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys, session_upload_bytes

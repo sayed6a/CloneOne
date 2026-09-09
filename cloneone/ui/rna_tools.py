@@ -18,7 +18,7 @@ from cloneone.services.construct_validation import finalize_construct, validate_
 from cloneone.services.scientific_evidence import evidence_rna_features
 from cloneone.ui.evidence_controls import evidence_input, folding_controls
 from cloneone.security import guarded_operation
-import streamlit as st
+from cloneone.ui.i18n import st
 import streamlit.components.v1 as st_components
 
 from cloning_tools import gibson_design, golden_gate_design, homology_design
@@ -61,8 +61,8 @@ from cloneone.services.rna_expression import (
     resolve_rna_expression_sequence,
     rna_expression_plan_csv,
 )
-from cloneone.services.sequence_io import document_from_sequence, parse_uploaded_sequences
-from cloneone.ui.sequence_input import INPUT_DOCS_KEY, INPUT_SOURCE_KEY, render_shared_sequence_input
+from cloneone.services.sequence_io import document_from_sequence, parse_uploaded_sequences, parse_pasted_sequences, parse_single_nucleotide_input
+from cloneone.ui.sequence_input import INPUT_DOCS_KEY, INPUT_SOURCE_KEY, render_shared_sequence_input, render_input_identity, render_input_summary, render_legacy_identity_summary
 from cloneone.ui.upload_controls import limited_file_uploader
 
 RNA_EXPRESSION_TAB = "RNA Expression Cloning"
@@ -135,13 +135,23 @@ def _subtype_options(domain: str, rna_class: str) -> tuple[str, ...]:
 def _component_field(component: dict, key_prefix: str) -> str:
     role = str(component.get("role") or "component")
     required = "required" if component.get("required") else "optional"
-    return st.text_area(
+    text = st.text_area(
         f"{component['name']} DNA ({required})",
         height=90,
         key=f"{key_prefix}_{role}",
         help=component.get("rationale", ""),
         placeholder="Paste RNA-specific processing/context DNA sequence...",
     )
+    if not text.strip():
+        return ""
+    try:
+        sequence, record = parse_single_nucleotide_input(text, name=component["name"])
+        record = render_legacy_identity_summary(sequence, record, key_prefix=key_prefix+"_"+role+"_metadata", name=component["name"], editable_name=False)
+        st.session_state[key_prefix+"_"+role+"_source_metadata"] = record
+        return sequence
+    except ValueError as exc:
+        st.error(str(exc))
+        return text
 
 
 def _vector_architecture_rows(vector: SequenceDocument) -> list[dict[str, object]]:
@@ -191,16 +201,22 @@ def _render_rna_vector_input() -> SequenceDocument | None:
             placeholder="Paste plasmid/vector DNA sequence...",
         )
         if text.strip():
-            sequence = "".join(text.split()).upper().replace("U", "T")
+            try:
+                parsed_vectors = parse_pasted_sequences(text, name=name or "RNA_expression_vector")
+                if len(parsed_vectors) != 1:
+                    raise ValueError("Select one vector record for this input.")
+                vector = parsed_vectors[0]
+                sequence = vector.sequence.replace("U", "T")
+            except ValueError as exc:
+                st.error(str(exc))
+                vector = None
+                sequence = ""
             if sequence and set(sequence) <= set("ACGTN"):
-                vector = document_from_sequence(
-                    sequence,
-                    name=name or "RNA_expression_vector",
-                    molecule_type=MoleculeType.DNA,
-                    topology="circular",
-                    source_method="RNA Expression Cloning vector input",
-                )
+                vector.sequence = sequence
+                vector.molecule_type = MoleculeType.DNA
+                vector.topology = "circular"
             else:
+                vector = None
                 st.error("Vector input must contain DNA symbols A/C/G/T/N only.")
     else:
         uploaded = limited_file_uploader(
@@ -227,7 +243,8 @@ def _render_rna_vector_input() -> SequenceDocument | None:
             except Exception as exc:  # noqa: BLE001
                 st.error(str(exc))
     if isinstance(vector, SequenceDocument):
-        st.success(f"Loaded vector: {vector.name} · {vector.length:,} bp")
+        vector = render_input_identity(vector,key_prefix="rna_vector_metadata",editable_name=source != "Paste vector DNA")
+        render_input_summary(vector)
         architecture = _vector_architecture_rows(vector)
         if architecture:
             st.dataframe(pd.DataFrame(architecture), width="stretch", hide_index=True)
@@ -837,6 +854,13 @@ def render_rna_expression_cloning_tool() -> None:
             key="rna_expression_terminator_text_v131",
             placeholder="Paste the terminator or required 3′ boundary/context DNA...",
         )
+        if component_sequences["terminator"].strip():
+            try:
+                terminator_sequence, terminator_record = parse_single_nucleotide_input(component_sequences["terminator"], name="RNA terminator")
+                render_legacy_identity_summary(terminator_sequence,terminator_record,key_prefix="rna_terminator_metadata",editable_name=False)
+                component_sequences["terminator"] = terminator_sequence
+            except ValueError as exc:
+                st.error(str(exc))
 
     cassette_name = st.text_input(
         "RNA cassette name",
