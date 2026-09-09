@@ -159,8 +159,14 @@ def suggested_gene_name(record: dict | None) -> str:
     """
     if not record:
         return ""
+    from cloneone.services.sequence_io import sequence_metadata
+    metadata=sequence_metadata(record)
+    if metadata["gene_name"]:
+        return metadata["gene_name"]
     generic={"", "sequence", "record", "unknown", "<unknown>", ".", "pasted_sequence"}
-    for feature in record.get("features") or []:
+    named_features = [f for f in record.get("features") or []
+                      if str(f.get("type", "")).lower() in {"cds", "gene", "misc_feature"}]
+    for feature in named_features if len(named_features) == 1 else []:
         if str(feature.get("type","")).lower() not in {"cds","gene","misc_feature"}:
             continue
         qualifiers=feature.get("qualifiers") or {}

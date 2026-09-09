@@ -2,10 +2,10 @@
 import json
 import io
 from Bio import SeqIO
-import streamlit as st
+from cloneone.ui.i18n import st
 from cloneone.services.analysis_identity import fingerprint, invalidate_changed
 from cloneone.services.scientific_evidence import (evidence_template, load_evidence,
-    interproscan_tsv, signalp_summary, infernal_tblout, trnascan_table)
+    interproscan_tsv, signalp_summary, infernal_tblout, trnascan_table, hmmer_domtblout)
 from cloneone.services.rna_folding import fold_rna, MAX_FOLD_NT
 from cloneone.services.export_branding import branded_download_button
 from cloneone.security import guarded_operation
@@ -19,11 +19,11 @@ def evidence_input(sequence, molecule, prefix, default_method):
             branded_download_button(st,'Download evidence template',json.dumps(evidence_template(sequence,molecule,default_method),indent=2),
                                     f'{prefix}_evidence_template.json','application/json',tool='Scientific evidence',key=prefix+'_template')
         formats=['CloneOne evidence JSON']
-        if molecule=='protein': formats+=['SignalP 6 summary','InterProScan 5 TSV']
+        if molecule=='protein': formats+=['SignalP 6 summary','InterProScan 5 TSV','HMMER 3 hmmscan domtblout','HMMER 3 hmmsearch domtblout']
         elif molecule=='DNA': formats+=['Infernal cmscan tblout','Infernal cmsearch tblout','tRNAscan-SE table']
         selected=st.selectbox('Evidence format',formats,key=prefix+'_format')
         native=selected!='CloneOne evidence JSON'
-        upload=limited_file_uploader('Model output' if native else 'Evidence JSON',role='insert',slot=prefix+'_upload',type=['txt','tsv','tblout'] if native else ['json'],key=prefix+'_file')
+        upload=limited_file_uploader('Model output' if native else 'Evidence JSON',role='insert',slot=prefix+'_upload',type=['txt','tsv','tblout','domtblout'] if native else ['json'],key=prefix+'_file')
         content=upload.getvalue() if upload else b''
         params={};run_content=b''
         if native:
@@ -35,6 +35,11 @@ def evidence_input(sequence, molecule, prefix, default_method):
                 params['organism_mode']=st.selectbox('SignalP organism mode',('other','eukarya'),key=prefix+'_mode')
             elif selected=='tRNAscan-SE table':
                 params['taxonomic_mode']=st.selectbox('tRNAscan-SE mode',('bacterial','archaeal','eukaryotic','mitochondrial','general'),key=prefix+'_mode')
+            elif selected.startswith('HMMER'):
+                params['program']='hmmscan' if 'hmmscan' in selected else 'hmmsearch'
+                params['database_name']=st.text_input('HMM database name',value='Pfam',key=prefix+'_database_name')
+                params['independent_evalue']=st.number_input('Independent domain E-value review threshold',min_value=1e-20,max_value=1.0,value=1e-5,format='%.2e',key=prefix+'_evalue')
+                st.caption('All reported regions are retained with their scores. This review threshold does not replace family-specific Pfam gathering cutoffs.')
             elif selected.startswith('Infernal'):
                 params['program']='cmscan' if 'cmscan' in selected else 'cmsearch'
                 params['family_classes_json']=st.text_area('Optional verified Rfam accession-to-class mapping (JSON)',value='{}',key=prefix+'_classes')
@@ -59,6 +64,7 @@ def evidence_input(sequence, molecule, prefix, default_method):
                     if selected=='InterProScan 5 TSV': data=interproscan_tsv(text,sequence,**params)
                     elif selected=='SignalP 6 summary': data=signalp_summary(text,sequence,run_sequence=str(matches[0].seq).upper(),**params)
                     elif selected=='tRNAscan-SE table': data=trnascan_table(text,sequence,**params)
+                    elif selected.startswith('HMMER'): data=hmmer_domtblout(text,sequence,run_sequence=str(matches[0].seq).upper(),**params)
                     else:
                         mapping=json.loads(params.pop('family_classes_json'))
                         if not isinstance(mapping,dict): raise ValueError('Rfam class mapping must be a JSON object.')

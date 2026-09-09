@@ -12,7 +12,7 @@ from cloneone.services.analysis_identity import sequence_sha256
 
 METHODS={'Infernal','tRNAscan-SE','RNA reference alignment','Transcript reference alignment',
          'SignalP','DeepTMHMM','Phobius','InterProScan','CDD','Pfam','UniProt','IUPred3',
-         'NetSurfP','Protein-Sol','AGGRESCAN3D','AlphaFold','Experimental structure'}
+         'NetSurfP','Protein-Sol','AGGRESCAN3D','AlphaFold','Experimental structure','HMMER'}
 STATUSES={'not_run','unavailable','failed','timed_out','completed'}
 
 
@@ -148,6 +148,56 @@ def signalp_summary(text, sequence, *, sequence_id, version, organism_mode, run_
         data['hits']=[{'start':0,'end':last,'type':'signal_peptide','label':f'SignalP {row[1]} signal peptide',
                        'cleavage_after_residue_1b':last,'predicted_mature_start_1b':first,
                        'interpretation':f'Imported signal-peptide prediction; predicted cleavage after residue {last}. Confirm processing before selecting a mature product.'}]
+    return load_evidence(data,sequence,'protein')
+
+
+def hmmer_domtblout(text, sequence, *, sequence_id, program, version, database_release,
+                   run_sequence, database_name='Pfam', independent_evalue=1e-5):
+    """HMMER 3 domain table: hmmscan query vs hmmsearch target protein identity.
+
+    Alignment coordinates refer to residues; envelope and HMM coordinates are
+    retained separately. A reported row is not automatically a trusted Pfam hit.
+    """
+    if program not in {'hmmscan','hmmsearch'}: raise ValueError('Select hmmscan or hmmsearch.')
+    if not str(version).startswith('3'): raise ValueError('This adapter supports HMMER 3 domain tables.')
+    if run_sequence!=sequence: raise ValueError('HMMER original input does not match this exact protein.')
+    if not math.isfinite(independent_evalue) or independent_evalue<=0:
+        raise ValueError('Use a positive finite independent domain E-value threshold.')
+    data=evidence_template(sequence,'protein','Pfam' if database_name=='Pfam' else 'HMMER')
+    data.update(method_version=version,run_status='completed')
+    data['database']={'name':database_name,'release':database_release}
+    data['settings']={'program':program,'input_format':'HMMER 3 domtblout',
+        'independent_domain_evalue_threshold':independent_evalue,
+        'threshold_scope':'User review threshold, not a Pfam gathering cutoff or HMMER inclusion status.',
+        'identity_basis':'Exact original FASTA plus identifier and reported length; output origin is not independently authenticated.'}
+    matched=False
+    for line in text.splitlines():
+        if not line.strip(): continue
+        if line.startswith('#'):
+            declared=re.match(r'#\s*Program:\s*(\S+)',line)
+            if declared and declared[1]!=program: raise ValueError('HMMER program header conflicts with the selected mode.')
+            continue
+        row=line.split(maxsplit=22)
+        if len(row)<22: raise ValueError('HMMER domtblout requires at least 22 fields.')
+        if row[3 if program=='hmmscan' else 0]!=sequence_id: continue
+        matched=True
+        protein_length=int(row[5 if program=='hmmscan' else 2])
+        if protein_length!=len(sequence): raise ValueError('HMMER reported protein length differs from this input.')
+        model,accession,model_len=(row[0],row[1],int(row[2])) if program=='hmmscan' else (row[3],row[4],int(row[5]))
+        if database_name=='Pfam' and not re.fullmatch(r'PF\d{5}(?:\.\d+)?',accession):
+            raise ValueError('The claimed Pfam hit lacks a Pfam accession. Record the actual HMM database name.')
+        hmm_a,hmm_b=int(row[15]),int(row[16]);a,b=int(row[17]),int(row[18]);env_a,env_b=int(row[19]),int(row[20])
+        ie,ce,score=float(row[12]),float(row[11]),float(row[13])
+        if not all(math.isfinite(v) for v in (ie,ce,score)) or min(ie,ce)<0: raise ValueError('Invalid HMMER domain scores.')
+        if not 1<=hmm_a<=hmm_b<=model_len or not 1<=env_a<=a<=b<=env_b<=len(sequence):
+            raise ValueError('HMMER alignment, envelope or model coordinates are inconsistent.')
+        passed=ie<=independent_evalue
+        data['hits'].append({'start':a-1,'end':b,'type':'domain_match','label':model,'accession':accession,
+            'score':score,'evalue':ie,'conditional_evalue':ce,'threshold':independent_evalue,
+            'passes_review_threshold':passed,'hmm_coordinates_1b':[hmm_a,hmm_b],
+            'hmm_coverage':(hmm_b-hmm_a+1)/model_len,'envelope_coordinates_0b':[env_a-1,env_b],
+            'interpretation':('Meets' if passed else 'Does not meet')+' the selected independent E-value review threshold. Check the database entry and gathering cutoff before assigning function or deleting this domain.'})
+    if not matched: raise ValueError('No matching HMMER rows. Domain tables omit unmatched proteins; absence cannot establish a completed negative result.')
     return load_evidence(data,sequence,'protein')
 
 

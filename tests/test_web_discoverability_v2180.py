@@ -261,8 +261,13 @@ def test_shared_goi_service_matches_the_previous_low_level_orchestration_exactly
     )
 
     assert asdict(shared.design) == asdict(legacy_design)
-    assert asdict(shared.optimization) == asdict(legacy_optimization)
-    assert shared.assessment == legacy_assessment
+    actual=asdict(shared.optimization)
+    prior=asdict(legacy_optimization)
+    assert actual.pop("warnings") == prior.pop("warnings") + [shared.assessment["recipient"]["explanation"]]
+    assert actual == prior
+    assert shared.assessment["recipient"]["name"] == request.expression_host
+    assert not shared.preflight["blockers"]
+    assert {k:shared.assessment[k] for k in legacy_assessment} == legacy_assessment
     assert shared.buffer_guidance == legacy_buffers
 
 

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import streamlit as st
+from cloneone.ui.i18n import st
+from cloneone.ui.navigation_state import request_top
 
 from cloneone.services.scientific_guides import (
     CLONING,
@@ -107,6 +108,7 @@ def render_scientific_guide(guide_type: str) -> None:
         "Select strategy",
         tuple(labels),
         key=f"scientific_guide_{_slug(guide_type)}_strategy_v2160",
+        on_change=request_top,
     )
     _render_article(labels[selected_title])
     st.caption(

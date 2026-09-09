@@ -2294,16 +2294,6 @@ def _merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return [(start, end) for start, end in merged]
 
 
-def _hydrophobic_regions(sequence: str, *, window: int = 19) -> list[tuple[int, int]]:
-    intervals: list[tuple[int, int]] = []
-    for start in range(max(0, len(sequence) - window + 1)):
-        segment = sequence[start : start + window]
-        hydrophobic_fraction = sum(residue in _HYDROPHOBIC for residue in segment) / window
-        charged_count = sum(residue in _CHARGED for residue in segment)
-        if hydrophobic_fraction >= 0.68 and charged_count <= 2:
-            intervals.append((start, start + window))
-    return _merge_intervals(intervals)
-
 
 def analyze_protein_targeting(
     document: SequenceDocument,
@@ -2319,91 +2309,24 @@ def analyze_protein_targeting(
         raise ValueError("Protein targeting analysis accepts protein input only.")
     if not document.is_valid:
         raise ValueError("The supplied protein did not pass input validation.")
-    sequence = document.sequence.rstrip("*")
-    if not sequence:
-        raise ValueError("Protein sequence is empty after removal of a terminal stop marker.")
-    findings: list[dict[str, Any]] = []
-
-    for match in re.finditer(r"N[^P][ST]", sequence):
-        findings.append(
-            {
-                "type": "N-linked glycosylation sequon",
-                "label": match.group(0),
-                "start": match.start(),
-                "end": match.end(),
-                "ui_start": match.start() + 1,
-                "ui_end": match.end(),
-                "interpretation": "N-X-S/T motif candidate; occupancy is not predicted",
-                "evidence": "Exact motif screen",
-            }
-        )
-
-    for start, end in _hydrophobic_regions(sequence):
-        finding_type = (
-            "N-terminal hydrophobic region" if start < 35 else "Hydrophobic/TM-like region"
-        )
-        findings.append(
-            {
-                "type": finding_type,
-                "label": sequence[start:end],
-                "start": start,
-                "end": end,
-                "ui_start": start + 1,
-                "ui_end": end,
-                "interpretation": (
-                    "Compatible with a signal-peptide or membrane segment; cleavage and topology are not predicted"
-                    if start < 35
-                    else "Compatible with a membrane-spanning hydrophobic segment; topology is not predicted"
-                ),
-                "evidence": "Transparent hydrophobic-window heuristic",
-            }
-        )
-
-    nls_intervals: list[tuple[int, int]] = []
-    for start in range(max(0, len(sequence) - 5)):
-        segment = sequence[start : start + 6]
-        if len(segment) == 6 and sum(residue in {"K", "R"} for residue in segment) >= 4:
-            nls_intervals.append((start, start + 6))
-    for start, end in _merge_intervals(nls_intervals):
-        findings.append(
-            {
-                "type": "Basic-cluster/NLS-like motif",
-                "label": sequence[start:end],
-                "start": start,
-                "end": end,
-                "ui_start": start + 1,
-                "ui_end": end,
-                "interpretation": "Basic cluster candidate; nuclear localization is not established",
-                "evidence": "Amino-acid composition motif screen",
-            }
-        )
-
-    if sequence[-4:] in {"KDEL", "HDEL", "RDEL"}:
-        findings.append(
-            {
-                "type": "ER-retention-like motif",
-                "label": sequence[-4:],
-                "start": len(sequence) - 4,
-                "end": len(sequence),
-                "ui_start": len(sequence) - 3,
-                "ui_end": len(sequence),
-                "interpretation": "C-terminal ER-retention candidate; host and protein context must be verified",
-                "evidence": "Exact C-terminal motif screen",
-            }
-        )
-    if re.fullmatch(r"[SA][KRH][LMI]", sequence[-3:]):
-        findings.append(
-            {
-                "type": "PTS1-like motif",
-                "label": sequence[-3:],
-                "start": len(sequence) - 3,
-                "end": len(sequence),
-                "ui_start": len(sequence) - 2,
-                "ui_end": len(sequence),
-                "interpretation": "C-terminal peroxisomal-targeting candidate; localization is not established",
-                "evidence": "Restricted C-terminal motif screen",
-            }
-        )
+    from cloneone.services.protein_profiling import profile_protein_expression, basic_cluster_regions
+    shared=profile_protein_expression(document.sequence,domain="eukaryotic",origin="Unknown",host=host_profile)
+    sequence=shared["sequence"]
+    features=shared["features"]
+    findings=[]
+    def add(kind,a,b,note,evidence="Shared sequence screen"):
+        findings.append({"type":kind,"label":sequence[a:b],"start":a,"end":b,
+            "ui_start":a+1,"ui_end":b,"interpretation":note,"evidence":evidence})
+    for pos in features["n_glycosylation_sequons"]:
+        add("N-linked glycosylation sequon",pos-1,pos+2,"N-X-S/T motif candidate; occupancy is not predicted","Exact motif screen")
+    for hit in features["tm_candidates"]:
+        add("N-terminal hydrophobic region" if hit["start"]<=35 else "Hydrophobic/TM-like region",
+            hit["start"]-1,hit["end"],"Signal/anchor or membrane-segment candidate; cleavage and topology are unresolved.")
+    for a,b in basic_cluster_regions(sequence):
+        add("Basic-cluster/NLS-like motif",a,b,"Basic cluster candidate; nuclear localization is not established")
+    for hit in features["terminal_motifs"]:
+        kind="ER-retention-like motif" if "ER retrieval" in hit["name"] else "PTS1-like motif" if "PTS1" in hit["name"] else hit["name"]
+        add(kind,hit["start"]-1,hit["end"],hit["interpretation"])
     findings.sort(key=lambda item: (item["start"], item["end"], item["type"]))
     warnings = [
         "This tool is a transparent motif screen, not SignalP, DeepLoc or an experimental localization assay.",

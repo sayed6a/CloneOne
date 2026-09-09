@@ -19,18 +19,13 @@ DONOR_GROUPS = [
     "Custom / unknown",
 ]
 
-EXPRESSION_HOSTS = {
-    "E. coli BL21(DE3)": {"group":"Bacterium","system":"prokaryotic"},
-    "E. coli K-12": {"group":"Bacterium","system":"prokaryotic"},
-    "Bacillus subtilis": {"group":"Bacterium","system":"prokaryotic"},
-    "Saccharomyces cerevisiae": {"group":"Yeast","system":"eukaryotic"},
-    "Komagataella phaffii": {"group":"Yeast","system":"eukaryotic"},
-    "Sf9 / Sf21": {"group":"Insect","system":"eukaryotic"},
-    "High Five": {"group":"Insect","system":"eukaryotic"},
-    "HEK293": {"group":"Mammal","system":"eukaryotic"},
-    "CHO": {"group":"Mammal","system":"eukaryotic"},
-    "Custom expression host": {"group":"Custom / unknown","system":"custom"},
-}
+from cloneone.services.expression_hosts import HOST_CATALOG, resolve_host
+
+# Compatibility view: the catalogue is the single recipient identity source.
+EXPRESSION_HOSTS = {name: {"group": meta["group"], "system": meta["system"]}
+                    for name, meta in HOST_CATALOG.items()}
+EXPRESSION_HOSTS["Custom expression host"] = {"group":"Custom / unknown", "system":"custom"}
+
 
 # Short, commonly used peptide tags / cleavage sites are represented as amino-acid strings.
 # Longer fusion proteins are user-supplied unless a verified sequence is curated later.
@@ -108,8 +103,8 @@ class ConstructDesign:
     design_changes:list
     warnings:list
 
-def donor_expression_transition(donor_group, expression_host):
-    target=EXPRESSION_HOSTS.get(expression_host,{"group":"Custom / unknown","system":"custom"})
+def donor_expression_transition(donor_group, expression_host, recipient=None):
+    target=recipient or EXPRESSION_HOSTS.get(expression_host,{"group":"Custom / unknown","system":"custom"})
     target_group=target["group"]
     target_system=target["system"]
 
@@ -127,7 +122,7 @@ def donor_expression_transition(donor_group, expression_host):
         five_prime_required=True
 
     explanation=(
-        "Donor and expression host are closely matched; 5′ host-transition adaptation is locked off by default."
+        "Donor and expression host are closely matched; early coding-region adaptation is optional and still requires sequence inspection."
         if not five_prime_required else
         f"Host transition detected ({donor_group} → {target_group}); 5′ expression adaptation is available."
     )
@@ -138,8 +133,8 @@ def donor_expression_transition(donor_group, expression_host):
         "explanation":explanation,
     }
 
-def component_options_for_host(expression_host, position):
-    group=EXPRESSION_HOSTS.get(expression_host,{"group":"Custom / unknown"})["group"]
+def component_options_for_host(expression_host, position, recipient=None):
+    group=(recipient or EXPRESSION_HOSTS.get(expression_host,{"group":"Custom / unknown"}))["group"]
     names=[]
     for name,meta in COMPONENT_LIBRARY.items():
         if name=="None":
@@ -162,8 +157,10 @@ def aa_to_dna(aa_seq, preferred_map):
 def resolve_component(name, position, preferred_map, custom_aa="", custom_dna=""):
     meta=COMPONENT_LIBRARY[name]
     if meta.get("requires_user_sequence"):
-        aa=re.sub(r"[^ACDEFGHIKLMNPQRSTVWY]","",custom_aa.upper())
-        dna=re.sub(r"[^ACGT]","",custom_dna.upper())
+        aa="".join(custom_aa.split()).upper()
+        dna="".join(custom_dna.split()).upper()
+        if set(aa)-set("ACDEFGHIKLMNPQRSTVWY") or set(dna)-set("ACGT"):
+            raise ValueError(f"{name}: unsupported symbols must be resolved; none are silently deleted.")
         if not aa and not dna:
             raise ValueError(f"{name} requires a verified user-supplied amino-acid or DNA sequence.")
         if dna:
@@ -171,7 +168,7 @@ def resolve_component(name, position, preferred_map, custom_aa="", custom_dna=""
                 raise ValueError(f"{name}: custom DNA length must be divisible by 3.")
             translated=str(Seq(dna).translate())
             if "*" in translated:
-                translated=translated.replace("*","")
+                raise ValueError(f"{name}: a component must not contain translation stops.")
             if aa and translated!=aa:
                 raise ValueError(f"{name}: custom DNA translation does not match supplied protein sequence.")
             aa=translated
@@ -197,6 +194,7 @@ def design_expression_construct(
     start_codon_action="Keep original",
     native_stop_action="Keep native stop",
     final_stop_codon="Host preferred",
+    recipient=None,
 ):
     """Assemble the coding architecture before synonymous optimization.
 
@@ -205,13 +203,11 @@ def design_expression_construct(
     translation table, so CloneOne only changes it to ATG when the user explicitly
     requests start-codon normalization.
     """
-    target=re.sub(r"[^ACGT]","",target_cds.upper())
-    if not target or len(target)%3:
+    target="".join(target_cds.split()).upper()
+    if not target or len(target)%3 or set(target)-set("ACGT"):
         raise ValueError("Target CDS must contain A/C/G/T only and have length divisible by 3.")
 
-    transition=donor_expression_transition(donor_group,expression_host)
-    if not transition["five_prime_required"]:
-        five_prime_enabled=False
+    transition=donor_expression_transition(donor_group,expression_host,recipient)
 
     n_components=n_components or []
     c_components=c_components or []
@@ -404,4 +400,3 @@ def design_expression_construct(
         design_changes=design_changes,
         warnings=warnings,
     )
-
