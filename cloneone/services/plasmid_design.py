@@ -1237,7 +1237,7 @@ def assemble_plasmid(
 
 
 def design_fasta(design: PlasmidDesign) -> str:
-    return f">{design.document.name} {design.document.topology} CloneOne_{__version__}\n{design.document.sequence}\n"
+    return f">{design.document.name} {design.document.topology}\n{design.document.sequence}\n"
 
 
 def design_json(design: PlasmidDesign) -> str:

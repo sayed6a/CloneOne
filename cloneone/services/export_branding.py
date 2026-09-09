@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -93,6 +94,25 @@ def _brand_json(text: str, metadata: Mapping[str, str]) -> str:
     return json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
+def _clean_fasta_headers(text: str) -> str:
+    """Keep FASTA headers first and remove application branding from them."""
+    had_trailing_newline = text.endswith(("\n", "\r"))
+    lines = text.lstrip().splitlines()
+    cleaned: list[str] = []
+    cloneone_token = re.compile(
+        r"(?i)(?<![A-Za-z0-9])clone[-_ ]?one(?:[_ ]v?\d+(?:\.\d+)*)?[_ ]*"
+    )
+    for line in lines:
+        if not line.startswith(">"):
+            cleaned.append(line)
+            continue
+        header = cloneone_token.sub("", line[1:])
+        header = re.sub(r"\s{2,}", " ", header).strip(" _-|;")
+        cleaned.append(">" + (header or "sequence"))
+    result = "\n".join(cleaned)
+    return result + ("\n" if had_trailing_newline or result else "")
+
+
 def brand_text_export(
     data: Any,
     *,
@@ -111,9 +131,9 @@ def brand_text_export(
     if suffix in {".gb", ".gbk", ".genbank"} or "genbank" in media:
         return _brand_genbank(text, line)
     if suffix in _FASTA_SUFFIXES or "fasta" in media:
-        # FASTA comments are ignored by standard parsers, so sequence records
-        # and biological symbols remain unchanged.
-        return f"; {line}\n{text.lstrip()}"
+        # A FASTA download must begin with its biological record header. Do not
+        # prepend application provenance or place CloneOne branding in headers.
+        return _clean_fasta_headers(text)
     if suffix == ".csv" or "csv" in media:
         # CSV cannot carry a graphical image. Two visible parser-safe comment
         # rows provide the wordmark and provenance without changing the table.

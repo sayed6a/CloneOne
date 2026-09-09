@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pandas as pd
-from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import MoleculeType
 from cloneone.deployment import clear_keys
@@ -19,7 +18,10 @@ from cloneone.services.plasmid_mapping import (
     map_svg,
     normalise_features,
     restriction_overlay_features,
+    restriction_sites_within_mcs,
 )
+from cloneone.services.restriction_mapping import POPULAR_ENZYMES, scan_restriction_sites
+from cloneone.ui.i18n import st
 from cloneone.ui.restriction_mapper import HANDOFF_KEY
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
@@ -125,6 +127,7 @@ def render_plasmid_mapper_tool() -> None:
         if isinstance(handoff, dict) and handoff.get("document_id") == document.record_id
         else []
     )
+    selected_mcs_sites: list[dict] = []
 
     with st.container(border=True):
         st.markdown("### 2. Map and source metadata")
@@ -162,6 +165,45 @@ def render_plasmid_mapper_tool() -> None:
                 value=True,
                 key="plasmid_mapper_restriction_overlay_v2141",
             )
+
+        with st.expander("Restriction sites for the MCS", expanded=False):
+            st.caption(
+                "Choose enzymes to calculate from the loaded DNA and add their recognition sites "
+                "to both the preview and downloaded illustration."
+            )
+            selected_enzymes = st.multiselect(
+                "Restriction enzymes to illustrate",
+                POPULAR_ENZYMES,
+                default=(),
+                key="plasmid_mapper_mcs_enzymes_v2193",
+            )
+            mcs_features = [feature for feature in features if feature.get("category") == "MCS"]
+            mcs_only = st.checkbox(
+                "Show selected sites only inside annotated MCS feature(s)",
+                value=bool(mcs_features),
+                disabled=not mcs_features,
+                key="plasmid_mapper_mcs_only_v2193",
+                help=(
+                    "Upload an annotated record or add a feature with category MCS to enable "
+                    "MCS-only filtering."
+                ),
+            )
+            if selected_enzymes:
+                restriction_result = scan_restriction_sites(
+                    document,
+                    selected_enzymes,
+                    topology=topology,
+                )
+                selected_mcs_sites = list(restriction_result.results["site_rows"])
+                if mcs_only:
+                    selected_mcs_sites = restriction_sites_within_mcs(
+                        selected_mcs_sites,
+                        features,
+                        sequence_length=document.length,
+                    )
+                st.caption(
+                    f"{len(selected_mcs_sites)} matching site(s) will be included in the illustration."
+                )
 
     st.markdown("### 3. Feature editor")
     if features:
@@ -259,9 +301,8 @@ def render_plasmid_mapper_tool() -> None:
                 st.error(str(exc))
 
     edit_warnings = list(st.session_state.get(EDIT_WARNINGS_KEY, []))
-    rendered_features = features + (
-        restriction_overlay_features(handoff_sites) if include_overlay else []
-    )
+    overlay_sites = (handoff_sites if include_overlay else []) + selected_mcs_sites
+    rendered_features = features + restriction_overlay_features(overlay_sites)
     for warning in edit_warnings:
         st.warning(warning)
 
@@ -323,7 +364,7 @@ def render_plasmid_mapper_tool() -> None:
         key="plasmid_mapper_genbank_v2141",
     )
     st.caption(
-        "Restriction-site overlays are visual-only and are not written into the annotated GenBank "
+        "Selected and transferred restriction-site overlays are visual-only and are not written into the annotated GenBank "
         "unless converted to explicit user features. No sequence or export is stored by CloneOne."
     )
 

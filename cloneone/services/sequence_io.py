@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import re
-from copy import deepcopy
 from collections.abc import Iterable
+from copy import deepcopy
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
@@ -391,27 +392,47 @@ def document_from_sequence(
 
 
 def parse_pasted_sequences(text: str, *, name: str = "pasted_sequence") -> list[SequenceDocument]:
-    """Parse pasted FASTA or a strictly delimited raw biological sequence."""
+    """Parse pasted FASTA or a strictly delimited raw biological sequence.
+
+    A leading ``>`` line is metadata, never sequence. Whitespace, line breaks,
+    line numbering and common alignment-gap characters are ignored in pasted
+    sequence bodies before molecule classification and validation.
+    """
     raw_text = str(text or "")
     if not raw_text.strip():
         return []
     raw = raw_text.encode("utf-8")
     if raw_text.lstrip().startswith(">"):
-        return parse_uploaded_sequences(
-            _UploadBytes(raw, f"{name or 'pasted_sequence'}.fasta"),
+        fasta_lines: list[str] = []
+        for line in raw_text.lstrip().splitlines():
+            if line.lstrip().startswith(">"):
+                fasta_lines.append(">" + line.lstrip()[1:].strip())
+            else:
+                fasta_lines.append(re.sub(r"[\s\d.\-]+", "", line))
+        normalized_fasta = "\n".join(fasta_lines) + "\n"
+        documents = parse_uploaded_sequences(
+            _UploadBytes(normalized_fasta.encode("utf-8"), f"{name or 'pasted_sequence'}.fasta"),
             source_method="pasted_sequence",
         )
+        for document in documents:
+            document.original_content = raw
+            document.source = replace(
+                document.source,
+                sha256=hashlib.sha256(raw).hexdigest(),
+                size_bytes=len(raw),
+            )
+        return documents
 
     # Only explicitly labelled metadata is removed. Never mine prose for DNA letters.
     metadata = {}
     sequence_lines = []
     for line in raw_text.splitlines():
-        match = re.match(r"^\s*[;#]?\s*(gene|name|organism|source|description|sequence)\s*[:=]\s*(.*?)\s*$", line, re.I)
+        match = re.match(r"^\s*[;#]?\s*(gene|name|organism|source|description|sequence)\s*[:=]\s*(.*?)\s*$", line, re.IGNORECASE)
         if match and match[1].casefold() != "sequence":
             metadata[match[1].casefold()] = match[2]
         else:
             sequence_lines.append(match[2] if match else line)
-    normalized = re.sub(r"[\s\d]", "", "\n".join(sequence_lines)).upper()
+    normalized = re.sub(r"[\s\d.\-]+", "", "\n".join(sequence_lines)).upper()
     molecule_type = detect_molecule_type(normalized)
     document = document_from_sequence(
         normalized,
