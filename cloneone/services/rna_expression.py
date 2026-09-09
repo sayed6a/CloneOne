@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import io
 from copy import deepcopy
-from cloneone.services.feature_coordinates import extract_feature, feature_parts, RNA_FEATURE_TYPES
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +18,7 @@ from cloneone.core.contracts import (
     SequenceDocument,
     SourceProvenance,
 )
+from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES, extract_feature, feature_parts
 from cloneone.services.rna_analysis import EUKARYOTIC_DOMAIN, PROKARYOTIC_DOMAIN
 from sequence_utils import reverse_complement
 
@@ -506,4 +506,4 @@ def rna_expression_plan_csv(envelope: ResultEnvelope) -> str:
 
 
 def cassette_fasta(document: SequenceDocument) -> str:
-    return f">{document.name} CloneOne_RNA_expression_cassette\n{document.sequence}\n"
+    return f">{document.name} RNA_expression_cassette\n{document.sequence}\n"

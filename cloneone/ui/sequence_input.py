@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from cloneone.ui.i18n import st
 import hashlib
 
 from cloneone.core.contracts import FindingSeverity, SequenceDocument
@@ -16,12 +15,12 @@ from cloneone.deployment import (
 from cloneone.services.sequence_io import (
     parse_pasted_sequences,
     parse_uploaded_sequences,
-    sequence_metadata,
     rename_sequence_document,
+    sequence_metadata,
 )
+from cloneone.ui.i18n import st
 from cloneone.ui.upload_controls import limited_file_uploader
-from sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS
-from sequence_utils import sequence_orientation_summary
+from sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS, sequence_orientation_summary
 
 INPUT_DOCS_KEY = "shared_sequence_documents_v2138"
 INPUT_SOURCE_KEY = "shared_sequence_source_v2138"
@@ -119,7 +118,11 @@ def _render_source_controls(
         help_text = (
             "Paste a protein FASTA or plain amino-acid sequence. Multi-record FASTA remains selectable."
             if protein_only
-            else "Whitespace and line numbering are ignored. Unsupported symbols are reported."
+            else (
+                "A first line beginning with > is treated as FASTA metadata. Spaces, tabs, "
+                "line breaks, line numbering, and '-' or '.' gap symbols are ignored. "
+                "Unsupported biological symbols are reported."
+            )
         )
         pasted = st.text_area(
             f"Paste {molecule_label} sequence or FASTA",
@@ -234,6 +237,7 @@ def render_legacy_identity_summary(sequence: str, record: dict | None, *, key_pr
                                    name: str = "", editable_name: bool = True) -> dict:
     """Adapt legacy entry fields to the same identity and summary, retaining their APIs."""
     from copy import deepcopy
+
     from cloneone.services.sequence_io import document_from_legacy_record
     data = deepcopy(record or {"name": name or "pasted_sequence", "features": [], "annotations": {}})
     data.setdefault("sequence", sequence)
