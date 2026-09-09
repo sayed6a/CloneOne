@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import hashlib
 
-import streamlit as st
+from cloneone.ui.i18n import st
 
+from cloneone.ui.navigation_state import request_top
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.public_tools import (
@@ -131,6 +132,7 @@ def _open_cloning_tool(label: str) -> None:
 
 
 def _select_tool(label: str) -> None:
+    request_top()
     label = canonical_basic_tool_label(label)
     if st.session_state.get("basic_tools_active_v2137") != label:
         clear_all_session_data(st.session_state, preserve_navigation=True)

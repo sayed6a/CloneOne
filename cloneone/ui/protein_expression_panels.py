@@ -3,7 +3,7 @@ from copy import deepcopy
 import html
 import json
 import pandas as pd
-import streamlit as st
+from cloneone.ui.i18n import st, translate as translate_ui
 from Bio.Seq import Seq
 from cloneone.core.contracts import SequenceDocument, MoleculeType, SourceProvenance
 from cloneone.services.analysis_identity import fingerprint, invalidate_changed
@@ -12,8 +12,8 @@ from cloneone.services.expression_host_analysis import EXPRESSION_GOALS, HOST_CO
 from cloneone.services.protein_dna_design import analyze_coding_dna, design_dna_from_protein, load_codon_frequencies
 from cloneone.services.construct_validation import annotated_genbank
 from cloneone.services.export_branding import branded_download_button
-from cloneone.services.sequence_io import document_from_sequence
-from cloneone.ui.sequence_input import set_shared_input
+from cloneone.services.sequence_io import document_from_sequence, parse_single_nucleotide_input, sequence_metadata
+from cloneone.ui.sequence_input import set_shared_input, render_legacy_identity_summary
 from cloneone.ui.evidence_controls import evidence_input, folding_controls
 from cloneone.security import guarded_operation
 
@@ -41,6 +41,7 @@ def resolve_protein_input(document):
              record_id=document.record_id+':'+fingerprint(candidate,code)[:12],
              source=SourceProvenance('protein_tab_cds_translation',metadata={'source_record_id':document.record_id}),
              annotations={'coding_dna':validation['coding_dna'],'genetic_code':validation['genetic_code'],
+                          'display_identity':sequence_metadata(document),
                           'translation_validation':validation,'source_coordinates_0b':candidate.get('source_coordinates_0b',[])})
     except (ValueError,KeyError) as exc:
         st.error(str(exc));return None
@@ -59,10 +60,25 @@ def expression_settings(document, domain):
         dna=st.text_area('Matching CDS DNA (5′→3′ coding strand)',key='protein_analysis_linked_cds',height=120)
         code=st.number_input('NCBI genetic code of linked CDS',1,33,key='protein_analysis_link_code')
         upstream=st.text_area('5′ transcribed UTR / context before this CDS (optional)',key='protein_analysis_upstream',height=90)
+        for label, value in [('cds', dna), ('upstream', upstream)]:
+            if not value.strip():
+                continue
+            try:
+                parsed, metadata = parse_single_nucleotide_input(value, name=document.name + '_' + label)
+                metadata = render_legacy_identity_summary(parsed, metadata, key_prefix='protein_link_' + label)
+                st.session_state['protein_link_' + label + '_metadata'] = metadata
+                if label == 'cds': dna = parsed
+                else: upstream = parsed
+            except ValueError as exc:
+                st.error(str(exc))
         st.caption('Only an exact translation match is accepted. Without the original CDS, original DNA regulatory motifs cannot be assessed; a new synonymous design can still be generated.')
     imported=evidence_input(document.sequence.removesuffix('*'),'protein','protein_analysis_evidence','SignalP')
+    packages=[imported] if imported else []
+    if st.checkbox('Combine with another model / database result',key='protein_analysis_add_evidence'):
+        additional=evidence_input(document.sequence.removesuffix('*'),'protein','protein_analysis_additional_evidence','InterProScan')
+        if additional: packages.append(additional)
     return {'goal':goal,'require_native_glycosylation':glyco,'coding_dna':dna,'genetic_code':int(code),
-            'upstream_5':upstream,'evidence':[imported] if imported else []}
+            'upstream_5':upstream,'evidence':packages}
 
 
 def _handoff_dna(result,name):
@@ -70,6 +86,8 @@ def _handoff_dna(result,name):
     doc.features=deepcopy(result['features']);doc.annotations={'protein_design':deepcopy(result),
         'expression_host':result['host'],'genetic_code':result['genetic_code'],
         'parent_analysis_fingerprint':result['parent_analysis_fingerprint']}
+    if result.get('input_identity'):
+        doc.annotations['display_identity']=dict(deepcopy(result['input_identity']),display_name=doc.name)
     set_shared_input([doc],source_label='Protein analysis → new DNA design')
     st.session_state['insert_sequence_input']=result['sequence']
     st.session_state['expression_insert_for_cloning']=result['sequence']
@@ -79,15 +97,31 @@ def _handoff_dna(result,name):
     host_aliases={'E. coli cytoplasm':'E. coli BL21(DE3)','E. coli periplasm':'E. coli BL21(DE3)',
                   'S. cerevisiae':'Saccharomyces cerevisiae','Komagataella/Pichia':'Komagataella phaffii',
                   'Sf9/Sf21':'Sf9 / Sf21','HEK293/HEK293T':'HEK293'}
-    from expression_tools import HOSTS
+    from cloneone.services.expression_hosts import HOST_CATALOG
     linked_host=host_aliases.get(result['host'],result['host'])
-    if linked_host in HOSTS: st.session_state['expr_host_v22']=linked_host
+    if linked_host in HOST_CATALOG:
+        st.session_state['expr_host_v22']=linked_host
+        st.session_state['expr_recipient_system']=HOST_CATALOG[linked_host]['system']
+    elif result.get('recipient',{}).get('status')=='resolved':
+        recipient=deepcopy(result['recipient'])
+        species=recipient.get('taxonomy',{}).get('scientific_name',recipient.get('organism',''))
+        st.session_state['expr_host_v22']='Custom expression host'
+        st.session_state['expr_recipient_system']=recipient['system']
+        st.session_state['expr_recipient_custom_name']=recipient['name']
+        st.session_state['expr_recipient_custom_species']=species
+        st.session_state['expr_recipient_validated_custom']={
+            'signature':fingerprint(recipient['name'],species,recipient['system']),'result':recipient}
     st.session_state['cloneone_surface_v2137']='tools'
     st.session_state['cloneone_tools_workspace_v2150']='cloning'
     st.session_state['workflow_tabs']='GOI Cloning Tool'
 
 
 def render_expression_results(profile, document):
+    if profile.get('recipient_analysis'):
+        st.markdown('#### Findings for the selected expression host')
+        st.write(profile['recipient']['name'])
+        for row in profile['recipient_analysis']:
+            st.write('• '+translate_ui(row['Finding'])+' '+translate_ui(row['Action']))
     st.markdown('#### Exact protein regions and targeting candidates')
     if profile.get('model_run_summary'):
         st.dataframe(profile['model_run_summary'],hide_index=True,width='stretch')
@@ -130,8 +164,13 @@ def render_expression_results(profile, document):
         start=c1.number_input('First protein residue (1-based)',1,len(profile['sequence']),1,key='protein_design_start')
         end=c2.number_input('Last protein residue (inclusive)',int(start),len(profile['sequence']),len(profile['sequence']),key='protein_design_end')
         st.code(profile['sequence'][int(start)-1:int(end)],language=None)
-        design_host=st.selectbox('Host for new DNA design',[h[0] for h in HOST_CONTEXTS],key='protein_design_host',index=[h[0] for h in HOST_CONTEXTS].index(profile['suggested_hosts'][0]))
-        code=st.number_input('NCBI genetic code for new DNA',1,33,11 if design_host.startswith('E. coli') or design_host.startswith('Bacillus') else 1,key='protein_design_code')
+        cuts=[r for r in profile['regions'] if str(r.get('Evidence','')).startswith('Imported ')
+              and (r['start']<int(start)-1<r['end'] or r['start']<int(end)<r['end'])]
+        if cuts:
+            st.warning('The selected boundary cuts through imported model region(s). Check the complete domain/topology evidence before using this fragment: '+', '.join(r['Feature'] for r in cuts))
+        design_host=profile.get('recipient',{}).get('name') or profile['suggested_hosts'][0]
+        st.caption('DNA design recipient: '+design_host)
+        code=st.number_input('NCBI genetic code for new DNA',1,33,profile.get('recipient',{}).get('genetic_code',11 if design_host.startswith(('E. coli','Bacillus')) else 1),key='protein_design_code')
         initial=st.checkbox('Add an initiator methionine if this selected region does not begin with M',key='protein_design_initial_m')
         stop=st.checkbox('Include a terminal translation stop',value=True,key='protein_design_stop')
         from enzyme_data import ENZYMES
@@ -145,14 +184,18 @@ def render_expression_results(profile, document):
                 frequencies=load_codon_frequencies(frequency_json,int(code)) if frequency_json.strip() else None
                 with guarded_operation('protein_dna_design',int(end)-int(start)+1):
                     result=design_dna_from_protein(profile['sequence'],host=design_host,genetic_code=int(code),start_aa=int(start),end_aa=int(end),
-                        add_initiator_m=initial,add_stop=stop,frequencies=frequencies,avoid_sites=enzymes,target_gc=gc)
+                        add_initiator_m=initial,add_stop=stop,frequencies=frequencies,avoid_sites=enzymes,target_gc=gc,
+                        recipient_context=profile.get('recipient') or None)
                 result['parent_analysis_fingerprint']=profile['analysis_fingerprint']
+                result['recipient']=deepcopy(profile.get('recipient',{}))
+                result['input_name']=document.name
+                result['input_identity']=deepcopy(document.annotations.get('display_identity',{}))
                 result['protein_evidence']=deepcopy(profile.get('imported_evidence',[]))
                 result['source_region_evidence']=[deepcopy(r) for r in profile['regions']
                     if r['start']<int(end) and r['end']>int(start)-1]
                 result['source_region_evidence_scope']='Coordinates refer to the analyzed source protein; sequence changes require new model runs.'
                 result['result_fingerprint']=fingerprint(result)
-                design_domain='prokaryotic' if design_host.startswith(('E. coli','Bacillus')) else 'eukaryotic'
+                design_domain=profile.get('recipient',{}).get('system','prokaryotic' if design_host.startswith(('E. coli','Bacillus')) else 'eukaryotic')
                 result['dna_analysis']=analyze_coding_dna(result['protein'],result['sequence'],genetic_code=int(code),domain=design_domain,enzyme_names=enzymes)
                 st.session_state['protein_design_result']=result
             except (ValueError,KeyError,TypeError) as exc: st.error(str(exc))
@@ -162,6 +205,7 @@ def render_expression_results(profile, document):
             for reason in result['unresolved_constraints']: st.warning(reason)
             st.code(result['sequence'],language=None,wrap_lines=True)
             st.caption(result['codon_basis'])
+            if result.get('codon_basis_detail'): st.caption(result['codon_basis_detail'])
             if result['dna_analysis']['findings']: st.dataframe(result['dna_analysis']['findings'],hide_index=True,width='stretch')
             for label,data,extension,mime in [('Download designed CDS FASTA',f">{document.name}_designed_CDS\n{result['sequence']}\n",'fasta','text/plain'),
                 ('Download annotated designed CDS',annotated_genbank(document.name+'_designed_CDS',result['sequence'],result['features'],topology='linear',provenance={'result_fingerprint':result['result_fingerprint']}),'gb','text/plain'),

@@ -22,7 +22,7 @@ def test_home_explore_pages_are_informational_and_have_no_launch_actions():
     app = AppTest.from_file(str(APPLICATION)).run(timeout=30)
     app.button(key="home_card_cloning_v2160").click().run(timeout=30)
     assert not app.exception
-    assert any(item.value == "## Cloning Workflow guide" for item in app.markdown)
+    assert any(item.value == "## Cloning Workflow Guide" for item in app.markdown)
     labels = [button.label for button in app.button]
     assert "Start Cloning Workflow" not in labels
     assert not any(label.startswith("Open ") for label in labels)
@@ -30,7 +30,7 @@ def test_home_explore_pages_are_informational_and_have_no_launch_actions():
     app.button(key="home_detail_back_v2160").click().run(timeout=30)
     app.button(key="home_card_basic_v2160").click().run(timeout=30)
     assert not app.exception
-    assert any(item.value == "## Basic Tools guide" for item in app.markdown)
+    assert any(item.value == "## Basic Tool Guide" for item in app.markdown)
     assert not any(button.label.startswith("Open ") for button in app.button)
 
 

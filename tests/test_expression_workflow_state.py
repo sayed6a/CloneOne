@@ -83,5 +83,20 @@ render_protein_analysis_tool()
     app.session_state[INPUT_DOCS_KEY]=[document_from_sequence('MNNSTAGLAKDEL',name='test',molecule_type=MoleculeType.PROTEIN)]
     app.run();app.button(key='run_protein_analysis_v2180').click().run()
     assert not app.exception and 'protein_expression_profile_v1200' in app.session_state
-    app.selectbox(key='protein_profile_host_prokaryotic_v1200').set_value('E. coli periplasm').run()
+    app.selectbox(key='protein_profile_host_prokaryotic_v1200').set_value('E. coli K-12').run()
     assert not app.exception and 'protein_expression_profile_v1200' not in app.session_state
+
+
+def test_goi_host_change_invalidates_existing_design_and_cloning_result():
+    from pathlib import Path
+    app=AppTest.from_file(Path(__file__).resolve().parents[1]/'cloneone/ui/workbench.py',default_timeout=30)
+    app.session_state['workflow_tabs']='GOI Optimization Tool'
+    app.session_state['expr_cds']='>candidate [organism=Escherichia coli]\nATG'+'GCT'*12+'TAA'
+    app.run();assert not app.exception
+    app.button(key='run_expression_v210').click().run()
+    assert not app.exception and 'expr_opt_v22' in app.session_state
+    app.session_state['construct']={'sequence':app.session_state['expr_opt_v22'].optimized}
+    app.selectbox(key='expr_host_v22').set_value('E. coli K-12').run()
+    assert not app.exception
+    assert 'expr_opt_v22' not in app.session_state and 'expr_design_v22' not in app.session_state
+    assert 'construct' not in app.session_state

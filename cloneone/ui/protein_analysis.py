@@ -8,7 +8,8 @@ from cloneone.services.analysis_identity import fingerprint, invalidate_changed
 from cloneone.services.expression_host_analysis import analyze_expression_hosts
 from cloneone.services.protein_dna_design import analyze_coding_dna
 from cloneone.ui.protein_expression_panels import resolve_protein_input, expression_settings, render_expression_results
-import streamlit as st
+from cloneone.ui.i18n import st
+from cloneone.ui.host_selection import recipient_selector
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.deployment import clear_keys
@@ -62,6 +63,9 @@ def _property_rows(properties: dict) -> list[dict]:
     ]
     for row in rows:
         row["Value"] = "" if row["Value"] is None else str(row["Value"])
+        interpretations=properties.get('value_interpretations',{})
+        if row['Property']=='Theoretical pI': row['Unit / interpretation']=interpretations.get('theoretical_pi','Sequence-derived')
+        if row['Property']=='GRAVY': row['Unit / interpretation']=interpretations.get('gravy','Kyte–Doolittle average')
     return rows
 
 
@@ -147,26 +151,28 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
         )
         origin = st.selectbox(
             "Protein origin/context",
-            ORIGINS[biological_domain],
+            tuple(dict.fromkeys(ORIGINS[biological_domain] + ORIGINS['eukaryotic' if biological_domain=='prokaryotic' else 'prokaryotic'])),
             key=f"protein_profile_origin_{biological_domain}_v1200",
         )
-        host = st.selectbox(
-            "Expression host to assess",
-            HOSTS[biological_domain],
-            key=f"protein_profile_host_{biological_domain}_v1200",
-        )
+        recipient=recipient_selector('protein_analysis_recipient',host_key=f"protein_profile_host_{biological_domain}_v1200",default_system=biological_domain)
+        host=recipient['name']
         st.caption(
             "Host compatibility is a transparent rule-based interpretation of detected sequence features, not a probability of soluble expression."
         )
 
-    context=expression_settings(document,biological_domain)
-    analysis_identity=fingerprint(document,biological_domain,half_life_context,origin,host,context)
+    source_domain=biological_domain
+    if origin!='Unknown':
+        if origin in ORIGINS['eukaryotic']: source_domain='eukaryotic'
+        elif origin in ORIGINS['prokaryotic']: source_domain='prokaryotic'
+    context=expression_settings(document,source_domain)
+    analysis_identity=fingerprint(document,source_domain,half_life_context,origin,host,context,recipient)
     invalidate_changed(st.session_state,'protein_analysis_dependency_signature',analysis_identity,
         exact=(RESULT_KEY,PROFILE_KEY,INPUT_ID_KEY,PROFILE_INPUT_ID_KEY,'protein_design_result'))
     valid_input = bool(
         isinstance(document, SequenceDocument)
         and document.is_valid
         and document.molecule_type is MoleculeType.PROTEIN
+        and recipient.get('status') == 'resolved'
     )
     if st.button(
         "Analyze protein and expression profile",
@@ -183,13 +189,16 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
                 )
                 profile = analyze_expression_hosts(
                     document.sequence,
-                    domain=biological_domain,
+                    domain=source_domain,
                     origin=origin,
-                    host=host,goal=context["goal"],require_native_glycosylation=context["require_native_glycosylation"],evidence=context["evidence"],
+                    host=host,goal=context["goal"],require_native_glycosylation=context["require_native_glycosylation"],evidence=context["evidence"],recipient=recipient,
                 )
                 if context["coding_dna"].strip():
-                    profile["dna_analysis"]=analyze_coding_dna(profile["sequence"],context["coding_dna"],genetic_code=context["genetic_code"],domain=biological_domain,upstream_5=context["upstream_5"],regions=profile["regions"])
+                    profile["dna_analysis"]=analyze_coding_dna(profile["sequence"],context["coding_dna"],genetic_code=context["genetic_code"],domain=recipient['system'],upstream_5=context["upstream_5"],regions=profile["regions"])
                 profile["input_fingerprint"]=analysis_identity
+                from cloneone.services.sequence_io import sequence_metadata
+                profile['input_name']=document.name
+                profile['input_identity']=sequence_metadata(document)
             st.session_state[RESULT_KEY] = result
             st.session_state[PROFILE_KEY] = profile
             st.session_state[INPUT_ID_KEY] = document.record_id

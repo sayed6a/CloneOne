@@ -110,8 +110,7 @@ def test_restriction_mapper_name_defaults_from_input_and_can_be_edited():
     app.button(
         key=f"showcase_basic_{_stable_key('Find Restriction Sites & Map')}_v2160"
     ).click().run(timeout=30)
-    app.text_input(key="restriction_mapper_v2141_paste_name").set_value("pResponsive")
-    app.text_area(key="restriction_mapper_v2141_paste_text").set_value(
+    app.text_area(key="restriction_mapper_v2141_paste_text").set_value('>pResponsive\n' +
         "AAAAGAATTCAAAAGGATCCAAAA"
     )
     app.button(key="restriction_mapper_v2141_load_paste").click().run(timeout=30)

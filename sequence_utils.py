@@ -711,11 +711,17 @@ def extract_feature_sequence(record, feature):
     return "".join(chunks)
 
 
-def coding_boundary_summary(seq):
+def coding_boundary_summary(seq, genetic_code=11):
     """Describe CDS-like start/stop boundaries without deciding whether cloning is allowed."""
-    seq=re.sub(r"[^ACGT]","",(seq or "").upper())
-    stop_codons={"TAA","TAG","TGA"}
-    alternative_starts={"GTG","TTG","CTG"}
+    from Bio.Data import CodonTable
+    seq=re.sub(r"\s","",str(seq or "").upper()).replace("U","T")
+    try:
+        table=CodonTable.unambiguous_dna_by_id[int(genetic_code)]
+    except (KeyError, ValueError, TypeError) as exc:
+        raise ValueError("Unsupported NCBI genetic code.") from exc
+    stop_codons=set(table.stop_codons)
+    alternative_starts=set(table.start_codons)-{"ATG"}
+    unresolved=sorted(set(seq)-set("ACGT"))
     first=seq[:3] if len(seq)>=3 else ""
     last=seq[-3:] if len(seq)>=3 else ""
     in_frame=bool(seq) and len(seq)%3==0
@@ -728,12 +734,30 @@ def coding_boundary_summary(seq):
         "length":len(seq),
         "in_frame":in_frame,
         "first_codon":first,
+        "last_codon":last,
         "canonical_start":first=="ATG",
         "alternative_start":first in alternative_starts,
         "terminal_stop":last if last in stop_codons else "",
         "has_terminal_stop":last in stop_codons,
         "internal_stop_positions":internal,
+        "unresolved_symbols":unresolved,
+        "genetic_code":int(genetic_code),
+        "complete_cds_candidate":bool(len(seq)>=6 and in_frame and not unresolved and
+            first in set(table.start_codons) and last in stop_codons and not internal),
     }
+
+
+def sequence_orientation_summary(seq, genetic_code=11):
+    """Whole-input start/stop screen; no automatic strand changes or gene assignment."""
+    forward=coding_boundary_summary(seq,genetic_code)
+    reverse=coding_boundary_summary(str(Seq(re.sub(r"\s","",str(seq or "")).upper().replace("U","T")).reverse_complement()),genetic_code)
+    # The quick screen uses the three requested common bacterial starts.
+    candidates=[label for label,item in (("Forward",forward),("Reverse",reverse))
+                if item["complete_cds_candidate"] and item["first_codon"] in {"ATG","GTG","TTG"}]
+    orientation=candidates[0] if len(candidates)==1 else "Ambiguous — both strands" if len(candidates)==2 else "Unknown — no complete CDS"
+    return {"orientation":orientation,"forward":forward,"reverse":reverse,
+        "evidence":"Whole-input CDS boundary screen", "genetic_code":int(genetic_code),
+        "limitation":"A complete start-to-stop candidate is not proof of gene identity. Partial genes, UTRs, introns, circular genes and noncoding inputs require the appropriate analysis tool."}
 
 
 def remove_terminal_stop_codon(seq):

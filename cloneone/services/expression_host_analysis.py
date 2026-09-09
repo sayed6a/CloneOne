@@ -2,7 +2,7 @@
 from copy import deepcopy
 import re
 from Bio.SeqUtils.ProtParam import ProteinAnalysis
-from cloneone.services.protein_profiling import profile_protein_expression, _window_hydropathy
+from cloneone.services.protein_profiling import profile_protein_expression, _window_hydropathy, basic_cluster_regions
 from cloneone.services.analysis_identity import fingerprint, sequence_sha256
 
 HOST_CONTEXTS=(
@@ -39,15 +39,14 @@ def region_rows(profile):
     for position in features['n_glycosylation_sequons']:
         add('N-X-S/T sequon',position,position+2,'Candidate sequon in any source protein; occupancy requires appropriate secretory topology and host machinery.')
     # Broad basic clusters are shown as weak candidates, never a localization assignment.
-    for match in re.finditer(r'(?=([KR]{4,}))',seq):
-        if match.start() and seq[match.start()-1] in 'KR': continue
-        add('Basic cluster / NLS-like candidate',match.start()+1,match.start()+len(match[1]),
-            'Short basic sequence; nuclear import requires context/partner evidence and a suitable eukaryotic host.')
+    for a,b in basic_cluster_regions(seq):
+        add('Basic cluster / NLS-like candidate',a+1,b,
+            'Basic sequence-composition candidate; nuclear import requires biological context and a compatible host.')
     return rows
 
 
 def analyze_expression_hosts(sequence, *, domain, origin, host, goal=EXPRESSION_GOALS[0],
-                             require_native_glycosylation=False, evidence=None):
+                             require_native_glycosylation=False, evidence=None, recipient=None):
     if goal not in EXPRESSION_GOALS: raise ValueError('Unknown expression objective.')
     profile=profile_protein_expression(sequence,domain=domain,origin=origin,host=host)
     seq=profile['sequence'];f=profile['features'];regions=region_rows(profile)
@@ -135,4 +134,77 @@ def analyze_expression_hosts(sequence, *, domain, origin, host, goal=EXPRESSION_
                      'Reported prediction':p.get('settings',{}).get('prediction','Region evidence; see imported results')}
                      for p in evidence or []],
                    analysis_fingerprint=fingerprint(seq,domain,origin,host,goal,require_native_glycosylation,evidence or []))
+    if recipient:
+        if recipient.get('status') != 'resolved':
+            raise ValueError('Validate the recipient host before interpreting its expression context.')
+        profile['recipient']=deepcopy(recipient)
+        profile['recipient_analysis']=recipient_context_analysis(profile,recipient,origin,goal,require_native_glycosylation)
     return profile
+
+
+def recipient_context_analysis(profile, recipient, origin, goal, require_glycosylation=False):
+    """Concrete sequence findings drive recipient-specific review actions."""
+    f=profile['features']; seq=profile['sequence']; rows=[]
+    def add(rule, finding, action, basis='Sequence and host-context screen'):
+        rows.append({'Rule':rule,'Finding':finding,'Action':action,'Evidence':basis})
+    group=recipient['group']; system=recipient['system']; name=recipient['name']
+    signal=f.get('signal_peptide_candidate'); tm=f['tm_candidates']
+    if signal:
+        add('EXISTING_SIGNAL',f"Existing N-terminal signal/anchor candidate: residues 1–{signal['end']} ({signal['sequence']}).",
+            'Confirm cleavage and topology before choosing a mature-domain boundary. Cross-host recognition must be checked; do not append a second leader automatically.')
+    if tm:
+        add('TM_PRODUCT',f'{len(tm)} hydrophobic segment candidate(s) in the actual sequence.',
+            'For a membrane product, evaluate a membrane-compatible host and extraction workflow. For soluble expression, select boundaries supported by domain/topology evidence; do not delete hydrophobic stretches automatically.')
+    if system=='eukaryotic' and origin in {'Bacterial','Bacteriophage','Archaeal','Other prokaryotic virus','Bacterium','Cyanophage'}:
+        add('PROK_TO_EUK','Protein source context is prokaryotic/viral and the recipient is eukaryotic.',
+            'Assess the existing leader in the recipient context. A bacterial signal is neither assumed functional nor assumed nonfunctional in this recipient.')
+    if system=='prokaryotic' and origin in {'Mammalian','Mammal','Yeast','Fungus','Filamentous fungus','Plant','Alga','Insect','Eukaryotic virus'}:
+        add('EUK_TO_PROK','Protein source context is eukaryotic and the recipient is prokaryotic.',
+            'Use a spliced CDS. Assess required disulfides, glycosylation, cofactors and native processing before synonymous optimization.')
+    if group=='Yeast':
+        add('YEAST_PROCESSING','Yeast recipient selected.',
+            'For an alpha-factor fusion, verify vector-derived Kex2 junction and possible residual Ste13-processed residues against the intended mature N terminus. A short KR motif alone does not identify a complete alpha-factor leader.',
+            'Thermo Fisher EasySelect/Pichia processing manual')
+    elif group=='Insect':
+        add('INSECT_CONTEXT','Insect-cell recipient selected.',
+            'Check the actual baculovirus or nonviral vector, secretion leader and glycan requirements. Insect glycosylation is not assumed equivalent to mammalian processing.')
+    elif group=='Mammal':
+        add('MAMMAL_CONTEXT','Mammalian-cell recipient selected.',
+            'Verify transcript initiation context, secretory signal, processing and cell-line-specific requirements; tissue/organoid identity is not a yield predictor.')
+    elif group=='Alga':
+        add('ALGA_COMPARTMENT','Algal recipient selected.',
+            'Resolve nuclear versus chloroplast expression, genetic code and regulatory context. Transit peptides and nuclear introns require construct-specific evidence; do not reuse yeast leaders by default.')
+    elif group=='Fish':
+        add('FISH_CONTEXT','Zebrafish/fish recipient selected.',
+            'Specify tissue/cell type, delivery and subcellular product. A vertebrate context alone does not validate a production-cell optimization profile.')
+    elif group=='Archaeon':
+        add('ARCHAEA_CONTEXT','Archaeal recipient selected.',
+            'Inspect leaderless versus leadered initiation and host-specific folding/salt/temperature requirements. Do not substitute bacterial RBS or secretion assumptions.')
+    elif group=='Bacterium':
+        add('BACTERIAL_CONTEXT','Bacterial recipient selected.',
+            'Match the actual promoter/polymerase, initiation region and export machinery. A generic bacterial profile does not establish strain-specific expression.')
+        if 'Rosetta' in name:
+            add('ROSETTA_TRNA','Supplemental-tRNA host selected.',
+                'The bundled BL21 codon preset does not model supplemental tRNA expression; sequence changes remain transparent heuristic choices.')
+        if 'Origami' in name:
+            add('OXIDIZING_CYTOPLASM','Oxidizing-cytoplasm host context selected.',
+                'Consider disulfide-dependent products, but verify folding and activity rather than treating cysteine count as proof of disulfide topology.')
+    else:
+        add('OTHER_EUK_CONTEXT','A custom eukaryotic recipient outside the supported host families is selected.',
+            'Confirm species, cellular compartment, transcript processing and leader compatibility using organism-specific evidence. No bacterial initiation or secretion assumptions are applied.')
+    if f['n_glycosylation_sequons']:
+        add('GLYCOSYLATION_CONTEXT',f"{len(f['n_glycosylation_sequons'])} N-X-S/T sequon(s) detected independently of the source label.",
+            'Occupancy requires suitable exposure and host machinery. Determine whether these sites are functionally required; synonymous codon changes retain them.')
+    if require_glycosylation and system=='prokaryotic':
+        add('GLYCOSYLATION_MISMATCH','Native-like mammalian glycosylation is requested in a standard prokaryotic recipient.',
+            'This requirement is not met by the default host context; choose an appropriate eukaryotic system or supply evidence for a specifically engineered glycosylation system.')
+    if tm:
+        add('EXTRACTION_MEMBRANE','Membrane/anchor candidates can complicate extraction from soluble lysate.',
+            'Compare a validated soluble domain with the full-length membrane product; detergent/lipid compatibility requires experimental screening.')
+    else:
+        add('EXTRACTION_SOLUBLE','No alpha-helical membrane candidate was flagged in the limited screen.',
+            'Soluble-lysate recovery is still unconfirmed. Measure soluble fraction and activity; this screen cannot exclude beta-barrels or aggregation.')
+    add('SOLUBILITY_TAGS','Fusion tags are construct options, not a predicted rescue.',
+        'Evaluate MBP or SUMO for difficult soluble products with a verified sequence and cleavage site. His tags mainly support purification. Check whether the product remains soluble after tag removal.',
+        'MBP fusion studies; sequence/cleavage-context review')
+    return rows

@@ -7,7 +7,7 @@ import os
 import platform
 import sys
 import pandas as pd
-import streamlit as st
+from cloneone.ui.i18n import st, translate as translate_ui
 import streamlit.components.v1 as components
 
 from cloneone import __version__
@@ -22,12 +22,12 @@ from cloneone.legal import ADMIN_EMAIL, CONTACT_EMAIL, PRIVACY_EMAIL, SUPPORT_EM
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
 from cloneone.services.rna_analysis import lightweight_rna_detection
-from cloneone.services.sequence_io import document_from_legacy_record, document_from_sequence
+from cloneone.services.sequence_io import document_from_legacy_record, document_from_sequence, parse_single_nucleotide_input, sequence_metadata
 from cloneone.ui.basic_style import render_basic_tools_css
 from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
 from cloneone.ui.rna_tools import render_rna_expression_cloning_tool
 from cloneone.ui.upload_controls import limited_file_uploader
-from cloneone.ui.sequence_input import set_shared_input
+from cloneone.ui.sequence_input import set_shared_input, render_legacy_identity_summary
 
 VERSION_SLUG = "v" + __version__.replace(".", "_")
 
@@ -94,6 +94,8 @@ from report_tools import build_cloneone_pdf, clone_results_csv
 from ab1_tools import parse_ab1_bytes, quality_summary, suggested_trim, trace_window_html, quality_track_html
 from project_tools import build_project_package
 from mutation_tools import consequences_from_comparison, consequences_to_rows, consequence_summary, mutation_visual_html
+from cloneone.ui.host_selection import recipient_selector
+from cloneone.services.expression_preflight import inspect_expression_input
 from expression_tools import HOSTS, PREFERRED, optimize_cds, optimize_disfavored_cds, expression_assessment, buffer_guidance, RESTRICTION_SITES
 from expression_architecture import DONOR_GROUPS, EXPRESSION_HOSTS, COMPONENT_LIBRARY, donor_expression_transition, component_options_for_host, resolve_component, design_expression_construct
 from expression_report import build_expression_package
@@ -218,6 +220,8 @@ components.html(
 
 def _set_state_value(key,value):
     st.session_state[key]=value
+    if 'section' in key or key.endswith('_nav'):
+        _request_scroll_top()
 
 
 def _return_to_tools():
@@ -234,59 +238,13 @@ def _open_basic_tool(label="ORF Finder"):
 
 
 def _request_scroll_top():
-    st.session_state["scroll_top_requested_v2101"]=True
+    from cloneone.ui.navigation_state import request_top
+    request_top()
 
 
 def _scroll_to_top_if_requested():
-    """Scroll the actual Streamlit viewport to the CloneOne header after main-window navigation."""
-    if not st.session_state.pop("scroll_top_requested_v2101",False):
-        return
-    components.html(
-        """<script>
-        (() => {
-          try {
-            const w = window.parent;
-            const d = w.document;
-            const marker = "cloneoneMainScrollTopV2132";
-
-            const scrollTop = () => {
-              const candidates = [
-                d.querySelector('[data-testid="stMain"]'),
-                d.querySelector('section.main'),
-                d.querySelector('[data-testid="stAppViewContainer"]'),
-                d.scrollingElement,
-                d.documentElement,
-                d.body,
-              ].filter(Boolean);
-
-              const visited = new Set();
-              for (const el of candidates) {
-                if (visited.has(el)) continue;
-                visited.add(el);
-                try {
-                  el.scrollTop = 0;
-                  if (typeof el.scrollTo === "function") {
-                    el.scrollTo({top: 0, left: 0, behavior: "auto"});
-                  }
-                } catch (_) {}
-              }
-
-              try {
-                w.scrollTo({top: 0, left: 0, behavior: "auto"});
-                w.scrollTo(0, 0);
-              } catch (_) {}
-            };
-
-            d.documentElement.dataset.cloneoneMainScrollTop = marker;
-
-            scrollTop();
-            [25, 80, 180, 320].forEach((delay) => w.setTimeout(scrollTop, delay));
-            w.requestAnimationFrame(scrollTop);
-          } catch (_) {}
-        })();
-        </script>""",
-        height=0,
-    )
+    from cloneone.ui.navigation_state import render_scroll_reset
+    render_scroll_reset()
 
 
 def _mouse_choice(label,options,key,default=None,columns=None,help_text=None):
@@ -835,6 +793,14 @@ def _show_sequence_import_warning(record):
         )
 
 
+def _parse_dna_entry(text,record=None,name="pasted_sequence"):
+    try:
+        return parse_single_nucleotide_input(text,record=record,name=name)
+    except ValueError as exc:
+        st.error(str(exc))
+        return "",None
+
+
 def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,label="Imported sequence",editable=True):
     if uploaded_file is None:
         return "",None
@@ -863,12 +829,6 @@ def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,la
     features=record.get("features",[]) or []
     cds_features=[f for f in features if str(f.get("type","")).lower()=="cds"]
 
-    st.caption(
-        f"Loaded {record.get('format','sequence')} • {record.get('name',uploaded_file.name)} • "
-        f"{len(record['sequence']):,} bp • {record.get('topology','linear')}"
-    )
-    if record.get("description"):
-        st.caption(record["description"])
     _show_sequence_import_warning(record)
 
     if features:
@@ -906,6 +866,9 @@ def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,la
     record_view=copy.deepcopy(record)
     record_view["selected_feature"]=selected_feature
     record_view["selected_sequence"]=selected_seq
+    metadata=sequence_metadata(record_view)
+    if metadata["gene_name"]:
+        record_view["name"]=metadata["gene_name"]
     if not editable:
         record_view["sequence_edited"]=False
         return clean_sequence(selected_seq),record_view
@@ -959,12 +922,17 @@ def _sequence_input_control(label,key_prefix,default="",height=140,feature_selec
             if st.session_state.get(load_sig_key)!=sig:
                 st.session_state[text_key]=file_seq
                 st.session_state[load_sig_key]=sig
+                st.session_state[key_prefix+"_source_record"]=_record
 
     pasted=st.text_area(
         label, height=height, key=text_key, label_visibility="collapsed",
         placeholder="Paste your DNA sequence here...",
     )
-    return clean_sequence(pasted)
+    sequence,record=_parse_dna_entry(pasted,st.session_state.get(key_prefix+"_source_record"),label)
+    if sequence:
+        record=render_legacy_identity_summary(sequence,record,key_prefix=key_prefix+"_identity")
+        st.session_state[key_prefix+"_source_record"]=record
+    return sequence
 
 
 active_workflow_tab=_workflow_nav()
@@ -991,7 +959,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
     # Streamlit updates session_state before each rerun, so settings can react to
     # the current sequence even though the large sequence editor is rendered below.
     _expr_record=None
-    expr_input=clean_sequence(st.session_state.get("expr_cds",""))
+    expr_input,_expr_record=_parse_dna_entry(st.session_state.get("expr_cds",""),st.session_state.get("expr_loaded_record_v2124"))
     cached_record=st.session_state.get("expr_loaded_record_v2124")
     cached_sequence=st.session_state.get("expr_loaded_sequence_v2124","")
     if cached_record and expr_input and expr_input==cached_sequence:
@@ -1017,17 +985,9 @@ elif active_workflow_tab==TAB_EXPRESSION:
         with host_col:
             st.markdown("### Select Hosts")
             donor_group=st.selectbox("GOI donor host",DONOR_GROUPS,key="donor_group")
-            expression_host=st.selectbox(
-                "Expression host",
-                list(EXPRESSION_HOSTS.keys()),
-                key="expr_host_v22",
-                format_func=lambda value: (
-                    "Komagataella phaffii (Pichia pastoris)"
-                    if value == "Komagataella phaffii"
-                    else value
-                ),
-            )
-            transition=donor_expression_transition(donor_group,expression_host)
+            recipient=recipient_selector("expr_recipient",host_key="expr_host_v22")
+            expression_host=recipient["name"]
+            transition=donor_expression_transition(donor_group,expression_host,recipient)
             st.caption(transition["explanation"])
 
         with start_col:
@@ -1055,36 +1015,21 @@ elif active_workflow_tab==TAB_EXPRESSION:
             if expr_input:
                 st.caption("Terminal stop detected." if native_stop_present else "No terminal stop codon detected.")
 
-        host_pref_name = expression_host if expression_host in PREFERRED else (
-            "E. coli BL21(DE3)" if EXPRESSION_HOSTS[expression_host]["group"]=="Bacterium"
-            else "Saccharomyces cerevisiae" if EXPRESSION_HOSTS[expression_host]["group"]=="Yeast"
-            else "HEK293" if EXPRESSION_HOSTS[expression_host]["group"]=="Mammal"
-            else "Sf9 / Sf21" if EXPRESSION_HOSTS[expression_host]["group"]=="Insect"
-            else "E. coli BL21(DE3)"
-        )
-        preferred_map=PREFERRED[host_pref_name]
-        n_opts=component_options_for_host(expression_host,"N")
-        c_opts=component_options_for_host(expression_host,"C")
+        host_pref_name = recipient.get("profile", "")
+        preferred_map=PREFERRED.get(host_pref_name, {})
+        n_opts=component_options_for_host(expression_host,"N",recipient)
+        c_opts=component_options_for_host(expression_host,"C",recipient)
+        for key, available in [("n_components_v22",n_opts),("c_components_v22",c_opts)]:
+            if key in st.session_state:
+                st.session_state[key]=[v for v in st.session_state[key] if v in available]
         component_custom={}
 
         with codon_col:
             st.markdown("### Optimize Codons")
-            if transition["five_prime_required"]:
-                five_prime_enabled=st.checkbox(
-                    "Adapt the early coding region for the expression host",
-                    value=True,
-                    help="Allows host-fit codon changes in approximately the first 20 codons.",
-                    key="five_prime_enabled_v22",
-                )
-            else:
-                five_prime_enabled=False
-                st.checkbox(
-                    "Adapt the early coding region for the expression host",
-                    value=False,disabled=True,
-                    help="Off by default because donor and expression host are closely matched.",
-                    key="five_prime_locked_v22",
-                )
-
+            five_prime_enabled=st.checkbox(
+                "Adapt the early coding region for the expression host",
+                value=False, help="Optional synonymous early-CDS design. It does not add a signal peptide or validate a secretion leader.",
+                key="five_prime_enabled_v22")
             codon_labels=[
                 "Keep original codons",
                 "Change poor-fit codons only",
@@ -1108,6 +1053,9 @@ elif active_workflow_tab==TAB_EXPRESSION:
             if codon_label=="Strong optimization":
                 st.warning("Strong optimization makes the largest synonymous change set and should be chosen deliberately rather than used as the default.")
             gc_lo,gc_hi=st.slider("Target GC range (%)",20,80,(40,65),key="gc_v22")
+            with st.expander("Documented codon-frequency table (optional)"):
+                frequency_text=st.text_area("Host codon-frequency JSON",key="expr_frequency_table",
+                    help="Include host, source, release, genetic_code and all sense-codon frequencies. The host must match the selected recipient exactly.")
 
         st.divider()
         tag_col,restriction_col=st.columns([1.45,1],gap="large")
@@ -1130,6 +1078,11 @@ elif active_workflow_tab==TAB_EXPRESSION:
                         if meta.get("requires_user_sequence"):
                             caa=st.text_input(f"{name}: verified protein sequence (optional if DNA supplied)",key=f"aa_v22_{name}")
                             cdna=st.text_area(f"{name}: verified DNA sequence (optional if protein supplied)",height=70,key=f"dna_v22_{name}")
+                            if cdna.strip():
+                                cdna, component_record = _parse_dna_entry(cdna, name=name)
+                                if cdna:
+                                    render_legacy_identity_summary(cdna, component_record,
+                                        key_prefix="expr_component_"+name, name=name, editable_name=False)
                             component_custom[name]=(caa,cdna)
 
             final_stop=_mouse_choice(
@@ -1203,18 +1156,17 @@ elif active_workflow_tab==TAB_EXPRESSION:
             goi_name=st.text_input(
                 "GOI / gene name",
                 key="expr_goi_name_v293",
-                placeholder="e.g. fliC",
+                placeholder="e.g. fimH",
                 help="Metadata is used when available. FASTA/TXT inputs without a useful gene name require a user-entered name.",
             )
 
-        expr_input=clean_sequence(
-            st.text_area(
+        expr_text=st.text_area(
                 "GOI DNA sequence",
                 height=320,
                 key="expr_cds",
                 placeholder="Paste your DNA sequence here...",
             )
-        )
+        expr_input,_expr_record=_parse_dna_entry(expr_text,_expr_record)
 
         if expr_input:
             expr_fingerprint=hashlib.sha1(expr_input.encode()).hexdigest()
@@ -1230,7 +1182,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
         if _expr_record and expr_input and expr_input!=_expr_record.get("selected_sequence",_expr_record.get("sequence","")):
             st.caption("The DNA text was edited after file import; verify source annotations before relying on their coordinates.")
         if expr_input and not str(goi_name or "").strip():
-            st.warning("No usable GOI name was found in the input metadata. Enter the GOI name before optimization, for example fliC.")
+            st.warning("No usable GOI name was found in the input metadata. Enter the GOI name before optimization, for example fimH.")
 
         rna_guard_document=_rna_guardrail_document(expr_input,_expr_record) if expr_input else None
         rna_guard=lightweight_rna_detection(rna_guard_document) if rna_guard_document else None
@@ -1259,17 +1211,35 @@ elif active_workflow_tab==TAB_EXPRESSION:
             native_stop_present=expr_input.endswith(("TAA","TAG","TGA"))
             current_start=expr_input[:3] if len(expr_input)>=3 else "—"
         gc_now=(100.0*(expr_input.count("G")+expr_input.count("C"))/len(expr_input)) if expr_input else 0.0
-        m1,m2,m3,m4=st.columns(4)
-        m1.metric("Bases",f"{len(expr_input):,}")
-        m2.metric("GC",f"{gc_now:.1f}%" if expr_input else "—")
-        m3.metric("Reading frame","In frame" if expr_input and len(expr_input)%3==0 else ("Check length" if expr_input else "—"))
-        m4.metric("Terminal stop","Detected" if native_stop_present else ("Not detected" if expr_input else "—"))
+        if expr_input:
+            _expr_record=render_legacy_identity_summary(expr_input,_expr_record,key_prefix="expr_input_metadata",name=goi_name,editable_name=False)
         if expr_input and not expr_ok:
             st.error("Enter an A/C/G/T coding sequence whose length is divisible by 3.")
 
+        preflight=None
+        if expr_input and recipient["status"]=="resolved":
+            preflight_identity=fingerprint(expr_input,donor_group,recipient,_expr_record)
+            cached=st.session_state.get('expr_preflight_cache',{})
+            if cached.get('identity')!=preflight_identity:
+                cached={'identity':preflight_identity,'result':inspect_expression_input(expr_input,donor_group=donor_group,recipient=recipient,source_record=_expr_record)}
+                st.session_state['expr_preflight_cache']=cached
+            preflight=cached['result']
+            with st.expander("Sequence checks before optimization",expanded=True):
+                for reason in preflight["blockers"]: st.error(reason)
+                if preflight["findings"]: st.dataframe(preflight["findings"],hide_index=True,width="stretch")
+                st.caption(preflight["scope"])
+            if preflight["blockers"]: expr_ok=False
+        from cloneone.services.analysis_identity import fingerprint, invalidate_changed
+        request_identity=fingerprint(expr_input,goi_name,_expr_record,recipient,donor_group,start_choice,
+            remove_terminal_stop,five_prime_enabled,rare_mode,n_selected,c_selected,component_custom,final_stop,gc_lo,gc_hi,avoid_sites,frequency_text)
+        had_prior_request='expr_request_identity' in st.session_state
+        changed_request=invalidate_changed(st.session_state,"expr_request_identity",request_identity,
+            exact=("expr_design_v22","expr_opt_v22","expr_assess_v22","expr_buffers_v22"))
+        if had_prior_request and changed_request:
+            _invalidate_expression_results_for_new_input()
         action_space,action_col=st.columns([4.2,1.3])
         with action_col:
-            run_design=st.button("OPTIMIZE GOI",type="primary",key="run_expression_v210",width="stretch")
+            run_design=st.button("OPTIMIZE GOI",type="primary",key="run_expression_v210",width="stretch",disabled=recipient["status"]!="resolved")
 
     if run_design:
         if not expr_ok:
@@ -1294,6 +1264,9 @@ elif active_workflow_tab==TAB_EXPRESSION:
                     donor_group=donor_group,
                     expression_host=expression_host,
                     host_profile=host_pref_name,
+                    recipient=recipient,
+                    source_record=_expr_record,
+                    codon_frequencies=json.loads(frequency_text) if frequency_text.strip() else None,
                     five_prime_enabled=five_prime_enabled,
                     codon_strategy=rare_mode,
                     n_components=n_component_specs,
@@ -1365,6 +1338,8 @@ elif active_workflow_tab==TAB_EXPRESSION:
                     pd.DataFrame(assess["risks"],columns=["Check","Level","Interpretation"]),
                     width="stretch",hide_index=True,
                 )
+                for row in assess.get('recipient_analysis',[]):
+                    st.write('• '+translate_ui(row['Finding'])+' '+translate_ui(row['Action']))
 
         full_rows=full_design_change_table_rows(design.design_changes,opt.changes)
         with st.expander("Optional design details"):
@@ -1594,10 +1569,14 @@ elif active_workflow_tab==TAB_INPUTS:
                     topology=(vector_record or {}).get("topology","linear")
                     if vector_record:
                         st.session_state["vector_source_record_v293"]=copy.deepcopy(vector_record)
-            vector=clean_sequence(st.text_area(
+            vector_text=st.text_area(
                 "Plasmid / Vector DNA",height=180,key="vector_sequence_input_v23",
                 label_visibility="collapsed",placeholder="Paste your DNA sequence here..."
-            ))
+            )
+            vector,vector_record=_parse_dna_entry(vector_text,vector_record or st.session_state.get("vector_source_record_v293"),"vector")
+            if vector:
+                vector_record=render_legacy_identity_summary(vector,vector_record,key_prefix="vector_input_metadata")
+                st.session_state["vector_source_record_v293"]=copy.deepcopy(vector_record)
             if vector and not st.session_state.get("vector_source_record_v293"):
                 st.session_state["vector_source_record_v293"]={
                     "name":"pasted_vector","sequence":vector,"features":[],"topology":"circular" if topology=="circular" else "linear",
@@ -1651,10 +1630,11 @@ elif active_workflow_tab==TAB_INPUTS:
                     if st.session_state.get("insert_upload_loaded_sig_v2123")!=sig:
                         st.session_state["insert_sequence_input"]=file_insert
                         st.session_state["insert_upload_loaded_sig_v2123"]=sig
-            insert_raw=clean_sequence(st.text_area(
+            insert_text=st.text_area(
                 "Insert / GOI DNA",height=180,key="insert_sequence_input",
                 label_visibility="collapsed",placeholder="Paste your DNA sequence here..."
-            ))
+            )
+            insert_raw,_insert_record=_parse_dna_entry(insert_text,_insert_record or st.session_state.get("insert_source_record_v293"))
             if _insert_record and insert_raw!=_insert_record.get("selected_sequence",_insert_record.get("sequence","")):
                 st.caption("The GOI DNA was edited after import; verify annotation coordinates before using source metadata.")
 
@@ -1670,9 +1650,12 @@ elif active_workflow_tab==TAB_INPUTS:
             insert_name=st.text_input(
                 "GOI / insert name",
                 key="insert_name_v293",
-                placeholder="e.g. fliC",
+                placeholder="e.g. fimH",
                 help="Metadata-derived gene/CDS names are used when available. If the uploaded/pasted insert has no usable metadata, enter a name manually so CloneOne can annotate the final clone.",
             )
+            if insert_raw:
+                _insert_record=render_legacy_identity_summary(insert_raw,_insert_record,key_prefix="insert_input_metadata",name=insert_name,editable_name=False)
+                st.session_state["insert_source_record_v293"]=copy.deepcopy(_insert_record)
 
             raw_iok,_=validate_dna(insert_raw) if insert_raw else (False,"")
             insert=insert_raw
@@ -1722,9 +1705,6 @@ elif active_workflow_tab==TAB_INPUTS:
                 st.session_state["insert_for_cloning_v26"]=insert
 
         if vector_summary or insert_summary:
-            st.markdown("### Input sequence summary")
-            summary_rows=[row for row in (vector_summary,insert_summary) if row]
-            st.dataframe(pd.DataFrame(summary_rows),width="stretch",hide_index=True)
             if sequence_notes:
                 with st.expander("Sequence integrity notes",expanded=False):
                     for note in sequence_notes:
@@ -2163,7 +2143,7 @@ elif active_workflow_tab==TAB_CONSTRUCT:
             "Cloned vector DNA",height=180,key="review_paste_v29",
             placeholder="Paste your DNA sequence here...",label_visibility="collapsed"
         )
-        loaded_seq="".join((pasted or "").split()).upper()
+        loaded_seq,loaded_record=_parse_dna_entry(pasted,loaded_record,"Final cloned construct")
         topology_choice=_mouse_choice("Topology",["Circular","Linear"],"review_paste_topology_v29",default="Circular",columns=2)
         if loaded_seq:
             if loaded_record:
@@ -2178,6 +2158,7 @@ elif active_workflow_tab==TAB_CONSTRUCT:
                     "format":"Pasted DNA","source_filename":"",
                 }
         if loaded_seq and loaded_record:
+            loaded_record=render_legacy_identity_summary(loaded_seq,loaded_record,key_prefix="review_input_metadata")
             try:
                 normalize_strict_dna(loaded_seq)
                 can_load=True
@@ -2363,7 +2344,7 @@ elif active_workflow_tab==TAB_CONSTRUCT:
                 if cr.left_junction is not None and cr.right_junction is not None:
                     st.caption(f"Suggested GOI region: {suggested_start:,}–{suggested_end:,} bp.")
                 a1,a2=st.columns(2)
-                a1.text_input("Feature / gene name",key="review_ann_label_v29",placeholder="e.g. fliC")
+                a1.text_input("Feature / gene name",key="review_ann_label_v29",placeholder="e.g. fimH")
                 a1.selectbox("Feature type",["CDS","misc_feature","promoter","terminator","rep_origin","primer_bind","regulatory"],key="review_ann_type_v29")
                 a2.number_input("Start (1-based)",1,len(seq),key="review_ann_start_v29")
                 a2.number_input("End (inclusive)",1,len(seq),key="review_ann_end_v29")
@@ -2380,7 +2361,7 @@ elif active_workflow_tab==TAB_CONSTRUCT:
                     auto_name_default=str((cr.metadata or {}).get("goi_name") or st.session_state.get("insert_name_v293") or "GOI").strip() or "GOI"
                     if "review_auto_goi_name_v293" not in st.session_state:
                         st.session_state["review_auto_goi_name_v293"]=auto_name_default
-                    st.text_input("GOI name",key="review_auto_goi_name_v293",placeholder="e.g. fliC")
+                    st.text_input("GOI name",key="review_auto_goi_name_v293",placeholder="e.g. fimH")
                     st.button("Apply source metadata + GOI annotation",type="primary",width="stretch",on_click=_review_apply_auto_annotations_v293,key="review_apply_auto_v293")
 
             if st.session_state.get("review_annotation_stale_v29"):
@@ -2524,6 +2505,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 labels=[f"{r.get('name','record')} — {len(r.get('sequence','')):,} bp" for r in reference_records]
                 ridx=st.selectbox("Reference record",range(len(labels)),format_func=lambda i:labels[i],key="confirmation_reference_record_v211")
                 reference_record=reference_records[int(ridx)]
+            reference_record=render_legacy_identity_summary(reference_record["sequence"],reference_record,key_prefix="confirmation_reference_metadata")
             features=reference_record.get("features") or []
             candidates=[]
             for i,f in enumerate(features):
@@ -3104,7 +3086,9 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 placeholder="Paste your DNA sequence here...",
                 label_visibility="collapsed",
             )
-            query_seq=clean_sequence(paste_assembly)
+            query_seq,assembly_record=_parse_dna_entry(paste_assembly,assembly_record,"Sequenced_vector")
+            if query_seq:
+                assembly_record=render_legacy_identity_summary(query_seq,assembly_record,key_prefix="assembly_input_metadata")
             query_name=str((assembly_record or {}).get("name") or "Sequenced_vector").strip() or "Sequenced_vector"
             if query_seq:
                 qok,qmsg=validate_dna(query_seq)

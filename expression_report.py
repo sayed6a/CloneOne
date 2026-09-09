@@ -112,6 +112,9 @@ def build_expression_pdf(project_name, host, optimization, assessment, buffer_ro
         ["Protein",f"{len(optimization.protein.replace('*','')):,} aa"],
         ["CloneOne version",__version__],
     ]
+    identity=assessment.get('preflight',{}).get('input_identity',{})
+    if identity.get('display_name'): meta.insert(1,['Gene / CDS',identity['display_name']])
+    if identity.get('organism'): meta.insert(2,['Organism',identity['organism']])
     meta_data=[]
     cell=ParagraphStyle("meta",fontName="Helvetica",fontSize=8.5,leading=10.5,wordWrap="CJK")
     key=ParagraphStyle("meta-key",parent=cell,fontName="Helvetica-Bold")
@@ -128,7 +131,7 @@ def build_expression_pdf(project_name, host, optimization, assessment, buffer_ro
     rows=[
         ["Metric","Before optimization","Final"],
         ["GC content",f"{optimization.original_gc:.1f}%",f"{optimization.optimized_gc:.1f}%"],
-        ["Preferred-codon match",f"{100*optimization.original_preferred_fraction:.1f}%",f"{100*optimization.optimized_preferred_fraction:.1f}%"],
+        ["Preferred-codon match",f"{100*optimization.original_preferred_fraction:.1f}%" if getattr(optimization,"preference_available",True) else "Not calculated",f"{100*optimization.optimized_preferred_fraction:.1f}%" if getattr(optimization,"preference_available",True) else "Not calculated"],
         ["Changed codons","—",f"{optimization.changed_codons}/{optimization.total_codons}"],
         ["Designed protein sequence","Reference","UNCHANGED" if optimization.protein_unchanged else "CHANGED"],
     ]
@@ -161,6 +164,13 @@ def build_expression_pdf(project_name, host, optimization, assessment, buffer_ro
     story.append(Paragraph("Sequence-based expression checks",h2))
     rrows=[["Check","Level","Interpretation"]]+[[a,b,c] for a,b,c in assessment.get("risks",[])]
     story += [_styled_table(rrows,[45*mm,22*mm,93*mm],7.2),Spacer(1,4*mm)]
+    if assessment.get('recipient_analysis'):
+        story.append(Paragraph('Selected recipient: sequence and processing review',h2))
+        for row in assessment['recipient_analysis']:
+            story.append(Paragraph(_text(row['Finding']+' '+row['Action']),body))
+            story.append(Spacer(1,2*mm))
+    if assessment.get('recipient',{}).get('explanation'):
+        story.append(Paragraph(_text(assessment['recipient']['explanation']),body))
 
     if buffer_rows:
         story.append(Paragraph("Optional starting purification / buffer guide",h2))
@@ -211,12 +221,16 @@ def build_expression_package(project_name, original_target, host, design, optimi
         design=design, change_rows=change_rows,
     )
     protein=optimization.protein.replace("*","")
+    identity=assessment.get('preflight',{}).get('input_identity',{})
+    gene='_'.join(str(identity.get('display_name') or 'CloneOne').split())
+    organism=' '.join(str(identity.get('organism') or '').split())
+    source=f' [organism={organism}]' if organism else ''
     dna_fasta=(
-        f">CloneOne_original_target_CDS\n{original_target}\n"
-        f">CloneOne_designed_CDS_before_optimization\n{design.preoptimization_cds}\n"
-        f">CloneOne_final_optimized_CDS\n{optimization.optimized}\n"
+        f">{gene}_original_target_CDS{source}\n{original_target}\n"
+        f">{gene}_designed_CDS_before_optimization{source}\n{design.preoptimization_cds}\n"
+        f">{gene}_final_optimized_CDS{source}\n{optimization.optimized}\n"
     )
-    protein_fasta=f">CloneOne_final_expression_protein\n{protein}\n"
+    protein_fasta=f">{gene}_final_expression_protein{source}\n{protein}\n"
 
     summary={
         "tool":"CloneOne",
