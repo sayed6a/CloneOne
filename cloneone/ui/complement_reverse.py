@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import streamlit as st
+from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys

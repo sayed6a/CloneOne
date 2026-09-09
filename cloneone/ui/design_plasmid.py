@@ -5,12 +5,13 @@ from __future__ import annotations
 from copy import deepcopy
 
 import pandas as pd
-import streamlit as st
+from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import FindingSeverity, MoleculeType, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
 from cloneone.services.export_branding import branded_download_button, safe_export_stem
+from cloneone.services.sequence_io import parse_single_nucleotide_input
 from cloneone.services.plasmid_design import (
     HOST_CATEGORIES,
     PART_CATEGORIES,
@@ -35,6 +36,7 @@ from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
+    render_legacy_identity_summary,
     set_shared_input,
 )
 from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
@@ -467,9 +469,12 @@ def _sequence_component(
     if not sequence.strip():
         return None, not required
     try:
+        sequence, record = parse_single_nucleotide_input(sequence, name=name or label)
+        record = render_legacy_identity_summary(sequence, record, key_prefix="design_plasmid_" + key + "_metadata",
+                                                name=name, editable_name=False)
         return (
             custom_component(
-                name=name,
+                name=record["name"],
                 category=category,
                 sequence=sequence,
                 hosts=(host,),
@@ -824,7 +829,7 @@ def _manual_components(host: str) -> tuple[list, bool]:
             key=f"design_plasmid_manual_category_{index}_v2181",
         )
         orientation = columns[2].selectbox(
-            "Orientation",
+            "Component placement",
             ("forward", "reverse"),
             key=f"design_plasmid_manual_orientation_{index}_v2181",
         )
@@ -839,9 +844,12 @@ def _manual_components(host: str) -> tuple[list, bool]:
         )
         if name or sequence:
             try:
+                sequence, record = parse_single_nucleotide_input(sequence, name=name or "component")
+                record = render_legacy_identity_summary(sequence, record,
+                    key_prefix=f"design_plasmid_manual_{index}_metadata", name=name, editable_name=False)
                 components.append(
                     custom_component(
-                        name=name,
+                        name=record["name"],
                         category=category,
                         sequence=sequence,
                         orientation=orientation,

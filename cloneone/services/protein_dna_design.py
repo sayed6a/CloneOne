@@ -86,13 +86,15 @@ def load_codon_frequencies(content, genetic_code=1):
 
 def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa=None,
                             add_initiator_m=False, add_stop=True, frequencies=None,
-                            avoid_sites=('BsaI','BsmBI'), target_gc=(35,65), max_beam=8):
+                            avoid_sites=('BsaI','BsmBI'), target_gc=(35,65), max_beam=8,
+                            template_dna=None, recipient_context=None):
     protein=''.join(protein.split()).upper().removesuffix('*');end_aa=len(protein) if end_aa is None else int(end_aa)
     if not 1<=int(start_aa)<=end_aa<=len(protein): raise ValueError('Choose a nonempty protein interval within the sequence.')
     selected=protein[int(start_aa)-1:end_aa]
     if add_initiator_m and not selected.startswith('M'): selected='M'+selected
     if len(selected)>5000: raise ValueError('DNA design is bounded to 5,000 residues per selected construct.')
     table=CodonTable.unambiguous_dna_by_id[int(genetic_code)]
+    template = validate_linked_cds(selected, template_dna, genetic_code) if template_dna else None
     options={aa:sorted(c for c,a in table.forward_table.items() if a==aa) for aa in set(selected)}
     if any(not c for c in options.values()): raise ValueError('Selected protein includes unsupported/ambiguous residues or internal stops for this genetic code.')
     if not 0<=target_gc[0]<=target_gc[1]<=100: raise ValueError('Invalid target GC interval.')
@@ -101,6 +103,17 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
     from expression_tools import PREFERRED
     aliases={'E. coli cytoplasm':'E. coli BL21(DE3)','E. coli periplasm':'E. coli BL21(DE3)', 'S. cerevisiae':'Saccharomyces cerevisiae','Komagataella/Pichia':'Komagataella phaffii','Sf9/Sf21':'Sf9 / Sf21','HEK293/HEK293T':'HEK293'}
     preset=PREFERRED.get(host,PREFERRED.get(aliases.get(host,''),{}))
+    from cloneone.services.expression_hosts import resolve_host
+    recipient = resolve_host(host)
+    if recipient_context is not None:
+        if recipient.get('status')!='resolved' and recipient_context.get('taxonomy'):
+            recipient=resolve_host(host,recipient_context.get('system'),taxonomy=recipient_context['taxonomy'])
+        if recipient.get('status')!='resolved' or recipient.get('name')!=recipient_context.get('name'):
+            raise ValueError('DNA design recipient must match the validated host identity.')
+        if int(genetic_code)!=recipient['genetic_code']:
+            raise ValueError('The DNA-design genetic code conflicts with the selected host/compartment. Resolve that context before designing its CDS.')
+    if not preset and recipient.get('profile'):
+        preset = PREFERRED.get(recipient['profile'], {})
     # Precompile all recognition patterns once, including reverse orientations.
     from enzyme_data import ENZYMES
     from Bio.Data.IUPACData import ambiguous_dna_values
@@ -114,6 +127,8 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
     for i,aa in enumerate(selected):
         candidates=[]
         aa_options=options[aa]
+        if template and i == 0:
+            aa_options = [template[:3]]
         maxfreq=max((frequencies['frequencies'][c] for c in aa_options),default=1) if frequencies else 1
         for current,score in beam:
             for codon in aa_options:
@@ -122,6 +137,8 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
                     penalty-=math.log(max(frequencies['frequencies'][codon]/maxfreq,1e-8))
                 elif preset:
                     penalty+=0 if codon==preset.get(aa) else 0.25
+                if template and codon != template[i*3:i*3+3]:
+                    penalty += 0.1
                 gc=100*sum(b in 'GC' for b in recent)/len(recent)
                 penalty+=max(0,target_gc[0]-gc,gc-target_gc[1])/20
                 if re.search(r'(A{6}|T{6}|C{6}|G{6})$',value[-6:]): penalty+=8
@@ -129,7 +146,8 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
                 candidates.append((value,score+penalty))
         beam=sorted(candidates,key=lambda x:(x[1],x[0]))[:max(1,min(16,int(max_beam)))]
     dna=beam[0][0]
-    if add_stop: dna+=sorted(table.stop_codons)[0]
+    if add_stop:
+        dna += template[-3:] if template and template[-3:] in table.stop_codons else sorted(table.stop_codons)[0]
     validate_linked_cds(selected,dna,genetic_code)
     remaining=[hit for name in avoid_sites for hit in recognition_hits(dna,name)]
     gc=100*(dna.count('G')+dna.count('C'))/len(dna)
@@ -150,7 +168,7 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
             'translation_preserved':True,'constraint_status':'UNRESOLVED' if unresolved else 'PASS for requested sequence constraints',
             'unresolved_constraints':unresolved,'remaining_sites':remaining,'gc_percent':gc,
             'local_gc_violations':local_violations,'target_gc_interval':list(target_gc),
-            'codon_basis':'Supplied codon-frequency table' if frequencies else 'Heuristic preference/composition search; not CAI',
+            'codon_basis':'Supplied codon-frequency table' if frequencies else 'Heuristic preference/composition search; not CAI' if preset else 'Sequence constraints only; no host codon-frequency evidence',
             'frequency_provenance':{k:v for k,v in frequencies.items() if k!='frequencies'} if frequencies else None,
             'scope':'Selected protein is preserved; expression and solubility are not established by synonymous design.',
             'features':[{'type':'CDS','start':0,'end':len(dna),'strand':1,'label':'Designed protein CDS',
@@ -162,5 +180,9 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
             weights.append(frequencies['frequencies'][codon]/best)
         result['relative_codon_adaptation']=0 if any(w==0 for w in weights) else math.exp(sum(math.log(w) for w in weights)/len(weights))
         result['adaptation_note']='Geometric relative codon adaptation to the supplied table; expression is not a probability and depends on the reference-set choice.'
+    if recipient.get('status')=='resolved':
+        result['recipient']=recipient
+        result['codon_profile']=recipient.get('profile','') if preset and not frequencies else ''
+        result['codon_basis_detail']=recipient['explanation'] if not frequencies else 'The supplied table is used for this recipient; provenance is recorded in frequency_provenance.'
     result['result_fingerprint']=fingerprint(result)
     return result
