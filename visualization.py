@@ -594,6 +594,23 @@ def _rotated_text(image, position, text, *, angle, font, fill):
     )
 
 
+def _centered_stroke_box(cx, cy, radius, stroke_width):
+    """Return a Pillow ellipse box whose inward stroke is centred on radius.
+
+    ``ImageDraw.arc`` and ``ImageDraw.ellipse`` place a thick outline inside
+    their bounding ellipse. Expanding the ellipse by half the stroke width
+    makes its visible centreline coincide with the plasmid backbone radius,
+    matching SVG stroke geometry and the arrow/label projection.
+    """
+    outer_radius = radius + stroke_width / 2
+    return (
+        cx - outer_radius,
+        cy - outer_radius,
+        cx + outer_radius,
+        cy + outer_radius,
+    )
+
+
 def plasmid_raster(
     length,
     features=None,
@@ -638,6 +655,8 @@ def plasmid_raster(
     inline_font = _load_font(max(9, 12 * scale))
     external_font = _load_font(max(11, 13 * scale))
     for entry in layout["features"]:
+        stroke_width = max(3, int(feature_width))
+        feature_box = _centered_stroke_box(cx, cy, radius, stroke_width)
         for start, end, part_strand in entry["parts"]:
             effective_strand = part_strand or entry["strand"]
             gap_bp = sequence_length * (layout["feature_width"] * 0.60) / (
@@ -651,19 +670,19 @@ def plasmid_raster(
             end_angle = math.degrees(_angle_radians(rendered_end, sequence_length))
             if end - start >= sequence_length:
                 draw.ellipse(
-                    (cx - radius, cy - radius, cx + radius, cy + radius),
+                    feature_box,
                     outline=entry["color"],
-                    width=max(3, int(feature_width)),
+                    width=stroke_width,
                 )
             else:
                 if end_angle <= start_angle:
                     end_angle += 360
                 draw.arc(
-                    (cx - radius, cy - radius, cx + radius, cy + radius),
+                    feature_box,
                     start=start_angle,
                     end=end_angle,
                     fill=entry["color"],
-                    width=max(3, int(feature_width)),
+                    width=stroke_width,
                 )
             if effective_strand and entry["category"] != "mcs":
                 arrow_position = rendered_end if effective_strand > 0 else rendered_start
@@ -674,7 +693,7 @@ def plasmid_raster(
                     sequence_length,
                     radius,
                     effective_strand,
-                    feature_width,
+                    stroke_width,
                 )
                 draw.polygon(points, fill=entry["color"])
         if entry["inline"]:
