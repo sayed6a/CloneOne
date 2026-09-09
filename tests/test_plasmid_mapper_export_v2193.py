@@ -1,3 +1,4 @@
+import math
 from io import BytesIO
 from xml.etree import ElementTree
 
@@ -10,6 +11,7 @@ from cloneone.services.plasmid_mapping import (
     restriction_overlay_features,
     restriction_sites_within_mcs,
 )
+from visualization import _centered_stroke_box, _plasmid_layout
 
 
 def _document() -> SequenceDocument:
@@ -88,3 +90,28 @@ def test_circular_and_linear_png_keep_titles_and_labels_visible_at_600_dpi():
             assert image.getbbox() is not None
             assert image.width >= 4_000
             assert image.height >= 1_800
+
+
+def test_pillow_feature_arc_is_centered_on_same_radius_as_arrow_and_label():
+    layout = _plasmid_layout(
+        5_000,
+        [{"type": "CDS", "label": "external label long enough", "start": 500, "end": 1_500, "strand": 1}],
+        width=760,
+        height=620,
+    )
+    scale = 6.0
+    radius = layout["radius"] * scale
+    stroke_width = max(3, int(layout["feature_width"] * scale))
+    box = _centered_stroke_box(
+        layout["cx"] * scale,
+        layout["cy"] * scale,
+        radius,
+        stroke_width,
+    )
+    visible_outer_radius = (box[2] - box[0]) / 2
+    visible_inner_radius = visible_outer_radius - stroke_width
+    assert math.isclose(
+        (visible_outer_radius + visible_inner_radius) / 2,
+        radius,
+        abs_tol=0.5,
+    )
