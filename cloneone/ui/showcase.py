@@ -5,8 +5,9 @@ from __future__ import annotations
 import hashlib
 import os
 
-import streamlit as st
+from cloneone.ui.i18n import st
 
+from cloneone.ui.navigation_state import change_view, request_top
 from branding import cloneone_logo_svg
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
@@ -38,18 +39,13 @@ TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")
 HOME_SECTIONS = (
     (
         "cloning",
-        "Cloning Workflow",
+        "Cloning Workflow Guide",
         "Move from GOI preparation through cloning, final-construct validation, primers and optional AI review.",
     ),
     (
         "basic",
-        "Basic Tools",
+        "Basic Tool Guide",
         "Analyze sequences, design primers, map constructs and plan molecular designs with validated engines.",
-    ),
-    (
-        "resources",
-        "Resources",
-        "Read the public tutorial and learn how CloneOne handles scientific inputs and results.",
     ),
     (
         "guides",
@@ -74,12 +70,13 @@ def _stable_key(value: str) -> str:
 
 
 def _set_state(key: str, value: str) -> None:
-    st.session_state[key] = value
+    change_view(key, value)
 
 
 def _open_tools(workspace: str, target: str = "", domain: str = "") -> None:
     """Open one contextual view inside the single public Tools surface."""
     clear_all_session_data(st.session_state, preserve_navigation=False)
+    request_top()
     st.session_state["cloneone_surface_v2137"] = "tools"
     st.session_state["cloneone_tools_workspace_v2150"] = workspace
     if workspace == "basic":
@@ -91,8 +88,11 @@ def _open_tools(workspace: str, target: str = "", domain: str = "") -> None:
 
 
 def _open_resource(page: str) -> None:
-    st.session_state["showcase_top_nav_v2137"] = "Resources"
-    st.session_state["showcase_resources_page_v2162"] = page
+    if st.session_state.get("showcase_top_nav_v2137", "Home") == "Home":
+        st.session_state["showcase_home_guide"] = page
+    else:
+        st.session_state["showcase_resources_page_v2162"] = page
+    request_top()
 
 
 def _showcase_css() -> None:
@@ -131,6 +131,7 @@ def _showcase_css() -> None:
 
 
 def _render_header() -> str:
+    st.session_state.setdefault("showcase_top_nav_v2137", "Home")
     active = st.session_state.get("showcase_top_nav_v2137", "Home")
     if active not in TOP_NAVIGATION:
         active = "Home"
@@ -140,7 +141,7 @@ def _render_header() -> str:
         st.markdown(cloneone_logo_svg(width=190), unsafe_allow_html=True)
         st.caption(f"CloneOne {__version__}")
     with nav_col:
-        nav_columns = st.columns(4, gap="small")
+        nav_columns = st.container(key='cloneone_main_navigation').columns(4, gap="small")
         for index, label in enumerate(TOP_NAVIGATION):
             nav_columns[index].button(
                 label,
@@ -246,6 +247,14 @@ def _render_learning() -> None:
 
 
 def _render_home_detail(section: str) -> None:
+    guide=st.session_state.get("showcase_home_guide")
+    views={"Cloning Strategy Guide":render_cloning_strategy_guide,
+           "Genome Integration Guide":render_genome_integration_guide,
+           "CRISPR-Cas System Guide":render_crispr_system_guide}
+    if section=="guides" and guide in views:
+        st.button("Back to Scientific Guides",key="home_guide_back",on_click=_set_state,args=("showcase_home_guide",""))
+        views[guide]()
+        return
     st.button(
         "Back to CloneOne Overview",
         icon=":material/arrow_back:",
@@ -260,7 +269,7 @@ def _render_home_detail(section: str) -> None:
         _render_learning()
         return
     if section == "cloning":
-        st.markdown("## Cloning Workflow guide")
+        st.markdown("## Cloning Workflow Guide")
         st.write(
             "CloneOne's connected cloning workflow preserves explicit sequence hand-offs while keeping "
             "every method choice under the user's control. This page explains the workflow; it does not "
@@ -300,7 +309,7 @@ def _render_home_detail(section: str) -> None:
         )
         return
     if section == "basic":
-        st.markdown("## Basic Tools guide")
+        st.markdown("## Basic Tool Guide")
         st.write(
             "Each Basic Tool can be used independently. Prokaryotic Analysis keeps the established "
             "bacterial sequence tools together; Eukaryotic Analysis adds mammalian, insect, yeast and "
@@ -369,7 +378,7 @@ def _render_home_detail(section: str) -> None:
         )
         return
     if section == "guides":
-        st.markdown("## Scientific Guides guide")
+        st.markdown("## Scientific Guides:")
         st.write(
             "The three guide collections cover cloning strategy, genome integration and CRISPR-Cas "
             "system selection. Each collection uses one strategy selector and displays the selected "
@@ -384,7 +393,7 @@ def _render_home_detail(section: str) -> None:
             "CRISPR-Cas System Guide",
         ):
             st.button(
-                f"Open {title}",
+                title,
                 key=f"home_resource_{_stable_key(title)}_v2163",
                 on_click=_open_resource,
                 args=(title,),
@@ -569,7 +578,7 @@ def _render_resources() -> None:
             st.markdown(f"### {title}")
             st.write(description)
             st.button(
-                f"Open {title}",
+                title,
                 width="stretch",
                 key=f"showcase_resource_{_stable_key(title)}_v2162",
                 on_click=_set_state,
@@ -625,20 +634,21 @@ def _render_faq() -> None:
 
 
 def _render_comments() -> None:
-    st.markdown("## Comments")
+    st.markdown("## Comments section")
     st.write(
         "Share general feedback or a question. Comments are reviewed before publication; please do not include sequences, personal data, passwords or confidential information."
     )
     if not is_configured():
         st.info(
-            "The online comments service will be enabled with the production support database. For now, please contact support by email."
+            "Online comments are not configured on this deployment. Please contact support by email."
         )
         return
     with st.form("cloneone_public_comment_v2161", clear_on_submit=True):
-        name = st.text_input("Name (optional)", max_chars=60, placeholder="Anonymous")
+        name = st.text_input("Name", max_chars=60)
+        institution = st.text_input("Institute / institution", max_chars=160)
         body = st.text_area("Comment", max_chars=1200, height=140)
         consent = st.checkbox(
-            "I understand that my approved comment and any CloneOne reply may be displayed publicly."
+            "I understand that my name, institution, approved comment and replies may be displayed publicly and stored with revision history."
         )
         submitted = st.form_submit_button("Send comment")
     if submitted:
@@ -652,7 +662,8 @@ def _render_comments() -> None:
                     limit=3,
                     window_seconds=600,
                 )
-                submit_comment(name, body)
+                if not name.strip() or not institution.strip(): raise ValueError("Enter your name and institution.")
+                submit_comment(name, body, institution=institution)
             except (CommentServiceError, RateLimitExceeded, ValueError) as exc:
                 st.error(str(exc))
             else:
@@ -668,11 +679,27 @@ def _render_comments() -> None:
         return
     for comment in comments:
         with st.container(border=True):
-            st.markdown(f"**{comment.display_name}**")
-            st.write(comment.body)
+            st.literal(comment.display_name + (" — " + comment.institution if comment.institution else ""))
+            if comment.parent_id: st.caption("Reply to comment " + comment.parent_id[:8])
+            st.literal(comment.body)
             if comment.admin_reply:
                 st.markdown("**CloneOne Team**")
-                st.write(comment.admin_reply)
+                st.literal(comment.admin_reply)
+            with st.expander("Reply",expanded=False):
+                with st.form("comment_reply_"+comment.comment_id,clear_on_submit=True):
+                    reply_name=st.text_input("Name",max_chars=60,key="reply_name_"+comment.comment_id)
+                    reply_institution=st.text_input("Institute / institution",max_chars=160,key="reply_institution_"+comment.comment_id)
+                    reply_body=st.text_area("Reply",max_chars=1200,key="reply_body_"+comment.comment_id)
+                    publish=st.checkbox("I agree to public display after moderation",key="reply_consent_"+comment.comment_id)
+                    send=st.form_submit_button("Send reply")
+                if send:
+                    try:
+                        if not publish or not reply_name.strip() or not reply_institution.strip():
+                            raise ValueError("Enter your name, institution and publication agreement.")
+                        enforce_session_rate_limit(st.session_state,"public_comment_submission",limit=3,window_seconds=600)
+                        submit_comment(reply_name,reply_body,institution=reply_institution,parent_id=comment.comment_id)
+                        st.success("Your reply was received and is awaiting review.")
+                    except (CommentServiceError,RateLimitExceeded,ValueError) as exc: st.error(str(exc))
 
 
 def _render_impressum() -> None:

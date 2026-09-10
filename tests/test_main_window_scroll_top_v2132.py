@@ -7,7 +7,7 @@ def _source():
 
 
 def test_main_window_navigation_scrolls_actual_streamlit_viewport_to_top():
-    source = _source()
+    source = (Path(__file__).resolve().parents[1]/'cloneone/ui/navigation_state.py').read_text()
     assert 'scroll_top_requested_v2101' in source
     assert 'cloneoneMainScrollTopV2132' in source
     assert '[data-testid="stMain"]' in source

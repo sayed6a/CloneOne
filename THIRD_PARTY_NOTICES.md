@@ -23,5 +23,15 @@ dependency inventory, preserve required notices and obtain qualified review of
 GPL and other licence obligations.
 
 Scientific publications, data services and external databases cited in the
-interface are references, not bundled data licences. CloneOne 1.1.0 contains no
+interface are references, not bundled data licences. CloneOne 1.3.0 contains no
 bundled vector or biological-part sequence database.
+
+## Dependencies added by the input/host revision
+
+- Requests (`>=2.31`): Apache License 2.0; used for explicit name-only taxonomy lookup.
+- defusedxml (`>=0.7`): Python Software Foundation License; parses taxonomy XML defensively.
+- The committed `uv.lock` records exact dependency versions for the prepared build.
+
+## Offline interface translation
+
+German and Chinese catalogues were built with OPUS-MT models and curated corrections. Model weights are not distributed. Upstream attribution, conversion revisions, licences and review scope are recorded in [UI translation provenance](docs/UI_TRANSLATION_PROVENANCE.md). The build-only CTranslate2 and SentencePiece packages are not production dependencies.

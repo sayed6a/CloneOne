@@ -223,6 +223,11 @@ def calculate_protein_properties(
             6,
         ),
         "gravy": round(analysis.gravy(), 6),
+        "value_interpretations": {
+            "theoretical_pi": "Acidic pI (<7)" if analysis.isoelectric_point()<7 else "Basic pI (>7)" if analysis.isoelectric_point()>7 else "Neutral pI (7)",
+            "gravy": "Hydrophilic average (GRAVY <0)" if analysis.gravy()<0 else "Hydrophobic average (GRAVY >0)" if analysis.gravy()>0 else "Balanced average (GRAVY =0)",
+            "ranges": "GRAVY is an average on the Kyte–Doolittle scale (−4.5 to +4.5). Neither GRAVY nor pI has a universal good/optimal range for expression. Instability index <40 versus ≥40 is a sequence heuristic, not a shelf-life measurement.",
+        },
         "assumptions": {
             "molecular_weight": "Average isotopic residue masses; unmodified single polypeptide.",
             "extinction_coefficient": "Water at 280 nm; reduced and all-paired-cystine limits; no other chromophores.",

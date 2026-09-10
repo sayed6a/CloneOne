@@ -419,67 +419,34 @@ def optimize_cds(seq, host, target_gc_low=40, target_gc_high=65,
     )
 
 def protein_properties(protein):
-    protein=protein.replace("*","")
-    valid="ACDEFGHIKLMNPQRSTVWY"
-    cleaned="".join(a for a in protein if a in valid)
-    if not cleaned:
-        return {}
-    pa=ProteinAnalysis(cleaned)
-    aromaticity=pa.aromaticity()
-    instability=pa.instability_index()
-    gravy=pa.gravy()
-    return {
-        "length_aa":len(cleaned),
-        "molecular_weight_kDa":pa.molecular_weight()/1000,
-        "theoretical_pI":pa.isoelectric_point(),
-        "aromaticity":aromaticity,
-        "instability_index":instability,
-        "gravy":gravy,
-        "fraction_helix":pa.secondary_structure_fraction()[0],
-        "fraction_turn":pa.secondary_structure_fraction()[1],
-        "fraction_sheet":pa.secondary_structure_fraction()[2],
-    }
+    from cloneone.services.protein_analysis import calculate_protein_properties
+    result=calculate_protein_properties(protein)
+    if result.get("unknown_symbols"):
+        raise ValueError("Resolve unsupported protein symbols before expression analysis.")
+    pa=ProteinAnalysis(result["sequence"])
+    fractions=pa.secondary_structure_fraction()
+    return {"length_aa":result["protein_length_aa"],"molecular_weight_kDa":result["molecular_weight_kda"],
+        "theoretical_pI":result["theoretical_pi"],"aromaticity":pa.aromaticity(),
+        "instability_index":result["instability_index"],"gravy":result["gravy"],
+        "fraction_helix":fractions[0],"fraction_turn":fractions[1],"fraction_sheet":fractions[2]}
+
 
 def hydrophobic_windows(protein, window=19, threshold=1.6):
-    # Kyte-Doolittle scale
-    kd={"I":4.5,"V":4.2,"L":3.8,"F":2.8,"C":2.5,"M":1.9,"A":1.8,
-        "G":-0.4,"T":-0.7,"S":-0.8,"W":-0.9,"Y":-1.3,"P":-1.6,
-        "H":-3.2,"E":-3.5,"Q":-3.5,"D":-3.5,"N":-3.5,"K":-3.9,"R":-4.5}
-    prof=[]
-    for i in range(0,max(0,len(protein)-window+1)):
-        frag=protein[i:i+window]
-        if any(a not in kd for a in frag):continue
-        score=sum(kd[a] for a in frag)/window
-        prof.append((i+1,i+window,score))
-    hits=[x for x in prof if x[2]>=threshold]
-    # merge neighboring windows into broad hydrophobic regions
-    regions=[]
-    for s,e,sc in hits:
-        if not regions or s>regions[-1][1]+1:
-            regions.append([s,e,sc])
-        else:
-            regions[-1][1]=max(regions[-1][1],e)
-            regions[-1][2]=max(regions[-1][2],sc)
-    return prof,[tuple(x) for x in regions]
+    from cloneone.services.protein_profiling import _window_hydropathy, _merge_regions, HYDROPATHY
+    seq="".join(protein.split()).upper().removesuffix("*")
+    if set(seq)-set(HYDROPATHY): raise ValueError("Resolve unsupported residues or internal stops before hydropathy analysis.")
+    prof=_window_hydropathy(seq,window)
+    regions=_merge_regions([row for row in prof if row[2]>=threshold])
+    return prof,[(r["start"],r["end"],r["max_mean_hydropathy"]) for r in regions]
+
 
 def signal_peptide_screen(protein):
-    """
-    Heuristic N-terminal signal-peptide screen.
-    Looks for an N-terminal positively charged region followed by a hydrophobic core.
-    This is NOT a replacement for SignalP.
-    """
-    n=protein[:35]
-    if len(n)<18:return {"status":"not detected","score":0,"note":"Sequence too short for heuristic screen."}
-    positive=sum(a in "KR" for a in n[:8])
-    _,regions=hydrophobic_windows(n,window=15,threshold=1.3)
-    has_core=any(s<=20 for s,e,sc in regions)
-    score=positive + (3 if has_core else 0)
-    status="possible" if score>=3 and has_core else "not detected"
-    return {
-        "status":status,
-        "score":score,
-        "note":"Heuristic only. Confirm signal peptides with a dedicated predictor such as SignalP."
-    }
+    from cloneone.services.protein_profiling import profile_protein_expression
+    profile=profile_protein_expression(protein,domain="prokaryotic",origin="Unknown",host="E. coli cytoplasm")
+    signal=profile["features"]["signal_peptide_candidate"]
+    return {"status":"possible" if signal else "not detected", "score":None,
+            "note":"Shared N-terminal hydropathy screen; cleavage and signal versus anchor remain unresolved.",
+            "region":signal}
 
 def expression_assessment(protein, host):
     props=protein_properties(protein)

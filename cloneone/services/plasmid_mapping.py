@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import html
 import io
 import json
 import re
@@ -306,14 +305,17 @@ def restriction_overlay_features(site_rows: Iterable[dict]) -> list[dict]:
     for index, site in enumerate(site_rows, start=1):
         start = int(site["recognition_start_0b"])
         end = start + len(str(site["recognition_site"]))
+        raw_cut_0b = site.get("cut_boundary_0b")
+        cut_0b = start if raw_cut_0b in (None, "") else int(raw_cut_0b)
+        cut_label = str(site.get("cut_boundary") or f"after base {cut_0b}")
         output.append(
             {
                 "feature_id": f"restriction_overlay_{index}",
                 "type": "restriction_site",
-                "label": f"{site['enzyme']} ({site['cut_boundary']})",
+                "label": f"{site['enzyme']} ({cut_label})",
                 "enzyme": str(site["enzyme"]),
-                "cut_boundary": int(site["cut_boundary"]),
-                "cut_boundary_0b": int(site["cut_boundary_0b"]),
+                "cut_boundary": cut_label,
+                "cut_boundary_0b": cut_0b,
                 "recognition_start_0b": int(site["recognition_start_0b"]),
                 "category": "restriction site",
                 "color": CATEGORY_COLORS["restriction site"],
@@ -331,6 +333,37 @@ def restriction_overlay_features(site_rows: Iterable[dict]) -> list[dict]:
             }
         )
     return output
+
+
+def restriction_sites_within_mcs(
+    site_rows: Iterable[dict],
+    features: Iterable[dict],
+    *,
+    sequence_length: int,
+) -> list[dict]:
+    """Return restriction hits whose recognition start lies in an annotated MCS.
+
+    MCS coordinates are taken from the canonical feature parts so compound MCS
+    annotations are handled without flattening their source geometry.
+    """
+    intervals: list[tuple[int, int]] = []
+    for feature in features:
+        if _infer_category(feature) != "MCS":
+            continue
+        intervals.extend(
+            (int(part["start"]), int(part["end"]))
+            for part in _feature_parts(feature, sequence_length)
+        )
+    if not intervals:
+        return []
+    return [
+        deepcopy(site)
+        for site in site_rows
+        if any(
+            start <= int(site.get("recognition_start_0b", -1)) < end
+            for start, end in intervals
+        )
+    ]
 
 
 def build_plasmid_map(
@@ -551,12 +584,7 @@ def map_svg(
             width=760,
             height=620,
         )
-    svg = linear_map_svg(document.length, features=list(features))
-    title_markup = (
-        f'<text x="500" y="13" text-anchor="middle" font-size="12" '
-        f'font-family="Arial" font-weight="700">{html.escape(safe_title)}</text>'
-    )
-    return svg.replace(">", ">" + title_markup, 1)
+    return linear_map_svg(document.length, features=list(features), title=safe_title)
 
 
 def _load_font(size: int):

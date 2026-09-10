@@ -10,7 +10,7 @@ from __future__ import annotations
 import runpy
 from pathlib import Path
 
-import streamlit as st
+from cloneone.ui.i18n import st
 
 GOI_OPTIMIZATION_TAB = "GOI Optimization Tool"
 

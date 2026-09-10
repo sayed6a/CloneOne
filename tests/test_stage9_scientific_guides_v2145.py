@@ -147,7 +147,7 @@ def test_each_scientific_guide_is_active_public_memory_only_and_read_only(label)
     assert not app.exception
     assert app.subheader[0].value == label
     assert not app.get("download_button")
-    assert len(app.selectbox) == 1
+    assert len([item for item in app.selectbox if item.key != "cloneone_language"]) == 1
     assert app.selectbox[0].label == "Select strategy"
     assert not any("login" in button.label.casefold() for button in app.button)
     assert not any("save" in button.label.casefold() and "project" in button.label.casefold() for button in app.button)
