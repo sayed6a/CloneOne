@@ -1,3 +1,10 @@
+## 1.3.1 — recovery release (10 September 2026)
+
+- Restored scientific workflows, interface translations, supporting assets and regression coverage removed in the prior update.
+- Retained import-path, primer sequence, navigation and deployment rate-limit fixes.
+- Validated the recovered application with 526 passing tests.
+- Continues the 1.3.x version series.
+
 ## 1.3.0 — input, host and interface revision (9 September 2026)
 
 - Reused shared sequence parsing for editable gene/CDS and organism identity, consistent GC/length/molecule summaries and conservative two-strand CDS evidence.

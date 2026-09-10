@@ -1,4 +1,4 @@
-# CloneOne 1.3.0
+# CloneOne 1.3.1
 
 Input, host and interface revision (9 September 2026): see the
 [installation and update notes](docs/INPUT_HOST_INTERFACE_UPDATE.md),
@@ -11,7 +11,7 @@ list remain unchanged.
 Scientific/expression revision (8 September 2026): see
 [update notes](docs/SCIENTIFIC_EXPRESSION_UPDATE.md) for the RNA repairs,
 host-aware protein/CDS analysis, model-evidence formats and reference tests.
-The package version remains 1.3.0.
+The package version is 1.3.1.
 
 Input, host and interface revision (9 September 2026): the recipient hierarchy,
 shared sequence identity, protein evidence, navigation, themes, languages and
@@ -292,6 +292,6 @@ GPL obligations; do not distribute a CloneOne source or binary package without
 qualified licence review. The public service publishes no CloneOne source or
 binary download.
 
-CloneOne 1.3.0 contains no bundled vector or biological-part sequence database.
+CloneOne 1.3.1 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible
 for authorization, provenance, licensing and experimental suitability.
