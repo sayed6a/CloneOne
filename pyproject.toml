@@ -23,7 +23,7 @@ license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = [
   "streamlit==1.62.0",
   "biopython>=1.83",
-  "sgffp>=0.21,<0.22",
+  "sgffp>=0.21,<0.23",
   "pandas>=2.2",
   "primer3-py>=2.0.3",
   "reportlab>=4.2",
