@@ -7,7 +7,6 @@ sgffp>=0.21,<0.22
 pandas>=2.2
 primer3-py>=2.0.3
 reportlab>=4.2
-pypdf>=5.0
 xlsxwriter>=3.2
 Pillow>=10.0
 numpy>=1.26

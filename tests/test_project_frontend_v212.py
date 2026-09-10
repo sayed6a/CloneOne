@@ -13,8 +13,7 @@ def test_project_directory_navigation_is_removed_from_public_tools():
     workflow = source[source.index("def _workflow_nav():"):source.index("def _section_nav")]
     assert "TAB_PROJECTS" not in workflow
     assert "Project Directory" not in workflow
-    assert '("CDS Expression Cloning",' in workflow
-    assert '("RNA Expression Cloning",' in workflow
+    assert '("Cloning Workflow",' in workflow
     assert '("Post-application Tools",' in workflow
 
 

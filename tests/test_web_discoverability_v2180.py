@@ -43,15 +43,14 @@ EXPECTED_SLUGS = {
     "eukaryotic-sequence-analysis",
     "protein-targeting",
     "eukaryotic-cassette-validator",
-    "rna-expression-cloning",
 }
 
 
-def test_authoritative_registry_has_fourteen_unique_top_level_routes_and_safe_handlers():
+def test_authoritative_registry_has_thirteen_unique_top_level_routes_and_safe_handlers():
     tools = public_tools()
-    assert len(tools) == 14
+    assert len(tools) == 13
     assert {tool.slug for tool in tools} == EXPECTED_SLUGS
-    assert len({tool.tool_id for tool in tools}) == 14
+    assert len({tool.tool_id for tool in tools}) == 13
     assert all("/" not in tool.slug for tool in tools)
     assert all(tool.handler_id in HANDLER_IMPORTS for tool in tools)
     assert all(tool.page_title.endswith("| CloneOne") for tool in tools)
@@ -89,7 +88,7 @@ def test_web_manifest_keeps_canonical_and_application_hosts_centralized():
         "CLONEONE_PUBLIC_APP_BASE_URL": "https://app.cloneone.de/",
     }
     manifest = public_web_manifest(environment)
-    assert len(manifest) == 14
+    assert len(manifest) == 13
     orf = next(item for item in manifest if item["id"] == "orf_finder")
     assert orf["canonical_url"] == "https://www.cloneone.de/tools/orf-finder"
     assert orf["application_url"] == "https://app.cloneone.de/orf-finder"
@@ -97,7 +96,7 @@ def test_web_manifest_keeps_canonical_and_application_hosts_centralized():
     assert orf["json_ld"]["@type"] == "SoftwareApplication"
 
 
-def test_cli_exports_the_same_fourteen_record_web_manifest(capsys, monkeypatch):
+def test_cli_exports_the_same_thirteen_record_web_manifest(capsys, monkeypatch):
     monkeypatch.setenv("CLONEONE_PUBLIC_SITE_BASE_URL", "https://cloneone.de")
     monkeypatch.setenv("CLONEONE_PUBLIC_APP_BASE_URL", "https://cloneone.streamlit.app")
     cloneone_cli(["--web-manifest"])
@@ -261,13 +260,8 @@ def test_shared_goi_service_matches_the_previous_low_level_orchestration_exactly
     )
 
     assert asdict(shared.design) == asdict(legacy_design)
-    actual=asdict(shared.optimization)
-    prior=asdict(legacy_optimization)
-    assert actual.pop("warnings") == prior.pop("warnings") + [shared.assessment["recipient"]["explanation"]]
-    assert actual == prior
-    assert shared.assessment["recipient"]["name"] == request.expression_host
-    assert not shared.preflight["blockers"]
-    assert {k:shared.assessment[k] for k in legacy_assessment} == legacy_assessment
+    assert asdict(shared.optimization) == asdict(legacy_optimization)
+    assert shared.assessment == legacy_assessment
     assert shared.buffer_guidance == legacy_buffers
 
 
@@ -284,7 +278,5 @@ def test_standalone_protein_analysis_uses_shared_service_and_exposes_result_down
     assert result["status"] == "Calculated"
     assert result["protein_length_aa"] == 19
     assert [item.label for item in app.get("download_button")] == [
-        "Download expression regions and hosts as CSV",
-        "Download complete expression analysis as JSON",
         "Download protein sequence analysis report as PDF"
     ]

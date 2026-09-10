@@ -22,6 +22,8 @@ RATE_STATE_KEY = "cloneone_security_rate_windows_v2162"
 SESSION_EVENT_KEY = "cloneone_session_event_logged_v2170"
 MAX_PUBLIC_SESSION_UPLOAD_BYTES = 30 * 1024 * 1024
 HEAVY_OPERATION_THRESHOLD_BP = 1_000_000
+_GLOBAL_RATE_WINDOWS: dict[str, list[float]] = {}
+_RATE_LOCK = threading.Lock()
 
 # One Community Cloud process serves all sessions. Keep enough capacity for
 # small interactive calculations while ensuring one genome-scale operation
@@ -33,10 +35,6 @@ _OPERATION_LIMITS_BP = {
     "orf_analysis": 25_000_000,
     "translation": 25_000_000,
     "protein_analysis": 1_000_000,
-    "protein_expression": 20000,
-    "protein_dna_design": 5000,
-    "rna_analysis": 1000000,
-    "rna_folding": 1500,
     "primer_design": 30_000_000,
     "crispr_discovery": 25_000_000,
     "crispr_off_targets": 30_000_000,
@@ -171,24 +169,46 @@ def enforce_session_rate_limit(
     window_seconds: int,
     now: float | None = None,
 ) -> None:
-    """Apply a fixed-window limit without storing identity or input content."""
+    """Apply a fixed-window limit without storing identity or input content.
+
+    The limiter keeps a per-session window and also checks a process-global window
+    so a fresh browser session cannot bypass a shared admin or public-action rate
+    limit in the same deployment.
+    """
     if limit < 1 or window_seconds < 1:
         raise ValueError("Rate-limit settings must be positive.")
     action_key = str(action or "").strip()
     if not action_key or len(action_key) > 64:
         raise ValueError("A bounded rate-limit action is required.")
     timestamp = float(time.monotonic() if now is None else now)
+
     windows = dict(state.get(RATE_STATE_KEY, {}))
     previous = windows.get(action_key, ())
-    recent = [float(item) for item in previous if timestamp - float(item) < window_seconds]
-    if len(recent) >= limit:
+    session_recent = [float(item) for item in previous if timestamp - float(item) < window_seconds]
+    if len(session_recent) >= limit:
         security_event("session_rate_limit", outcome="blocked", operation=action_key)
         raise RateLimitExceeded(
             "Too many requests from this browser session. Please wait and try again."
         )
-    recent.append(timestamp)
-    windows[action_key] = recent
+    session_recent.append(timestamp)
+    windows[action_key] = session_recent
     state[RATE_STATE_KEY] = windows
+
+    with _RATE_LOCK:
+        global_windows = {key: list(values) for key, values in _GLOBAL_RATE_WINDOWS.items()}
+        global_previous = global_windows.get(action_key, [])
+        global_recent = [
+            float(item) for item in global_previous if timestamp - float(item) < window_seconds
+        ]
+        if len(global_recent) >= limit:
+            security_event("session_rate_limit", outcome="blocked", operation=action_key)
+            raise RateLimitExceeded(
+                "Too many requests across this deployment. Please wait and try again."
+            )
+        global_recent.append(timestamp)
+        global_windows[action_key] = global_recent
+        _GLOBAL_RATE_WINDOWS.clear()
+        _GLOBAL_RATE_WINDOWS.update(global_windows)
 
 
 def record_application_session(state: MutableMapping[str, Any]) -> None:

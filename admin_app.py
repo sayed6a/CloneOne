@@ -181,7 +181,7 @@ def main() -> None:
     )
 
     st.subheader("Comments moderation")
-    if not (_setting(COMMENTS_SERVICE_ROLE_KEY) or _setting("CLONEONE_COMMENTS_GITHUB_TOKEN")):
+    if not _setting(COMMENTS_SERVICE_ROLE_KEY):
         st.info("Comments are optional and are not configured in this admin deployment.")
         return
     try:
@@ -194,7 +194,7 @@ def main() -> None:
         sum(row.get("status") == "pending" for row in comments),
     )
     if comments:
-        frame = pd.DataFrame(comments).reindex(columns=["display_name", "institution", "parent_id", "status", "created_at", "body"])
+        frame = pd.DataFrame(comments)[["display_name", "status", "created_at", "body"]]
         st.dataframe(frame, hide_index=True, width="stretch")
         options = {f"{row['display_name']} · {row['id']}": row for row in comments}
         chosen = st.selectbox("Moderate comment", list(options))

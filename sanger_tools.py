@@ -1,5 +1,5 @@
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from collections import Counter, defaultdict
 import re
 from Bio.Align import PairwiseAligner
@@ -25,12 +25,6 @@ class SangerAlignment:
     query_aligned:str
     mismatch_positions:list
     base_calls:dict
-    indels:list=field(default_factory=list)
-    reference_coverage:float=0.0
-    read_coverage:float=0.0
-    status:str="aligned"
-    quality_status:str="unavailable"
-    base_qualities:dict=field(default_factory=dict)
 
 def trim_sanger_sequence(sequence:str, trim_first:int=0, trim_last:int=0):
     seq=sequence.upper()
@@ -65,67 +59,59 @@ def _align_once(reference,query):
     aligner.mismatch_score=-2
     aligner.open_gap_score=-4
     aligner.extend_gap_score=-1
-    if not reference or not query:
-        return None
-    alignments=aligner.align(reference,query)
-    return next(iter(alignments), None)
+    return aligner.align(reference,query)[0]
 
-def align_sanger_read(reference,name,sequence,qualities=None,min_base_quality=20):
-    reference=reference.upper(); sequence=sequence.upper()
-    if qualities is not None and len(qualities)!=len(sequence):
-        raise ValueError("Sanger quality count must match the untrimmed supplied read length.")
+def align_sanger_read(reference,name,sequence):
     candidates=[]
-    for orientation,seq in [("Forward",sequence),("Reverse",reverse_complement(sequence))]:
+    for orientation,seq in [("Forward",sequence.upper()),("Reverse",reverse_complement(sequence.upper()))]:
         aln=_align_once(reference,seq)
-        if aln is not None:
-            candidates.append((float(aln.score),orientation,seq,aln))
-    if not candidates:
-        return SangerAlignment(name,sequence,sequence,"Unresolved",0,0,0,0,0,0,0,0,0,0,"","",[],{},status="no_alignment")
+        candidates.append((float(aln.score),orientation,seq,aln))
     _,orientation,oriented,aln=max(candidates,key=lambda x:x[0])
-    quality=list(qualities) if qualities is not None else None
-    if quality is not None and orientation=="Reverse":
-        quality.reverse()
+
     coords=aln.coordinates
-    ref_start,ref_end=int(coords[0,0]),int(coords[0,-1])
-    query_start,query_end=int(coords[1,0]),int(coords[1,-1])
+    ref_start=int(coords[0,0]);ref_end=int(coords[0,-1])
+    query_start=int(coords[1,0]);query_end=int(coords[1,-1])
     r,q=_gapped_strings(reference,oriented,aln)
+
     matches=mismatches=gaps=0
-    mismatch_positions=[]; base_calls={}; base_qualities={}; indels=[]
-    rp,qp=ref_start,query_start
+    mismatch_positions=[]
+    base_calls={}
+    rp=ref_start
     for rb,qb in zip(r,q):
-        qual=quality[qp] if quality is not None and qp<len(quality) else None
-        # Deletions have no called base: use the lower quality of their two flanks.
-        if qb=="-" and quality is not None:
-            flanks=quality[max(0,qp-1):min(len(quality),qp+1)]
-            qual=min(flanks) if flanks else 0
-        usable=qual is None or qual>=min_base_quality
+        if rb!="-":
+            current_ref_pos=rp
+            rp+=1
+        else:
+            current_ref_pos=max(ref_start,rp-1)
+
         if rb=="-" or qb=="-":
             gaps+=1
-            kind="insertion" if rb=="-" else "deletion"
-            if usable:
-                if indels and indels[-1]['type']==kind and ((kind=='insertion' and indels[-1]['start']==rp) or (kind=='deletion' and indels[-1]['end']==rp)):
-                    event=indels[-1]; event['reference']+=rb.replace('-',''); event['alternate']+=qb.replace('-','')
-                    if kind=='deletion': event['end']=rp+1
-                else:
-                    indels.append({'type':kind,'start':rp,'end':rp+(rb!='-'), 'reference':rb.replace('-',''),'alternate':qb.replace('-','')})
-                if qb=='-': base_calls[rp]='-'
+            continue
+
+        # Keep actual aligned call at reference coordinate.
+        base_calls[current_ref_pos]=qb
+
+        if rb==qb:
+            matches+=1
         else:
-            if usable and qb in 'ACGT':
-                base_calls[rp]=qb
-                if qual is not None: base_qualities[rp]=qual
-            if rb==qb and qb in 'ACGT': matches+=1
-            else:
-                mismatches+=1; mismatch_positions.append(rp+1)
-        if rb!='-': rp+=1
-        if qb!='-': qp+=1
-    columns=matches+mismatches+gaps
-    return SangerAlignment(name,sequence,oriented,orientation,float(aln.score),ref_start,ref_end,query_start,query_end,
-        columns,matches,mismatches,gaps,100*matches/columns if columns else 0,r,q,mismatch_positions,base_calls,
-        indels=indels,reference_coverage=(ref_end-ref_start)/len(reference),read_coverage=(query_end-query_start)/len(sequence),
-        quality_status='filtered_phred' if quality is not None else 'unavailable',base_qualities=base_qualities)
+            mismatches+=1
+            mismatch_positions.append(current_ref_pos+1)
+
+    aligned_bases=matches+mismatches
+    identity=100*matches/aligned_bases if aligned_bases else 0.0
+
+    return SangerAlignment(
+        name=name,sequence=sequence.upper(),oriented_sequence=oriented,
+        orientation=orientation,score=float(aln.score),
+        ref_start=ref_start,ref_end=ref_end,
+        query_start=query_start,query_end=query_end,
+        aligned_length=aligned_bases,matches=matches,mismatches=mismatches,
+        gaps=gaps,identity=identity,ref_aligned=r,query_aligned=q,
+        mismatch_positions=mismatch_positions,base_calls=base_calls
+    )
 
 def align_many(reference,reads):
-    return [align_sanger_read(reference,read[0],read[1],qualities=read[2] if len(read)>2 else None) for read in reads if read[1]]
+    return [align_sanger_read(reference,name,seq) for name,seq in reads if seq]
 
 def combined_coverage(reference_length,alignments):
     depth=[0]*reference_length
@@ -146,52 +132,54 @@ def region_coverage_fraction(depth,start,end,min_depth=1):
     return sum(depth[i]>=min_depth for i in range(start,end))/(end-start)
 
 def infer_clone_group(filename):
-    if "__READ__" in filename: return filename.split("__READ__",1)[0]
     base=filename.rsplit("/",1)[-1]
-    base=re.sub(r"\.(fasta|fa|fas|fna|fastq|fq|ab1|abi)$","",base,flags=re.I)
+    base=re.sub(r"\.(fasta|fa|fas|fna)$","",base,flags=re.I)
     # common Sanger naming: clone01_F, clone01_R, clone01_forward, clone01-reverse-1
     base=re.sub(r"([_-])(F|R|FORWARD|REVERSE|FW|REV)([_-]?\d+)?$","",base,flags=re.I)
     return base or filename
 
 def consensus_from_alignments(reference,alignments,min_support=1,min_fraction=0.67):
-    """Observed consensus with Ns for unobserved bases and supported indels retained.
-
-    Variant coordinates remain reference coordinates even when the consensus length changes.
     """
-    votes=defaultdict(Counter); read_names=defaultdict(list)
+    Multi-read reference-coordinate consensus.
+    Returns reference-length consensus plus disagreement table.
+    Insertions relative to reference are intentionally not reconstructed here.
+    """
+    votes=defaultdict(Counter)
+    read_names=defaultdict(list)
+
     for a in alignments:
         for pos,base in a.base_calls.items():
-            if base in "ACGT-" and 0<=pos<len(reference):
-                votes[pos][base]+=1; read_names[(pos,base)].append(a.name)
-    consensus=['N']*len(reference); disagreements=[]
-    for pos,counts in sorted(votes.items()):
-        total=sum(counts.values()); top_base,top_n=counts.most_common(1)[0]
-        frac=top_n/total; ref=reference[pos]
-        supported=top_n>=min_support and frac>=min_fraction
-        if supported: consensus[pos]='' if top_base=='-' else top_base
+            if base in "ACGTN":
+                votes[pos][base]+=1
+                read_names[(pos,base)].append(a.name)
+
+    consensus=list(reference)
+    disagreements=[]
+    for pos in sorted(votes):
+        counts=votes[pos]
+        total=sum(counts.values())
+        top_base,top_n=counts.most_common(1)[0]
+        frac=top_n/total if total else 0
+        ref=reference[pos]
+        if top_n>=min_support and frac>=min_fraction:
+            consensus[pos]=top_base
+
         if len(counts)>1 or top_base!=ref:
-            disagreements.append({'type':'deletion' if top_base=='-' else 'substitution','position':pos+1,
-                'reference':ref,'consensus':top_base,'support':top_n,'depth':total,'fraction':frac,'counts':dict(counts),
-                'supporting_reads':read_names[(pos,top_base)],
-                'status':'CONFIRMED' if supported and top_base!=ref else 'CONFLICT' if len(counts)>1 else 'LOW_SUPPORT'})
-    insertions=defaultdict(Counter); names=defaultdict(list)
-    for a in alignments:
-        for event in a.indels:
-            if event['type']=='insertion':
-                insertions[event['start']][event['alternate']]+=1
-                names[(event['start'],event['alternate'])].append(a.name)
-    accepted={}
-    for anchor,counts in sorted(insertions.items()):
-        eligible=[a for a in alignments if a.ref_start<anchor<a.ref_end and anchor-1 in a.base_calls and anchor in a.base_calls]
-        depth=max(len(eligible),sum(counts.values()))
-        alt,n=counts.most_common(1)[0]; fraction=n/depth
-        supported=n>=min_support and fraction>=min_fraction
-        if supported: accepted[anchor]=alt
-        disagreements.append({'type':'insertion','position':anchor+1,'anchor_0b':anchor,'reference':'-',
-            'consensus':alt,'support':n,'depth':depth,'fraction':fraction,'counts':dict(counts),
-            'supporting_reads':names[(anchor,alt)],'status':'CONFIRMED' if supported else 'CONFLICT'})
-    observed=''.join(accepted.get(i,'')+base for i,base in enumerate(consensus))+accepted.get(len(reference),'')
-    return observed,disagreements
+            disagreements.append({
+                "position":pos+1,
+                "reference":ref,
+                "consensus":top_base,
+                "support":top_n,
+                "depth":total,
+                "fraction":frac,
+                "counts":dict(counts),
+                "supporting_reads":read_names[(pos,top_base)],
+                "status":"CONFIRMED" if top_n>=min_support and frac>=min_fraction and top_base!=ref
+                         else "CONFLICT" if len(counts)>1
+                         else "LOW_SUPPORT"
+            })
+
+    return "".join(consensus),disagreements
 
 def clone_level_results(reference,alignments,insert_start,insert_end,junction_flank=20,
                         min_identity=98.0,min_support=1,min_fraction=0.67):
@@ -209,18 +197,16 @@ def clone_level_results(reference,alignments,insert_start,insert_end,junction_fl
         right0=max(0,insert_end-junction_flank)
         right1=min(len(reference),insert_end+junction_flank)
 
-        insert_cov=region_coverage_fraction(depth,insert_start,insert_end,min_depth=min_support)
-        left_cov=region_coverage_fraction(depth,left0,left1,min_depth=min_support)
-        right_cov=region_coverage_fraction(depth,right0,right1,min_depth=min_support)
+        insert_cov=region_coverage_fraction(depth,insert_start,insert_end)
+        left_cov=region_coverage_fraction(depth,left0,left1)
+        right_cov=region_coverage_fraction(depth,right0,right1)
 
         confirmed=[x for x in conflicts if x["status"]=="CONFIRMED"]
         conflicts_only=[x for x in conflicts if x["status"]=="CONFLICT"]
         low_identity=[a for a in items if a.identity<min_identity]
 
-        if insert_cov==1.0 and left_cov==1.0 and right_cov==1.0 and not conflicts and not low_identity and not any(a.indels for a in items):
+        if insert_cov==1.0 and left_cov==1.0 and right_cov==1.0 and not confirmed and not conflicts_only and not low_identity:
             status="PASS"
-        elif confirmed:
-            status="FAIL"
         elif insert_cov==0 or (left_cov==0 and right_cov==0):
             status="FAIL"
         else:
@@ -235,11 +221,7 @@ def clone_level_results(reference,alignments,insert_start,insert_end,junction_fl
             "3' junction coverage %":100*right_cov,
             "Confirmed changes":len(confirmed),
             "Conflicts":len(conflicts_only),
-            "Minimum read support":min_support,
-            "Low-support differences":sum(x['status']=='LOW_SUPPORT' for x in conflicts),
             "Result":status,
-            "Consensus scope":"Observed calls; N = unobserved/unsupported; supported indels retained",
-            "Quality evidence":"Phred filtered" if all(a.quality_status=="filtered_phred" for a in items) else "Unavailable for some/all reads",
             "_alignments":items,
             "_depth":depth,
             "_consensus":consensus,

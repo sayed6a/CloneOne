@@ -1,12 +1,10 @@
 from __future__ import annotations
-
-import json
 from io import BytesIO
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZipFile, ZIP_DEFLATED
+import json
 
 from cloneone import __version__
 from report_tools import build_cloneone_pdf, clone_results_csv
-
 
 def make_project_json(project_name, reference_length, insert_start, insert_end,
                       clone_results, settings, ab1_summary=None):
@@ -51,7 +49,7 @@ def build_project_package(project_name, reference_seq, insert_start, insert_end,
         notes=notes,
     )
     csv_text=clone_results_csv(clone_results or [])
-    fasta=f">expected_construct_v{__version__.replace('.', '_')}\n{reference_seq}\n"
+    fasta=f">CloneOne_expected_construct_v{__version__.replace('.', '_')}\n{reference_seq}\n"
 
     buf=BytesIO()
     with ZipFile(buf,"w",ZIP_DEFLATED) as z:

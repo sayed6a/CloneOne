@@ -10,3 +10,9 @@ def test_admin_portal_is_separate_and_requires_mfa_configuration():
     assert "CLONEONE_ADMIN_TOTP_SECRET" in source
     assert "CLONEONE_COMMENTS_SERVICE_ROLE_KEY" in source
     assert "admin.cloneone.de" in source
+
+
+def test_security_workflow_runs_dependency_and_static_scans():
+    source = open(".github/workflows/security.yml", encoding="utf-8").read()
+    assert "pip-audit" in source
+    assert "bandit" in source

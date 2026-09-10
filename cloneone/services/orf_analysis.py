@@ -1031,12 +1031,7 @@ def analyze_orfs(document: SequenceDocument, settings: OrfSettings | None = None
             ),
         ],
         export_targets=["JSON", "CSV", "DNA_FASTA", "protein_FASTA", "project"],
-        handoff_targets=[
-            "Translate",
-            "Design Primers",
-            "Find Restriction Sites & Map",
-            "Illustrate Plasmid/Vector/Multiple CDS",
-        ],
+        handoff_targets=["Translate", "Design Primers", "Find Restriction Sites & Map", "Plasmid Mapper"],
     )
 
 

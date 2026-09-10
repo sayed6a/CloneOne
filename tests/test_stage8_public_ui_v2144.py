@@ -66,10 +66,11 @@ def test_crispr_reset_clears_loaded_input_and_results():
     assert not any(metric.label == "Candidates" for metric in app.metric)
 
 
-def test_crispr_has_no_explicit_handoff_action():
+def test_crispr_handoff_opens_mapper_with_selected_candidate_annotation():
     app = _load_single_candidate(_open_crispr_tool())
     selector = app.multiselect(key="crispr_guide_selected_ids_v2144")
     selector.select(selector.options[0]).run(timeout=30)
+    app.button(key="crispr_guide_handoff_plasmid_mapper_v2144").click().run(timeout=30)
     assert not app.exception
-    assert app.subheader[0].value == "CRISPR-Cas Guide RNA and PAM Site Finder"
-    assert not any("handoff" in button.label.casefold() for button in app.button)
+    assert app.subheader[0].value == "Plasmid Mapper"
+    assert any("1 source annotation" in item.value for item in app.caption)

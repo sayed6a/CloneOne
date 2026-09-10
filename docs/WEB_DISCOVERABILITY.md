@@ -1,6 +1,6 @@
 # CloneOne web discoverability and direct-tool deployment
 
-CloneOne 1.1.0 registers sixteen stable top-level Streamlit routes while retaining
+CloneOne 2.19.0 registers thirteen stable top-level Streamlit routes while retaining
 the existing Home and Tools interface. Every route resolves through
 `cloneone/data/public_tools.json` and invokes the same UI component and
 scientific service as the corresponding in-application tool.
@@ -63,14 +63,14 @@ For every canonical `/tools/<slug>` page:
    metadata or analytics.
 
 The cloneone.de server must publish `robots.txt` and `sitemap.xml` at the domain
-root and include the sixteen canonical pages. Streamlit static-file serving is
+root and include the thirteen canonical pages. Streamlit static-file serving is
 mounted below `/app/static/`, so it is not an accurate host for the domain-root
 SEO files. Submit the sitemap through the relevant search-console accounts only
 after the canonical pages are public and validated.
 
 ## First-release security boundary
 
-The 1.1.0 deployment uses ordinary links between cloneone.de and the
+The 2.19.0 deployment uses ordinary links between cloneone.de and the
 Streamlit application. It does not embed the application in a cross-origin
 iframe and does not weaken XSRF cookies or broaden CORS origins. Cross-origin
 embedding can be considered only after upload, cookie, browser and security
@@ -85,7 +85,7 @@ and CloneOne version—never user content or identifying data.
 
 - Run the complete test suite and direct-route UI smoke tests.
 - Run `cloneone --doctor` and `cloneone --deployment-check`.
-- Inspect `cloneone --web-manifest` for HTTPS URLs and all sixteen slugs.
+- Inspect `cloneone --web-manifest` for HTTPS URLs and all thirteen slugs.
 - Test every direct Streamlit URL in a fresh browser session.
 - Validate canonical, Open Graph and JSON-LD output on cloneone.de.
 - Validate root `robots.txt`, `sitemap.xml` and the custom website 404 response.

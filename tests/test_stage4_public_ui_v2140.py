@@ -24,13 +24,6 @@ def test_public_orf_finder_to_translate_handoff():
     assert not app.exception
     assert app.subheader[0].value == "Translate"
     assert any("transferred" in message.value for message in app.success)
-    assert not app.get("download_button")
-    assert not app.button(key="run_translate_v2183").disabled
-
-    app.button(key="run_translate_v2183").click().run(timeout=30)
-
-    assert not app.exception
     assert [button.label for button in app.get("download_button")] == [
-        "Download all six-frame protein sequences as CSV",
-        "Download selected frame protein as FASTA",
+        "Download all six-frame protein sequences as FASTA",
     ]

@@ -20,7 +20,7 @@ IUPAC_DNA=set("ACGTRYSWKMBDHVN")
 SEQUENCE_UPLOAD_EXTENSIONS = [
     "fasta", "fa", "fas", "fna", "ffn", "frn",
     "txt", "seq", "gb", "gbk", "gbff", "genbank", "ape", "embl", "dna",
-    "faa", "aa", "pep", "prot", "protein", "gp", "gpt",
+    "faa", "aa", "pep", "prot", "protein",
 ]
 
 def clean_sequence(text):
@@ -260,8 +260,6 @@ def _record_features(rec):
         for part in raw_parts:
             parts.append({
                 "start":int(part.start),
-                "start_fuzzy":type(part.start).__name__ if type(part.start).__name__ != "ExactPosition" else "",
-                "end_fuzzy":type(part.end).__name__ if type(part.end).__name__ != "ExactPosition" else "",
                 "end":int(part.end),
                 "strand":getattr(part,"strand",None),
                 "ref":getattr(part,"ref",None),
@@ -553,11 +551,11 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
 def parse_sequence_upload(uploaded_file):
     """Parse common molecular-sequence uploads into annotation-aware records.
 
-    FASTA/plain-text inputs provide sequence only. GenBank/NCBI, GenPept
-    ``.gp/.gpt``, EMBL and SnapGene ``.dna`` inputs retain record metadata,
-    topology and annotated features whenever Biopython exposes them. Compound
-    and circular feature locations are retained as ordered parts so feature
-    extraction remains correct across the origin.
+    FASTA/plain-text inputs provide sequence only. GenBank/NCBI, EMBL and
+    SnapGene ``.dna`` inputs retain record metadata, topology and annotated
+    features (promoters, CDSs, tags, terminators, primer sites, etc.) whenever
+    Biopython exposes them. Compound and circular feature locations are retained
+    as ordered parts so feature extraction remains correct across the origin.
     """
     if uploaded_file is None:
         return []
@@ -647,8 +645,6 @@ def parse_sequence_upload(uploaded_file):
 
     if ext in {"gb","gbk","gbff","genbank","ape"}:
         return [pack(rec,"GenBank") for rec in SeqIO.parse(io.StringIO(text),"genbank")]
-    if ext in {"gp", "gpt"}:
-        return [pack(rec, "GenPept") for rec in SeqIO.parse(io.StringIO(text), "genbank")]
     if ext=="embl":
         return [pack(rec,"EMBL") for rec in SeqIO.parse(io.StringIO(text),"embl")]
     if ext in {"faa", "aa", "pep", "prot", "protein"}:
@@ -711,17 +707,11 @@ def extract_feature_sequence(record, feature):
     return "".join(chunks)
 
 
-def coding_boundary_summary(seq, genetic_code=11):
+def coding_boundary_summary(seq):
     """Describe CDS-like start/stop boundaries without deciding whether cloning is allowed."""
-    from Bio.Data import CodonTable
-    seq=re.sub(r"\s","",str(seq or "").upper()).replace("U","T")
-    try:
-        table=CodonTable.unambiguous_dna_by_id[int(genetic_code)]
-    except (KeyError, ValueError, TypeError) as exc:
-        raise ValueError("Unsupported NCBI genetic code.") from exc
-    stop_codons=set(table.stop_codons)
-    alternative_starts=set(table.start_codons)-{"ATG"}
-    unresolved=sorted(set(seq)-set("ACGT"))
+    seq=re.sub(r"[^ACGT]","",(seq or "").upper())
+    stop_codons={"TAA","TAG","TGA"}
+    alternative_starts={"GTG","TTG","CTG"}
     first=seq[:3] if len(seq)>=3 else ""
     last=seq[-3:] if len(seq)>=3 else ""
     in_frame=bool(seq) and len(seq)%3==0
@@ -734,30 +724,12 @@ def coding_boundary_summary(seq, genetic_code=11):
         "length":len(seq),
         "in_frame":in_frame,
         "first_codon":first,
-        "last_codon":last,
         "canonical_start":first=="ATG",
         "alternative_start":first in alternative_starts,
         "terminal_stop":last if last in stop_codons else "",
         "has_terminal_stop":last in stop_codons,
         "internal_stop_positions":internal,
-        "unresolved_symbols":unresolved,
-        "genetic_code":int(genetic_code),
-        "complete_cds_candidate":bool(len(seq)>=6 and in_frame and not unresolved and
-            first in set(table.start_codons) and last in stop_codons and not internal),
     }
-
-
-def sequence_orientation_summary(seq, genetic_code=11):
-    """Whole-input start/stop screen; no automatic strand changes or gene assignment."""
-    forward=coding_boundary_summary(seq,genetic_code)
-    reverse=coding_boundary_summary(str(Seq(re.sub(r"\s","",str(seq or "")).upper().replace("U","T")).reverse_complement()),genetic_code)
-    # The quick screen uses the three requested common bacterial starts.
-    candidates=[label for label,item in (("Forward",forward),("Reverse",reverse))
-                if item["complete_cds_candidate"] and item["first_codon"] in {"ATG","GTG","TTG"}]
-    orientation=candidates[0] if len(candidates)==1 else "Ambiguous — both strands" if len(candidates)==2 else "Unknown — no complete CDS"
-    return {"orientation":orientation,"forward":forward,"reverse":reverse,
-        "evidence":"Whole-input CDS boundary screen", "genetic_code":int(genetic_code),
-        "limitation":"A complete start-to-stop candidate is not proof of gene identity. Partial genes, UTRs, introns, circular genes and noncoding inputs require the appropriate analysis tool."}
 
 
 def remove_terminal_stop_codon(seq):
@@ -798,5 +770,17 @@ def parse_genbank_bytes(raw):
     return str(rec.seq).upper(),_record_features(rec),rec.annotations.get("topology","linear")
 
 def make_genbank(sequence,name,topology="circular",features=None):
-    from cloneone.services.construct_validation import annotated_genbank
-    return annotated_genbank(name,sequence,features,topology=topology)
+    rec=SeqRecord(Seq(sequence),id=name,name=name[:16],description=f"Generated by CloneOne {__version__}")
+    rec.annotations["molecule_type"]="DNA"
+    rec.annotations["topology"]=topology
+    for f in features or []:
+        s=max(0,int(f["start"]));e=min(len(sequence),int(f["end"]))
+        if e<=s:continue
+        q=f.get("qualifiers") or {"label":[str(f.get("label","feature"))]}
+        if "label" not in q:q["label"]=[str(f.get("label","feature"))]
+        rec.features.append(SeqFeature(
+            FeatureLocation(s,e,strand=int(f.get("strand",1) or 1)),
+            type=f.get("type","misc_feature"),qualifiers=q
+        ))
+    h=io.StringIO();SeqIO.write(rec,h,"genbank")
+    return h.getvalue()

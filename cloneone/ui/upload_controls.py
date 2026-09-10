@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from cloneone.ui.i18n import st
+import streamlit as st
 
 from cloneone.deployment import (
     MEBIBYTE,

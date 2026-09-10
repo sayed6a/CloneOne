@@ -82,6 +82,33 @@ def test_session_rate_limiter_is_bounded_and_clears_by_window():
     )
 
 
+def test_admin_login_rate_limit_is_not_reset_by_new_sessions():
+    first_session = {}
+    second_session = {}
+    enforce_session_rate_limit(
+        first_session,
+        "admin_login_attempt",
+        limit=2,
+        window_seconds=60,
+        now=0,
+    )
+    enforce_session_rate_limit(
+        first_session,
+        "admin_login_attempt",
+        limit=2,
+        window_seconds=60,
+        now=1,
+    )
+    with pytest.raises(RateLimitExceeded):
+        enforce_session_rate_limit(
+            second_session,
+            "admin_login_attempt",
+            limit=2,
+            window_seconds=60,
+            now=2,
+        )
+
+
 def test_workload_limits_and_heavy_capacity_gate():
     assert assess_workload("orf_analysis", 1_000_000).heavy is True
     with pytest.raises(ValueError, match="25,000,000"):

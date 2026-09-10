@@ -51,7 +51,6 @@ NAVIGATION_STATE_KEYS = frozenset(
     }
 )
 SYSTEM_STATE_KEYS = frozenset({RATE_STATE_KEY, SESSION_EVENT_KEY})
-DISPLAY_PREFERENCE_KEYS = frozenset({'cloneone_language','cloneone_theme'})
 
 
 @dataclass(frozen=True)
@@ -228,7 +227,6 @@ def clear_all_session_data(
         key: state[key] for key in NAVIGATION_STATE_KEYS if preserve_navigation and key in state
     }
     preserved.update({key: state[key] for key in SYSTEM_STATE_KEYS if key in state})
-    preserved.update({key: state[key] for key in DISPLAY_PREFERENCE_KEYS if key in state})
     preserved.update(preserved_source_methods)
     next_epoch = int(state.get(UPLOAD_EPOCH_KEY, 0)) + 1
     for key in list(state.keys()):

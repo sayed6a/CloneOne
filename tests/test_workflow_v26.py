@@ -33,16 +33,13 @@ def test_terminal_cloning_annealing_regions_can_move_away_from_20_nt():
     assert calc_tm(rev) > 50
 
 
-def test_workflow_has_cds_and_rna_cloning_then_post_application_groups_and_separate_primer_page():
+def test_workflow_has_cloning_then_post_application_groups_and_separate_primer_page():
     root=Path(__file__).resolve().parents[1]
     source=(root/"cloneone"/"ui"/"workbench.py").read_text()
     assert 'TAB_CONSTRUCT="Final Construct Validation"' in source
     assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
     assert 'TAB_VERIFICATION="Sequenced Construct Validation"' in source
-    assert 'TAB_RNA_EXPRESSION="RNA Expression Cloning"' in source
-    assert '("CDS Expression Cloning",' in source
-    assert '("RNA Expression Cloning",' in source
-    for label in ('TAB_EXPRESSION','TAB_RNA_EXPRESSION','TAB_INPUTS','TAB_CONSTRUCT','TAB_PRIMERS','TAB_AI_REVIEW','TAB_VERIFICATION'):
+    for label in ('TAB_EXPRESSION','TAB_INPUTS','TAB_CONSTRUCT','TAB_PRIMERS','TAB_AI_REVIEW','TAB_VERIFICATION'):
         assert label in source[source.index('WORKFLOW_TABS='):source.index('# Mouse-first interaction styling')]
     for label in ('TAB_TUTORIAL','TAB_ABOUT'):
         assert label not in source[source.index('WORKFLOW_TABS='):source.index('# Mouse-first interaction styling')]

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cloneone"
-version = "1.3.0"
+version = "2.19.0"
 description = "CloneOne molecular sequence design, expression, cloning and verification workspace"
 readme = "README.md"
 license = "LicenseRef-Proprietary"
@@ -31,8 +31,6 @@ dependencies = [
   "xlsxwriter>=3.2",
   "Pillow>=10.0",
   "numpy>=1.26",
-  "requests>=2.31",
-  "defusedxml>=0.7",
 ]
 
 [project.optional-dependencies]

@@ -51,10 +51,10 @@ def test_complement_tool_starts_manual_and_runs_selected_iupac_actions():
     app.button(key="complement_reverse_v2138_load_paste").click().run(timeout=30)
     assert not app.exception
     assert [(metric.label, metric.value) for metric in app.metric[:4]] == [
-        ("Molecule type", "DNA"),
+        ("Molecule", "DNA"),
         ("Length", "15"),
-        ("GC content", "50.00%"),
-        ("Orientation", "Unknown — no complete CDS"),
+        ("Format", "Pasted text"),
+        ("Topology", "linear"),
     ]
 
     app.multiselect(key="complement_reverse_operations_v2138").select(

@@ -6,10 +6,8 @@ import runpy
 from functools import partial
 from pathlib import Path
 
-from cloneone.ui.i18n import st
+import streamlit as st
 
-from cloneone.ui.preferences import render_preferences, render_common_style
-from cloneone.ui.navigation_state import render_scroll_reset
 from cloneone import __version__
 from cloneone.public_tools import public_tools
 from cloneone.security import record_application_session
@@ -100,7 +98,4 @@ selected_page = st.navigation(
     [home_page, basic_tools_page, *tool_pages],
     position="hidden",
 )
-render_preferences()
 selected_page.run()
-render_common_style()
-render_scroll_reset(selected_page.url_path)

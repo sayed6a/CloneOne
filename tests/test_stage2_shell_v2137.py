@@ -38,7 +38,7 @@ def test_basic_tools_sidebar_exposes_only_validated_tools():
         "Complement and Reverse",
         "Design Primers",
         "Find Restriction Sites & Map",
-        "Illustrate Plasmid/Vector/Multiple CDS",
+        "Plasmid Mapper",
     ):
         assert f'"{tool}"' in source
     assert "PROJECT_DIRECTORY" not in source

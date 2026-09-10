@@ -66,7 +66,7 @@ names and trademarks remain subject to their owners' rights and applicable
 licences. Reference to a product, database or method identifies compatibility or
 scientific context and does not imply endorsement, sponsorship or affiliation.
 
-CloneOne 1.1.0 contains no bundled vector or biological-part sequence database.
+CloneOne 2.19.0 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector operates only on user-supplied sequences.
 
 Copyright or intellectual-property concerns may be reported to

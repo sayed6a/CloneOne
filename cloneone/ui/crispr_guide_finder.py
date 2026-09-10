@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from copy import deepcopy
+
 import pandas as pd
-from cloneone.ui.i18n import st
+import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import MEBIBYTE, clear_keys, session_upload_bytes
@@ -12,8 +15,9 @@ from cloneone.services.crispr_design import (
     MAX_OFFTARGET_GUIDES,
     analyze_crispr_off_targets,
     find_guides,
-    guide_csv,
+    guide_features,
     guide_rows,
+    guide_csv,
     off_target_csv,
     validate_target_region,
 )
@@ -24,12 +28,12 @@ from cloneone.services.crispr_rules import (
     effector_rules,
     get_effector_rule,
 )
-from cloneone.services.export_branding import branded_download_button
 from cloneone.services.sequence_io import parse_uploaded_sequences
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
+    set_shared_input,
 )
 from cloneone.ui.upload_controls import limited_file_uploader
 
@@ -98,12 +102,6 @@ def _render_background_input() -> list[SequenceDocument]:
                 st.error(str(exc))
         backgrounds = list(st.session_state.get(BACKGROUND_KEY, []))
         if backgrounds:
-            from cloneone.ui.sequence_input import render_input_identity, render_input_summary
-            selected=st.selectbox('Background sequence to inspect',range(len(backgrounds)),
-                format_func=lambda i:backgrounds[i].name,key='crispr_background_metadata_record')
-            backgrounds[selected]=render_input_identity(backgrounds[selected],key_prefix='crispr_background_metadata')
-            render_input_summary(backgrounds[selected])
-            st.session_state[BACKGROUND_KEY]=backgrounds
             st.success(
                 f"Loaded {len(backgrounds)} background record(s), "
                 f"{sum(document.length for document in backgrounds):,} bp total."
@@ -325,30 +323,82 @@ def _render_off_targets(
         )
 
 
-def _render_exports(envelope: ResultEnvelope, document: SequenceDocument) -> None:
-    """Render the only CRISPR result surface: downloadable CSV outputs."""
-    st.markdown("### 8. Export Output")
-    first = st.columns(2)
-    branded_download_button(
-        first[0],
-        "Download guide candidates as CSV",
-        guide_csv(envelope),
-        file_name=f"{document.name}_crispr_guides.csv",
-        mime="text/csv",
-        tool="CRISPR-Cas Guide RNA and PAM Finder",
-        width="stretch",
-        key="crispr_guide_csv_v2144",
-    )
-    branded_download_button(
-        first[1],
-        "Download off-target results as CSV",
-        off_target_csv(envelope),
-        file_name=f"{document.name}_crispr_offtargets.csv",
-        mime="text/csv",
-        tool="CRISPR-Cas Guide RNA and PAM Finder",
-        width="stretch",
-        key="crispr_guide_offtarget_csv_v2144",
-    )
+def _selected_payload(envelope: ResultEnvelope, selected_ids: list[str]) -> str:
+    payload = envelope.to_dict()
+    selected = set(selected_ids)
+    payload["results"]["guides"] = [
+        guide for guide in payload["results"]["guides"] if guide["candidate_id"] in selected
+    ]
+    payload["results"]["off_targets"] = [
+        hit for hit in payload["results"].get("off_targets", []) if hit["guide_id"] in selected
+    ]
+    payload["results"]["off_target_summary"] = {
+        key: value
+        for key, value in payload["results"].get("off_target_summary", {}).items()
+        if key in selected
+    }
+    return json.dumps(payload, indent=2, sort_keys=True) + "\n"
+
+
+def _annotated_document(
+    document: SequenceDocument,
+    envelope: ResultEnvelope,
+    selected_ids: list[str],
+) -> tuple[SequenceDocument, list[dict]]:
+    features = deepcopy(document.features) + guide_features(envelope, selected_ids=selected_ids)
+    annotated = deepcopy(document)
+    annotated.features = features
+    annotated.description = (
+        (document.description + " ").strip()
+        + "CloneOne computational CRISPR candidates; experimental validation required."
+    ).strip()
+    return annotated, features
+
+
+def _send_to_basic_tool(document: SequenceDocument, tool: str) -> None:
+    set_shared_input([document], source_label="CRISPR guide candidate hand-off")
+    st.session_state["basic_tools_active_v2137"] = tool
+
+
+def _send_to_ai_review(payload: str) -> None:
+    st.session_state["ai_review_handoff_content_v2143"] = payload
+    st.session_state["ai_review_content_v2143"] = payload
+    st.session_state["workflow_tabs"] = "AI Review"
+    st.session_state["cloneone_surface_v2137"] = "cloning"
+
+
+def _render_exports_and_handoffs(
+    envelope: ResultEnvelope,
+    document: SequenceDocument,
+    selected_ids: list[str],
+) -> None:
+    st.markdown("### 8. Explicit hand-offs")
+    if not selected_ids:
+        st.info("Select at least one candidate above to enable hand-offs.")
+    else:
+        annotated, _ = _annotated_document(document, envelope, selected_ids)
+        payload = _selected_payload(envelope, selected_ids)
+        handoffs = st.columns(4)
+        for column, tool in zip(
+            handoffs,
+            ("Plasmid Mapper", "Find Restriction Sites & Map", "Design Primers"),
+            strict=False,
+        ):
+            column.button(
+                f"Open {tool}",
+                width="stretch",
+                key=f"crispr_guide_handoff_{tool.lower().replace(' ', '_')}_v2144",
+                on_click=_send_to_basic_tool,
+                args=(annotated, tool),
+            )
+        handoffs[3].button(
+            "Open AI Review preview",
+            width="stretch",
+            key="crispr_guide_handoff_ai_v2144",
+            on_click=_send_to_ai_review,
+            args=(payload,),
+            help="Transfers only selected result JSON. AI Review remains preview-only and sends nothing.",
+        )
 
     st.markdown("### 9. Method and References")
     with st.expander("Evidence, limitations and session notes", expanded=False):
@@ -364,6 +414,25 @@ def _render_exports(envelope: ResultEnvelope, document: SequenceDocument) -> Non
             "Project Directory and server-side saving are unavailable in the public deployment. "
             "Download any output you want to keep; Reset clears this tool's session data."
         )
+
+    st.markdown("### 10. Export Output")
+    first = st.columns(2)
+    first[0].download_button(
+        "Download guide candidates as CSV",
+        guide_csv(envelope),
+        file_name=f"{document.name}_crispr_guides.csv",
+        mime="text/csv",
+        width="stretch",
+        key="crispr_guide_csv_v2144",
+    )
+    first[1].download_button(
+        "Download off-target results as CSV",
+        off_target_csv(envelope),
+        file_name=f"{document.name}_crispr_offtargets.csv",
+        mime="text/csv",
+        width="stretch",
+        key="crispr_guide_offtarget_csv_v2144",
+    )
 
 
 
@@ -490,4 +559,4 @@ def render_crispr_guide_finder_tool() -> None:
     for warning in envelope.warnings:
         st.warning(warning)
     if envelope.results["guides"]:
-        _render_exports(envelope, result_input)
+        _render_exports_and_handoffs(envelope, result_input, selected_ids)

@@ -43,4 +43,4 @@ def compare_sequences(ref,qry):
             comp+=1
             if rb==qb:m+=1
             else:sub+=1;vars.append(Variant("substitution",rp,rb,qb))
-    return ComparisonResult(100*m/(comp+ins+dele) if (comp+ins+dele) else 0,sub,ins,dele,vars,r,q)
+    return ComparisonResult(100*m/comp if comp else 0,sub,ins,dele,vars,r,q)

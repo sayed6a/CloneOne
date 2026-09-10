@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import pandas as pd
-from cloneone.ui.i18n import st
+import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
-from cloneone.services.export_branding import branded_download_button
 from cloneone.services.restriction_mapping import (
     POPULAR_ENZYMES,
     digest_sequence,
@@ -28,8 +27,6 @@ RESULT_KEY = "restriction_mapper_result_v2141"
 DIGEST_KEY = "restriction_mapper_digest_v2141"
 INPUT_KEY = "restriction_mapper_input_v2141"
 HANDOFF_KEY = "restriction_mapper_handoff_v2141"
-MAP_NAME_KEY = "restriction_mapper_map_name_v2185"
-MAP_NAME_INPUT_KEY = "restriction_mapper_map_name_input_v2185"
 
 
 def _reset_tool() -> None:
@@ -80,22 +77,6 @@ def _fragment_table(fragments: list[dict]) -> pd.DataFrame:
     )
 
 
-def _fragment_table_html(fragments: list[dict]) -> str:
-    """Render digest sequences in a wrapping table instead of a clipped grid."""
-    table = _fragment_table(fragments).to_html(index=False, escape=True, classes="cloneone-fragments")
-    return (
-        "<style>"
-        ".cloneone-fragments { width:100%; border-collapse:collapse; }"
-        ".cloneone-fragments th, .cloneone-fragments td { border:1px solid #D0D5DD; "
-        "padding:6px 8px; vertical-align:top; text-align:left; }"
-        ".cloneone-fragments th { background:#F2F4F7; }"
-        ".cloneone-fragments td:last-child { white-space:pre-wrap; word-break:break-all; "
-        "max-width:62rem; font-family:monospace; line-height:1.45; }"
-        "</style>"
-        + table
-    )
-
-
 def _end_type_filter(label: str) -> str | None:
     return {
         "All end types": None,
@@ -131,19 +112,8 @@ def render_restriction_mapper_tool() -> None:
         key_prefix="restriction_mapper_v2141",
         accepted_molecule="DNA",
     )
-    if document and st.session_state.get(MAP_NAME_INPUT_KEY) != document.record_id:
-        st.session_state[MAP_NAME_KEY] = document.name
-        st.session_state[MAP_NAME_INPUT_KEY] = document.record_id
-    elif MAP_NAME_KEY not in st.session_state:
-        st.session_state[MAP_NAME_KEY] = "Restriction map"
     with st.container(border=True):
         st.markdown("### 2. Enzymes and Topology")
-        map_name = st.text_input(
-            "Map name",
-            key=MAP_NAME_KEY,
-            max_chars=120,
-            help="This name appears as the title of the map preview and downloaded PNG.",
-        )
         end_type = st.selectbox(
             "Enzyme end type",
             ("All end types", "Blunt ends", "5′ overhangs", "3′ overhangs", "Registry unknown"),
@@ -226,54 +196,17 @@ def render_restriction_mapper_tool() -> None:
         result_input.length,
         envelope.results["site_rows"],
         topology=envelope.results["topology"],
-        title=str(map_name).strip() or result_input.name,
-        dpi=600,
+        title=f"{result_input.name} restriction map",
     )
     st.markdown("#### Complete sequence illustration")
     st.caption(
         "The whole sequence is shown from 0 bp to its supplied length. Site labels use separate "
         "lanes when sites are close together."
     )
-    zoom = st.slider(
-        "Map zoom",
-        min_value=0.5,
-        max_value=2.0,
-        value=1.0,
-        step=0.1,
-        key="restriction_mapper_map_zoom_v2183",
-        help="Zoom the complete map in the preview. The downloaded PNG remains a 600 dpi export.",
-    )
-    st.image(map_image, width=max(600, min(2200, int(1100 * float(zoom)))))
+    st.image(map_image, width="stretch")
 
-    # Keep the site/map exports together before the optional digest controls.
-    # The fragment export becomes visible on the next rerun after a digest has
-    # been calculated, while remaining in this single Export Output section.
-    st.markdown("### 4. Export Output")
-    export_columns = st.columns(2)
-    branded_download_button(
-        export_columns[0],
-        "Download enzyme site table as CSV",
-        enzyme_rows_csv(envelope.results["enzyme_rows"]),
-        file_name=f"{result_input.name}_restriction_enzymes.csv",
-        mime="text/csv",
-        tool="Find Restriction Sites & Map",
-        width="stretch",
-        key="restriction_mapper_enzymes_csv_v2141",
-    )
-    branded_download_button(
-        export_columns[1],
-        "Download restriction map as PNG",
-        map_image,
-        file_name=f"{result_input.name}_restriction_map.png",
-        mime="image/png",
-        tool="Find Restriction Sites & Map",
-        width="stretch",
-        key="restriction_mapper_png_v2141",
-    )
-    digest = st.session_state.get(DIGEST_KEY)
-    fragment_export_slot = st.empty()
-
-    st.markdown("### 5. In-silico digest")
+    st.markdown("### 4. In-silico digest")
+    digest = None
     if cutters:
         digest_enzyme = st.selectbox(
             "Digest enzyme",
@@ -305,20 +238,9 @@ def render_restriction_mapper_tool() -> None:
                 f"Fragment conservation passed: {digest.results['total_fragment_length']:,} bp "
                 f"across {digest.results['fragment_count']} fragment(s)."
             )
-        st.markdown(_fragment_table_html(fragments), unsafe_allow_html=True)
-        with fragment_export_slot.container():
-            branded_download_button(
-                st,
-                "Download fragments as CSV",
-                fragment_rows_csv(fragments),
-                file_name=f"{result_input.name}_digest_fragments.csv",
-                mime="text/csv",
-                tool="Find Restriction Sites & Map",
-                width="stretch",
-                key="restriction_mapper_fragments_csv_v2141",
-            )
+        st.dataframe(_fragment_table(fragments), width="stretch", hide_index=True)
 
-    st.markdown("### 6. Method and References")
+    st.markdown("### 5. Method and References")
     with st.expander("Evidence, coordinates and limitations", expanded=False):
         st.markdown(
             "Recognition starts and cut boundaries are calculated from the supplied sequence using "
@@ -331,3 +253,31 @@ def render_restriction_mapper_tool() -> None:
             st.warning(warning)
         for reference in envelope.references:
             st.markdown(f"- [{reference.title}]({reference.url})")
+
+    st.markdown("### 6. Export Output")
+    export_columns = st.columns(2)
+    export_columns[0].download_button(
+        "Download enzyme site table as CSV",
+        enzyme_rows_csv(envelope.results["enzyme_rows"]),
+        file_name=f"{result_input.name}_restriction_enzymes.csv",
+        mime="text/csv",
+        width="stretch",
+        key="restriction_mapper_enzymes_csv_v2141",
+    )
+    export_columns[1].download_button(
+        "Download restriction map as PNG",
+        map_image,
+        file_name=f"{result_input.name}_restriction_map.png",
+        mime="image/png",
+        width="stretch",
+        key="restriction_mapper_png_v2141",
+    )
+    if isinstance(digest, ResultEnvelope) and digest.input_ids == [result_input.record_id]:
+        st.download_button(
+            "Download fragments as CSV",
+            fragment_rows_csv(digest.results["fragments"]),
+            file_name=f"{result_input.name}_digest_fragments.csv",
+            mime="text/csv",
+            width="stretch",
+            key="restriction_mapper_fragments_csv_v2141",
+        )

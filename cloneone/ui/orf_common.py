@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pandas as pd
-from cloneone.ui.i18n import st
+import streamlit as st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.services.orf_analysis import (

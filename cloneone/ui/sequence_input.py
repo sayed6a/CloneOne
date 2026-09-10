@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
+import streamlit as st
 
 from cloneone.core.contracts import FindingSeverity, SequenceDocument
 from cloneone.deployment import (
@@ -15,12 +15,9 @@ from cloneone.deployment import (
 from cloneone.services.sequence_io import (
     parse_pasted_sequences,
     parse_uploaded_sequences,
-    rename_sequence_document,
-    sequence_metadata,
 )
-from cloneone.ui.i18n import st
 from cloneone.ui.upload_controls import limited_file_uploader
-from sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS, sequence_orientation_summary
+from sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS
 
 INPUT_DOCS_KEY = "shared_sequence_documents_v2138"
 INPUT_SOURCE_KEY = "shared_sequence_source_v2138"
@@ -104,25 +101,23 @@ def _render_source_controls(
     st.session_state[f"{key_prefix}_source_method_previous"] = method
 
     if method == "Paste sequence":
-        name = "pasted_sequence"
+        name = st.text_input(
+            "Sequence name",
+            value="pasted_sequence",
+            key=f"{key_prefix}_paste_name",
+        )
         accepted_values = _accepted_molecule_values(accepted_molecule)
         molecule_label = "/".join(value.upper() for value in accepted_values)
         protein_only = {value.casefold() for value in accepted_values} == {"protein"}
         placeholder = (
             ">protein_name\nMKWVTFISLLFLFSSAYSR"
             if protein_only
-            else ">GAPDH [organism=Homo sapiens]\nATGCRYSWKMBDHVN"
-            if st.session_state.get("basic_tools_domain_v2190") == "Eukaryotic Analysis"
-            else ">fimH [organism=Escherichia coli]\nATGCRYSWKMBDHVN"
+            else ">sequence_name\nATGCRYSWKMBDHVN"
         )
         help_text = (
             "Paste a protein FASTA or plain amino-acid sequence. Multi-record FASTA remains selectable."
             if protein_only
-            else (
-                "A first line beginning with > is treated as FASTA metadata. Spaces, tabs, "
-                "line breaks, line numbering, and '-' or '.' gap symbols are ignored. "
-                "Unsupported biological symbols are reported."
-            )
+            else "Whitespace and line numbering are ignored. Unsupported symbols are reported."
         )
         pasted = st.text_area(
             f"Paste {molecule_label} sequence or FASTA",
@@ -158,8 +153,8 @@ def _render_source_controls(
             key=f"{key_prefix}_upload_{generation}",
             accept_multiple_files=accept_multiple_files,
             help=(
-                "DNA/protein FASTA, .faa/.pep, GenBank/ApE, GenPept .gp/.gpt, EMBL, "
-                "TXT/SEQ and SnapGene .dna. Multi-record or multi-file uploads remain selectable."
+                "DNA/protein FASTA, .faa/.pep, GenBank/ApE, EMBL, TXT/SEQ and SnapGene .dna. "
+                "Multi-record or multi-file uploads remain selectable."
             ),
         )
         if st.button(
@@ -200,102 +195,6 @@ def _accepted_molecule_values(
     return normalized or ("DNA",)
 
 
-def render_input_identity(document: SequenceDocument, *, key_prefix: str, editable_name: bool = True) -> SequenceDocument:
-    """One editable identity panel, also reusable inside legacy DNA controls."""
-    metadata = sequence_metadata(document)
-    source_identity = hashlib.sha256((document.sequence + "\0" + metadata["original_name"]).encode()).hexdigest()[:16]
-    saved_key = key_prefix + "_display_identity_saved"
-    saved = st.session_state.get(saved_key)
-    if saved and saved[0] == source_identity:
-        desired_name = saved[1] if editable_name else document.name
-        if document.name != desired_name or metadata["organism"] != saved[2]:
-            document = rename_sequence_document(document, desired_name, saved[2])
-            metadata = sequence_metadata(document)
-    label = document.name + (" — " + metadata["organism"] if metadata["organism"] else "")
-    st.literal(label)
-    with st.expander("Gene / CDS name and organism", expanded=bool(metadata["needs_name"])):
-        with st.form(key_prefix + "_identity_form_" + source_identity):
-            name = st.text_input("Gene / CDS display name", value=document.name,
-                max_chars=120, key=key_prefix + "_identity_name_" + source_identity,
-                placeholder="e.g. GAPDH" if st.session_state.get("basic_tools_domain_v2190") == "Eukaryotic Analysis" else "e.g. fimH") if editable_name else document.name
-            organism = st.text_input("Organism / source", value=metadata["organism"],
-                max_chars=200, key=key_prefix + "_identity_organism_" + source_identity,
-                placeholder="Enter the organism if metadata is unavailable")
-            if st.form_submit_button("Use this name and organism"):
-                try:
-                    document = rename_sequence_document(document, name, organism)
-                    st.session_state[saved_key] = (source_identity, name, organism)
-                except ValueError as exc:
-                    st.error(str(exc))
-        st.caption("The chosen name is used in subsequent analysis and reports. Original accession, annotations and uploaded bytes are preserved.")
-        if metadata["multiple_genes"]:
-            st.info("This record contains several genes. Select the intended CDS in the analysis tool; no single gene is inferred for the whole record.")
-    return document
-
-
-def render_legacy_identity_summary(sequence: str, record: dict | None, *, key_prefix: str,
-                                   name: str = "", editable_name: bool = True) -> dict:
-    """Adapt legacy entry fields to the same identity and summary, retaining their APIs."""
-    from copy import deepcopy
-
-    from cloneone.services.sequence_io import document_from_legacy_record
-    data = deepcopy(record or {"name": name or "pasted_sequence", "features": [], "annotations": {}})
-    data.setdefault("sequence", sequence)
-    metadata = sequence_metadata(data)
-    view = deepcopy(data)
-    view["sequence"] = sequence
-    document = document_from_legacy_record(view)
-    if name.strip():
-        document = rename_sequence_document(document, name, metadata["organism"])
-    document = render_input_identity(document, key_prefix=key_prefix, editable_name=editable_name)
-    render_input_summary(document)
-    data["name"] = document.name
-    data["annotations"] = document.annotations
-    return data
-
-
-def render_input_summary(document: SequenceDocument) -> None:
-    """Shared display summary; no second parsing or orientation transformation."""
-    st.markdown("#### Input summary")
-    columns = st.columns(4)
-    columns[0].metric("Molecule type", document.molecule_type.value)
-    columns[1].metric("Length", f"{document.length:,}")
-    nucleotide = document.molecule_type.value in {"DNA", "RNA"}
-    sequence = document.sequence.replace("U", "T")
-    counted = sum(sequence.count(base) for base in "ACGT") if nucleotide else 0
-    gc = 100 * (sequence.count("G") + sequence.count("C")) / counted if counted else None
-    columns[2].metric("GC content", f"{gc:.2f}%" if gc is not None else "Not applicable")
-    if nucleotide:
-        codes = {str((f.get("qualifiers") or {}).get("transl_table", [11])[0])
-                 for f in document.features if str(f.get("type", "")).casefold() == "cds"
-                 and isinstance((f.get("qualifiers") or {}).get("transl_table", [11]), (list, tuple))}
-        code = int(next(iter(codes))) if len(codes) == 1 and next(iter(codes)).isdigit() else 11
-        try:
-            cache=st.session_state.setdefault('cloneone_orientation_cache',{})
-            signature=(hashlib.sha256(sequence.encode()).hexdigest(),code)
-            if signature not in cache:
-                if len(cache)>=8: cache.pop(next(iter(cache)))
-                cache[signature]=sequence_orientation_summary(sequence, code)
-            summary = cache[signature]
-            columns[3].metric("Orientation", summary["orientation"])
-            st.caption(f"Complete-CDS screen on both strands: ATG/GTG/TTG starts; NCBI translation table {code}. Coordinates and sequence are unchanged.")
-            with st.expander("CDS orientation evidence"):
-                st.dataframe([{"Strand":strand, "First codon":summary[strand.lower()]["first_codon"],
-                    "Last codon":summary[strand.lower()]["last_codon"],
-                    "Frame complete":summary[strand.lower()]["in_frame"],
-                    "Internal stops":len(summary[strand.lower()]["internal_stop_positions"]),
-                    "Unresolved symbols":", ".join(summary[strand.lower()]["unresolved_symbols"])}
-                    for strand in ("Forward", "Reverse")], hide_index=True, width="stretch")
-                st.caption(summary["limitation"])
-        except ValueError as exc:
-            columns[3].metric("Orientation", "Unknown")
-            st.warning(str(exc))
-        if counted != document.length:
-            st.caption("GC is calculated over unambiguous A/C/G/T/U bases; unresolved symbols are excluded from its denominator.")
-    else:
-        columns[3].metric("Orientation", "Not applicable")
-
-
 def render_shared_sequence_input(
     *,
     key_prefix: str,
@@ -319,23 +218,30 @@ def render_shared_sequence_input(
             st.caption("No sequence is loaded.")
             return None
 
-        selected_index = st.selectbox(
-            "Gene / CDS sequence",
-            range(len(documents)),
-            format_func=lambda i: documents[i].name + (
-                " — " + sequence_metadata(documents[i])["organism"]
-                if sequence_metadata(documents[i])["organism"] else ""),
+        options = {
+            f"{document.name} — {document.length:,} {document.molecule_type.value} symbols": document
+            for document in documents
+        }
+        selected_label = st.selectbox(
+            "Loaded sequence record",
+            tuple(options),
             key=f"{key_prefix}_loaded_record",
             help=(
                 "Multi-record or multi-file uploads remain separate; select the record to analyse."
             ),
         )
-        document = render_input_identity(documents[selected_index], key_prefix=key_prefix)
-        if document is not documents[selected_index]:
-            documents = list(documents)
-            documents[selected_index] = document
-            st.session_state[INPUT_DOCS_KEY] = documents
-        render_input_summary(document)
+        document = options[selected_label]
+        st.markdown("#### Input summary")
+        summary_columns = st.columns(4)
+        summary_columns[0].metric("Molecule", document.molecule_type.value)
+        summary_columns[1].metric("Length", f"{document.length:,}")
+        summary_columns[2].metric("Format", document.source.format or "in-memory")
+        summary_columns[3].metric("Topology", document.topology)
+        source_name = document.source.filename or st.session_state.get(
+            INPUT_SOURCE_KEY,
+            document.source.method,
+        )
+        st.caption(f"Source: {source_name} · Internal coordinates: 0-based half-open")
         if document.features:
             st.caption(
                 f"{len(document.features)} source annotation(s) preserved in the input record."

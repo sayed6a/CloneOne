@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import html
 import io
 import json
 import re
@@ -23,7 +24,8 @@ from cloneone.core.contracts import (
     ResultEnvelope,
     SequenceDocument,
 )
-from visualization import linear_map_raster, linear_map_svg, plasmid_raster, plasmid_svg
+from final_review_tools import annotated_plasmid_raster, annotated_plasmid_svg
+from visualization import linear_map_svg
 
 INSDC_FEATURE_TABLE_URL = "https://www.insdc.org/submitting-standards/feature-table/"
 NCBI_GENBANK_URL = "https://www.ncbi.nlm.nih.gov/genbank/"
@@ -44,18 +46,18 @@ FEATURE_CATEGORIES = (
 )
 
 CATEGORY_COLORS = {
-    "CDS": "#5F8192",
-    "promoter": "#8A7196",
-    "terminator": "#8A7196",
-    "origin": "#B38E46",
-    "marker": "#64896B",
-    "MCS": "#69767C",
-    "restriction site": "#69767C",
-    "tag": "#8A7196",
-    "signal": "#5F8192",
-    "regulatory": "#8A7196",
-    "user-defined": "#69767C",
-    "other": "#69767C",
+    "CDS": "#2E8B57",
+    "promoter": "#00A6A6",
+    "terminator": "#D95F59",
+    "origin": "#7E57C2",
+    "marker": "#B04A8B",
+    "MCS": "#F2994A",
+    "restriction site": "#D64545",
+    "tag": "#C79A00",
+    "signal": "#4E79A7",
+    "regulatory": "#5B6ABF",
+    "user-defined": "#657786",
+    "other": "#657786",
 }
 
 _HEX_COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -63,9 +65,9 @@ _HEX_COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 def _validate_document(document: SequenceDocument) -> None:
     if not isinstance(document, SequenceDocument):
-        raise TypeError("Illustrate Plasmid/Vector/Multiple CDS requires a SequenceDocument.")
+        raise TypeError("Plasmid Mapper requires a SequenceDocument.")
     if document.molecule_type is not MoleculeType.DNA:
-        raise ValueError("Illustrate Plasmid/Vector/Multiple CDS accepts DNA input only.")
+        raise ValueError("Plasmid Mapper accepts DNA input only.")
     if not document.is_valid:
         raise ValueError("The DNA input contains validation errors.")
     if not document.sequence:
@@ -264,7 +266,7 @@ def add_user_feature(
     strand = int(strand) if strand in (-1, 1) else None
     colour = str(color or CATEGORY_COLORS[category]).upper()
     if not _HEX_COLOUR.fullmatch(colour):
-        raise ValueError("Feature colour must be a six-digit hex value such as #5F8192.")
+        raise ValueError("Feature colour must be a six-digit hex value such as #2E8B57.")
     output = [deepcopy(feature) for feature in features]
     used = {str(feature.get("feature_id")) for feature in output}
     number = 1
@@ -289,7 +291,7 @@ def add_user_feature(
                 "label": [safe_label],
                 "cloneone_category": [category],
                 "cloneone_color": [colour],
-                "note": ["User-defined in CloneOne plasmid/vector illustration tool."],
+                "note": ["User-defined in CloneOne Plasmid Mapper."],
             },
             "operator": None,
             "is_compound": False,
@@ -305,18 +307,11 @@ def restriction_overlay_features(site_rows: Iterable[dict]) -> list[dict]:
     for index, site in enumerate(site_rows, start=1):
         start = int(site["recognition_start_0b"])
         end = start + len(str(site["recognition_site"]))
-        raw_cut_0b = site.get("cut_boundary_0b")
-        cut_0b = start if raw_cut_0b in (None, "") else int(raw_cut_0b)
-        cut_label = str(site.get("cut_boundary") or f"after base {cut_0b}")
         output.append(
             {
                 "feature_id": f"restriction_overlay_{index}",
                 "type": "restriction_site",
-                "label": f"{site['enzyme']} ({cut_label})",
-                "enzyme": str(site["enzyme"]),
-                "cut_boundary": cut_label,
-                "cut_boundary_0b": cut_0b,
-                "recognition_start_0b": int(site["recognition_start_0b"]),
+                "label": f"{site['enzyme']} ({site['cut_boundary']})",
                 "category": "restriction site",
                 "color": CATEGORY_COLORS["restriction site"],
                 "start": start,
@@ -333,37 +328,6 @@ def restriction_overlay_features(site_rows: Iterable[dict]) -> list[dict]:
             }
         )
     return output
-
-
-def restriction_sites_within_mcs(
-    site_rows: Iterable[dict],
-    features: Iterable[dict],
-    *,
-    sequence_length: int,
-) -> list[dict]:
-    """Return restriction hits whose recognition start lies in an annotated MCS.
-
-    MCS coordinates are taken from the canonical feature parts so compound MCS
-    annotations are handled without flattening their source geometry.
-    """
-    intervals: list[tuple[int, int]] = []
-    for feature in features:
-        if _infer_category(feature) != "MCS":
-            continue
-        intervals.extend(
-            (int(part["start"]), int(part["end"]))
-            for part in _feature_parts(feature, sequence_length)
-        )
-    if not intervals:
-        return []
-    return [
-        deepcopy(site)
-        for site in site_rows
-        if any(
-            start <= int(site.get("recognition_start_0b", -1)) < end
-            for start, end in intervals
-        )
-    ]
 
 
 def build_plasmid_map(
@@ -430,11 +394,7 @@ def build_plasmid_map(
             ),
         ],
         export_targets=["PNG", "GenBank"],
-        handoff_targets=[
-            "Find Restriction Sites & Map",
-            "Design Primers",
-            "Design and Generate Plasmid/Vector",
-        ],
+        handoff_targets=["Find Restriction Sites & Map", "Design Primers", "Design Plasmid"],
     )
 
 
@@ -475,10 +435,7 @@ def genbank_export(
         Seq(document.sequence),
         id=identifier,
         name=identifier[:16],
-        description=(
-            document.description
-            or "Annotated by CloneOne 2.14.1 Illustrate Plasmid/Vector/Multiple CDS"
-        ),
+        description=document.description or "Annotated by CloneOne 2.14.1 Plasmid Mapper",
     )
     record.dbxrefs = list(document.dbxrefs)
     annotations = deepcopy(document.annotations)
@@ -576,15 +533,13 @@ def map_svg(
 ) -> str:
     safe_title = str(title or document.name or "Sequence map")
     if str(topology).lower() == "circular":
-        return plasmid_svg(
-            document.length,
-            features=list(features),
-            title=safe_title,
-            size=620,
-            width=760,
-            height=620,
-        )
-    return linear_map_svg(document.length, features=list(features), title=safe_title)
+        return annotated_plasmid_svg(document.length, list(features), safe_title)
+    svg = linear_map_svg(document.length, features=list(features))
+    title_markup = (
+        f'<text x="500" y="13" text-anchor="middle" font-size="12" '
+        f'font-family="Arial" font-weight="700">{html.escape(safe_title)}</text>'
+    )
+    return svg.replace(">", ">" + title_markup, 1)
 
 
 def _load_font(size: int):
@@ -656,23 +611,14 @@ def map_png(
 ) -> bytes:
     safe_title = str(title or document.name or "Sequence map")
     if str(topology).lower() == "circular":
-        return plasmid_raster(
+        return annotated_plasmid_raster(
             document.length,
-            features=list(features),
-            title=safe_title,
-            width=760,
-            height=620,
-            dpi=dpi,
+            list(features),
+            safe_title,
             fmt="PNG",
+            dpi=dpi,
         )
-    return linear_map_raster(
-        document.length,
-        features=list(features),
-        title=safe_title,
-        width=1100,
-        height=300,
-        dpi=dpi,
-    )
+    return _linear_map_raster(document, list(features), safe_title, dpi)
 
 
 def envelope_json(envelope: ResultEnvelope) -> str:

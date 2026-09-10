@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cloneone.ui.i18n import st
+import streamlit as st
 
 
 def render_basic_tools_css() -> None:

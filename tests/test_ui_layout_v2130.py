@@ -21,7 +21,7 @@ def test_goi_optimization_settings_are_rendered_before_sequence_workspace():
 def test_goi_sequence_workspace_has_large_editor_and_metrics():
     source=_source()
     assert 'height=320' in source
-    assert 'render_legacy_identity_summary(expr_input' in source
-    shared=(Path(__file__).resolve().parents[1]/'cloneone/ui/sequence_input.py').read_text()
-    for label in ['Molecule type','Length','GC content','Orientation']:
-        assert label in shared
+    assert 'm1.metric("Bases"' in source
+    assert 'm2.metric("GC"' in source
+    assert 'm3.metric("Reading frame"' in source
+    assert 'm4.metric("Terminal stop"' in source

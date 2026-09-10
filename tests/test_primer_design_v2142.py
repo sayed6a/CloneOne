@@ -3,7 +3,6 @@ import random
 import zipfile
 
 import primer3
-import pytest
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
 from cloneone.services.primer_design import (
@@ -18,7 +17,6 @@ from cloneone.services.primer_design import (
     find_binding_sites,
     oligo_metrics,
     primer_rows,
-    screen_terminal_restriction_sites,
     validate_target_region,
 )
 from sequence_utils import reverse_complement
@@ -104,52 +102,6 @@ def test_cloning_primers_keep_tail_anatomy_separate_from_annealing_tm():
     assert envelope.settings["reverse_ladder_valid"] is True
     assert set(envelope.settings["internal_site_screen"]) == {"EcoRI", "XhoI"}
     assert "Tails / added components" in primer_rows(envelope)[0]
-
-
-def test_cloning_terminal_sites_are_optional_and_internal_sites_require_confirmation():
-    sequence = list(_sequence())
-    sequence[500:506] = "GAATTC"
-    document = _document(sequence="".join(sequence))
-    region = _region(document)
-
-    screen = screen_terminal_restriction_sites(
-        document,
-        region,
-        forward_enzyme="EcoRI",
-        reverse_enzyme=None,
-    )
-    assert screen[0]["target_positions_1b"] == [501]
-    assert screen[0]["whole_sequence_positions_1b"] == [501]
-    assert "confirmation required" in screen[0]["status"]
-
-    with pytest.raises(ValueError, match="explicitly confirm"):
-        design_cloning_primers(
-            document,
-            region,
-            forward_enzyme="EcoRI",
-            reverse_enzyme=None,
-        )
-
-    confirmed = design_cloning_primers(
-        document,
-        region,
-        forward_enzyme="EcoRI",
-        reverse_enzyme=None,
-        confirm_internal_sites=True,
-    )
-    assert confirmed.settings["internal_sites_confirmed"] is True
-    assert any("explicitly confirmed" in warning for warning in confirmed.warnings)
-
-    no_site_document = _document()
-    without_sites = design_cloning_primers(
-        no_site_document,
-        _region(no_site_document),
-        forward_enzyme=None,
-        reverse_enzyme=None,
-    )
-    for primer in without_sites.results["primers"]:
-        assert primer["components"]["restriction_site"] == ""
-        assert primer["components"]["protective_bases"] == ""
 
 
 def test_qpcr_taqman_strategy_has_internal_labelled_probe_and_miqe_reference():

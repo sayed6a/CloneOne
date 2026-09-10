@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from cloneone.ui.i18n import st
+import streamlit as st
 
 from cloneone import __version__
 from cloneone.analytics import record_public_tool_event

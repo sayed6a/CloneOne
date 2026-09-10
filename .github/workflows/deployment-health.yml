@@ -15,13 +15,25 @@ jobs:
     timeout-minutes: 5
     env:
       CLONEONE_PUBLIC_APP_URL: ${{ vars.CLONEONE_PUBLIC_APP_URL }}
+      CLONEONE_EXPECTED_VERSION: ${{ vars.CLONEONE_EXPECTED_VERSION }}
+      CLONEONE_DEPLOYMENT_SHA: ${{ vars.CLONEONE_DEPLOYMENT_SHA }}
 
     steps:
+      - uses: actions/checkout@v4
+
       - name: Require configured public URL
         run: test -n "$CLONEONE_PUBLIC_APP_URL"
+
+      - name: Require deployment identity metadata
+        run: |
+          test -n "$CLONEONE_EXPECTED_VERSION"
+          test -n "$CLONEONE_DEPLOYMENT_SHA"
 
       - name: Check Streamlit health endpoint
         run: |
           curl --fail --silent --show-error --location \
             --max-time 20 \
             "${CLONEONE_PUBLIC_APP_URL%/}/_stcore/health"
+
+      - name: Check live deployment health and public route
+        run: python scripts/verify_live_deployment.py

@@ -37,9 +37,6 @@ HANDLER_IMPORTS = {
     "eukaryotic_cassette_validator": (
         "cloneone.ui.eukaryotic_tools:render_eukaryotic_cassette_tool"
     ),
-    "rna_expression_cloning": (
-        "cloneone.ui.rna_tools:render_rna_expression_cloning_tool"
-    ),
 }
 
 BASIC_TOOL_DOMAINS = ("Prokaryotic Analysis", "Eukaryotic Analysis")
@@ -47,12 +44,7 @@ BASIC_TOOL_DOMAINS = ("Prokaryotic Analysis", "Eukaryotic Analysis")
 PROKARYOTIC_TOOL_GROUP_IDS = (
     (
         "Sequence Analysis",
-        (
-            "orf_finder",
-            "dna_translation",
-            "protein_analysis",
-            "reverse_complement",
-        ),
+        ("orf_finder", "dna_translation", "protein_analysis", "reverse_complement"),
     ),
     (
         "Primer and Mapping",

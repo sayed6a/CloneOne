@@ -101,8 +101,7 @@ def test_unified_tools_route_and_cloning_workflow_order():
     assert 'cloneone_surface_v2137"] = "tools"' in _source("cloneone/ui/showcase.py")
     assert 'workspace = st.session_state.get("cloneone_tools_workspace_v2150"' in application
     workflow = workbench[workbench.index("WORKFLOW_TABS="):workbench.index("# Mouse-first interaction styling")]
-    assert workflow.index("TAB_EXPRESSION") < workflow.index("TAB_RNA_EXPRESSION")
-    assert workflow.index("TAB_RNA_EXPRESSION") < workflow.index("TAB_INPUTS")
+    assert workflow.index("TAB_EXPRESSION") < workflow.index("TAB_INPUTS")
     assert workflow.index("TAB_INPUTS") < workflow.index("TAB_CONSTRUCT")
     assert workflow.index("TAB_CONSTRUCT") < workflow.index("TAB_PRIMERS")
     assert workflow.index("TAB_PRIMERS") < workflow.index("TAB_AI_REVIEW")
