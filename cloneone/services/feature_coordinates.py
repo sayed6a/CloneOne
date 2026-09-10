@@ -67,6 +67,7 @@ def map_insert_features(features, offset: int, insert_length: int, final_length:
         # and strands preserves that order; reversing the list would reorder exons.
         f.update(start=min(p['start'] for p in mapped),end=max(p['end'] for p in mapped),
                  strand=mapped[0]['strand'],parts=mapped)
+        remap_location_qualifiers(f,lambda i:(offset+(i if strand==1 else insert_length-1-i))%final_length)
         output.append(f)
     return output
 
@@ -84,3 +85,31 @@ def sequence_occurrences(sequence: str, query: str, *, circular=False) -> list[d
                             'orientation_informative':rc!=q,'wraps_origin':start+len(q)>len(seq)})
             start=search.find(needle,start+1)
     return sorted(results,key=lambda x:x['start'])
+
+
+def remap_location_qualifiers(feature, position_map):
+    """Remap supported local transl_except coordinates; quarantine unsupported forms."""
+    import re
+    qualifiers=feature.get('qualifiers') or {}
+    exceptions=qualifiers.get('transl_except',[])
+    if isinstance(exceptions,str):exceptions=[exceptions]
+    if not exceptions:return
+    mapped=[]
+    for text in exceptions:
+        match=re.fullmatch(r'\(pos:(complement\()?([0-9]+)(?:\.\.([0-9]+))?\)?,aa:([A-Za-z*]+)\)',str(text).replace(' ',''))
+        if not match:break
+        lo,hi=int(match[2])-1,int(match[3] or match[2])
+        # An exception must refer to one codon; reject unbounded source ranges.
+        if lo<0 or hi-lo!=3:break
+        coords=[position_map(i) for i in range(lo,hi)]
+        if not coords or any(i is None for i in coords):break
+        if sorted(coords)!=list(range(min(coords),max(coords)+1)):break
+        reverse=(coords[-1]<coords[0]) != bool(match[1])
+        location=f'{min(coords)+1}..{max(coords)+1}'
+        if reverse:location=f'complement({location})'
+        mapped.append(f'(pos:{location},aa:{match[4]})')
+    qualifiers.setdefault('source_transl_except',list(exceptions))
+    if len(mapped)==len(exceptions):qualifiers['transl_except']=mapped
+    else:
+        qualifiers.pop('transl_except',None)
+        feature['review_qualifier_warning']='Translation exception coordinates require review; source values retained.'

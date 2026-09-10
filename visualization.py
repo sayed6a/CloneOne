@@ -288,7 +288,13 @@ def _plasmid_layout(
         longest = max(parts, key=lambda part: part[1] - part[0])
         midpoint = (longest[0] + longest[1]) / 2
         arc_length = 2 * math.pi * radius * (longest[1] - longest[0]) / length
-        inline = arc_length >= max(42.0, len(label) * 7.2 + (18 if strand else 0))
+        text_width = len(label) * 8.6
+        radial_excess = math.hypot(radius, text_width / 2) - radius
+        inline = (
+            arc_length >= max(42.0, text_width + feature_width * 2)
+            and radial_excess + 7 <= feature_width / 2 - 2
+            and text_width <= radius * 0.80
+        )
         entry = {
             "feature": feature,
             "parts": parts,
@@ -775,9 +781,25 @@ def plasmid_raster(
     )
     title_font = _load_font(_raster_title_font_px(title_size, scale=scale))
     length_font = _load_font(_raster_label_font_px(16.0, scale=scale))
-    draw.text((cx, cy - 7 * scale), title_text, fill="#203038", font=title_font, anchor="mm")
+    # Keep long construct names inside the circle instead of crossing features.
+    import textwrap
+    title_lines = textwrap.wrap(
+        title_text,
+        width=max(12, int(layout["radius"] * 1.4 / (title_size * 0.62))),
+        break_long_words=True,
+    ) or [""]
+    title_y = cy - 14 * scale
+    draw.multiline_text(
+        (cx, title_y),
+        "\n".join(title_lines),
+        fill="#203038",
+        font=title_font,
+        anchor="mm",
+        align="center",
+        spacing=3 * scale,
+    )
     draw.text(
-        (cx, cy + 22 * scale),
+        (cx, title_y + (len(title_lines) * title_size / 2 + 20) * scale),
         f"{sequence_length:,} bp",
         fill="#52636A",
         font=length_font,
@@ -1063,8 +1085,9 @@ def linear_map_raster(
     width=1100,
     height=300,
     dpi=300,
+    fmt="PNG",
 ):
-    """Render an uncapped, collision-aware linear feature map as PNG."""
+    """Render the canonical linear layout as PNG or lossless TIFF."""
     from PIL import Image, ImageDraw
 
     if int(length or 0) <= 0:
@@ -1075,7 +1098,11 @@ def linear_map_raster(
     source_features = list(features or [])
     drawable = _drawable_features(source_features, length)
     sites = _restriction_sites(source_features, restriction_sites, length)
-    x0, x1 = 90.0, width - 90.0
+    # Reserve real space for long labels at either sequence end.
+    longest = max([len(feature_label(f)) for f, _ in drawable] + [len(s["label"]) for s in sites] + [0])
+    margin = max(90.0, longest * 4.3 + 24)
+    width = max(width, int(2 * margin + 640))
+    x0, x1 = margin, width - margin
     bp_scale = (x1 - x0) / length
     lane_rights = {"top": [], "bottom": []}
     entries = []
@@ -1129,7 +1156,14 @@ def linear_map_raster(
 
     top_count = max(1, len(lane_rights["top"]))
     bottom_count = max(1, len(lane_rights["bottom"]))
-    baseline = max(175.0, 88.0 + top_count * 24.0)
+    import textwrap
+    title_lines = textwrap.wrap(
+        str(title or "Sequence map"),
+        width=max(20, int((width - 60) / 15)),
+        break_long_words=True,
+    )
+    title_extra = max(0, len(title_lines) - 1) * 30
+    baseline = max(175.0, 88.0 + top_count * 24.0) + title_extra
     height = max(height, int(baseline + 98 + bottom_count * 24))
     output_dpi = 600 if int(dpi) >= 600 else 300
     scale = output_dpi / 100.0
@@ -1138,12 +1172,13 @@ def linear_map_raster(
     title_font = _load_font(24 * scale)
     label_font = _load_font(14 * scale)
     tick_font = _load_font(12 * scale)
-    draw.text(
-        (width * scale / 2, 24 * scale),
-        str(title or "Sequence map"),
+    draw.multiline_text(
+        (width * scale / 2, (24 + title_extra / 2) * scale),
+        "\n".join(title_lines),
         fill="#203038",
         font=title_font,
         anchor="mm",
+        align="center",
     )
     draw.line(
         (x0 * scale, baseline * scale, x1 * scale, baseline * scale),
@@ -1195,7 +1230,7 @@ def linear_map_raster(
             leader_start = baseline - 29 if entry["side"] == "top" else baseline + 29
 
         if entry["side"] == "top":
-            label_y = 68 + entry["lane"] * 24
+            label_y = 68 + title_extra + entry["lane"] * 24
             leader_end = label_y + 7
         else:
             label_y = baseline + 65 + entry["lane"] * 24
@@ -1234,8 +1269,61 @@ def linear_map_raster(
             anchor="mm",
         )
     output = io.BytesIO()
-    image.save(output, format="PNG", dpi=(output_dpi, output_dpi), optimize=True)
+    format_name = str(fmt or "PNG").upper()
+    if format_name not in {"PNG", "TIFF", "TIF"}:
+        raise ValueError("Linear maps support PNG or TIFF.")
+    if format_name in {"TIFF", "TIF"}:
+        image.save(output, format="TIFF", dpi=(output_dpi, output_dpi), compression="tiff_lzw")
+    else:
+        image.save(output, format="PNG", dpi=(output_dpi, output_dpi), optimize=True)
     return output.getvalue()
+
+
+def final_map_artifacts(length, features, title, *, topology="circular", restriction_sites=None, dpi=600):
+    """Return the exported TIFF and a pixel-identical PNG display preview."""
+    from PIL import Image
+    from cloneone.services.export_branding import brand_export
+
+    if topology not in {"circular", "linear"}:
+        raise ValueError("Choose circular or linear map topology.")
+    renderer = plasmid_raster if topology == "circular" else linear_map_raster
+    raw = renderer(
+        length,
+        features=features,
+        title=title,
+        restriction_sites=restriction_sites,
+        dpi=dpi,
+        fmt="TIFF",
+    )
+    tiff = brand_export(
+        raw,
+        file_name="final_map.tiff",
+        mime="image/tiff",
+        tool="Final Construct Validation",
+    )
+    with Image.open(io.BytesIO(tiff)) as source:
+        image = source.convert("RGB")
+        encoded = io.BytesIO()
+        image.save(
+            encoded,
+            format="TIFF",
+            compression="tiff_lzw",
+            dpi=(dpi, dpi),
+            description=str(source.tag_v2.get(270, "")),
+        )
+        tiff = encoded.getvalue()
+    with Image.open(io.BytesIO(tiff)) as source:
+        image = source.convert("RGB")
+        preview = io.BytesIO()
+        image.save(preview, format="PNG")
+        width, height = image.size
+    return {
+        "tiff": tiff,
+        "preview_png": preview.getvalue(),
+        "width": width,
+        "height": height,
+        "dpi": dpi,
+    }
 
 
 def sequence_window_html(sequence,start0,end0,signals=None,bases_per_line=60):
@@ -1243,7 +1331,7 @@ def sequence_window_html(sequence,start0,end0,signals=None,bases_per_line=60):
     signal_map={}
     for sig in signals:
         p0=int(sig["position"])-1
-        for offset in range(3):signal_map[p0+offset]=sig
+        for p in range(max(start0,p0),min(end0,int(sig.get("end",p0+3)))):signal_map[p]=sig
     lines=[]
     for line_start in range(start0,end0,bases_per_line):
         line_end=min(end0,line_start+bases_per_line);chunks=[]
@@ -1251,10 +1339,40 @@ def sequence_window_html(sequence,start0,end0,signals=None,bases_per_line=60):
             b=html.escape(seq[p]);sig=signal_map.get(p)
             if sig and sig.get("kind")=="start":b=f'<span style="background:#D9EAD3;color:#21610B;font-weight:700">{b}</span>'
             elif sig and sig.get("kind")=="stop":b=f'<span style="background:#F4CCCC;color:#990000;font-weight:700">{b}</span>'
+            elif sig:
+                bg={"goi":"#BEDBFF","feature":"#D9EAD3","restriction":"#FFD18C"}.get(sig.get("kind"),"#EDF2F7")
+                b=f'<mark title="{html.escape(str(sig.get("label","feature")),quote=True)}" style="background:{bg};color:#152739">{b}</mark>'
             chunks.append(b)
         spaced=''.join(chunks)
         lines.append(f'<div><span style="display:inline-block;width:72px;color:#697386">{line_start+1:>7}</span><span>{spaced}</span><span style="display:inline-block;margin-left:12px;color:#697386">{line_end}</span></div>')
     return '<div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;line-height:1.65;overflow-x:auto;white-space:nowrap;border:1px solid #E1E5EA;border-radius:8px;padding:10px;background:#FBFCFE">'+''.join(lines)+'</div>'
+
+
+def translation_review_html(protein, sequence_length, frame, features, goi_id=None):
+    """Read-only wrapped translation with feature coverage in the selected frame."""
+    strand=-1 if frame.startswith('-') else 1;offset=int(frame[1:])-1
+    marks=[None]*len(protein)
+    for feature in sorted(features or [],key=lambda f:f.get('review_id')==goi_id):
+        if str(feature.get('type','')).lower() not in {'cds','gene','orf'} and feature.get('review_id')!=goi_id:continue
+        for part in feature.get('parts') or [feature]:
+            a,b=int(part['start']),int(part['end'])
+            if strand==-1:a,b=sequence_length-b,sequence_length-a
+            lo=max(0,(a-offset)//3);hi=min(len(protein),(b-offset+2)//3)
+            for i in range(lo,hi):marks[i]=feature
+    lines=[]
+    for start in range(0,len(protein),50):
+        cells=[];i=start
+        while i<min(start+50,len(protein)):
+            f=marks[i];stop=protein[i]=='*';end=i+1
+            while end<min(start+50,len(protein)) and marks[end] is f and (protein[end]=='*')==stop:end+=1
+            aa=html.escape(protein[i:end]);bp=offset+i*3;bp_end=offset+end*3
+            coords=f'{bp+1}–{bp_end}' if strand==1 else f'{sequence_length-bp}–{sequence_length-bp_end+1}'
+            bg='#F4CCCC' if protein[i]=='*' else ('#BEDBFF' if f and f.get('review_id')==goi_id else '#D9EAD3' if f else 'transparent')
+            title=html.escape(f"DNA {coords}; {f.get('label','') if f else ''}",quote=True)
+            cells.append(f'<span title="{title}" style="background:{bg};color:#152739">{aa}</span>');i=end
+        lines.append(f'<div><span style="color:#607080">{start+1:>6} </span>'+''.join(cells)+'</div>')
+    body=''.join(lines) or 'Update Translation to display the current selected frame.'
+    return '<div style="min-height:310px;max-height:350px;overflow:auto;border:1px solid #BAC4D0;border-radius:7px;padding:10px;background:#FBFCFE;font:14px/1.8 ui-monospace,monospace;white-space:pre">'+body+'</div>'
 
 
 def protein_window_html(translation):

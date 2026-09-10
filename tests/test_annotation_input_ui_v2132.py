@@ -7,7 +7,7 @@ def test_annotation_input_is_single_clear_section():
     assert '#### Input cloned construct / plasmid' in workbench
     assert '#### Transferred final cloned construct' in workbench
     assert 'if transferred:' in workbench
-    assert 'else:\n        st.markdown("#### Input cloned construct / plasmid")' in workbench
+    assert 'elif cr is None:' in workbench
     assert 'Another plasmid / clone' not in workbench
     assert '"Cloned vector input",source_options' not in workbench
     assert 'Upload your sequence file' in workbench

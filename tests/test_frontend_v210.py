@@ -35,20 +35,15 @@ def test_v210_optimize_goi_matches_card_based_frontend_structure():
     assert "Strong optimization makes the largest synonymous change set" in source
 
 
-def test_final_review_uses_vertical_steps_and_separate_primer_page():
+def test_final_review_uses_shared_panel_and_separate_primer_page():
     source=_source()
-    assert '"review_analysis_section_v210"' in source
-    for token in [
-        '"1. Translate cloned vector and verify"',
-        '"2. Annotate final vector"',
-        'TAB_PRIMERS="Suggested Cloning Primers"',
-    ]:
-        assert token in source
+    assert 'render_final_construct_validation(continue_callback=' in source
+    assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
     assert "border-radius: 8px" in source
     assert "border-radius:14px" not in source
 
 
-def test_v210_annotation_callbacks_return_to_annotation_section():
+def test_annotation_handoff_keeps_review_as_active_workflow():
     source=_source()
-    assert '"Annotate final Vector":"annotate"' in source
-    assert 'st.session_state["review_analysis_section_v210"]' in source
+    assert '_load_newly_cloned_vector_into_review()' in source
+    assert 'st.session_state["workflow_tabs"]=TAB_CONSTRUCT' in source

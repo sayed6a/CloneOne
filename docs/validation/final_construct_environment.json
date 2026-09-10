@@ -1,0 +1,12 @@
+{
+  "python": "3.12.14",
+  "platform": "Linux-6.18.35-x86_64-with-glibc2.39",
+  "packages": {
+    "biopython": "1.88",
+    "streamlit": "1.62.0",
+    "Pillow": "12.3.0",
+    "pytest": "9.1.1",
+    "pandas": "3.0.5",
+    "numpy": "2.5.3"
+  }
+}

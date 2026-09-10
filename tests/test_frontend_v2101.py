@@ -24,13 +24,12 @@ def test_v2101_clone_input_uses_compact_scientific_summary_table():
 
 
 
-def test_final_review_is_streamlined_to_two_vertical_steps_then_primer_page():
+def test_final_review_preserves_handoff_and_separate_primer_page():
     source=_source()
     assert 'Input cloned construct / plasmid' in source
     assert 'Another plasmid / clone' not in source
     assert 'Transferred final cloned construct' in source
-    assert '"1. Translate cloned vector and verify"' in source
-    assert '"2. Annotate final vector"' in source
+    assert 'render_final_construct_validation(continue_callback=' in source
     assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
     assert '1 · Imported clone / plasmid' not in source
     assert 'Secondary rough circular overview' not in source

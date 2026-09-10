@@ -25,30 +25,25 @@ def test_final_review_prioritizes_only_explicitly_transferred_clone_source():
     assert 'on_click=_send_current_clone_to_final_review' in source
 
 
-def test_final_review_steps_are_vertical_and_primers_are_a_main_workflow_item():
+def test_final_review_delegates_to_three_stage_panel_and_keeps_primers():
     source = _workbench_source()
-    assert '"review_analysis_section_v210"' in source
-    for label in ['Translate cloned vector and verify', 'Annotate final vector']:
-        assert label in source
+    panel = (Path(__file__).resolve().parents[1] / "cloneone/ui/final_construct_validation.py").read_text()
+    assert 'render_final_construct_validation(continue_callback=' in source
+    for label in ['Manual Annotation', 'Add Features', 'Final vector map and illustrate']:
+        assert label in panel
     assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
     assert 'elif active_workflow_tab==TAB_PRIMERS:' in source
     assert 'render_suggested_cloning_primers(' in source
-    assert '## Final output files' in source
-    assert '1 · Imported clone / plasmid' not in source
     assert 'Input cloned construct / plasmid' in source
 
 
-def test_annotation_uses_manual_and_metadata_auto_annotation_without_prokka():
+def test_metadata_is_initialized_without_duplicate_auto_annotation_ui():
     source = _workbench_source()
-    assert '"review_annotation_section_v210"' in source
-    assert '("manual","Manual annotation")' in source
-    assert '("auto","Auto annotate from source metadata")' in source
-    assert 'Apply source metadata + GOI annotation' in source
-    assert 'GOI / gene name' in source
+    assert 'initialize_review_state(review' in source
+    assert 'payload_document_from_record(goi_record,goi_name,actual)' in source
+    assert 'Auto annotate from source metadata' not in source
     assert 'Prokka executable' not in source
     assert 'Run Prokka annotation on current DNA' not in source
-    assert '_stay_in_final_review("Annotate final Vector")' in source
-    assert 'st.session_state["review_analysis_section_v210"]' in source
 
 
 def test_rough_circle_markers_follow_actual_goi_arc_boundaries():

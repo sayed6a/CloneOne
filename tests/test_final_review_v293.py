@@ -23,7 +23,8 @@ def test_default_goi_annotation_uses_known_ligation_boundaries_and_name():
     assert feature["start"] == 400
     assert feature["end"] == 600
     assert feature["label"] == "fliC"
-    assert feature["type"] == "CDS"
+    assert feature["type"] == "misc_feature"
+    assert "CDS identity and genetic code were not supplied" in feature["qualifiers"]["note"][0]
     merged = metadata_auto_annotations(cr, "fliC")
     assert any(f["label"] == "fliC" for f in merged)
 
@@ -47,7 +48,7 @@ def test_v293_workbench_requires_goi_name_and_no_prokka_ui():
     source = (root / "cloneone" / "ui" / "workbench.py").read_text(encoding="utf-8")
     assert '"GOI / gene name"' in source
     assert '"GOI / insert name"' in source
-    assert 'Auto annotate from source metadata' in source
+    assert 'initialize_review_state(review' in source
     assert 'Prokka annotation' not in source
 
 

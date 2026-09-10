@@ -25,6 +25,7 @@ from cloneone.services.rna_analysis import lightweight_rna_detection
 from cloneone.services.sequence_io import document_from_legacy_record, document_from_sequence, parse_single_nucleotide_input, sequence_metadata
 from cloneone.ui.basic_style import render_basic_tools_css
 from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
+from cloneone.ui.final_construct_validation import initialize_review_state, render_final_construct_validation
 from cloneone.ui.rna_tools import render_rna_expression_cloning_tool
 from cloneone.ui.upload_controls import limited_file_uploader
 from cloneone.ui.sequence_input import set_shared_input, render_legacy_identity_summary
@@ -101,8 +102,7 @@ from expression_architecture import DONOR_GROUPS, EXPRESSION_HOSTS, COMPONENT_LI
 from expression_report import build_expression_package
 from expression_visualization import legend_html, final_construct_html, full_design_change_table_rows
 from final_review_tools import (
-    FRAME_LABELS, apply_review_edit, codon_protein_rows, construct_from_record, merge_features, normalize_strict_dna,
-    metadata_auto_annotations, suggested_gene_name, six_frame_translations,
+    construct_from_record, normalize_strict_dna, suggested_gene_name, payload_document_from_record,
 )
 
 EMBEDDED_SHELL = bool(globals().get("CLONEONE_EMBEDDED_SHELL", False))
@@ -508,12 +508,26 @@ def _attach_source_metadata_to_construct(cr):
                 f["label"]=goi_name
         updated.append(f)
     cr.features=updated
+    if vector_record:
+        for key,value in [('source_annotations',vector_record.get('annotations') or {}),('source_description',vector_record.get('description') or ''),('source_record_id',vector_record.get('record_id') or ''),('source_dbxrefs',vector_record.get('dbxrefs') or [])]:
+            cr.metadata[key]=copy.deepcopy(value)
     if goi_record:
+        cr.metadata['goi_source_metadata']={key:copy.deepcopy(goi_record.get(key)) for key in ('name','record_id','description','annotations','dbxrefs') if goi_record.get(key)}
         source_sequence=str(goi_record.get('selected_sequence') or goi_record.get('sequence') or '')
-        features=goi_record.get('features',[]) if source_sequence==goi_record.get('sequence') else []
+        actual=str(st.session_state.get('insert_sequence_input') or source_sequence)
         if source_sequence:
-            payload=SequenceDocument(goi_name,source_sequence,MoleculeType.DNA,features=features)
-            cr=finalize_construct(cr,payload,circular=bool(st.session_state.get('cloning_circular',True)))
+            try:
+                payload=payload_document_from_record(goi_record,goi_name,actual)
+                for feature in payload.features:
+                    if feature.get('cloneone_goi'):
+                        feature['label']=goi_name
+                        feature.setdefault('qualifiers',{})['label']=[goi_name]
+                cr=finalize_construct(cr,payload,circular=bool(st.session_state.get('cloning_circular',True)))
+                cr.metadata['cloning_metadata_warnings']=payload.annotations.get('cloning_metadata_warnings',[])
+                if not cr.metadata.get('payload_location'):
+                    cr.metadata['cloning_metadata_warnings'].append('The GOI has no unique exact location in the final construct; source coordinates were not assigned to a guessed location.')
+            except (ValueError,KeyError,TypeError) as exc:
+                cr.metadata['cloning_metadata_warnings']=[f'Source annotations require review: {exc}']
     return cr
 
 
@@ -531,14 +545,7 @@ def _load_newly_cloned_vector_into_review():
     review=copy.deepcopy(src)
     review.metadata=dict(review.metadata or {})
     review.metadata["review_source"]="newly_cloned_ligated_vector"
-    st.session_state["review_construct_v29"]=review
-    st.session_state["review_original_v29"]=copy.deepcopy(review)
-    st.session_state["review_history_v29"]=[]
-    st.session_state["review_circular_v29"]=bool(st.session_state.get("review_incoming_circular_v292",True))
-    st.session_state["review_translation_snapshot_v29"]=review.sequence
-    st.session_state["review_six_frames_v29"]=six_frame_translations(review.sequence)
-    st.session_state["review_translation_stale_v29"]=False
-    st.session_state["review_annotation_stale_v29"]=False
+    initialize_review_state(review,circular=bool(st.session_state.get("review_incoming_circular_v292",True)))
     st.session_state["review_source_mode_v292"]="Imported clone vector"
 
 
@@ -557,82 +564,17 @@ def _send_current_clone_to_final_review():
     _request_scroll_top()
 
 
-def _stay_in_final_review(section: str | None = None):
-    st.session_state["workflow_tabs"]=TAB_CONSTRUCT
-    if section:
-        mapping={
-            "Translate cloned vector and verify":"dna",
-            "Annotate final Vector":"annotate",
-            # Backward-compatible callback names from 2.9/2.10.
-            "2 · DNA and translation review":"dna",
-            "3 · Annotation":"annotate",
-            "4 · Final annotated plasmid map":"annotate",
-        }
-        st.session_state["review_analysis_section_v210"]=mapping.get(section,section)
-
-
 def _continue_to_suggested_primers():
     st.session_state["workflow_tabs"]=TAB_PRIMERS
     _request_scroll_top()
-
-
-def _review_apply_auto_annotations_v293():
-    cr=st.session_state.get("review_construct_v29")
-    if not cr:
-        return
-    cr=copy.deepcopy(cr)
-    goi_name=str(st.session_state.get("review_auto_goi_name_v293") or (cr.metadata or {}).get("goi_name") or "GOI").strip() or "GOI"
-    before=len(cr.features or [])
-    cr.features=metadata_auto_annotations(cr,goi_name)
-    cr.metadata=dict(cr.metadata or {})
-    cr.metadata["goi_name"]=goi_name
-    st.session_state["review_construct_v29"]=cr
-    added=max(0,len(cr.features or [])-before)
-    if cr.left_junction is not None and cr.right_junction is not None:
-        st.session_state["review_annotation_message_v292"]=("success",f"Source annotations retained and GOI region annotated as '{goi_name}'. {added} new feature(s) added.")
-    else:
-        st.session_state["review_annotation_message_v292"]=("success",f"Source-file metadata retained. {added} new feature(s) added; no CloneOne ligation boundaries were available for an automatic GOI region.")
-    st.session_state["review_annotation_stale_v29"]=False
-    _stay_in_final_review("Annotate final Vector")
-
-
-def _review_add_manual_annotation_v292():
-    cr=st.session_state.get("review_construct_v29")
-    if not cr:
-        return
-    label=str(st.session_state.get("review_ann_label_v29","") or "").strip()
-    start=int(st.session_state.get("review_ann_start_v29",1) or 1)
-    end=int(st.session_state.get("review_ann_end_v29",len(cr.sequence)) or len(cr.sequence))
-    if not label:
-        st.session_state["review_annotation_message_v292"]=("error","Enter a feature label.")
-    elif end < start:
-        st.session_state["review_annotation_message_v292"]=("error","End must be at or after start.")
-    else:
-        strand=-1 if str(st.session_state.get("review_ann_strand_v29","")).startswith("Reverse") else 1
-        feature_type=st.session_state.get("review_ann_type_v29","misc_feature")
-        start0=start-1; end0=end
-        cr=copy.deepcopy(cr)
-        cr.features=merge_features(cr.features or [],[{
-            "type":feature_type,"start":start0,"end":end0,"strand":strand,"label":label,
-            "parts":[{"start":start0,"end":end0,"strand":strand}],"qualifiers":{},
-        }])
-        st.session_state["review_construct_v29"]=cr
-        st.session_state["review_annotation_message_v292"]=("success",f"Annotation '{label}' added.")
-    _stay_in_final_review("Annotate final Vector")
 
 
 def _load_uploaded_record_into_review(record, sequence):
     review=construct_from_record(record,sequence)
     if not review.success:
         return
-    st.session_state["review_construct_v29"]=review
-    st.session_state["review_original_v29"]=copy.deepcopy(review)
-    st.session_state["review_history_v29"]=[]
+    initialize_review_state(review,circular=str(record.get("topology","linear")).lower()=="circular")
     st.session_state["review_circular_v29"]=str(record.get("topology","linear")).lower()=="circular"
-    st.session_state["review_translation_snapshot_v29"]=review.sequence
-    st.session_state["review_six_frames_v29"]=six_frame_translations(review.sequence)
-    st.session_state["review_translation_stale_v29"]=False
-    st.session_state["review_annotation_stale_v29"]=False
     st.session_state["review_construct_name_v2150"]=str(record.get("name") or "Final cloned construct")
     st.session_state["review_source_mode_v292"]="Direct upload or pasted sequence"
 
@@ -2109,7 +2051,8 @@ elif active_workflow_tab==TAB_CONSTRUCT:
         transfer_metrics[1].metric("Topology","Circular" if st.session_state.get("review_circular_v29",True) else "Linear")
         transfer_metrics[2].metric("Features",len(cr.features or []))
         st.caption(f"Workflow source: {st.session_state.get('cloning_method','Cloning Workflow')}")
-    else:
+    elif cr is None:
+        st.markdown("### Manual Annotation")
         st.markdown("#### Input cloned construct / plasmid")
         st.caption(
             "Direct input is shown because no active GOI Cloning Tool handoff is loaded. Upload or paste "
@@ -2143,18 +2086,19 @@ elif active_workflow_tab==TAB_CONSTRUCT:
             "Cloned vector DNA",height=180,key="review_paste_v29",
             placeholder="Paste your DNA sequence here...",label_visibility="collapsed"
         )
+        uploaded_source_record=copy.deepcopy(loaded_record)
         loaded_seq,loaded_record=_parse_dna_entry(pasted,loaded_record,"Final cloned construct")
-        topology_choice=_mouse_choice("Topology",["Circular","Linear"],"review_paste_topology_v29",default="Circular",columns=2)
+        if loaded_seq and uploaded_source_record and uploaded_source_record.get('features'):
+            loaded_record=uploaded_source_record
         if loaded_seq:
             if loaded_record:
                 loaded_record=copy.deepcopy(loaded_record)
                 if loaded_seq!=loaded_record.get("selected_sequence",loaded_record.get("sequence","")) and loaded_record.get("features"):
-                    st.caption("The DNA was edited after import; source feature coordinates should be rechecked.")
-                loaded_record["sequence"]=loaded_seq
+                    st.caption("Edits made after import will remap source annotations and flag uncertain coordinates when loaded.")
             else:
                 loaded_record={
                     "name":"Final cloned construct","sequence":loaded_seq,"features":[],
-                    "topology":"circular" if topology_choice=="Circular" else "linear",
+                    "topology":"linear",
                     "format":"Pasted DNA","source_filename":"",
                 }
         if loaded_seq and loaded_record:
@@ -2171,297 +2115,11 @@ elif active_workflow_tab==TAB_CONSTRUCT:
     if not cr:
         st.info("Provide a plasmid or cloned-vector sequence to begin review.")
     else:
-        seq=cr.sequence
-        review_circular=bool(st.session_state.get("review_circular_v29",True))
         if not transferred:
             if "review_construct_name_v2150" not in st.session_state:
                 st.session_state["review_construct_name_v2150"]="Final cloned construct"
             st.text_input("Construct name",key="review_construct_name_v2150")
-            st.metric("Sequence length",f"{len(seq):,} bp")
-
-        st.markdown("### Validation workflow")
-        if st.session_state.get("review_analysis_section_v210") not in {"dna","annotate"}:
-            st.session_state["review_analysis_section_v210"]="dna"
-        review_section=st.session_state["review_analysis_section_v210"]
-        st.button(
-            "1. Translate cloned vector and verify",
-            key=f"review_vertical_dna_{VERSION_SLUG}",
-            type="primary" if review_section=="dna" else "secondary",
-            width="stretch",
-            on_click=_set_state_value,
-            args=("review_analysis_section_v210","dna"),
-        )
-        st.button(
-            "2. Annotate final vector",
-            key=f"review_vertical_annotate_{VERSION_SLUG}",
-            type="primary" if review_section=="annotate" else "secondary",
-            width="stretch",
-            on_click=_set_state_value,
-            args=("review_analysis_section_v210","annotate"),
-        )
-
-        if review_section=="dna":
-            n1,n2,n3=st.columns([1.3,1,1])
-            locus=n1.slider("Sequence position",1,max(1,len(seq)),min(max(1,int(st.session_state.get("review_locus_v29",1))),max(1,len(seq))),key="review_locus_v29")
-            window_bp=n2.selectbox("View window (bp)",[90,180,300,600,900],index=1,key="review_window_v29")
-            frame_label=n3.selectbox("Translation frame",FRAME_LABELS,index=0,key="review_frame_v29")
-            half=int(window_bp)//2
-            view_start=max(0,min(len(seq),int(locus)-1-half))
-            view_end=min(len(seq),view_start+int(window_bp))
-            if view_end-view_start<int(window_bp):
-                view_start=max(0,view_end-int(window_bp))
-
-            edit_next=st.session_state.pop("review_edit_mode_next_v29",None)
-            if edit_next is not None:
-                st.session_state["review_edit_mode_v29"]=edit_next
-            edit_mode=st.segmented_control("DNA mode",["View","Edit"],default="View",key="review_edit_mode_v29") or "View"
-
-            if edit_mode=="View":
-                components.html(sequence_window_html(seq,view_start,view_end),height=215,scrolling=True)
-            else:
-                active=st.session_state.get("review_edit_window_v29")
-                if not active:
-                    st.code(seq[view_start:view_end],language=None)
-                    if st.button("Enable editing for this window",type="primary",key="review_unlock_v29"):
-                        st.session_state["review_edit_window_v29"]=(view_start,view_end,seq[view_start:view_end])
-                        st.rerun()
-                else:
-                    edit_start,edit_end,edit_original=active
-                    edited=st.text_area("Edit DNA — A/T/G/C only",value=edit_original,height=190,key="review_edit_text_v29")
-                    normalized="".join((edited or "").split()).upper()
-                    e1,e2,e3=st.columns(3)
-                    e1.metric("Original",f"{len(edit_original):,} bp")
-                    e2.metric("Edited",f"{len(normalized):,} bp")
-                    e3.metric("Change",f"{len(normalized)-len(edit_original):+,} bp")
-                    save_col,cancel_col=st.columns(2)
-                    if save_col.button("Save DNA edit",type="primary",width="stretch",key="review_save_edit_v29"):
-                        try:
-                            if normalized:
-                                normalize_strict_dna(normalized)
-                            resulting_length=len(seq)-(edit_end-edit_start)+len(normalized)
-                            if resulting_length<=0:
-                                raise ValueError("The complete plasmid/clone cannot be deleted.")
-                            st.session_state.setdefault("review_history_v29",[]).append(copy.deepcopy(cr))
-                            updated=apply_review_edit(cr,edit_start,edit_end,normalized)
-                            st.session_state["review_construct_v29"]=updated
-                            st.session_state["review_translation_stale_v29"]=True
-                            st.session_state["review_annotation_stale_v29"]=True
-                            st.session_state.pop("review_edit_window_v29",None)
-                            st.session_state["review_edit_mode_next_v29"]="View"
-                            st.rerun()
-                        except ValueError as exc:
-                            st.error(str(exc))
-                    if cancel_col.button("Cancel edit",width="stretch",key="review_cancel_edit_v29"):
-                        st.session_state.pop("review_edit_window_v29",None)
-                        st.session_state["review_edit_mode_next_v29"]="View"
-                        st.rerun()
-
-            tr_stale=bool(st.session_state.get("review_translation_stale_v29",False))
-            if tr_stale:
-                st.warning("DNA changed. Update translation when the edit is complete.")
-            up1,up2=st.columns([1,2])
-            if up1.button("Update translation",type="primary",width="stretch",key="review_update_translation_v29"):
-                st.session_state["review_translation_snapshot_v29"]=cr.sequence
-                st.session_state["review_six_frames_v29"]=six_frame_translations(cr.sequence)
-                st.session_state["review_translation_stale_v29"]=False
-                st.rerun()
-
-            snapshot=st.session_state.get("review_translation_snapshot_v29") or cr.sequence
-            try:
-                rows=codon_protein_rows(snapshot,frame_label,max(0,view_start),window_bp)
-                codon_line=" ".join(rows["codons"])
-                aa_line="  ".join(rows["amino_acids"])
-                st.markdown(f"**Codons · frame {frame_label}**")
-                st.code(codon_line or "No complete codons in this window.",language=None)
-                st.markdown("**Protein**")
-                st.code(aa_line or "No translated amino acids in this window.",language=None)
-            except ValueError as exc:
-                st.error(str(exc))
-
-            undo1,undo2=st.columns(2)
-            if undo1.button("Undo last DNA edit",disabled=not st.session_state.get("review_history_v29"),width="stretch",key="review_undo_v29"):
-                history=st.session_state.get("review_history_v29",[])
-                st.session_state["review_construct_v29"]=history.pop()
-                st.session_state["review_history_v29"]=history
-                st.session_state["review_translation_stale_v29"]=True
-                st.session_state["review_annotation_stale_v29"]=True
-                st.rerun()
-            if undo2.button("Reset DNA to loaded sequence",width="stretch",key="review_reset_sequence_v29"):
-                original=st.session_state.get("review_original_v29")
-                if original:
-                    st.session_state["review_construct_v29"]=copy.deepcopy(original)
-                    st.session_state["review_history_v29"]=[]
-                    st.session_state["review_translation_snapshot_v29"]=original.sequence
-                    st.session_state["review_six_frames_v29"]=six_frame_translations(original.sequence)
-                    st.session_state["review_translation_stale_v29"]=False
-                    st.session_state["review_annotation_stale_v29"]=False
-                    st.rerun()
-
-            st.button(
-                "Continue → Annotate final vector",
-                type="primary",
-                width="stretch",
-                key="review_continue_to_annotation_v2150",
-                on_click=_stay_in_final_review,
-                args=("Annotate final Vector",),
-            )
-
-        elif review_section=="annotate":
-            cr=st.session_state.get("review_construct_v29");seq=cr.sequence
-            msg=st.session_state.pop("review_annotation_message_v292",None)
-            if msg:
-                kind,text=msg
-                if kind=="success": st.success(text)
-                elif kind=="error": st.error(text)
-                else: st.info(text)
-
-            annotation_section=_section_nav(
-                [
-                    ("manual","Manual annotation"),
-                    ("auto","Auto annotate from source metadata"),
-                ],
-                "review_annotation_section_v210",
-                "manual",
-            )
-            if annotation_section=="manual":
-                default_goi_name=str((cr.metadata or {}).get("goi_name") or st.session_state.get("insert_name_v293") or "GOI").strip() or "GOI"
-                if cr.left_junction is not None and cr.right_junction is not None:
-                    suggested_start=int(cr.left_junction)+1
-                    suggested_end=int(cr.right_junction)
-                else:
-                    suggested_start=1
-                    suggested_end=len(seq)
-
-                seed=f"{len(seq)}|{cr.left_junction}|{cr.right_junction}|{default_goi_name}"
-                if st.session_state.get("review_ann_seed_v293")!=seed:
-                    st.session_state["review_ann_seed_v293"]=seed
-                    st.session_state["review_ann_label_v29"]=default_goi_name if cr.left_junction is not None else ""
-                    st.session_state["review_ann_type_v29"]="CDS" if cr.left_junction is not None else "misc_feature"
-                    st.session_state["review_ann_start_v29"]=suggested_start
-                    st.session_state["review_ann_end_v29"]=suggested_end
-                    st.session_state["review_ann_strand_v29"]="Forward / sense →"
-
-                if cr.left_junction is not None and cr.right_junction is not None:
-                    st.caption(f"Suggested GOI region: {suggested_start:,}–{suggested_end:,} bp.")
-                a1,a2=st.columns(2)
-                a1.text_input("Feature / gene name",key="review_ann_label_v29",placeholder="e.g. fimH")
-                a1.selectbox("Feature type",["CDS","misc_feature","promoter","terminator","rep_origin","primer_bind","regulatory"],key="review_ann_type_v29")
-                a2.number_input("Start (1-based)",1,len(seq),key="review_ann_start_v29")
-                a2.number_input("End (inclusive)",1,len(seq),key="review_ann_end_v29")
-                a2.selectbox("Direction",["Forward / sense →","Reverse / antisense ←"],key="review_ann_strand_v29")
-                st.button("Add / verify annotation",type="primary",width="stretch",on_click=_review_add_manual_annotation_v292,key="review_add_manual_ann_v293")
-            else:
-                source_count=int((cr.metadata or {}).get("source_annotation_count",0) or 0)
-                source_name=str((cr.metadata or {}).get("vector_source_name") or (cr.metadata or {}).get("source_name") or "source file")
-                if source_count:
-                    st.success(f"{source_count} annotation(s) retained from {source_name}.")
-                else:
-                    st.info("No source feature metadata is available; add missing vector features manually.")
-                if cr.left_junction is not None and cr.right_junction is not None:
-                    auto_name_default=str((cr.metadata or {}).get("goi_name") or st.session_state.get("insert_name_v293") or "GOI").strip() or "GOI"
-                    if "review_auto_goi_name_v293" not in st.session_state:
-                        st.session_state["review_auto_goi_name_v293"]=auto_name_default
-                    st.text_input("GOI name",key="review_auto_goi_name_v293",placeholder="e.g. fimH")
-                    st.button("Apply source metadata + GOI annotation",type="primary",width="stretch",on_click=_review_apply_auto_annotations_v293,key="review_apply_auto_v293")
-
-            if st.session_state.get("review_annotation_stale_v29"):
-                st.warning("DNA changed after annotation. Recheck feature coordinates before finalizing the map.")
-
-            cr=st.session_state.get("review_construct_v29")
-            source_meta=dict((cr.metadata or {}).get("source_annotations") or {})
-            source_description=str((cr.metadata or {}).get("source_description") or "").strip()
-            source_id=str((cr.metadata or {}).get("source_record_id") or "").strip()
-            source_dbxrefs=list((cr.metadata or {}).get("source_dbxrefs") or [])
-            if source_meta or source_description or source_id or source_dbxrefs:
-                with st.expander("Source record metadata",expanded=False):
-                    if source_id:
-                        st.markdown(f"**Record ID:** `{html.escape(source_id)}`")
-                    if source_description:
-                        st.markdown(f"**Description:** {html.escape(source_description)}")
-                    if source_dbxrefs:
-                        st.markdown(f"**Database references:** {html.escape('; '.join(source_dbxrefs))}")
-                    for key,value in source_meta.items():
-                        if str(value).strip():
-                            st.markdown(f"**{html.escape(str(key))}:** {html.escape(str(value))}")
-
-            if cr.features:
-                feature_rows=[]
-                for f in cr.features:
-                    strand=int(f.get("strand",0) or 0)
-                    feature_rows.append({
-                        "Feature":f.get("label") or f.get("type","feature"),
-                        "Type":f.get("type",""),
-                        "Location":f.get("location") or _feature_range_text(f),
-                        "Direction":"← antisense" if strand<0 else ("→ sense" if strand>0 else "mixed / unspecified"),
-                    })
-                st.dataframe(pd.DataFrame(feature_rows),width="stretch",hide_index=True)
-            else:
-                st.info("No annotations are attached to this sequence yet.")
-
-            st.divider()
-            st.markdown("### Final vector map")
-            map_title=st.text_input("Map title",value=st.session_state.get("review_construct_name_v2150","Final cloned construct"),key="review_map_title_v29")
-            m1,m2=st.columns(2)
-            map_topology=_mouse_choice("Map topology",["Circular","Linear"],"review_map_topology_v29",default="Circular" if review_circular else "Linear",columns=2)
-            dpi_choice=_mouse_choice("Image resolution",["300 dpi","600 dpi"],"review_map_dpi_choice_v2101",default="300 dpi",columns=2)
-            dpi=600 if str(dpi_choice).startswith("600") else 300
-            if map_topology=="Circular":
-                components.html(
-                    plasmid_svg(
-                        len(seq),
-                        features=cr.features or [],
-                        title=map_title,
-                        size=620,
-                        width=760,
-                        height=620,
-                    ),
-                    height=660,
-                )
-                try:
-                    map_kwargs={
-                        "features":cr.features or [],
-                        "title":map_title,
-                        "width":760,
-                        "height":620,
-                        "dpi":dpi,
-                    }
-                    png=plasmid_raster(len(seq),fmt="PNG",**map_kwargs)
-                    jpg=plasmid_raster(len(seq),fmt="JPEG",**map_kwargs)
-                    tif=plasmid_raster(len(seq),fmt="TIFF",**map_kwargs)
-                    pdf=plasmid_pdf(len(seq),**map_kwargs)
-                    d1,d2,d3,d4=st.columns(4)
-                    safe_name="".join(c if c.isalnum() or c in "-_" else "_" for c in map_title) or "CloneOne_map"
-                    _cloning_download(d1, "Download final map as PNG",png,f"{safe_name}_{dpi}dpi.png","image/png",width="stretch",key="review_dl_png_v29")
-                    _cloning_download(d2, "Download final map as JPG",jpg,f"{safe_name}_{dpi}dpi.jpg","image/jpeg",width="stretch",key="review_dl_jpg_v29")
-                    _cloning_download(d3, "Download final map as TIFF",tif,f"{safe_name}_{dpi}dpi.tif","image/tiff",width="stretch",key="review_dl_tif_v29")
-                    _cloning_download(d4, "Download final map as PDF",pdf,f"{safe_name}.pdf","application/pdf",width="stretch",key="review_dl_pdf_v29")
-                except Exception as exc:
-                    st.error(f"Could not render map export: {exc}")
-            else:
-                components.html(linear_map_svg(len(seq),cr.left_junction,cr.right_junction,features=cr.features),height=260)
-
-        st.divider()
-        st.markdown("## Final output files · Export Output")
-        cr=st.session_state.get("review_construct_v29");seq=cr.sequence
-        map_topology=st.session_state.get("review_map_topology_v29","Circular" if review_circular else "Linear")
-        topology="circular" if map_topology=="Circular" else "linear"
-        project="".join(c if c.isalnum() or c in "-_" else "_" for c in st.session_state.get("review_construct_name_v2150","Final_cloned_construct"))
-        fasta=f">{project}_final_reviewed_sequence\n{seq}\n"
-        gb=make_genbank(seq,f"{project}_final",topology,cr.features or [])
-        six=st.session_state.get("review_six_frames_v29") or six_frame_translations(st.session_state.get("review_translation_snapshot_v29") or seq)
-        protein_fasta="".join(f">{project}_frame_{label.replace('+','plus').replace('-','minus')}\n{protein}\n" for label,protein in six.items())
-        f1,f2,f3,f4=st.columns(4)
-        _cloning_download(f1, "Download final DNA as FASTA",fasta,f"{project}_final.fasta","text/plain",width="stretch",key="review_final_fasta_v29")
-        _cloning_download(f2, "Download final DNA as TXT",seq+"\n",f"{project}_final.txt","text/plain",width="stretch",key="review_final_txt_v29")
-        _cloning_download(f3, "Download final construct as GenBank",gb,f"{project}_final.gb","text/plain",width="stretch",key="review_final_gb_v29")
-        _cloning_download(f4, "Download six-frame protein as FASTA",protein_fasta,f"{project}_six_frame_translation.fasta","text/plain",width="stretch",key="review_final_protein_v29")
-        st.button("Continue → Suggested Cloning Primers",type="primary",width="stretch",on_click=_continue_to_suggested_primers,key="review_to_suggested_primers_v2150")
-        st.markdown("### Method and References")
-        with st.expander("Validation method and limitations", expanded=False):
-            st.markdown(
-                "Construct validation compares the supplied sequence and annotations with the selected review "
-                "settings. A calculated match or map is not proof of identity, purity, expression or safety."
-            )
+        render_final_construct_validation(continue_callback=_continue_to_suggested_primers)
 
 elif active_workflow_tab==TAB_PRIMERS:
     primer_construct=st.session_state.get("review_construct_v29")

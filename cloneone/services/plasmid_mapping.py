@@ -11,7 +11,7 @@ from copy import deepcopy
 
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
+from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature, BeforePosition, AfterPosition
 from Bio.SeqRecord import SeqRecord
 from PIL import Image, ImageDraw, ImageFont
 
@@ -132,6 +132,7 @@ def _feature_parts(feature: dict, sequence_length: int) -> list[dict]:
                 "ref": source.get("ref"),
                 "ref_db": source.get("ref_db"),
                 "location": str(source.get("location") or ""),
+                **{k:source[k] for k in ('start_fuzzy','end_fuzzy') if source.get(k)},
             }
         )
     return parts
@@ -442,10 +443,11 @@ def _location_from_feature(feature: dict, sequence_length: int):
     parts = _feature_parts(feature, sequence_length)
     if not parts:
         return None
+    position_types={'BeforePosition':BeforePosition,'AfterPosition':AfterPosition}
     locations = [
         FeatureLocation(
-            part["start"],
-            part["end"],
+            position_types.get(part.get('start_fuzzy'),int)(part['start']),
+            position_types.get(part.get('end_fuzzy'),int)(part['end']),
             strand=part["strand"],
             ref=part.get("ref") or None,
             ref_db=part.get("ref_db") or None,

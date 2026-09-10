@@ -8,12 +8,12 @@ def _source():
 
 def test_final_review_shows_preserved_source_record_metadata_and_feature_locations():
     source=_source()
-    assert 'Source record metadata' in source
+    panel=(Path(__file__).resolve().parents[1]/'cloneone/ui/final_construct_validation.py').read_text()
+    assert 'Source metadata' in panel
     assert 'source_annotations' in source
     assert 'source_record_id' in source
-    assert '"Location":f.get("location") or _feature_range_text(f)' in source
-    assert '← antisense' in source
-    assert '→ sense' in source
+    assert 'Coordinates (1-based)' in panel
+    assert 'Qualifiers' in panel and 'Unmapped — review required' in panel
 
 
 def test_project_directory_ui_is_not_shipped_in_public_beta():

@@ -1,0 +1,61 @@
+{
+  "scope": "Coordinate, sequence and qualifier transfer; not an independent biological benchmark",
+  "snapshot_date": "2026-09-08",
+  "python": "3.12.14",
+  "biopython": "1.88",
+  "elapsed_seconds": 0.057,
+  "results": [
+    {
+      "accession": "AH002844.2",
+      "gene": "INS",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/AH002844.2",
+      "input_sha256": "04a33bb61ced4b9252e04e2fff554e3a696d2c1c1055fad0288cf79f634236a6",
+      "source_parts": 2,
+      "source_strand": 1,
+      "translation_table": 1,
+      "payload_length": 333,
+      "protein_length": 110,
+      "final_sequence_sha256": "d491f2d548a2ce4684027631d2ea63bc20be4ac704ddd3dcb0564cb4003adc93",
+      "result": "PASS"
+    },
+    {
+      "accession": "NM_002046.7",
+      "gene": "GAPDH",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NM_002046.7",
+      "input_sha256": "1b4db78af5aa211acfa328a8b70670372b03534fb66b88fe4cdf749feec8ba4a",
+      "source_parts": 1,
+      "source_strand": 1,
+      "translation_table": 1,
+      "payload_length": 1008,
+      "protein_length": 335,
+      "final_sequence_sha256": "4614c47d8ccc734df44410008560aea8f1f91fc4cfd1940b7269559ed2e4f86e",
+      "result": "PASS"
+    },
+    {
+      "accession": "NM_001101.5",
+      "gene": "ACTB",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NM_001101.5",
+      "input_sha256": "7530a8e1e81689721ad9574bab9eb488001f83b1d250abcfc64de13123e69596",
+      "source_parts": 1,
+      "source_strand": 1,
+      "translation_table": 1,
+      "payload_length": 1128,
+      "protein_length": 375,
+      "final_sequence_sha256": "146139980874b6d1a9a7c11aa7c929dea9b5d647deff8a7d8454f854be6a260c",
+      "result": "PASS"
+    },
+    {
+      "accession": "NC_012920.1",
+      "gene": "COX1",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NC_012920.1",
+      "input_sha256": "7530d659e7174272372814edfecb2ece1f87a444395a861fcdf1b977c4aa5c1f",
+      "source_parts": 1,
+      "source_strand": 1,
+      "translation_table": 2,
+      "payload_length": 1542,
+      "protein_length": 513,
+      "final_sequence_sha256": "ee56da2f6743cb2d0f5785166382e2eb217ed2c321c8e07fd82ea0af8bf1549a",
+      "result": "PASS"
+    }
+  ]
+}
