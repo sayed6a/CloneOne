@@ -453,7 +453,7 @@ def _render_restriction_cloning(vector: SequenceDocument, cassette: SequenceDocu
                     {
                         "Molecule": "Prepared RNA cassette",
                         "Enzyme": enzyme,
-                        "Count": prepared_check.insert_counts.get(enzyme, 0),
+                        "Count": prepared_check.prepared_counts.get(enzyme, 0),
                         "Required": "exactly 2 terminal sites",
                     }
                     for enzyme in selected
