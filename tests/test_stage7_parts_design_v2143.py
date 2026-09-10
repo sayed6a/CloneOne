@@ -124,9 +124,10 @@ def test_annotated_design_genbank_round_trip_preserves_length_and_insert_label()
 def test_design_plasmid_opens_as_user_supplied_only():
     app = AppTest.from_file(str(ROOT / "cloneone" / "ui" / "application.py")).run(timeout=30)
     app.button(key="showcase_top_tools_v2137").click().run(timeout=30)
-    app.button(key=f"showcase_basic_{_stable_key('Design Plasmid')}_v2160").click().run(timeout=30)
+    label = "Design and Generate Plasmid/Vector"
+    app.button(key=f"showcase_basic_{_stable_key(label)}_v2160").click().run(timeout=30)
     assert not app.exception
-    assert app.subheader[0].value == "Design Plasmid"
+    assert app.subheader[0].value == label
     visible = " ".join(
         item.value for item in (*app.warning, *app.info, *app.caption, *app.markdown)
     )

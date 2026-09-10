@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "retrieved_utc": "2026-09-08",
+  "source": "NCBI Nucleotide, GenBank flatfiles",
+  "distribution": "Development-only data kept outside the application source archive",
+  "records": [
+    {
+      "accession": "AH002844.2",
+      "filename": "AH002844.2.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/AH002844.2",
+      "file_sha256": "04a33bb61ced4b9252e04e2fff554e3a696d2c1c1055fad0288cf79f634236a6",
+      "sequence_sha256": "8ece07e67205965b7751d889dea11d1c23560e391b70e8e632f5d32e5b18c91b",
+      "description": "Homo sapiens insulin (INS) gene, complete cds",
+      "length_nt": 4969,
+      "scope": "cds"
+    },
+    {
+      "accession": "NC_000909.1",
+      "filename": "NC_000909.1.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NC_000909.1",
+      "file_sha256": "ddc91b4ec0675e7c8f78875323da6dc13808811442f3c24f69db736b66aa4360",
+      "sequence_sha256": "5835a292dfd47875f81fb65dbca52f3f9bc336f1d72409389ff6b764c8ca91dc",
+      "description": "Methanocaldococcus jannaschii DSM 2661, complete sequence",
+      "length_nt": 1664970,
+      "scope": "rna_features"
+    },
+    {
+      "accession": "NC_000913.3",
+      "filename": "NC_000913.3.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NC_000913.3",
+      "file_sha256": "313752bfe10d4aaf04abdb541a1309bce9a6b66f059e75fe215898e736a5a8a5",
+      "sequence_sha256": "e999dceccb76562d40e49a10d9e6d4cf1c05d184f4f80b92bb32d4a2420c11d0",
+      "description": "Escherichia coli str. K-12 substr. MG1655, complete genome",
+      "length_nt": 4641652,
+      "scope": "rna_features"
+    },
+    {
+      "accession": "NC_012920.1",
+      "filename": "NC_012920.1.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NC_012920.1",
+      "file_sha256": "7530d659e7174272372814edfecb2ece1f87a444395a861fcdf1b977c4aa5c1f",
+      "sequence_sha256": "f156ff3f65bbcc80c7ebb9936dceb96b1477b4f8f535c4e1dbe7baea225cbc66",
+      "description": "Homo sapiens mitochondrion, complete genome",
+      "length_nt": 16569,
+      "scope": "rna_features"
+    },
+    {
+      "accession": "NM_000194.3",
+      "filename": "NM_000194.3.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NM_000194.3",
+      "file_sha256": "92da7cd4d272b043e37209b9bc8affda7939f1bcd595677c98280a1146707a31",
+      "sequence_sha256": "1566e0c7b2a0b1351e4060407e8ccb0ca02c1551679082dd3abac4dd973a8772",
+      "description": "Homo sapiens hypoxanthine phosphoribosyltransferase 1 (HPRT1), mRNA",
+      "length_nt": 1395,
+      "scope": "cds"
+    },
+    {
+      "accession": "NM_000207.3",
+      "filename": "NM_000207.3.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NM_000207.3",
+      "file_sha256": "edcfdef95533bd1a0b18bb5b8af27b2df0408823a79ec4ac6af74a0a4edc9bad",
+      "sequence_sha256": "2132509911c26572e7dfcaea140a3c893ab2cb6ec1d71cfe23b91fcf09ae4ff1",
+      "description": "Homo sapiens insulin (INS), transcript variant 1, mRNA",
+      "length_nt": 465,
+      "scope": "cds"
+    },
+    {
+      "accession": "NM_001002.4",
+      "filename": "NM_001002.4.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NM_001002.4",
+      "file_sha256": "87e9c141f08770d3f6e627c267cfb293257a881651a8923c500ea31f3bb82507",
+      "sequence_sha256": "8e16eebd99f7fda71d9c6dc1c0768edd032b4245e40e42ab646721df82b2328f",
+      "description": "Homo sapiens ribosomal protein lateral stalk subunit P0 (RPLP0), transcript variant 1, mRNA",
+      "length_nt": 1105,
+      "scope": "cds"
+    },
+    {
+      "accession": "NM_001101.5",
+      "filename": "NM_001101.5.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NM_001101.5",
+      "file_sha256": "7530a8e1e81689721ad9574bab9eb488001f83b1d250abcfc64de13123e69596",
+      "sequence_sha256": "f0b97a3e13dbfab10737c0d8ff56874ff0a3e2d8a48c1f985449701a4fbf9f4e",
+      "description": "Homo sapiens actin beta (ACTB), mRNA",
+      "length_nt": 1812,
+      "scope": "cds"
+    },
+    {
+      "accession": "NM_002046.7",
+      "filename": "NM_002046.7.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NM_002046.7",
+      "file_sha256": "1b4db78af5aa211acfa328a8b70670372b03534fb66b88fe4cdf749feec8ba4a",
+      "sequence_sha256": "a06406b8a0622003b4978128074d57773ea30c5b9a371813fb614889ef7304bb",
+      "description": "Homo sapiens glyceraldehyde-3-phosphate dehydrogenase (GAPDH), transcript variant 1, mRNA",
+      "length_nt": 1285,
+      "scope": "cds"
+    },
+    {
+      "accession": "NR_004394.2",
+      "filename": "NR_004394.2.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NR_004394.2",
+      "file_sha256": "bb2cf0ea38826b871ec3bb1082d89993fdc7a8697fdba72ff1372104415e1f05",
+      "sequence_sha256": "43e647e1fc660b4a9ae57223557de001346ba840323d3c1b83977540043f88b5",
+      "description": "Homo sapiens RNA, U6 small nuclear 1 (RNU6-1), small nuclear RNA",
+      "length_nt": 107,
+      "scope": "rna_features",
+      "expected_subtype": "U6"
+    },
+    {
+      "accession": "NR_004407.1",
+      "filename": "NR_004407.1.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NR_004407.1",
+      "file_sha256": "66741446669347ab5b99805fe360d5cc21905cc5cf6ad8f99513051201354856",
+      "sequence_sha256": "77b5013f538214cbc944f1b7739427b486127f9b120104c4d424c1d55e159c70",
+      "description": "Homo sapiens RNA, U11 small nuclear (RNU11), small nuclear RNA",
+      "length_nt": 135,
+      "scope": "rna_features",
+      "expected_subtype": "U11"
+    },
+    {
+      "accession": "NR_004430.4",
+      "filename": "NR_004430.4.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NR_004430.4",
+      "file_sha256": "dd306c087242222d07bf48bbfaa71613c0c1af825947b77aa70d843d55d8a470",
+      "sequence_sha256": "7a210fc89bfdec391b981b15320bc3d0a9348acf75ad0936a282d7101bc2af1a",
+      "description": "Homo sapiens RNA, U1 small nuclear 1 (RNU1-1), small nuclear RNA",
+      "length_nt": 164,
+      "scope": "rna_features",
+      "expected_subtype": "U1"
+    },
+    {
+      "accession": "NR_029422.2",
+      "filename": "NR_029422.2.gb",
+      "source_url": "https://www.ncbi.nlm.nih.gov/nuccore/NR_029422.2",
+      "file_sha256": "d7c2bd42ad88144c3028e079f9661b4a8dd5e9fa30a1dd016e9674aab76a7d79",
+      "sequence_sha256": "8bbca4815958703c0dc20eef9e253be866c045364f18535d1290041d47ab4f58",
+      "description": "Homo sapiens RNA, U12 small nuclear (RNU12), small nuclear RNA",
+      "length_nt": 150,
+      "scope": "rna_features",
+      "expected_subtype": "U12"
+    }
+  ]
+}

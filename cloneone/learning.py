@@ -183,7 +183,7 @@ COURSE_TRACKS: tuple[CourseTrack, ...] = (
         ("Combining parts validated in incompatible hosts.", "Missing terminators, frame checks or duplicated restriction sites."),
         "Treat part annotations and compatibility notes as evidence with scope, not universal guarantees.",
         GENERAL_SAFETY,
-        ("Design Plasmid", "Final Construct Validation"),
+        ("Design and Generate Plasmid/Vector", "Final Construct Validation"),
         (NCBI_GENBANK, ADDGENE_PROTOCOLS),
     ),
     CourseTrack(

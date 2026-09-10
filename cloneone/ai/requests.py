@@ -63,6 +63,7 @@ def build_review_request(
         "schema_version": "1.0",
         "created_at": datetime.now(UTC).isoformat(),
         "execution": "preview_only",
+        "evidence_policy": "Scientific finding statuses are immutable inputs. AI prose cannot upgrade absent, failed, unverified or unrun evidence to PASS; return suggestions separately and cite the original finding identifiers.",
         "tasks": selected_tasks,
         "biological_models": selected_biology,
         "general_reviewers": model_ids,

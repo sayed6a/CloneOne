@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import hashlib
 
-import streamlit as st
+from cloneone.ui.i18n import st
 
+from cloneone.ui.navigation_state import request_top
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.public_tools import (
@@ -91,7 +92,7 @@ TOOL_DESCRIPTIONS = {
     "ORF Finder": "Six-frame open-reading-frame discovery and evidence-based candidate ranking.",
     "Translate": "Complete six-frame DNA translation with selected-frame hand-off.",
     "Protein Sequence Analysis": (
-        "Standalone pI, molecular-weight and physicochemical protein analysis."
+        "Host-aware protein identity, motif, domain-evidence and soluble-expression profiling."
     ),
     "Complement and Reverse": "Complement, reverse and reverse-complement sequence operations.",
     "Design Primers": "Detection, cloning, qPCR, TaqMan and sequencing primer workflows.",
@@ -104,7 +105,7 @@ TOOL_DESCRIPTIONS = {
     ),
     "CRISPR-Cas Guide RNA and PAM Finder": "Effector-specific guide and PAM/PFS discovery.",
     "Eukaryotic CDS & Transcript Analysis": (
-        "Annotation-aware CDS, transcript and genomic-record inspection with manual translation."
+        "Raw/annotated exon-intron models, joined CDSs, GenPept processing annotations and manual translation."
     ),
     "Protein Targeting & Secretion Analysis": (
         "Transparent targeting, secretion and processing-motif screening for proteins."
@@ -131,6 +132,7 @@ def _open_cloning_tool(label: str) -> None:
 
 
 def _select_tool(label: str) -> None:
+    request_top()
     label = canonical_basic_tool_label(label)
     if st.session_state.get("basic_tools_active_v2137") != label:
         clear_all_session_data(st.session_state, preserve_navigation=True)
@@ -202,21 +204,27 @@ def _render_sidebar() -> str:
         for heading, items in groups:
             st.markdown(f"**{heading}**")
             for label in items:
+                aliases = [label]
+                if label == "Illustrate Plasmid/Vector/Multiple CDS":
+                    aliases.append("Plasmid Mapper")
+                if label == "Design and Generate Plasmid/Vector":
+                    aliases.append("Design Plasmid")
                 unavailable = label not in IMPLEMENTED_TOOLS
-                st.button(
-                    label,
-                    type="primary" if active == label else "secondary",
-                    width="stretch",
-                    key=f"basic_tool_nav_{_tool_key(label)}_v2137",
-                    on_click=_select_tool,
-                    args=(label,),
-                    disabled=unavailable,
-                    help=(
-                        None
-                        if label in IMPLEMENTED_TOOLS
-                        else f"Scheduled for {TOOL_STAGE[label]} after scientific validation."
-                    ),
-                )
+                for display_label in aliases:
+                    st.button(
+                        display_label,
+                        type="primary" if active == label else "secondary",
+                        width="stretch",
+                        key=f"basic_tool_nav_{_tool_key(display_label)}_v2137",
+                        on_click=_select_tool,
+                        args=(display_label,),
+                        disabled=unavailable,
+                        help=(
+                            None
+                            if label in IMPLEMENTED_TOOLS
+                            else f"Scheduled for {TOOL_STAGE[label]} after scientific validation."
+                        ),
+                    )
 
     return active
 
@@ -237,7 +245,10 @@ def render_basic_tools_workspace() -> None:
         render_translate_tool()
         return
     if active == "Protein Sequence Analysis":
-        render_protein_analysis_tool()
+        domain = st.session_state.get("basic_tools_domain_v2190", BASIC_TOOL_DOMAINS[0])
+        render_protein_analysis_tool(
+            biological_domain="eukaryotic" if domain == "Eukaryotic Analysis" else "prokaryotic"
+        )
         return
     if active == "Design Primers":
         render_design_primers_tool()

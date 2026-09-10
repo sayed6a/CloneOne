@@ -32,6 +32,7 @@ class PrimerMetrics:
     gc_ann: float
     gc_total: float
     overlap_tm: float | None = None
+    full_oligo_thermodynamics: dict | None = None
 
 
 @dataclass
@@ -66,7 +67,8 @@ def calc_tm(seq: str) -> float:
         return 0.0
     if primer3:
         try:
-            return float(primer3.calc_tm(seq))
+            from cloneone.services.primer_thermodynamics import calculate_tm
+            return calculate_tm(seq)
         except Exception:
             pass
     return float(2 * (seq.count("A") + seq.count("T")) + 4 * (seq.count("G") + seq.count("C")))
@@ -77,9 +79,11 @@ def build_cloning_primer(ann: str, site: str = "", leader: str = "", frame_bases
 
 
 def primer_metrics(full: str, ann: str, overlap: str = "") -> PrimerMetrics:
+    from cloneone.services.primer_thermodynamics import full_oligo_structures
     return PrimerMetrics(
         len(full), len(ann), calc_tm(ann), gc_percent(ann), gc_percent(full),
         calc_tm(overlap) if overlap else None,
+        full_oligo_structures(full),
     )
 
 

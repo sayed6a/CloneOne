@@ -1,4 +1,22 @@
-# CloneOne 2.19.0
+# CloneOne 1.3.0
+
+Input, host and interface revision (9 September 2026): see the
+[installation and update notes](docs/INPUT_HOST_INTERFACE_UPDATE.md),
+[scientific rationale](docs/EXPRESSION_SCIENTIFIC_RATIONALE.md) and
+[pre-change audit](docs/PRE_IMPLEMENTATION_AUDIT.md). The recipient hierarchy,
+shared sequence identity, protein evidence, navigation, themes, languages and
+optional Git-backed comments extend the existing tools. Version and GOI donor
+list remain unchanged.
+
+Scientific/expression revision (8 September 2026): see
+[update notes](docs/SCIENTIFIC_EXPRESSION_UPDATE.md) for the RNA repairs,
+host-aware protein/CDS analysis, model-evidence formats and reference tests.
+The package version remains 1.3.0.
+
+Input, host and interface revision (9 September 2026): the recipient hierarchy,
+shared sequence identity, protein evidence, navigation, themes, languages and
+optional Git-backed comments extend the existing tools. Version and GOI donor
+list remain unchanged.
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -15,8 +33,8 @@ is unavailable.
 - ORF Finder, Translate, standalone Protein Sequence Analysis, Complement and
   Reverse, Design Primers, Find Restriction Sites & Map, Illustrate
   Plasmid/Vector/Multiple CDS, Design and Generate Plasmid/Vector, CRISPR-Cas
-  Guide RNA and PAM Site Finder, the three eukaryotic tools, and the unified
-  Cloning Workflow open directly.
+  Guide RNA and PAM Site Finder, the three established eukaryotic tools and the
+  RNA Expression Cloning workflow open directly.
 - Cloning Strategy, Genome Integration and CRISPR-Cas System Guides provide one
   manual strategy selector and a source-linked educational guide. They do not
   rank methods, launch tools, transfer data or provide guide downloads.
@@ -50,11 +68,21 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 
 ## Active scientific tools
 
-- Eukaryotic CDS & Transcript Analysis for declared CDS/cDNA, transcript/mRNA,
-  annotated genomic DNA and unannotated genomic DNA. Imported features remain
-  distinct from transparent Kozak/polyadenylation motif candidates; unannotated
-  genomic DNA is not translated as a confirmed gene, and protein generation
-  requires an explicit manual translation action.
+- RNA classification is no longer exposed as a standalone Basic Tool. ORF Finder
+  and Translate retain lightweight RNA awareness so likely functional RNA is not
+  presented as an ordinary CDS; those tools recommend **RNA Expression Cloning**
+  when RNA-specific expression design is needed.
+- RNA Expression Cloning resolves RNA versus DNA input orientation, distinguishes
+  genomic plus/minus strand from an already supplied 5′→3′ RNA transcript, and
+  preserves the functional RNA sequence by default.
+- Eukaryotic CDS & Transcript Analysis for raw/annotated genomic DNA,
+  CDS/cDNA, transcript/mRNA and annotated GenPept `.gp/.gpt` protein records.
+  Imported exon/CDS models and bounded raw-sequence splice hypotheses remain
+  explicitly separated. Exons are listed in biological order, intervening
+  introns are reported, multi-exon models are joined, and a selected CDS is
+  translated only after an explicit manual action. Imported protein processing
+  and PTM annotations explain whether a feature changes mature-product
+  boundaries, chemical state or covalent connectivity.
 - Protein Targeting & Secretion Analysis for transparent N-X-S/T,
   hydrophobic-region, basic-cluster/NLS-like, ER-retention-like and PTS1-like
   screens. These are review candidates, not SignalP/DeepLoc-equivalent model
@@ -99,10 +127,18 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
   organism-aware integration approaches and six Cas9/Cas12a/Cas13 system
   profiles. Only the already validated native SpCas9, SaCas9, AsCas12a and
   LbCas12a rules link to DNA-guide design; Cas13 content is educational only.
-- A connected Cloning Workflow comprising GOI Optimization, GOI Cloning,
-  Final Construct Validation, Suggested Cloning Primers and preview-only AI
-  Review, followed by Sequenced Construct Validation under Post-application
-  Tools.
+- The cloning workspace is separated into **CDS Expression Cloning** and
+  **RNA Expression Cloning**. CDS Expression Cloning preserves the established
+  GOI Optimization, GOI Cloning, Final Construct Validation, Suggested Cloning
+  Primers and preview-only AI Review stages. RNA Expression Cloning remains a
+  separate user-facing workflow: it prepares and finalizes the RNA-specific DNA
+  cassette first, then reveals **Proceed to Cloning Strategy** inside the same
+  RNA window. Promoter/MCS/generic terminator architecture is taken from the
+  selected expression vector when compatible, while RNA-specific processing
+  context stays with the insert only when needed. The RNA page internally reuses
+  the same restriction, Gibson, Golden Gate and homology/recombination engines
+  as CDS cloning without redirecting the user to the CDS interface. Sequenced
+  Construct Validation remains under Post-application Tools.
 - A one-page Home overview with informational Explore pages for tools,
   resources, guides, learning and About CloneOne, plus 19
   source-linked molecular-biology learning tracks. Explore pages do not launch tools.
@@ -163,13 +199,15 @@ python -m pytest -q
    [`docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md`](docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md).
 7. Keep `cloneone.de` as the public landing/legal domain and link its launch
    button to the final `*.streamlit.app` URL.
-8. Publish the thirteen canonical `/tools/<slug>` pages, root sitemap and robots file
+8. Publish the sixteen canonical `/tools/<slug>` pages, root sitemap and robots file
    described in [`docs/WEB_DISCOVERABILITY.md`](docs/WEB_DISCOVERABILITY.md).
 
 CloneOne registers direct Streamlit routes including `/orf-finder`,
 `/dna-translation`, `/protein-analysis`, `/primer-design` and
 `/codon-optimization`, plus `/eukaryotic-sequence-analysis`,
-`/protein-targeting` and `/eukaryotic-cassette-validator`. The cloneone.de
+`/protein-targeting`, `/eukaryotic-cassette-validator`,
+`/prokaryotic-rna-analysis`, `/eukaryotic-rna-analysis` and
+`/rna-expression-cloning`. The cloneone.de
 website owns the canonical nested paths, SEO metadata, structured data,
 `robots.txt` and `sitemap.xml`. The release links to Streamlit directly and does
 not use cross-origin iframe embedding.
@@ -254,6 +292,6 @@ GPL obligations; do not distribute a CloneOne source or binary package without
 qualified licence review. The public service publishes no CloneOne source or
 binary download.
 
-CloneOne 2.19.0 contains no bundled vector or biological-part sequence database.
+CloneOne 1.3.0 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible
 for authorization, provenance, licensing and experimental suitability.

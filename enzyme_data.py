@@ -99,7 +99,7 @@ ENZYMES = _build_registry()
 # present in ENZYMES/CommOnly when supplied by the installed REBASE dataset.
 TYPE_IIS = {
     name: {"site": ENZYMES[name]["site"], "note": "Type IIS Golden Gate enzyme."}
-    for name in ("BsaI", "BsmBI")
+    for name in ("BsaI", "BsmBI", "AarI")
     if name in ENZYMES
 }
 

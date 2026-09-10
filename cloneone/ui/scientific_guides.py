@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import streamlit as st
+from cloneone.ui.i18n import st
+from cloneone.ui.navigation_state import request_top
 
 from cloneone.services.scientific_guides import (
     CLONING,
@@ -32,6 +33,8 @@ def _render_list(heading: str, values: tuple[str, ...]) -> None:
 def _cloneone_support(article: GuideArticle) -> tuple[str, str]:
     renamed = {
         "Restriction Mapper": "Find Restriction Sites & Map",
+        "Plasmid Mapper": "Illustrate Plasmid/Vector/Multiple CDS",
+        "Design Plasmid": "Design and Generate Plasmid/Vector",
     }
     tools = tuple(renamed.get(tool, tool) for tool in article.compatible_tools)
     if not tools:
@@ -105,6 +108,7 @@ def render_scientific_guide(guide_type: str) -> None:
         "Select strategy",
         tuple(labels),
         key=f"scientific_guide_{_slug(guide_type)}_strategy_v2160",
+        on_change=request_top,
     )
     _render_article(labels[selected_title])
     st.caption(

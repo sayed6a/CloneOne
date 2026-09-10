@@ -1,4 +1,5 @@
 from cloneone.core.contracts import FindingSeverity, MoleculeType
+from cloneone.services import export_branding
 from cloneone.services.project_results import save_iupac_fasta
 from cloneone.services.sequence_io import (
     detect_molecule_type,
@@ -49,6 +50,26 @@ def test_multirecord_fasta_paste_keeps_records_separate():
         ("second", "GGGNNN"),
     ]
     assert all(document.source.method == "pasted_sequence" for document in documents)
+
+
+def test_pasted_fasta_ignores_metadata_and_gap_symbols():
+    documents = parse_pasted_sequences(
+        ">demo sequence 1\nATG C---R\n123Y\n",
+        name="demo",
+    )
+    assert [(document.name, document.sequence) for document in documents] == [
+        ("demo", "ATGCRY"),
+    ]
+
+
+def test_fasta_export_strips_cloneone_branding_from_headers():
+    branded = export_branding.brand_text_export(
+        ">CloneOne v1.3.0 sample\nATGCRY\n",
+        file_name="sample.fasta",
+        mime="text/plain",
+    )
+    assert branded.startswith(">sample\n")
+    assert "CloneOne" not in branded.splitlines()[0]
 
 
 def test_plain_text_upload_detects_rna_and_protein_without_treating_them_as_dna():

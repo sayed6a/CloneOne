@@ -3,11 +3,23 @@
 from __future__ import annotations
 
 import runpy
+import sys
 from functools import partial
 from pathlib import Path
 
-import streamlit as st
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+for index, entry in enumerate(list(sys.path)):
+    if entry and Path(entry).resolve() == PROJECT_ROOT.parent.resolve() and entry != str(PROJECT_ROOT):
+        sys.path.pop(index)
+        break
+sys.path.insert(0, str(PROJECT_ROOT))
 
+from cloneone.ui.i18n import st
+
+from cloneone.ui.preferences import render_preferences, render_common_style
+from cloneone.ui.navigation_state import render_scroll_reset
 from cloneone import __version__
 from cloneone.public_tools import public_tools
 from cloneone.security import record_application_session
@@ -98,4 +110,7 @@ selected_page = st.navigation(
     [home_page, basic_tools_page, *tool_pages],
     position="hidden",
 )
+render_preferences()
 selected_page.run()
+render_common_style()
+render_scroll_reset(selected_page.url_path)

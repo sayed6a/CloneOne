@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-import streamlit as st
+from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
+from cloneone.services.export_branding import branded_download_button
+from cloneone.services.rna_analysis import lightweight_rna_detection
 from cloneone.services.orf_analysis import (
     OrfSettings,
     analyze_orfs,
@@ -32,6 +34,39 @@ INPUT_KEY = "orf_finder_input_v2139"
 SETTINGS_KEY = "orf_finder_settings_v2139"
 NOTICE_KEY = "orf_finder_notice_v2139"
 ORF_HANDOFF_KEY = "orf_selection_handoff_v2139"
+
+
+def _open_rna_expression(domain: str) -> None:
+    st.session_state["cloneone_surface_v2137"] = "tools"
+    st.session_state["cloneone_tools_workspace_v2150"] = "cloning"
+    st.session_state["workflow_tabs"] = "RNA Expression Cloning"
+    st.session_state["rna_expression_domain_v130"] = domain
+
+
+def _render_rna_guardrail(document: SequenceDocument | None) -> dict | None:
+    if not isinstance(document, SequenceDocument) or not document.sequence:
+        return None
+    detection = lightweight_rna_detection(document)
+    if not detection.get("is_rna_like"):
+        return detection
+    st.warning(
+        "RNA sequence or RNA-gene evidence was detected. ORF Finder is designed primarily for protein-coding DNA; "
+        "ORF-like stretches can occur inside functional RNA genes and should not automatically be interpreted as CDSs."
+    )
+    st.caption(
+        f"RNA evidence: {detection.get('rna_class') or 'RNA'} — {detection.get('subtype') or 'unresolved'} · "
+        f"{detection.get('confidence')} · {detection.get('reason')}"
+    )
+    st.button(
+        "Open RNA Expression Cloning",
+        width="stretch",
+        key="orf_open_rna_expression_v130",
+        on_click=_open_rna_expression,
+        args=(str(detection.get("suggested_domain") or "Prokaryotic Analysis"),),
+    )
+    if document.molecule_type is MoleculeType.RNA:
+        st.info("RNA-alphabet input is not run through the DNA ORF engine. Use RNA Expression Cloning for RNA-specific expression design instead.")
+    return detection
 
 
 def _reset_tool() -> None:
@@ -91,8 +126,9 @@ def render_orf_finder_tool() -> None:
 
     document = render_shared_sequence_input(
         key_prefix="orf_finder_v2139",
-        accepted_molecule="DNA",
+        accepted_molecule=("DNA", "RNA"),
     )
+    _render_rna_guardrail(document)
     settings = render_orf_settings(key_prefix="orf_finder")
     valid_input = bool(
         document and document.is_valid and document.molecule_type is MoleculeType.DNA
@@ -150,7 +186,7 @@ def render_orf_finder_tool() -> None:
     st.markdown("### 5. Translate selected ORF")
     st.caption(
         "ORF Finder identifies and selects a DNA interval. Translation and protein analysis are "
-        "performed only after you send this selection to Translate or Protein Analysis."
+        "performed only after you send this selection to Translate or Protein Sequence Analysis."
     )
     if not (candidate.get("start_complete") and candidate.get("stop_complete")):
         st.info("Select a complete methionine-start-to-stop ORF before proceeding to Translate.")
@@ -164,7 +200,30 @@ def render_orf_finder_tool() -> None:
         disabled=not (candidate.get("start_complete") and candidate.get("stop_complete")),
     )
 
-    st.markdown("### 6. Method and References")
+    st.markdown("### 6. Export Output")
+    export_columns = st.columns(2)
+    branded_download_button(
+        export_columns[0],
+        "Download ORF candidates as CSV",
+        candidate_csv(envelope),
+        f"{result_input.name}_orf_candidates.csv",
+        "text/csv",
+        tool="ORF Finder",
+        width="stretch",
+        key="orf_candidates_csv_v2139",
+    )
+    branded_download_button(
+        export_columns[1],
+        "Download selected ORF DNA as FASTA",
+        candidate_dna_fasta(result_input, candidate),
+        f"{result_input.name}_{candidate['candidate_id']}.fasta",
+        "text/plain",
+        tool="ORF Finder",
+        width="stretch",
+        key="orf_selected_dna_v2139",
+    )
+
+    st.markdown("### 7. Method and References")
     with st.expander("Evidence, coordinates and limitations", expanded=False):
         st.markdown(
             "- Internal coordinates are **0-based half-open**; displayed/exported coordinates are "
@@ -175,22 +234,3 @@ def render_orf_finder_tool() -> None:
         )
         for reference in envelope.references:
             st.markdown(f"- [{reference.title}]({reference.url})")
-
-    st.markdown("### 7. Export Output")
-    export_columns = st.columns(2)
-    export_columns[0].download_button(
-        "Download ORF candidates as CSV",
-        data=candidate_csv(envelope),
-        file_name=f"{result_input.name}_orf_candidates.csv",
-        mime="text/csv",
-        width="stretch",
-        key="orf_candidates_csv_v2139",
-    )
-    export_columns[1].download_button(
-        "Download selected ORF DNA as FASTA",
-        data=candidate_dna_fasta(result_input, candidate),
-        file_name=f"{result_input.name}_{candidate['candidate_id']}.fasta",
-        mime="text/plain",
-        width="stretch",
-        key="orf_selected_dna_v2139",
-    )

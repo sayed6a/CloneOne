@@ -5,10 +5,11 @@ from __future__ import annotations
 import hashlib
 
 import pandas as pd
-import streamlit as st
+from cloneone.ui.i18n import st
 import streamlit.components.v1 as components
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument, SourceProvenance
+from cloneone.services.export_branding import branded_download_button
 from cloneone.services.primer_design import (
     build_primer_workbook,
     design_cloning_primers,
@@ -22,8 +23,8 @@ from cloneone.services.primer_design import (
 )
 from cloneone.ui.design_primers import render_primer_result_details, render_primer_specificity
 from enzyme_data import ENZYMES
-from final_review_tools import annotated_plasmid_raster, annotated_plasmid_svg
 from sequence_utils import make_genbank
+from visualization import plasmid_raster, plasmid_svg
 
 RESULT_KEY = "suggested_cloning_primer_result_v2150"
 INPUT_KEY = "suggested_cloning_primer_input_v2150"
@@ -64,12 +65,14 @@ def _full_report(
         "## Primers",
         "",
     ]
-    for row in primer_rows(envelope):
+    for primer, row in zip(
+        envelope.results.get("primers", []), primer_rows(envelope), strict=True
+    ):
         lines.extend(
             [
                 f"### {row['Primer name']} ({row['Orientation']})",
-                f"- Complete sequence 5′→3′: `{row['Complete sequence 5′→3′']}`",
-                f"- Annealing sequence 5′→3′: `{row['Annealing sequence 5′→3′']}`",
+                f"- Complete sequence 5′→3′: `{primer['full_sequence']}`",
+                f"- Annealing sequence 5′→3′: `{primer['annealing_sequence']}`",
                 f"- Binding coordinates: {row['Target coordinates']}",
                 f"- Tm: {row['Tm (°C)']} °C; GC: {row['GC (%)']}%",
                 f"- Hairpin / homodimer / heterodimer Tm: {row['Hairpin Tm (°C)']} / {row['Homodimer Tm (°C)']} / {row['Heterodimer Tm (°C)']} °C",
@@ -273,37 +276,62 @@ def render_suggested_cloning_primers(
     render_primer_result_details(envelope)
     render_primer_specificity(envelope)
 
-    st.markdown("### Downloads")
+    st.markdown("### Export Output")
     safe_name = _safe_name(document.name)
-    primer_table = primer_csv(envelope)
+    primer_table = primer_csv(envelope, document)
     amplicon_fasta = _amplicon_fasta(envelope)
     construct_fasta = f">{safe_name} topology={document.topology} length={document.length}\n{document.sequence}\n"
     genbank = make_genbank(document.sequence, safe_name, document.topology, document.features)
     workbook = build_primer_workbook(envelope, document)
-    map_svg = annotated_plasmid_svg(document.length, document.features, document.name)
-    map_png = annotated_plasmid_raster(document.length, document.features, document.name, "PNG", 300)
+    map_svg = plasmid_svg(
+        document.length,
+        features=document.features,
+        title=document.name,
+        size=620,
+        width=760,
+        height=620,
+    )
+    map_png = plasmid_raster(
+        document.length,
+        features=document.features,
+        title=document.name,
+        width=760,
+        height=620,
+        dpi=300,
+        fmt="PNG",
+    )
     report = _full_report(envelope, document, cloning_method=cloning_method)
 
     rows = (
-        ("Primer list CSV", primer_table, f"{safe_name}_primers.csv", "text/csv"),
-        ("Primer FASTA", primer_fasta(envelope), f"{safe_name}_primers.fasta", "text/plain"),
-        ("Amplicon FASTA", amplicon_fasta, f"{safe_name}_amplicons.fasta", "text/plain"),
-        ("Final construct FASTA", construct_fasta, f"{safe_name}.fasta", "text/plain"),
-        ("Annotated GenBank", genbank, f"{safe_name}.gb", "text/plain"),
-        ("Design JSON", envelope_json(envelope), f"{safe_name}_primer_design.json", "application/json"),
-        ("Excel workbook", workbook, f"{safe_name}_primer_design.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-        ("Map SVG", map_svg, f"{safe_name}_map.svg", "image/svg+xml"),
-        ("Map PNG", map_png, f"{safe_name}_map.png", "image/png"),
-        ("Full report", report, f"{safe_name}_primer_report.md", "text/markdown"),
+        ("Download primer table as CSV", primer_table, f"{safe_name}_primers.csv", "text/csv"),
+        ("Download primers as FASTA", primer_fasta(envelope), f"{safe_name}_primers.fasta", "text/plain"),
+        ("Download amplicons as FASTA", amplicon_fasta, f"{safe_name}_amplicons.fasta", "text/plain"),
+        ("Download final construct as FASTA", construct_fasta, f"{safe_name}.fasta", "text/plain"),
+        ("Download annotated construct as GenBank", genbank, f"{safe_name}.gb", "text/plain"),
+        ("Download design audit as JSON", envelope_json(envelope), f"{safe_name}_primer_design.json", "application/json"),
+        ("Download primer design workbook as XLSX", workbook, f"{safe_name}_primer_design.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        ("Download map as SVG", map_svg, f"{safe_name}_map.svg", "image/svg+xml"),
+        ("Download map as PNG", map_png, f"{safe_name}_map.png", "image/png"),
+        ("Download full report as Markdown", report, f"{safe_name}_primer_report.md", "text/markdown"),
     )
     for start in range(0, len(rows), 4):
         download_columns = st.columns(4)
         for column, (label, data, filename, mime) in zip(download_columns, rows[start : start + 4], strict=False):
-            column.download_button(label, data, filename, mime, width="stretch", key=f"suggested_download_{_safe_name(label).lower()}_v2150")
+            branded_download_button(
+                column,
+                label,
+                data,
+                filename,
+                mime,
+                tool="Suggested Cloning Primers",
+                width="stretch",
+                key=f"suggested_download_{_safe_name(label).lower()}_v2150",
+            )
 
     st.markdown("### Map preview")
     components.html(map_svg, height=660)
-    with st.expander("Methods, evidence and limitations", expanded=False):
+    st.markdown("### Method and References")
+    with st.expander("Evidence, design parameters and limitations", expanded=False):
         for evidence in envelope.evidence:
             st.markdown(f"- **{evidence.kind.value}:** {evidence.statement}")
             if evidence.limitations:

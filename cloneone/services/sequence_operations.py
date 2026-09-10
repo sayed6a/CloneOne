@@ -193,7 +193,7 @@ def run_sequence_operations(
             "Translate",
             "Design Primers",
             "Find Restriction Sites & Map",
-            "Plasmid Mapper",
+            "Illustrate Plasmid/Vector/Multiple CDS",
         ],
     )
 

@@ -1,4 +1,64 @@
+## 1.3.0 — input, host and interface revision (9 September 2026)
+
+- Reused shared sequence parsing for editable gene/CDS and organism identity, consistent GC/length/molecule summaries and conservative two-strand CDS evidence.
+- Kept the donor list; added a shared Prokaryotic/Eukaryotic recipient hierarchy with explicit custom taxonomy validation, codon surrogates and constraints-only modes.
+- Added input checks before GOI design, deduplicated existing terminal fusions and retained recipient-specific processing findings in reports.
+- Consolidated protein motif/hydropathy screens, retained exact regions, added HMMER domain-table imports and carried identity/evidence through protein-directed DNA design.
+- Shared navigation reset/scroll handling, repaired Home guide return paths and added responsive light/dark and persistent English/German/Chinese interface preferences.
+- Extended the existing moderated comments service with institution, public replies and an optional private GitHub storage adapter.
+- Preserved previous scientific/transcript/RNA/cloning repairs. See docs/INPUT_HOST_INTERFACE_UPDATE.md and the final validation evidence.
+
+# CloneOne Changelog
+
+## 1.3.0 — scientific and expression revision (2026-09-08; version retained)
+
+- Preserved the latest transcript matching, annotation import, gene-model images, isoform comparison and UCSC additions.
+- Repaired RNA dependency state, feature extraction, evidence classification, compartment planning, construct validation and annotation exports.
+- Added host comparison, visible protein regions, linked CDS screening and explicit protein-region DNA design within Protein Sequence Analysis.
+- Added strict model-evidence imports, native SignalP/InterProScan/Infernal/tRNAscan-SE parsers and bounded optional local RNA folding.
+- Corrected Sanger indel/support handling, CDS qualifiers, reverse Type IIS coordinates, circular overlaps and compound-feature transforms.
+- Added scientific regressions and a separate, pinned NCBI development reference panel. See docs/SCIENTIFIC_EXPRESSION_UPDATE.md.
+
+## 1.3.0 — RNA expression workflow revision
+
+- Removed standalone RNA Sequence Analysis entries from Basic Tools; ORF Finder and Translate retain lightweight RNA-awareness routing.
+- Rebuilt RNA Expression Cloning around RNA/DNA input orientation, RNA-specific cassette preparation and vector-resident expression architecture.
+- Promoter and generic terminator sequences are no longer mandatory cassette inputs when they are already provided by a validated expression vector.
+- Added hidden reuse of CloneOne's existing restriction, Gibson, Golden Gate and homology/recombination cloning engines inside the RNA Expression Cloning window.
+- Added expression-vector input, architecture inspection, cloning strategy, RNA construct validation and final construct export without redirecting users to CDS Expression Cloning.
+
+## 1.2.0
+
+- Expanded Protein Sequence Analysis into host-aware soluble-expression profiling.
+- Added separate prokaryotic and eukaryotic protein-context rules while preserving the same user-facing tool name in each Basic Tools section.
+- Added conservative sequence-derived screening for N-terminal signal/signal-anchor candidates, Tat-like context, bacterial lipobox-like motifs, transmembrane-like hydrophobic segments, low-complexity regions, cysteine burden, eukaryotic N-X-S/T sequons, selected terminal motifs and functional motif candidates.
+- Added transparent host-compatibility interpretation for E. coli cytoplasm/periplasm, Bacillus secretion, HEK293/HEK293T, CHO, insect cells, yeast and Pichia/Komagataella contexts.
+- Added external validation catalog for NCBI CDD, Pfam/HMMER, InterPro, UniProt, PROSITE, SignalP, Phobius, DeepTMHMM, IUPred, NetSurfP, Protein-Sol, AGGRESCAN3D, Foldseek, PSORTb/DeepLoc and phage-specific PHROGs/HHpred without bundling external databases.
+- Preserved existing ProtParam-style physicochemical calculations and CDS/RNA workflows.
+
 # Changelog
+
+## 1.0.0
+
+- First public production release of CloneOne.
+- Includes the finalized eukaryotic tools and existing molecular biology workflows.
+- Prepared for public Streamlit deployment.
+
+## 2.19.1
+
+- Extended Eukaryotic CDS & Transcript Analysis with exon/intron model tables,
+  biological-order exon joining and final peptide/product lists.
+- Added a bounded two-strand GT-AG splice-site/ORF heuristic for raw genomic
+  sequence. Every raw model is labelled as a prediction requiring transcript,
+  protein or evidence-aware gene-prediction validation.
+- Added GenPept `.gp/.gpt` parsing and imported protein processing/PTM feature
+  interpretation, including signal/transit peptides, propeptides, mature
+  peptides/chains, modified sites, glycans and covalent bonds.
+- Preserved explicit manual translation. Joined-exon FASTA is offered only for
+  a generated multi-exon sequence; protein/peptide FASTA is offered only after
+  manual translation or extraction of an annotated mature product.
+- Added raw, annotated compound-CDS, GenPept, PTM/product, UI and workload-bound
+  regression coverage.
 
 ## 2.19.0
 

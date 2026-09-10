@@ -40,11 +40,15 @@ def test_public_restriction_mapper_scan_digest_and_downloads():
 
 def test_public_plasmid_mapper_adds_feature_and_exposes_validated_exports():
     app = _open_basic_tools()
-    app.button(key=f"basic_tool_nav_{_tool_key('Plasmid Mapper')}_v2137").click().run(timeout=30)
-    assert app.subheader[0].value == "Plasmid Mapper"
+    label = "Illustrate Plasmid/Vector/Multiple CDS"
+    app.button(key=f"basic_tool_nav_{_tool_key(label)}_v2137").click().run(timeout=30)
+    assert app.subheader[0].value == label
+    assert not any("### 4. Sequence map" in item.value for item in app.markdown)
+    assert not any("Circular plasmid map" in item.value for item in app.markdown)
     app.text_area(key="plasmid_mapper_v2141_paste_text").input("ATGC" * 80).run(timeout=30)
     app.button(key="plasmid_mapper_v2141_load_paste").click().run(timeout=30)
     assert not app.exception
+    assert any("### 4. Sequence map" in item.value for item in app.markdown)
     assert any("No source feature metadata" in message.value for message in app.warning)
     app.button(key="plasmid_mapper_add_feature_v2141").click().run(timeout=30)
     assert not app.exception

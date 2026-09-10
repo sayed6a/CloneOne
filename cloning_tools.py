@@ -45,33 +45,108 @@ def restriction_construct(vector,product,left,right,circular=True,vector_feature
     mapped.append({"type":"misc_feature","start":lj,"end":rj,"strand":1,"label":"insert"})
     return ConstructResult(True,"Restriction-cloning construct generated.",seq,ins,lj,rj,[lmsg,rmsg],mapped,{"method":"restriction"})
 
-def gibson_design(vector,insert,pos,overlap=20,vector_features=None):
-    left=vector[max(0,pos-overlap):pos];right=vector[pos:min(len(vector),pos+overlap)]
-    fp=left+insert[:20];rp=reverse_complement(right)+reverse_complement(insert[-20:])
-    seq=vector[:pos]+insert+vector[pos:]
-    mapped=remap_features_for_replacement(vector_features or [],pos,pos,len(insert))
-    mapped.append({"type":"misc_feature","start":pos,"end":pos+len(insert),"strand":1,"label":"insert"})
-    return ConstructResult(True,"Gibson construct generated.",seq,insert,pos,pos+len(insert),
-                           [f"Left overlap: {left}",f"Right overlap: {right}"],mapped,
-                           {"method":"gibson","left_overlap":left,"right_overlap":right}),fp,rp
+def _circular_slice(sequence,start,length):
+    return ''.join(sequence[i%len(sequence)] for i in range(start,start+length))
 
-def homology_design(vector,insert,pos,arm=40,vector_features=None):
-    left=vector[max(0,pos-arm):pos];right=vector[pos:min(len(vector),pos+arm)]
-    fp=left+insert[:20];rp=reverse_complement(right)+reverse_complement(insert[-20:])
-    seq=vector[:pos]+insert+vector[pos:]
-    mapped=remap_features_for_replacement(vector_features or [],pos,pos,len(insert))
-    mapped.append({"type":"misc_feature","start":pos,"end":pos+len(insert),"strand":1,"label":"insert"})
-    return ConstructResult(True,"Homology construct generated.",seq,insert,pos,pos+len(insert),
-                           [f"Left arm: {left}",f"Right arm: {right}"],mapped,
-                           {"method":"homology","left_arm":left,"right_arm":right}),fp,rp
 
-def golden_gate_design(vector,insert,pos,left_oh,right_oh,vector_features=None):
+def _overlap_design(vector,insert,pos,length,vector_features,method,circular=True):
+    from cloneone.services.analysis_identity import fingerprint
+    vector,insert=vector.upper(),insert.upper()
+    if not vector or not insert or set(vector+insert)-set('ACGT'):
+        return ConstructResult(False,'Assembly requires unambiguous A/C/G/T vector and insert.'),'',''
+    if not 0<=pos<=len(vector) or not 1<=length<=len(vector):
+        return ConstructResult(False,'Insertion coordinate/overlap length is outside the vector.'),'',''
+    if not circular and (pos<length or pos+length>len(vector)):
+        return ConstructResult(False,'Linear vector has insufficient sequence on one or both overlap ends.'),'',''
+    left=_circular_slice(vector,pos-length,length) if circular else vector[pos-length:pos]
+    right=_circular_slice(vector,pos,length) if circular else vector[pos:pos+length]
+    fp=left+insert[:20]; rp=reverse_complement(right)+reverse_complement(insert[-20:])
     seq=vector[:pos]+insert+vector[pos:]
     mapped=remap_features_for_replacement(vector_features or [],pos,pos,len(insert))
-    mapped.append({"type":"misc_feature","start":pos,"end":pos+len(insert),"strand":1,"label":"insert"})
-    return ConstructResult(True,"Golden Gate construct generated.",seq,insert,pos,pos+len(insert),
-                           [f"Left overhang: {left_oh}",f"Right overhang: {right_oh}"],mapped,
-                           {"method":"golden_gate","left_overhang":left_oh,"right_overhang":right_oh})
+    mapped.append({'type':'misc_feature','start':pos,'end':pos+len(insert),'strand':1,'label':'insert'})
+    from cloneone.services.feature_coordinates import sequence_occurrences
+    repeats=any(len(sequence_occurrences(vector,x,circular=circular))!=1 for x in (left,right))
+    metadata={'method':method,'topology':'circular' if circular else 'linear',
+              'left_overlap':left,'right_overlap':right,'left_arm':left,'right_arm':right,
+              'parent_fingerprint':fingerprint(vector,insert,pos,length,method,circular),
+              'preparation':'Inverse PCR linearizes the vector at the insertion boundary',
+              'vector_forward_primer':_circular_slice(vector,pos,min(20,len(vector))),
+              'vector_reverse_primer':reverse_complement(_circular_slice(vector,pos-min(20,len(vector)),min(20,len(vector)))),
+              'vector_fragment':vector[pos:]+vector[:pos], 'insert_fragment':left+insert+right,
+              'junction_check':'PASS: exact overlap geometry','repeat_ambiguity':repeats,
+              'scope':'Plasmid overlap assembly; genomic recombination requires a separate explicit locus/replacement interval'}
+    notes=[f'Left overlap: {left}',f'Right overlap: {right}',metadata['preparation']]
+    if repeats: notes.append('UNVERIFIED specificity: repeated overlap sequences; check alternative assemblies and PCR targets.')
+    return ConstructResult(True,'Overlap construct sequence and PCR preparation designed.',seq,insert,pos,pos+len(insert),notes,mapped,metadata),fp,rp
+
+
+def gibson_design(vector,insert,pos,overlap=20,vector_features=None,*,circular=True):
+    return _overlap_design(vector,insert,pos,overlap,vector_features,'gibson',circular)
+
+
+def homology_design(vector,insert,pos,arm=40,vector_features=None,*,circular=True):
+    return _overlap_design(vector,insert,pos,arm,vector_features,'homology',circular)
+
+
+def golden_gate_design(vector,insert,pos,left_oh,right_oh,vector_features=None,*,enzyme='BsaI'):
+    """PCR-prepared two-fragment Type IIS assembly, with explicit junction scars.
+
+    User overhangs are added between vector and unchanged payload. They are not
+    silently treated as bases already present in either input. All primers are 5′→3′.
+    """
+    from restriction_tools import recognition_hits
+    from cloneone.services.analysis_identity import fingerprint
+    vector,insert,left_oh,right_oh=(str(x).upper() for x in (vector,insert,left_oh,right_oh))
+    if not vector or not insert or set(vector+insert+left_oh+right_oh)-set('ACGT'):
+        return ConstructResult(False,'Golden Gate requires A/C/G/T sequences and defined overhangs.')
+    if not 0<=pos<=len(vector): return ConstructResult(False,'Insertion position is outside the vector.')
+    meta=ENZYMES.get(enzyme)
+    if not meta: return ConstructResult(False,'Unknown Type IIS enzyme.')
+    site=meta['site']; top=meta['cut_top']; bottom=len(site)+meta['cut_bottom']; width=bottom-top
+    if top<len(site) or width<=0 or getattr(meta['enzyme'],'scd5',None) is not None or set(site)-set('ACGT'):
+        return ConstructResult(False,'This preparation supports unambiguous single-pair Type IIS enzymes producing 5′ overhangs.')
+    if any(len(x)!=width for x in (left_oh,right_oh)):
+        return ConstructResult(False,f'{enzyme} requires {width}-nt overhangs for this preparation.')
+    if left_oh==right_oh or left_oh==reverse_complement(right_oh) or any(x==reverse_complement(x) for x in (left_oh,right_oh)):
+        return ConstructResult(False,'Choose distinct, non-palindromic overhangs without reverse-complement cross-compatibility.')
+    if recognition_hits(insert,enzyme) or recognition_hits(vector,enzyme,True):
+        return ConstructResult(False,f'Internal {enzyme} recognition sites exist in payload/vector; select another enzyme or explicitly redesign the DNA. RNA payloads are never silently mutated.')
+    clamp='GCGC'; spacer='A'*(top-len(site)); prefix=clamp+site+spacer
+    def prepare(body,left,right):
+        product=prefix+left+body+right+reverse_complement(prefix)
+        hits=recognition_hits(product,enzyme)
+        expected=[(len(clamp),1),(len(product)-len(clamp)-len(site),-1)]
+        if [(h['start'],h['strand']) for h in hits]!=expected or not all(c['supported'] for h in hits for c in h['cuts']):
+            raise ValueError('A preparation junction creates an extra site or unsupported cleavage; choose another enzyme/overhang.')
+        first,last=hits[0]['cuts'][0],hits[1]['cuts'][0]
+        fragment=product[first['top']:last['top']]
+        if fragment!=left+body or first['overhang_top_sequence']!=left or last['overhang_top_sequence']!=right:
+            raise ValueError('Type IIS cleavage does not match the requested fragment ends.')
+        return {'pcr_product':product,'top_strand_fragment':fragment,'left_overhang':left,'right_overhang':right,
+                'recognition_hits':hits,'forward_primer':prefix+left+body[:20],
+                'reverse_primer':prefix+reverse_complement(right)+reverse_complement(body[-20:])}
+    backbone=vector[pos:]+vector[:pos]
+    try:
+        payload=prepare(insert,left_oh,right_oh); backbone_product=prepare(backbone,right_oh,left_oh)
+    except ValueError as exc: return ConstructResult(False,str(exc))
+    sequence=vector[:pos]+left_oh+insert+right_oh+vector[pos:]
+    if recognition_hits(sequence,enzyme,True): return ConstructResult(False,f'Final junction recreates a {enzyme} site.')
+    circular_product=payload['top_strand_fragment']+backbone_product['top_strand_fragment']
+    if sequence not in circular_product*2: return ConstructResult(False,'Fragment ligation does not reconstruct the intended circular sequence.')
+    added=left_oh+insert+right_oh; offset=pos+width
+    mapped=remap_features_for_replacement(vector_features or [],pos,pos,len(added))
+    mapped.extend([{'type':'misc_feature','label':'Type IIS left junction','start':pos,'end':offset,'strand':1},
+                   {'type':'misc_feature','label':'insert','start':offset,'end':offset+len(insert),'strand':1},
+                   {'type':'misc_feature','label':'Type IIS right junction','start':offset+len(insert),'end':pos+len(added),'strand':1}])
+    metadata={'method':'golden_gate','enzyme':enzyme,'left_overhang':left_oh,'right_overhang':right_oh,
+              'payload_preparation':payload,'vector_preparation':backbone_product,'junction_check':'PASS',
+              'recognition_sites_removed':True,'parent_fingerprint':fingerprint(vector,insert,pos,left_oh,right_oh,enzyme),
+              'primer_scope':'Fixed terminal annealing segments; inspect thermodynamics and local specificity before ordering',
+              'added_junction_bases':left_oh+right_oh}
+    return ConstructResult(True,'Golden Gate sequence verified against PCR-fragment cleavage and ligation geometry.',
+        sequence,insert,offset,offset+len(insert),
+        [f'{width}-nt junction sequences {left_oh}/{right_oh} are added outside the unchanged payload.',
+         'Cleavage geometry is checked; reaction efficiency and host expression are not established.'],mapped,metadata)
 
 def edit_replace(cr,start,end,new_seq):
     old_len=end-start;delta=len(new_seq)-old_len

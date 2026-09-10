@@ -5,22 +5,22 @@ from __future__ import annotations
 import io
 from collections import Counter
 from typing import Any
+from xml.sax.saxutils import escape
 
 from Bio.SeqUtils.ProtParam import ProteinAnalysis
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import (
-    Preformatted,
     Paragraph,
+    Preformatted,
     SimpleDocTemplate,
     Spacer,
     Table,
     TableStyle,
 )
-from xml.sax.saxutils import escape
 
 from cloneone.core.contracts import ReferenceRecord
 
@@ -79,6 +79,31 @@ _RESIDUE_ATOMS = {
 }
 
 
+def _pdf_safe_text(value: Any) -> str:
+    """Keep report text in ReportLab's built-in Helvetica character set.
+
+    The interactive UI can use typographic symbols, but the standalone PDF
+    should never replace units or interpretation text with square glyphs when
+    a runtime does not embed a Unicode font.
+    """
+    replacements = str.maketrans(
+        {
+            "—": "-",
+            "–": "-",
+            "−": "-",
+            "≥": ">=",
+            "≤": "<=",
+            "′": "'",
+            "″": '"',
+            "→": "->",
+            "•": "-",
+            "·": "-",
+            "°": " deg",
+        }
+    )
+    return str(value if value is not None else "").translate(replacements)
+
+
 def protein_property_references() -> list[ReferenceRecord]:
     return [
         ReferenceRecord(
@@ -117,7 +142,9 @@ def calculate_protein_properties(
     """Calculate ProtParam-style properties with explicit assumptions and limitations."""
     if half_life_context not in HALF_LIFE_CONTEXTS:
         raise ValueError(f"Unknown half-life context: {half_life_context}")
-    sequence = str(protein or "").upper().replace("*", "")
+    sequence = "".join(str(protein or "").split()).upper().removesuffix("*")
+    if "*" in sequence:
+        raise ValueError("Internal stop symbols delimit distinct translation products. Select one uninterrupted protein/ORF before property analysis.")
     if not sequence:
         raise ValueError("Protein sequence is empty.")
     counts = Counter(sequence)
@@ -196,6 +223,11 @@ def calculate_protein_properties(
             6,
         ),
         "gravy": round(analysis.gravy(), 6),
+        "value_interpretations": {
+            "theoretical_pi": "Acidic pI (<7)" if analysis.isoelectric_point()<7 else "Basic pI (>7)" if analysis.isoelectric_point()>7 else "Neutral pI (7)",
+            "gravy": "Hydrophilic average (GRAVY <0)" if analysis.gravy()<0 else "Hydrophobic average (GRAVY >0)" if analysis.gravy()>0 else "Balanced average (GRAVY =0)",
+            "ranges": "GRAVY is an average on the Kyte–Doolittle scale (−4.5 to +4.5). Neither GRAVY nor pI has a universal good/optimal range for expression. Instability index <40 versus ≥40 is a sequence heuristic, not a shelf-life measurement.",
+        },
         "assumptions": {
             "molecular_weight": "Average isotopic residue masses; unmodified single polypeptide.",
             "extinction_coefficient": "Water at 280 nm; reduced and all-paired-cystine limits; no other chromophores.",
@@ -249,7 +281,10 @@ def protein_analysis_pdf(
         )
     )
     story = [
-        Paragraph(f"{escape(str(sequence_name or 'Protein'))} — Protein Analysis", styles["CloneOneTitle"]),
+        Paragraph(
+            f"{escape(_pdf_safe_text(sequence_name or 'Protein'))} - Protein Sequence Analysis",
+            styles["CloneOneTitle"],
+        ),
         Paragraph("Protein sequence", styles["CloneOneSection"]),
         Preformatted(
             "\n".join(
@@ -268,13 +303,14 @@ def protein_analysis_pdf(
         ["Molecular weight", properties.get("molecular_weight_kda", ""), "kDa; average isotopic masses"],
         ["Theoretical pI", properties.get("theoretical_pi", ""), "sequence-derived"],
         ["Atomic formula", (properties.get("atomic_composition") or {}).get("formula", ""), "unmodified polypeptide"],
-        ["Extinction coefficient — reduced", properties.get("extinction_coefficient_reduced_molar", ""), "M⁻¹ cm⁻¹ at 280 nm"],
-        ["Extinction coefficient — disulfides", properties.get("extinction_coefficient_disulfide_molar", ""), "M⁻¹ cm⁻¹ at 280 nm"],
+        ["Extinction coefficient - reduced", properties.get("extinction_coefficient_reduced_molar", ""), "M^-1 cm^-1 at 280 nm"],
+        ["Extinction coefficient - disulfides", properties.get("extinction_coefficient_disulfide_molar", ""), "M^-1 cm^-1 at 280 nm"],
         ["Estimated half-life", properties.get("estimated_half_life", ""), properties.get("half_life_context", "")],
         ["Instability index", properties.get("instability_index", ""), properties.get("instability_interpretation", "")],
         ["Aliphatic index", properties.get("aliphatic_index", ""), "Ikai composition formula"],
-        ["GRAVY", properties.get("gravy", ""), "Kyte–Doolittle average"],
+        ["GRAVY", properties.get("gravy", ""), "Kyte-Doolittle average"],
     ]
+    rows = [[_pdf_safe_text(value) for value in row] for row in rows]
     table = Table(rows, colWidths=(1.75 * inch, 1.45 * inch, 4.55 * inch), repeatRows=1)
     table.setStyle(
         TableStyle(
@@ -296,9 +332,9 @@ def protein_analysis_pdf(
     composition = [["Residue", "Count", "Percent"]]
     composition.extend(
         [
-            str(row.get("amino_acid", "")),
-            str(row.get("count", "")),
-            f"{row.get('percent', '')}%",
+            _pdf_safe_text(row.get("amino_acid", "")),
+            _pdf_safe_text(row.get("count", "")),
+            _pdf_safe_text(f"{row.get('percent', '')}%"),
         ]
         for row in properties.get("amino_acid_composition", [])
     )
@@ -319,11 +355,20 @@ def protein_analysis_pdf(
     atomic = properties.get("atomic_composition") or {}
     if atomic:
         story.append(Paragraph("Atomic composition report", styles["CloneOneSection"]))
-        story.append(Paragraph(escape(f"Formula: {atomic.get('formula', '')}; total atoms: {atomic.get('total_atoms', '')}"), styles["BodyText"]))
+        story.append(
+            Paragraph(
+                escape(
+                    _pdf_safe_text(
+                        f"Formula: {atomic.get('formula', '')}; total atoms: {atomic.get('total_atoms', '')}"
+                    )
+                ),
+                styles["BodyText"],
+            )
+        )
     limitations = properties.get("limitations") or []
     assumptions = properties.get("assumptions") or {}
     story.append(Paragraph("Assumptions and limitations", styles["CloneOneSection"]))
     for value in [*assumptions.values(), *limitations]:
-        story.append(Paragraph(f"• {escape(str(value))}", styles["BodyText"]))
+        story.append(Paragraph(f"- {escape(_pdf_safe_text(value))}", styles["BodyText"]))
     document.build(story)
     return buffer.getvalue()

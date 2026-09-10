@@ -1,27 +1,29 @@
-"""Public, memory-only Design Plasmid interface for CloneOne Stage 7."""
+"""Public, memory-only plasmid/vector design interface for CloneOne Stage 7."""
 
 from __future__ import annotations
 
 from copy import deepcopy
 
 import pandas as pd
-import streamlit as st
+from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import FindingSeverity, MoleculeType, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
+from cloneone.services.export_branding import branded_download_button, safe_export_stem
+from cloneone.services.sequence_io import parse_single_nucleotide_input
 from cloneone.services.plasmid_design import (
     HOST_CATEGORIES,
     PART_CATEGORIES,
     PlasmidDesign,
     assemble_plasmid,
-    component_from_detected_module,
     compatible_vector_types,
+    component_from_detected_module,
     component_supports_host,
     custom_component,
-    detect_plasmid_modules,
     design_fasta,
     design_json,
+    detect_plasmid_modules,
     intended_component_host,
     normalized_plasmid_features,
 )
@@ -34,12 +36,15 @@ from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
+    render_legacy_identity_summary,
     set_shared_input,
 )
 from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
 
 RESULT_KEY = "design_plasmid_result_v2143"
 RESULT_INPUT_KEY = "design_plasmid_input_v2143"
+DESIGN_NAME_KEY = "design_plasmid_name_v2143"
+DESIGN_NAME_INPUT_KEY = "design_plasmid_name_input_v2185"
 
 
 def _reset_tool() -> None:
@@ -56,7 +61,10 @@ def _reset_tool() -> None:
 
 
 def _send_to_basic_tool(design: PlasmidDesign, tool: str) -> None:
-    set_shared_input([design.document], source_label="Design Plasmid hand-off")
+    set_shared_input(
+        [design.document],
+        source_label="Design and Generate Plasmid/Vector hand-off",
+    )
     st.session_state["basic_tools_active_v2137"] = tool
 
 
@@ -339,17 +347,23 @@ def _render_outputs(design: PlasmidDesign) -> None:
         name=design.document.name,
         topology=design.document.topology,
     )
+    output_stem = safe_export_stem(design.document.name, fallback="CloneOne_vector_design")
     st.markdown("### 7. Explicit hand-offs")
     handoffs = st.columns(4)
-    for column, label in zip(
+    for column, label, key_name in zip(
         handoffs,
-        ("Plasmid Mapper", "Find Restriction Sites & Map", "Design Primers"),
+        (
+            "Illustrate Plasmid/Vector/Multiple CDS",
+            "Find Restriction Sites & Map",
+            "Design Primers",
+        ),
+        ("plasmid_mapper", "restriction_mapper", "design_primers"),
         strict=False,
     ):
         column.button(
             f"Open {label}",
             width="stretch",
-            key=f"design_plasmid_handoff_{label.lower().replace(' ', '_')}_v2143",
+            key=f"design_plasmid_handoff_{key_name}_v2143",
             on_click=_send_to_basic_tool,
             args=(design, label),
             disabled=design.has_errors,
@@ -367,7 +381,53 @@ def _render_outputs(design: PlasmidDesign) -> None:
         "Project saving is unavailable in the public deployment. Download any result you want to keep."
     )
 
-    st.markdown("### 8. Method and References")
+    st.markdown("### 8. Export Output")
+    downloads = st.columns(4)
+    branded_download_button(
+        downloads[0],
+        "Download annotated design as GenBank",
+        genbank,
+        file_name=f"{output_stem}_DRAFT.gb",
+        mime="text/plain",
+        tool="Design and Generate Plasmid/Vector",
+        width="stretch",
+        key="design_plasmid_genbank_v2143",
+    )
+    branded_download_button(
+        downloads[1],
+        "Download design sequence as FASTA",
+        design_fasta(design),
+        file_name=f"{output_stem}_DRAFT.fasta",
+        mime="text/plain",
+        tool="Design and Generate Plasmid/Vector",
+        width="stretch",
+        key="design_plasmid_fasta_v2143",
+    )
+    branded_download_button(
+        downloads[2],
+        "Download feature table as CSV",
+        feature_table_csv(design.features),
+        file_name=f"{output_stem}_features_DRAFT.csv",
+        mime="text/csv",
+        tool="Design and Generate Plasmid/Vector",
+        width="stretch",
+        key="design_plasmid_features_v2143",
+    )
+    branded_download_button(
+        downloads[3],
+        "Download design audit as JSON",
+        design_json(design),
+        file_name=f"{output_stem}_audit_DRAFT.json",
+        mime="application/json",
+        tool="Design and Generate Plasmid/Vector",
+        width="stretch",
+        key="design_plasmid_json_v2143",
+    )
+    st.caption(
+        "All outputs are generated in this browser session and labelled DRAFT. CloneOne does not save them."
+    )
+
+    st.markdown("### 9. Method and References")
     with st.expander("Design rules and limitations", expanded=False):
         st.markdown(
             "Detected modules are derived from user-supplied feature types, labels, qualifiers and "
@@ -381,44 +441,6 @@ def _render_outputs(design: PlasmidDesign) -> None:
             st.markdown(f"- {warning}")
         for reference in design.envelope.references:
             st.markdown(f"- [{reference.title}]({reference.url})")
-
-    st.markdown("### 9. Export Output")
-    downloads = st.columns(4)
-    downloads[0].download_button(
-        "Download annotated design as GenBank",
-        genbank,
-        file_name=f"{design.document.name}_DRAFT.gb",
-        mime="text/plain",
-        width="stretch",
-        key="design_plasmid_genbank_v2143",
-    )
-    downloads[1].download_button(
-        "Download design sequence as FASTA",
-        design_fasta(design),
-        file_name=f"{design.document.name}_DRAFT.fasta",
-        mime="text/plain",
-        width="stretch",
-        key="design_plasmid_fasta_v2143",
-    )
-    downloads[2].download_button(
-        "Download feature table as CSV",
-        feature_table_csv(design.features),
-        file_name=f"{design.document.name}_features_DRAFT.csv",
-        mime="text/csv",
-        width="stretch",
-        key="design_plasmid_features_v2143",
-    )
-    downloads[3].download_button(
-        "Download design audit as JSON",
-        design_json(design),
-        file_name=f"{design.document.name}_audit_DRAFT.json",
-        mime="application/json",
-        width="stretch",
-        key="design_plasmid_json_v2143",
-    )
-    st.caption(
-        "All outputs are generated in this browser session and labelled DRAFT. CloneOne does not save them."
-    )
 
 
 def _sequence_component(
@@ -447,9 +469,12 @@ def _sequence_component(
     if not sequence.strip():
         return None, not required
     try:
+        sequence, record = parse_single_nucleotide_input(sequence, name=name or label)
+        record = render_legacy_identity_summary(sequence, record, key_prefix="design_plasmid_" + key + "_metadata",
+                                                name=name, editable_name=False)
         return (
             custom_component(
-                name=name,
+                name=record["name"],
                 category=category,
                 sequence=sequence,
                 hosts=(host,),
@@ -804,7 +829,7 @@ def _manual_components(host: str) -> tuple[list, bool]:
             key=f"design_plasmid_manual_category_{index}_v2181",
         )
         orientation = columns[2].selectbox(
-            "Orientation",
+            "Component placement",
             ("forward", "reverse"),
             key=f"design_plasmid_manual_orientation_{index}_v2181",
         )
@@ -819,9 +844,12 @@ def _manual_components(host: str) -> tuple[list, bool]:
         )
         if name or sequence:
             try:
+                sequence, record = parse_single_nucleotide_input(sequence, name=name or "component")
+                record = render_legacy_identity_summary(sequence, record,
+                    key_prefix=f"design_plasmid_manual_{index}_metadata", name=name, editable_name=False)
                 components.append(
                     custom_component(
-                        name=name,
+                        name=record["name"],
                         category=category,
                         sequence=sequence,
                         orientation=orientation,
@@ -872,7 +900,7 @@ def _missing_design_requirements(
 
 def render_design_plasmid_tool() -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
-    title.subheader("Design Plasmid")
+    title.subheader("Design and Generate Plasmid/Vector")
     reset.button(
         "Reset tool", width="stretch", key="design_plasmid_reset_v2143", on_click=_reset_tool
     )
@@ -955,6 +983,10 @@ def render_design_plasmid_tool() -> None:
     ):
         return
 
+    if st.session_state.get(DESIGN_NAME_INPUT_KEY) != backbone.record_id:
+        st.session_state[DESIGN_NAME_KEY] = f"{backbone.name}_design"
+        st.session_state[DESIGN_NAME_INPUT_KEY] = backbone.record_id
+
     source_documents = _source_documents(backbone)
     normalized_backbone, imported_components, detected_context = _render_detected_modules(
         backbone,
@@ -966,9 +998,13 @@ def render_design_plasmid_tool() -> None:
     with st.container(border=True):
         st.markdown("### 4. Assembly specification and ordered components")
         name = st.text_input(
-            "Plasmid/construct name",
-            value=f"{backbone.name}_design",
-            key="design_plasmid_name_v2143",
+            "Design and output file name (optional)",
+            key=DESIGN_NAME_KEY,
+            max_chars=120,
+            help=(
+                "Defaults to the uploaded backbone name. Change it to rename the generated "
+                "construct, map title and downloaded files."
+            ),
         )
         insertion_position = st.number_input(
             "Insertion boundary (0-based; 0 is before the first base)",

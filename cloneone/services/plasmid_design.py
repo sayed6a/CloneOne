@@ -1089,7 +1089,9 @@ def assemble_plasmid(
 ) -> PlasmidDesign:
     """Insert explicitly ordered components and return a typed, auditable design."""
     if not isinstance(backbone, SequenceDocument):
-        raise TypeError("Design Plasmid requires a SequenceDocument backbone.")
+        raise TypeError(
+            "Design and Generate Plasmid/Vector requires a SequenceDocument backbone."
+        )
     if backbone.molecule_type is not MoleculeType.DNA or not backbone.is_valid:
         raise ValueError("The backbone must be a valid DNA sequence.")
     if not 0 <= int(insertion_position) <= backbone.length:
@@ -1141,7 +1143,7 @@ def assemble_plasmid(
         source=SourceProvenance(
             method="deterministic_plasmid_design",
             format="in-memory",
-            parser="CloneOne Design Plasmid",
+            parser="CloneOne Design and Generate Plasmid/Vector",
             parser_version=__version__,
             sha256=hashlib.sha256(assembled_sequence.encode("ascii")).hexdigest(),
             size_bytes=len(assembled_sequence),
@@ -1224,13 +1226,18 @@ def assemble_plasmid(
         ],
         references=list(PLASMID_DESIGN_REFERENCES),
         export_targets=["GenBank", "FASTA", "CSV", "JSON", "SVG"],
-        handoff_targets=["Plasmid Mapper", "Find Restriction Sites & Map", "Design Primers", "AI Review"],
+        handoff_targets=[
+            "Illustrate Plasmid/Vector/Multiple CDS",
+            "Find Restriction Sites & Map",
+            "Design Primers",
+            "AI Review",
+        ],
     )
     return PlasmidDesign(document=document, envelope=envelope, features=features, issues=issues)
 
 
 def design_fasta(design: PlasmidDesign) -> str:
-    return f">{design.document.name} {design.document.topology} CloneOne_{__version__}\n{design.document.sequence}\n"
+    return f">{design.document.name} {design.document.topology}\n{design.document.sequence}\n"
 
 
 def design_json(design: PlasmidDesign) -> str:

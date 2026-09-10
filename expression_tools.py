@@ -134,7 +134,10 @@ class OptimizationResult:
     changes:list
 
 def clean_cds(seq):
-    return re.sub(r"[^ACGT]","",seq.upper())
+    value="".join(str(seq).split()).upper()
+    if set(value)-set("ACGT"):
+        raise ValueError("CDS accepts A/C/G/T only; invalid bases are never silently deleted.")
+    return value
 
 def gc_percent(seq):
     if not seq:return 0.0
@@ -159,14 +162,31 @@ def preferred_fraction(seq, host):
                 good+=1
     return good/eligible if eligible else 0.0
 
-def find_sites(seq):
-    hits=[]
-    for name,motif in RESTRICTION_SITES.items():
-        pos=seq.find(motif)
-        while pos>=0:
-            hits.append((name,pos+1,motif))
-            pos=seq.find(motif,pos+1)
-    return hits
+def find_sites(seq, enzyme_names=None, circular=False):
+    from restriction_tools import recognition_hits
+    from enzyme_data import ENZYMES
+    names=tuple(RESTRICTION_SITES) if enzyme_names is None else tuple(enzyme_names)
+    return [(name,h['start']+1,h['sequence']) for name in names for h in recognition_hits(seq,name,circular)]
+
+
+def _remove_sites_jointly(seq, protein, host, enzyme_names, max_rounds=200):
+    """Bounded synonymous search, evaluating all constraints after each mutation."""
+    names=tuple(enzyme_names); seen={seq}
+    for _ in range(max_rounds):
+        hits=find_sites(seq,names)
+        if not hits: break
+        best=None
+        for name,pos,motif in hits:
+            for ci in range((pos-1)//3,min(len(protein),(pos-1+len(motif)+2)//3)):
+                cur=seq[ci*3:ci*3+3]
+                for candidate in _candidate_codons(protein[ci],host,cur):
+                    test=seq[:ci*3]+candidate+seq[ci*3+3:]
+                    if test in seen: continue
+                    count=len(find_sites(test,names))
+                    if count<len(hits) and (best is None or count<best[0]): best=(count,test)
+        if best is None: break
+        seq=best[1];seen.add(seq)
+    return seq
 
 def _candidate_codons(aa, host, current):
     pref=PREFERRED[host].get(aa,current)
@@ -281,37 +301,11 @@ def optimize_disfavored_cds(seq, host, target_gc_low=40, target_gc_high=65,
     avoid_sites=avoid_sites or []
     optimized=replace_disfavored_codons_only(seq,host,five_prime_codons=five_prime_codons)
 
-    # Restriction-site cleanup is local and synonymous; it does not trigger general optimization.
-    for enz in avoid_sites:
-        motif=RESTRICTION_SITES.get(enz)
-        if not motif:
-            continue
-        loops=0
-        while motif in optimized and loops<20:
-            loops+=1
-            pos=optimized.find(motif)
-            c0=max(0,pos//3-1)
-            c1=min(len(seq)//3,math.ceil((pos+len(motif))/3)+1)
-            changed=False
-            for ci in range(c0,c1):
-                aa=protein[ci]
-                cur=optimized[ci*3:ci*3+3]
-                for cand in _candidate_codons(aa,host,cur):
-                    if cand==cur:
-                        continue
-                    test=optimized[:ci*3]+cand+optimized[ci*3+3:]
-                    if motif not in test[max(0,pos-6):pos+len(motif)+6]:
-                        optimized=test
-                        changed=True
-                        break
-                if changed:
-                    break
-            if not changed:
-                break
+    optimized=_remove_sites_jointly(optimized,protein,host,avoid_sites)
 
     protein2=translate_cds(optimized)
     before=find_sites(seq)
-    after=find_sites(optimized)
+    after=find_sites(optimized,sorted(set(RESTRICTION_SITES)|set(avoid_sites)))
     after_names={(n,p) for n,p,_ in after}
     removed=[x for x in before if (x[0],x[1]) not in after_names]
     warnings=[]
@@ -349,7 +343,7 @@ def optimize_cds(seq, host, target_gc_low=40, target_gc_high=65,
     if "*" in protein[:-1]:
         raise ValueError("CDS contains an internal stop codon.")
 
-    avoid_sites=avoid_sites or list(RESTRICTION_SITES.keys())
+    avoid_sites=list(RESTRICTION_SITES) if avoid_sites is None else list(avoid_sites)
     codons=[seq[i:i+3] for i in range(0,len(seq),3)]
     pref=PREFERRED[host]
     out=[]
@@ -389,29 +383,7 @@ def optimize_cds(seq, host, target_gc_low=40, target_gc_high=65,
 
     optimized="".join(out)
 
-    # second pass to try to silently remove selected restriction sites
-    for enz in avoid_sites:
-        motif=RESTRICTION_SITES.get(enz)
-        if not motif:continue
-        loops=0
-        while motif in optimized and loops<20:
-            loops+=1
-            pos=optimized.find(motif)
-            c0=max(0,pos//3-1)
-            c1=min(len(codons),math.ceil((pos+len(motif))/3)+1)
-            changed=False
-            for ci in range(c0,c1):
-                aa=protein[ci]
-                cur=optimized[ci*3:ci*3+3]
-                for cand in _candidate_codons(aa,host,cur):
-                    if cand==cur:continue
-                    test=optimized[:ci*3]+cand+optimized[ci*3+3:]
-                    if motif not in test[max(0,pos-6):pos+len(motif)+6]:
-                        optimized=test
-                        changed=True
-                        break
-                if changed:break
-            if not changed:break
+    optimized=_remove_sites_jointly(optimized,protein,host,avoid_sites)
 
     changed=sum(a!=b for a,b in zip(
         [seq[i:i+3] for i in range(0,len(seq),3)],
@@ -419,7 +391,7 @@ def optimize_cds(seq, host, target_gc_low=40, target_gc_high=65,
     ))
     protein2=translate_cds(optimized)
     before=find_sites(seq)
-    after=find_sites(optimized)
+    after=find_sites(optimized,sorted(set(RESTRICTION_SITES)|set(avoid_sites)))
     before_names={(n,p) for n,p,_ in before}
     after_names={(n,p) for n,p,_ in after}
     removed=[x for x in before if (x[0],x[1]) not in after_names]
@@ -447,67 +419,34 @@ def optimize_cds(seq, host, target_gc_low=40, target_gc_high=65,
     )
 
 def protein_properties(protein):
-    protein=protein.replace("*","")
-    valid="ACDEFGHIKLMNPQRSTVWY"
-    cleaned="".join(a for a in protein if a in valid)
-    if not cleaned:
-        return {}
-    pa=ProteinAnalysis(cleaned)
-    aromaticity=pa.aromaticity()
-    instability=pa.instability_index()
-    gravy=pa.gravy()
-    return {
-        "length_aa":len(cleaned),
-        "molecular_weight_kDa":pa.molecular_weight()/1000,
-        "theoretical_pI":pa.isoelectric_point(),
-        "aromaticity":aromaticity,
-        "instability_index":instability,
-        "gravy":gravy,
-        "fraction_helix":pa.secondary_structure_fraction()[0],
-        "fraction_turn":pa.secondary_structure_fraction()[1],
-        "fraction_sheet":pa.secondary_structure_fraction()[2],
-    }
+    from cloneone.services.protein_analysis import calculate_protein_properties
+    result=calculate_protein_properties(protein)
+    if result.get("unknown_symbols"):
+        raise ValueError("Resolve unsupported protein symbols before expression analysis.")
+    pa=ProteinAnalysis(result["sequence"])
+    fractions=pa.secondary_structure_fraction()
+    return {"length_aa":result["protein_length_aa"],"molecular_weight_kDa":result["molecular_weight_kda"],
+        "theoretical_pI":result["theoretical_pi"],"aromaticity":pa.aromaticity(),
+        "instability_index":result["instability_index"],"gravy":result["gravy"],
+        "fraction_helix":fractions[0],"fraction_turn":fractions[1],"fraction_sheet":fractions[2]}
+
 
 def hydrophobic_windows(protein, window=19, threshold=1.6):
-    # Kyte-Doolittle scale
-    kd={"I":4.5,"V":4.2,"L":3.8,"F":2.8,"C":2.5,"M":1.9,"A":1.8,
-        "G":-0.4,"T":-0.7,"S":-0.8,"W":-0.9,"Y":-1.3,"P":-1.6,
-        "H":-3.2,"E":-3.5,"Q":-3.5,"D":-3.5,"N":-3.5,"K":-3.9,"R":-4.5}
-    prof=[]
-    for i in range(0,max(0,len(protein)-window+1)):
-        frag=protein[i:i+window]
-        if any(a not in kd for a in frag):continue
-        score=sum(kd[a] for a in frag)/window
-        prof.append((i+1,i+window,score))
-    hits=[x for x in prof if x[2]>=threshold]
-    # merge neighboring windows into broad hydrophobic regions
-    regions=[]
-    for s,e,sc in hits:
-        if not regions or s>regions[-1][1]+1:
-            regions.append([s,e,sc])
-        else:
-            regions[-1][1]=max(regions[-1][1],e)
-            regions[-1][2]=max(regions[-1][2],sc)
-    return prof,[tuple(x) for x in regions]
+    from cloneone.services.protein_profiling import _window_hydropathy, _merge_regions, HYDROPATHY
+    seq="".join(protein.split()).upper().removesuffix("*")
+    if set(seq)-set(HYDROPATHY): raise ValueError("Resolve unsupported residues or internal stops before hydropathy analysis.")
+    prof=_window_hydropathy(seq,window)
+    regions=_merge_regions([row for row in prof if row[2]>=threshold])
+    return prof,[(r["start"],r["end"],r["max_mean_hydropathy"]) for r in regions]
+
 
 def signal_peptide_screen(protein):
-    """
-    Heuristic N-terminal signal-peptide screen.
-    Looks for an N-terminal positively charged region followed by a hydrophobic core.
-    This is NOT a replacement for SignalP.
-    """
-    n=protein[:35]
-    if len(n)<18:return {"status":"not detected","score":0,"note":"Sequence too short for heuristic screen."}
-    positive=sum(a in "KR" for a in n[:8])
-    _,regions=hydrophobic_windows(n,window=15,threshold=1.3)
-    has_core=any(s<=20 for s,e,sc in regions)
-    score=positive + (3 if has_core else 0)
-    status="possible" if score>=3 and has_core else "not detected"
-    return {
-        "status":status,
-        "score":score,
-        "note":"Heuristic only. Confirm signal peptides with a dedicated predictor such as SignalP."
-    }
+    from cloneone.services.protein_profiling import profile_protein_expression
+    profile=profile_protein_expression(protein,domain="prokaryotic",origin="Unknown",host="E. coli cytoplasm")
+    signal=profile["features"]["signal_peptide_candidate"]
+    return {"status":"possible" if signal else "not detected", "score":None,
+            "note":"Shared N-terminal hydropathy screen; cleavage and signal versus anchor remain unresolved.",
+            "region":signal}
 
 def expression_assessment(protein, host):
     props=protein_properties(protein)

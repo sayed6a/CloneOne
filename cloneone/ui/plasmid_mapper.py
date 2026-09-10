@@ -1,12 +1,12 @@
-"""Plasmid Mapper workspace for CloneOne Stage 5."""
+"""Plasmid/vector and multiple-CDS illustration workspace."""
 
 from __future__ import annotations
 
 import pandas as pd
-import streamlit as st
 
 from cloneone.core.contracts import MoleculeType
 from cloneone.deployment import clear_keys
+from cloneone.services.export_branding import branded_download_button, safe_export_stem
 from cloneone.services.plasmid_mapping import (
     CATEGORY_COLORS,
     FEATURE_CATEGORIES,
@@ -18,7 +18,10 @@ from cloneone.services.plasmid_mapping import (
     map_svg,
     normalise_features,
     restriction_overlay_features,
+    restriction_sites_within_mcs,
 )
+from cloneone.services.restriction_mapping import POPULAR_ENZYMES, scan_restriction_sites
+from cloneone.ui.i18n import st
 from cloneone.ui.restriction_mapper import HANDOFF_KEY
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
@@ -30,6 +33,8 @@ FEATURES_KEY = "plasmid_mapper_features_v2141"
 FEATURES_INPUT_KEY = "plasmid_mapper_features_input_v2141"
 RESULT_KEY = "plasmid_mapper_result_v2141"
 EDIT_WARNINGS_KEY = "plasmid_mapper_edit_warnings_v2141"
+OUTPUT_NAME_KEY = "plasmid_mapper_output_name_v2185"
+OUTPUT_NAME_INPUT_KEY = "plasmid_mapper_output_name_input_v2185"
 
 
 def _reset_tool() -> None:
@@ -84,7 +89,7 @@ def _edits_from_editor(table: pd.DataFrame) -> list[dict]:
 
 def render_plasmid_mapper_tool() -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
-    title.subheader("Plasmid Mapper")
+    title.subheader("Illustrate Plasmid/Vector/Multiple CDS")
     reset.button(
         "Reset tool",
         width="stretch",
@@ -111,6 +116,10 @@ def render_plasmid_mapper_tool() -> None:
         st.session_state[FEATURES_INPUT_KEY] = document.record_id
         st.session_state.pop(RESULT_KEY, None)
         st.session_state.pop(EDIT_WARNINGS_KEY, None)
+    if st.session_state.get(OUTPUT_NAME_INPUT_KEY) != document.record_id:
+        st.session_state[OUTPUT_NAME_KEY] = document.name
+        st.session_state[OUTPUT_NAME_INPUT_KEY] = document.record_id
+    output_name = str(st.session_state.get(OUTPUT_NAME_KEY) or document.name)
     features = list(st.session_state.get(FEATURES_KEY, []))
     handoff = st.session_state.get(HANDOFF_KEY)
     handoff_sites = (
@@ -118,9 +127,20 @@ def render_plasmid_mapper_tool() -> None:
         if isinstance(handoff, dict) and handoff.get("document_id") == document.record_id
         else []
     )
+    selected_mcs_sites: list[dict] = []
 
     with st.container(border=True):
         st.markdown("### 2. Map and source metadata")
+        output_name = st.text_input(
+            "Illustration and output file name (optional)",
+            key=OUTPUT_NAME_KEY,
+            max_chars=120,
+            help=(
+                "Defaults to the uploaded record name. Change it to rename the map title and "
+                "downloaded files without altering the input sequence."
+            ),
+        )
+        resolved_output_name = output_name.strip() or document.name
         topology = st.radio(
             "Map topology",
             ("linear", "circular"),
@@ -145,6 +165,45 @@ def render_plasmid_mapper_tool() -> None:
                 value=True,
                 key="plasmid_mapper_restriction_overlay_v2141",
             )
+
+        with st.expander("Restriction sites for the MCS", expanded=False):
+            st.caption(
+                "Choose enzymes to calculate from the loaded DNA and add their recognition sites "
+                "to both the preview and downloaded illustration."
+            )
+            selected_enzymes = st.multiselect(
+                "Restriction enzymes to illustrate",
+                POPULAR_ENZYMES,
+                default=(),
+                key="plasmid_mapper_mcs_enzymes_v2193",
+            )
+            mcs_features = [feature for feature in features if feature.get("category") == "MCS"]
+            mcs_only = st.checkbox(
+                "Show selected sites only inside annotated MCS feature(s)",
+                value=bool(mcs_features),
+                disabled=not mcs_features,
+                key="plasmid_mapper_mcs_only_v2193",
+                help=(
+                    "Upload an annotated record or add a feature with category MCS to enable "
+                    "MCS-only filtering."
+                ),
+            )
+            if selected_enzymes:
+                restriction_result = scan_restriction_sites(
+                    document,
+                    selected_enzymes,
+                    topology=topology,
+                )
+                selected_mcs_sites = list(restriction_result.results["site_rows"])
+                if mcs_only:
+                    selected_mcs_sites = restriction_sites_within_mcs(
+                        selected_mcs_sites,
+                        features,
+                        sequence_length=document.length,
+                    )
+                st.caption(
+                    f"{len(selected_mcs_sites)} matching site(s) will be included in the illustration."
+                )
 
     st.markdown("### 3. Feature editor")
     if features:
@@ -242,9 +301,8 @@ def render_plasmid_mapper_tool() -> None:
                 st.error(str(exc))
 
     edit_warnings = list(st.session_state.get(EDIT_WARNINGS_KEY, []))
-    rendered_features = features + (
-        restriction_overlay_features(handoff_sites) if include_overlay else []
-    )
+    overlay_sites = (handoff_sites if include_overlay else []) + selected_mcs_sites
+    rendered_features = features + restriction_overlay_features(overlay_sites)
     for warning in edit_warnings:
         st.warning(warning)
 
@@ -256,27 +314,14 @@ def render_plasmid_mapper_tool() -> None:
         edit_warnings=edit_warnings,
     )
     st.session_state[RESULT_KEY] = envelope
-    svg = map_svg(document, rendered_features, topology=topology, title=document.name)
+    svg = map_svg(document, rendered_features, topology=topology, title=resolved_output_name)
     st.markdown(svg, unsafe_allow_html=True)
     st.caption(
         "Feature geometry is calculated from explicit intervals. Imported labels and qualifiers "
         "are source annotations, while manually added or edited features are marked in the export."
     )
 
-    st.markdown("### 5. Method and References")
-    with st.expander("Evidence, coordinates and round-trip notes", expanded=False):
-        st.markdown(
-            "- Internal feature intervals are **0-based half-open**; editor/export columns are "
-            "**1-based inclusive**.\n"
-            "- Compound feature parts, reverse strands, qualifiers, topology, description and "
-            "record cross-references are preserved in the annotated GenBank export when coordinates are unchanged.\n"
-            "- Editing the outer coordinates of a compound feature explicitly converts it to one "
-            "simple interval and produces a warning."
-        )
-        for reference in envelope.references:
-            st.markdown(f"[{reference.title}]({reference.url})")
-
-    st.markdown("### 6. Export Output")
+    st.markdown("### 5. Export Output")
     png_dpi = st.radio(
         "PNG resolution",
         (300, 600),
@@ -288,32 +333,50 @@ def render_plasmid_mapper_tool() -> None:
         rendered_features,
         topology=topology,
         dpi=png_dpi,
-        title=document.name,
+        title=resolved_output_name,
     )
     genbank = genbank_export(
         document,
         features,
-        name=document.name,
+        name=resolved_output_name,
         topology=topology,
     )
+    output_stem = safe_export_stem(resolved_output_name, fallback="CloneOne_sequence_map")
     first = st.columns(2)
-    first[0].download_button(
+    branded_download_button(
+        first[0],
         f"Download plasmid map as PNG ({png_dpi} dpi)",
         png,
-        file_name=f"{document.name}_{topology}_{png_dpi}dpi.png",
+        file_name=f"{output_stem}_{topology}_{png_dpi}dpi.png",
         mime="image/png",
+        tool="Illustrate Plasmid/Vector/Multiple CDS",
         width="stretch",
         key="plasmid_mapper_png_v2141",
     )
-    first[1].download_button(
+    branded_download_button(
+        first[1],
         "Download annotated plasmid map as GenBank",
         genbank,
-        file_name=f"{document.name}_annotated.gb",
+        file_name=f"{output_stem}_annotated.gb",
         mime="text/plain",
+        tool="Illustrate Plasmid/Vector/Multiple CDS",
         width="stretch",
         key="plasmid_mapper_genbank_v2141",
     )
     st.caption(
-        "Restriction-site overlays are visual-only and are not written into the annotated GenBank "
+        "Selected and transferred restriction-site overlays are visual-only and are not written into the annotated GenBank "
         "unless converted to explicit user features. No sequence or export is stored by CloneOne."
     )
+
+    st.markdown("### 6. Method and References")
+    with st.expander("Evidence, coordinates and round-trip notes", expanded=False):
+        st.markdown(
+            "- Internal feature intervals are **0-based half-open**; editor/export columns are "
+            "**1-based inclusive**.\n"
+            "- Compound feature parts, reverse strands, qualifiers, topology, description and "
+            "record cross-references are preserved in the annotated GenBank export when coordinates are unchanged.\n"
+            "- Editing the outer coordinates of a compound feature explicitly converts it to one "
+            "simple interval and produces a warning."
+        )
+        for reference in envelope.references:
+            st.markdown(f"[{reference.title}]({reference.url})")
