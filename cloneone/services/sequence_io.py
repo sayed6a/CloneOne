@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Iterable
+from copy import deepcopy
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
@@ -24,6 +26,73 @@ from sequence_utils import parse_sequence_upload
 IUPAC_DNA = frozenset("ACGTRYSWKMBDHVN")
 IUPAC_RNA = frozenset("ACGURYSWKMBDHVN")
 IUPAC_PROTEIN = frozenset("ABCDEFGHIKLMNPQRSTVWXYZ*OUJ")
+
+
+def sequence_metadata(record: SequenceDocument | dict) -> dict:
+    """Resolve explicit metadata without guessing taxonomy from DNA or filenames."""
+    data = record.to_dict() if isinstance(record, SequenceDocument) else record or {}
+    annotations = data.get("annotations") or {}
+    identity = annotations.get("display_identity") or {}
+    description = str(data.get("description") or "")
+    header = {k.casefold(): v.strip() for k, v in
+              re.findall(r"\[([A-Za-z_]+)=([^\]]+)\]", description)}
+    def first(value):
+        values = value if isinstance(value, (list, tuple)) else [value]
+        return next((str(v).strip() for v in values if v is not None and str(v).strip()), "")
+    selected = data.get("selected_feature")
+    features = [selected] if selected else list(data.get("features") or [])
+    genes = []
+    for feature in features:
+        if not feature or str(feature.get("type", "")).casefold() not in {"gene", "cds"}:
+            continue
+        qualifiers = feature.get("qualifiers") or {}
+        gene = first(qualifiers.get("gene")) or first(qualifiers.get("locus_tag"))
+        if gene and gene not in genes:
+            genes.append(gene)
+    gn = re.search(r"(?:^|\s)GN=([^\s]+)", description)
+    os_match = re.search(r"(?:^|\s)OS=(.*?)(?=\s(?:OX|GN|PE|SV)=|$)", description)
+    gene = (identity.get("gene_name") or (genes[0] if len(genes) == 1 else "")
+            or first(annotations.get("gene")) or header.get("gene", "")
+            or (gn.group(1) if gn else ""))
+    organism = (identity.get("organism") or first(annotations.get("organism"))
+                or header.get("organism", "") or (os_match.group(1).strip() if os_match else ""))
+    if not organism and not identity.get("user_override"):
+        for feature in data.get("features") or []:
+            if str(feature.get("type", "")).casefold() == "source":
+                organism = first((feature.get("qualifiers") or {}).get("organism"))
+                if organism:
+                    break
+    if identity.get("user_override"):
+        organism = str(identity.get("organism", ""))
+    record_name = str(data.get("name") or "").strip()
+    generic = {"sequence", "pasted_sequence", "record", "unknown", "<unknown>", ""}
+    display_name = identity.get("display_name") or gene or record_name
+    return {"gene_name": str(gene), "organism": str(organism),
+            "display_name": str(display_name), "original_name": identity.get("original_name", record_name),
+            "name_source": "user" if identity.get("user_override") else "annotation/header" if gene else "record identifier",
+            "needs_name": not gene and record_name.casefold() in generic,
+            "multiple_genes": len(genes) > 1}
+
+
+def rename_sequence_document(document: SequenceDocument, name: str, organism: str) -> SequenceDocument:
+    """Create an identity revision; original bytes/features remain untouched."""
+    name = " ".join(str(name or "").split())
+    organism = " ".join(str(organism or "").split())
+    if not name or len(name) > 120 or len(organism) > 200:
+        raise ValueError("Enter a sequence name (up to 120 characters) and an organism (up to 200 characters).")
+    out = deepcopy(document)
+    current = sequence_metadata(document)
+    prior = document.annotations.get("display_identity") or {}
+    source_id = prior.get("source_record_id", document.record_id)
+    out.name = name
+    out.annotations["display_identity"] = {
+        "display_name": name, "gene_name": name, "organism": organism,
+        "original_name": current["original_name"], "source_record_id": source_id,
+        "user_override": True,
+    }
+    signature = hashlib.sha256((name + "\0" + organism).encode()).hexdigest()[:12]
+    out.record_id = source_id + ":identity:" + signature
+    return out
 
 
 class _UploadBytes(BytesIO):
@@ -178,7 +247,7 @@ def document_from_legacy_record(
         project_name=project_name,
         metadata=source_metadata,
     )
-    return SequenceDocument(
+    document = SequenceDocument(
         name=str(record.get("name") or Path(filename).stem or "sequence"),
         sequence=sequence,
         molecule_type=molecule_type,
@@ -192,6 +261,15 @@ def document_from_legacy_record(
         findings=findings,
         original_content=original_content,
     )
+    metadata = sequence_metadata(record)
+    if metadata["gene_name"]:
+        document.name = metadata["display_name"]
+    document.annotations.setdefault("display_identity", {
+        "display_name": document.name, "gene_name": metadata["gene_name"],
+        "organism": metadata["organism"], "original_name": metadata["original_name"],
+        "source_record_id": document.record_id, "user_override": False,
+    })
+    return document
 
 
 def parse_uploaded_sequences(
@@ -314,18 +392,47 @@ def document_from_sequence(
 
 
 def parse_pasted_sequences(text: str, *, name: str = "pasted_sequence") -> list[SequenceDocument]:
-    """Parse pasted FASTA or a strictly delimited raw biological sequence."""
+    """Parse pasted FASTA or a strictly delimited raw biological sequence.
+
+    A leading ``>`` line is metadata, never sequence. Whitespace, line breaks,
+    line numbering and common alignment-gap characters are ignored in pasted
+    sequence bodies before molecule classification and validation.
+    """
     raw_text = str(text or "")
     if not raw_text.strip():
         return []
     raw = raw_text.encode("utf-8")
     if raw_text.lstrip().startswith(">"):
-        return parse_uploaded_sequences(
-            _UploadBytes(raw, f"{name or 'pasted_sequence'}.fasta"),
+        fasta_lines: list[str] = []
+        for line in raw_text.lstrip().splitlines():
+            if line.lstrip().startswith(">"):
+                fasta_lines.append(">" + line.lstrip()[1:].strip())
+            else:
+                fasta_lines.append(re.sub(r"[\s\d.\-]+", "", line))
+        normalized_fasta = "\n".join(fasta_lines) + "\n"
+        documents = parse_uploaded_sequences(
+            _UploadBytes(normalized_fasta.encode("utf-8"), f"{name or 'pasted_sequence'}.fasta"),
             source_method="pasted_sequence",
         )
+        for document in documents:
+            document.original_content = raw
+            document.source = replace(
+                document.source,
+                sha256=hashlib.sha256(raw).hexdigest(),
+                size_bytes=len(raw),
+            )
+        return documents
 
-    normalized = re.sub(r"[\s\d]", "", raw_text).upper()
+    # Only explicitly labelled metadata is removed. Never mine prose for DNA letters.
+    metadata = {}
+    sequence_lines = []
+    for line in raw_text.splitlines():
+        match = re.match(r"^\s*[;#]?\s*(gene|name|organism|source|description|sequence)\s*[:=]\s*(.*?)\s*$", line, re.IGNORECASE)
+        if match and match[1].casefold() != "sequence":
+            metadata[match[1].casefold()] = match[2]
+        else:
+            sequence_lines.append(match[2] if match else line)
+    normalized = re.sub(r"[\s\d.\-]+", "", "\n".join(sequence_lines)).upper()
     molecule_type = detect_molecule_type(normalized)
     document = document_from_sequence(
         normalized,
@@ -334,6 +441,11 @@ def parse_pasted_sequences(text: str, *, name: str = "pasted_sequence") -> list[
         source_method="pasted_sequence",
     )
     document.original_content = raw
+    if metadata:
+        document.description = metadata.get("description", "")
+        document.annotations.update({"gene": metadata.get("gene", ""),
+            "organism": metadata.get("organism", metadata.get("source", ""))})
+        document.name = metadata.get("gene") or metadata.get("name") or document.name
     document.source = SourceProvenance(
         method="pasted_sequence",
         format="Pasted text",
@@ -343,3 +455,22 @@ def parse_pasted_sequences(text: str, *, name: str = "pasted_sequence") -> list[
         size_bytes=len(raw),
     )
     return [document]
+
+
+def parse_single_nucleotide_input(text: str, *, name: str = "pasted_sequence", record: dict | None = None) -> tuple[str, dict | None]:
+    """Canonical single-record adapter for existing legacy DNA text fields."""
+    if not str(text or "").strip():
+        return "", record
+    documents = parse_pasted_sequences(text, name=name)
+    if len(documents) != 1:
+        raise ValueError("Select one sequence record for this field; multiple FASTA records cannot be concatenated.")
+    document = documents[0]
+    if record and document.sequence == str(record.get("selected_sequence", record.get("sequence", ""))).upper():
+        data = deepcopy(record)
+    else:
+        data = {"name":document.name, "description":document.description,
+            "sequence":document.sequence, "features":[], "annotations":deepcopy(document.annotations),
+            "format":document.source.format, "topology":"linear", "source_filename":""}
+        if record and record.get("features"):
+            data["annotation_warning"] = "Sequence changed after import; original feature coordinates require revalidation."
+    return document.sequence, data

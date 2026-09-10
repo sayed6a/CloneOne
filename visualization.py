@@ -533,7 +533,7 @@ def plasmid_svg(
         )
         output.append(
             f'<text x="{item["label_x"]:.1f}" y="{item["label_y"]:.1f}" '
-            f'text-anchor="{anchor}" dominant-baseline="middle" font-size="10" '
+            f'text-anchor="{anchor}" dominant-baseline="middle" font-size="13" '
             f'font-family="Arial,sans-serif" fill="#38464B" '
             f'data-kind="{item["kind"]}-label">{safe_label}</text>'
         )
@@ -543,7 +543,7 @@ def plasmid_svg(
         f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{centre_radius:.1f}" fill="#FCFDFA"/>'
     )
     safe_title = html.escape(str(title or "pCOne"))
-    title_font = max(8.0, min(18.0, radius * 1.5 / max(1.0, len(str(title or "pCOne")) * 0.58)))
+    title_font = max(14.0, min(26.0, radius * 2.1 / max(1.0, len(str(title or "pCOne")) * 0.58)))
     output.append(
         f'<text x="{cx:.1f}" y="{cy - 7:.1f}" text-anchor="middle" '
         f'font-size="{title_font:.1f}" font-family="Arial,sans-serif" font-weight="700" '
@@ -551,7 +551,7 @@ def plasmid_svg(
     )
     output.append(
         f'<text x="{cx:.1f}" y="{cy + 22:.1f}" text-anchor="middle" '
-        f'font-size="{max(12.0, min(18.0, radius * 0.095)):.1f}" font-family="Arial,sans-serif" '
+        f'font-size="{max(14.0, min(20.0, radius * 0.11)):.1f}" font-family="Arial,sans-serif" '
         f'fill="#52636A">{sequence_length:,} bp</text>'
     )
     output.append("</svg>")
@@ -591,6 +591,23 @@ def _rotated_text(image, position, text, *, angle, font, fill):
             int(position[0] - rotated.width / 2),
             int(position[1] - rotated.height / 2),
         ),
+    )
+
+
+def _centered_stroke_box(cx, cy, radius, stroke_width):
+    """Return a Pillow ellipse box whose inward stroke is centred on radius.
+
+    ``ImageDraw.arc`` and ``ImageDraw.ellipse`` place a thick outline inside
+    their bounding ellipse. Expanding the ellipse by half the stroke width
+    makes its visible centreline coincide with the plasmid backbone radius,
+    matching SVG stroke geometry and the arrow/label projection.
+    """
+    outer_radius = radius + stroke_width / 2
+    return (
+        cx - outer_radius,
+        cy - outer_radius,
+        cx + outer_radius,
+        cy + outer_radius,
     )
 
 
@@ -635,9 +652,11 @@ def plasmid_raster(
         outline=COLORS["backbone"],
         width=max(2, int(3.5 * scale)),
     )
-    inline_font = _load_font(max(7, 10 * scale))
-    external_font = _load_font(max(8, 10 * scale))
+    inline_font = _load_font(max(9, 12 * scale))
+    external_font = _load_font(max(11, 13 * scale))
     for entry in layout["features"]:
+        stroke_width = max(3, int(feature_width))
+        feature_box = _centered_stroke_box(cx, cy, radius, stroke_width)
         for start, end, part_strand in entry["parts"]:
             effective_strand = part_strand or entry["strand"]
             gap_bp = sequence_length * (layout["feature_width"] * 0.60) / (
@@ -651,19 +670,19 @@ def plasmid_raster(
             end_angle = math.degrees(_angle_radians(rendered_end, sequence_length))
             if end - start >= sequence_length:
                 draw.ellipse(
-                    (cx - radius, cy - radius, cx + radius, cy + radius),
+                    feature_box,
                     outline=entry["color"],
-                    width=max(3, int(feature_width)),
+                    width=stroke_width,
                 )
             else:
                 if end_angle <= start_angle:
                     end_angle += 360
                 draw.arc(
-                    (cx - radius, cy - radius, cx + radius, cy + radius),
+                    feature_box,
                     start=start_angle,
                     end=end_angle,
                     fill=entry["color"],
-                    width=max(3, int(feature_width)),
+                    width=stroke_width,
                 )
             if effective_strand and entry["category"] != "mcs":
                 arrow_position = rendered_end if effective_strand > 0 else rendered_start
@@ -674,7 +693,7 @@ def plasmid_raster(
                     sequence_length,
                     radius,
                     effective_strand,
-                    feature_width,
+                    stroke_width,
                 )
                 draw.polygon(points, fill=entry["color"])
         if entry["inline"]:
@@ -743,11 +762,11 @@ def plasmid_raster(
     )
     title_text = str(title or "pCOne")
     title_size = max(
-        8.0,
-        min(18.0, layout["radius"] * 1.5 / max(1.0, len(title_text) * 0.58)),
+        14.0,
+        min(26.0, layout["radius"] * 2.1 / max(1.0, len(title_text) * 0.58)),
     )
     title_font = _load_font(title_size * scale)
-    length_font = _load_font(max(12.0, min(18.0, layout["radius"] * 0.095)) * scale)
+    length_font = _load_font(max(14.0, min(20.0, layout["radius"] * 0.11)) * scale)
     draw.text((cx, cy - 7 * scale), title_text, fill="#203038", font=title_font, anchor="mm")
     draw.text(
         (cx, cy + 22 * scale),
@@ -834,6 +853,7 @@ def linear_map_svg(
     features=None,
     viewport_start=None,
     viewport_end=None,
+    title=None,
 ):
     """Render CloneOne's canonical whole-construct overview with collision-aware labels.
 
@@ -861,7 +881,7 @@ def linear_map_svg(
         )
     feature_entries = []
     site_entries = _restriction_sites(source_features, None, length)
-    x0, x1 = 55, width - 35
+    x0, x1 = 75, width - 75
     scale = (x1 - x0) / max(1, length)
     lane_rights = {"top": [], "bottom": []}
     for feature, parts in _drawable_features(source_features, length):
@@ -869,7 +889,7 @@ def linear_map_svg(
         label = feature_label(feature).strip() or str(feature.get("type") or "feature")
         label_part = max(parts, key=lambda part: part[1] - part[0])
         midpoint = x0 + ((label_part[0] + label_part[1]) / 2) * scale
-        estimated_width = max(28.0, len(label) * 5.8)
+        estimated_width = max(38.0, len(label) * 7.8)
         side = "top" if strand >= 0 else "bottom"
         lane = 0
         while lane < len(lane_rights[side]) and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 8:
@@ -892,7 +912,7 @@ def linear_map_svg(
         )
     for site in site_entries:
         midpoint = x0 + site["position_0b"] * scale
-        estimated_width = max(28.0, len(site["label"]) * 5.8)
+        estimated_width = max(38.0, len(site["label"]) * 7.8)
         side = "top"
         lane = 0
         while lane < len(lane_rights[side]) and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 8:
@@ -915,8 +935,9 @@ def linear_map_svg(
         )
     top_count = max(1, len(lane_rights["top"]))
     bottom_count = max(1, len(lane_rights["bottom"]))
-    y = 42 + top_count * 16
-    actual_height = max(height, int(y + 75 + bottom_count * 16))
+    title_band = 38 if title else 0
+    y = title_band + 52 + top_count * 20
+    actual_height = max(height + title_band, int(y + 82 + bottom_count * 20))
     svg = [
         (
             f'<svg viewBox="0 0 {width} {actual_height}" width="100%" role="img" '
@@ -925,6 +946,12 @@ def linear_map_svg(
             f'data-restriction-site-count="{len(site_entries)}">'
         )
     ]
+    if title:
+        svg.append(
+            f'<text x="{width / 2:.1f}" y="24" text-anchor="middle" '
+            f'font-size="18" font-family="Arial,sans-serif" font-weight="700" '
+            f'fill="#203038">{html.escape(str(title))}</text>'
+        )
     if viewport_start is not None and viewport_end is not None:
         viewport_x = x0 + max(0, viewport_start) * scale
         viewport_width = max(
@@ -982,11 +1009,11 @@ def linear_map_svg(
                     f'data-kind="feature"><title>{html.escape(entry["label"])}</title></polygon>'
                 )
         if entry["side"] == "top":
-            label_y = 18 + entry["lane"] * 13
+            label_y = (title_band + 24 if title else 18) + entry["lane"] * 18
             leader_end = label_y + 4
             leader_start = y - 27
         else:
-            label_y = y + 53 + entry["lane"] * 13
+            label_y = y + 58 + entry["lane"] * 18
             leader_end = label_y - 10
             leader_start = y + 27
         svg.append(
@@ -996,7 +1023,7 @@ def linear_map_svg(
         )
         svg.append(
             f'<text x="{entry["midpoint"]:.1f}" y="{label_y:g}" text-anchor="middle" '
-            f'font-size="9" font-family="Arial,sans-serif" fill="#30343B">'
+            f'font-size="12" font-family="Arial,sans-serif" fill="#30343B">'
             f'{html.escape(entry["label"])}</text>'
         )
     for pos in variant_positions or []:
@@ -1013,7 +1040,7 @@ def linear_map_svg(
         )
         svg.append(
             f'<text x="{x:.1f}" y="{actual_height - 4}" text-anchor="middle" '
-            f'font-size="9" font-family="Arial,sans-serif" fill="#606872">{bp:,}</text>'
+            f'font-size="10" font-family="Arial,sans-serif" fill="#606872">{bp:,}</text>'
         )
     svg.append("</svg>")
     return "".join(svg)
@@ -1040,7 +1067,7 @@ def linear_map_raster(
     source_features = list(features or [])
     drawable = _drawable_features(source_features, length)
     sites = _restriction_sites(source_features, restriction_sites, length)
-    x0, x1 = 65.0, width - 65.0
+    x0, x1 = 90.0, width - 90.0
     bp_scale = (x1 - x0) / length
     lane_rights = {"top": [], "bottom": []}
     entries = []
@@ -1049,10 +1076,10 @@ def linear_map_raster(
         label = feature_label(feature).strip() or str(feature.get("type") or "feature")
         label_part = max(parts, key=lambda part: part[1] - part[0])
         midpoint = x0 + ((label_part[0] + label_part[1]) / 2) * bp_scale
-        estimated_width = max(32.0, len(label) * 6.2)
+        estimated_width = max(44.0, len(label) * 8.6)
         side = "top" if strand >= 0 else "bottom"
         lane = 0
-        while lane < len(lane_rights[side]) and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 9:
+        while lane < len(lane_rights[side]) and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 12:
             lane += 1
         if lane == len(lane_rights[side]):
             lane_rights[side].append(midpoint + estimated_width / 2)
@@ -1071,9 +1098,9 @@ def linear_map_raster(
         )
     for site in sites:
         midpoint = x0 + site["position_0b"] * bp_scale
-        estimated_width = max(32.0, len(site["label"]) * 6.2)
+        estimated_width = max(44.0, len(site["label"]) * 8.6)
         lane = 0
-        while lane < len(lane_rights["top"]) and midpoint - estimated_width / 2 <= lane_rights["top"][lane] + 9:
+        while lane < len(lane_rights["top"]) and midpoint - estimated_width / 2 <= lane_rights["top"][lane] + 12:
             lane += 1
         if lane == len(lane_rights["top"]):
             lane_rights["top"].append(midpoint + estimated_width / 2)
@@ -1094,15 +1121,15 @@ def linear_map_raster(
 
     top_count = max(1, len(lane_rights["top"]))
     bottom_count = max(1, len(lane_rights["bottom"]))
-    baseline = max(145.0, 62.0 + top_count * 18.0)
-    height = max(height, int(baseline + 82 + bottom_count * 18))
+    baseline = max(175.0, 88.0 + top_count * 24.0)
+    height = max(height, int(baseline + 98 + bottom_count * 24))
     output_dpi = 600 if int(dpi) >= 600 else 300
     scale = output_dpi / 100.0
     image = Image.new("RGB", (int(width * scale), int(height * scale)), "#FCFDFA")
     draw = ImageDraw.Draw(image)
-    title_font = _load_font(18 * scale)
-    label_font = _load_font(10 * scale)
-    tick_font = _load_font(10 * scale)
+    title_font = _load_font(24 * scale)
+    label_font = _load_font(14 * scale)
+    tick_font = _load_font(12 * scale)
     draw.text(
         (width * scale / 2, 24 * scale),
         str(title or "Sequence map"),
@@ -1160,10 +1187,10 @@ def linear_map_raster(
             leader_start = baseline - 29 if entry["side"] == "top" else baseline + 29
 
         if entry["side"] == "top":
-            label_y = 52 + entry["lane"] * 18
+            label_y = 68 + entry["lane"] * 24
             leader_end = label_y + 7
         else:
-            label_y = baseline + 57 + entry["lane"] * 18
+            label_y = baseline + 65 + entry["lane"] * 24
             leader_end = label_y - 10
         draw.line(
             (

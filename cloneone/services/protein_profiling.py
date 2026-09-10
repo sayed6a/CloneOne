@@ -117,13 +117,35 @@ def _terminal_motifs(seq: str, domain: str) -> list[dict[str, Any]]:
         if lipobox:
             hits.append({"name": "lipobox-like candidate", "start": lipobox.start() + 1, "end": lipobox.end(), "interpretation": "Possible lipoprotein-processing context; verify with SignalP Sec/SPII prediction."})
     if domain == "eukaryotic":
-        if seq.endswith("KDEL") or seq.endswith("HDEL"):
+        if seq[-4:] in {"KDEL", "HDEL", "RDEL"}:
             hits.append({"name": "ER retrieval motif candidate", "start": len(seq) - 3, "end": len(seq), "interpretation": "C-terminal KDEL/HDEL-like motif may affect secretory-pathway localization."})
-        if seq.endswith("SKL"):
-            hits.append({"name": "PTS1-like peroxisomal targeting candidate", "start": len(seq) - 2, "end": len(seq), "interpretation": "C-terminal SKL is a classic peroxisomal targeting motif; confirm biological context."})
+        if re.fullmatch(r"[SA][KRH][LMI]", seq[-3:]):
+            hits.append({"name": "PTS1-like peroxisomal targeting candidate", "start": len(seq) - 2, "end": len(seq), "interpretation": "Restricted C-terminal PTS1-like pattern; flanking residues, receptor and accessibility determine targeting."})
         if len(seq) >= 8 and re.search(r"[ST][A-Z][VIL]$", seq):
             hits.append({"name": "PDZ-binding-like C-terminal motif", "start": len(seq) - 2, "end": len(seq), "interpretation": "Short C-terminal recognition motif candidate; functional relevance depends on partner/context."})
+    if domain == "prokaryotic":
+        for match in re.finditer(r"LP.TG", seq):
+            if match.start() < max(0, len(seq)-80):
+                continue
+            downstream=seq[match.end():]
+            supported=bool(_hydrophobic_regions(downstream)) and sum(a in "KR" for a in seq[-10:]) >= 2
+            hits.append({"name":"Cell-wall sorting signal candidate" if supported else "LPXTG-like terminal motif",
+                "start":match.start()+1,"end":match.end(),
+                "interpretation":"LPXTG motif with downstream hydrophobic segment and basic tail; compatible sortase/export machinery is required for cell-wall anchoring."
+                    if supported else "Short LPXTG-like motif without complete sorting-signal context; does not establish cell-wall attachment."})
     return hits
+
+
+def basic_cluster_regions(seq):
+    """Weak NLS-like composition screen, shared by targeting and expression views."""
+    intervals=[]
+    for start in range(max(0,len(seq)-5)):
+        if sum(a in "KR" for a in seq[start:start+6]) < 4:
+            continue
+        if intervals and start <= intervals[-1][1]:
+            intervals[-1][1]=start+6
+        else: intervals.append([start,start+6])
+    return intervals
 
 
 def _motifs(seq: str, domain: str) -> list[dict[str, Any]]:

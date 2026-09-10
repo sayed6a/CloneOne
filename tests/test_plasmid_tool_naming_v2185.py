@@ -33,8 +33,7 @@ def test_illustration_name_defaults_from_input_and_updates_the_map_title():
     app.button(key=f"showcase_basic_{_stable_key(ILLUSTRATE_LABEL)}_v2160").click().run(
         timeout=30
     )
-    app.text_input(key="plasmid_mapper_v2141_paste_name").set_value("pInput")
-    app.text_area(key="plasmid_mapper_v2141_paste_text").set_value("ATGC" * 80)
+    app.text_area(key="plasmid_mapper_v2141_paste_text").set_value('>pInput\n' + "ATGC" * 80)
     app.button(key="plasmid_mapper_v2141_load_paste").click().run(timeout=30)
 
     assert not app.exception
@@ -53,8 +52,7 @@ def test_illustration_name_defaults_from_input_and_updates_the_map_title():
 def test_design_output_name_defaults_from_the_selected_backbone():
     app = _tools_page()
     app.button(key=f"showcase_basic_{_stable_key(DESIGN_LABEL)}_v2160").click().run(timeout=30)
-    app.text_input(key="design_plasmid_backbone_v2143_paste_name").set_value("pBackbone")
-    app.text_area(key="design_plasmid_backbone_v2143_paste_text").set_value("ATGC" * 120)
+    app.text_area(key="design_plasmid_backbone_v2143_paste_text").set_value('>pBackbone\n' + "ATGC" * 120)
     app.button(key="design_plasmid_backbone_v2143_load_paste").click().run(timeout=30)
 
     assert not app.exception

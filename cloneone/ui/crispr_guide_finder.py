@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pandas as pd
-import streamlit as st
+from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import MEBIBYTE, clear_keys, session_upload_bytes
@@ -98,6 +98,12 @@ def _render_background_input() -> list[SequenceDocument]:
                 st.error(str(exc))
         backgrounds = list(st.session_state.get(BACKGROUND_KEY, []))
         if backgrounds:
+            from cloneone.ui.sequence_input import render_input_identity, render_input_summary
+            selected=st.selectbox('Background sequence to inspect',range(len(backgrounds)),
+                format_func=lambda i:backgrounds[i].name,key='crispr_background_metadata_record')
+            backgrounds[selected]=render_input_identity(backgrounds[selected],key_prefix='crispr_background_metadata')
+            render_input_summary(backgrounds[selected])
+            st.session_state[BACKGROUND_KEY]=backgrounds
             st.success(
                 f"Loaded {len(backgrounds)} background record(s), "
                 f"{sum(document.length for document in backgrounds):,} bp total."

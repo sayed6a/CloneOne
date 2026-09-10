@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 
 import pandas as pd
-import streamlit as st
+from cloneone.ui.i18n import st
 import streamlit.components.v1 as components
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument, SourceProvenance
