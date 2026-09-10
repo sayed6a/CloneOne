@@ -96,7 +96,7 @@ def test_recombination_markerless_construct_does_not_require_vector_or_marker():
 
 def test_v27_ui_has_method_first_and_stepwise_restriction_workflow():
     root=Path(__file__).resolve().parents[1]
-    source=(root/"cloneone"/"ui"/"workbench.py").read_text()
+    source=(root/"cloneone"/"ui"/"workbench.py").read_text(encoding="utf-8")
     method_pos=source.index('"## Choose Cloning Method to Proceed"')
     vector_pos=source.index('"### Plasmid / Vector"')
     assert method_pos < vector_pos

@@ -3,7 +3,7 @@ from pathlib import Path
 
 def _source():
     root=Path(__file__).resolve().parents[1]
-    return (root/"cloneone"/"ui"/"workbench.py").read_text()
+    return (root/"cloneone"/"ui"/"workbench.py").read_text(encoding="utf-8")
 
 
 def test_project_directory_is_disabled_in_public_deployment():

@@ -558,6 +558,14 @@ def plasmid_svg(
     return "".join(output)
 
 
+def _raster_label_font_px(base_size, *, scale):
+    return max(42, int(round(base_size * scale * 1.5)))
+
+
+def _raster_title_font_px(base_size, *, scale):
+    return max(62, int(round(base_size * scale * 1.5)))
+
+
 def _load_font(size):
     from PIL import ImageFont
 
@@ -652,8 +660,8 @@ def plasmid_raster(
         outline=COLORS["backbone"],
         width=max(2, int(3.5 * scale)),
     )
-    inline_font = _load_font(max(9, 12 * scale))
-    external_font = _load_font(max(11, 13 * scale))
+    inline_font = _load_font(_raster_label_font_px(12.0, scale=scale))
+    external_font = _load_font(_raster_label_font_px(13.0, scale=scale))
     for entry in layout["features"]:
         stroke_width = max(3, int(feature_width))
         feature_box = _centered_stroke_box(cx, cy, radius, stroke_width)
@@ -765,8 +773,8 @@ def plasmid_raster(
         14.0,
         min(26.0, layout["radius"] * 2.1 / max(1.0, len(title_text) * 0.58)),
     )
-    title_font = _load_font(title_size * scale)
-    length_font = _load_font(max(14.0, min(20.0, layout["radius"] * 0.11)) * scale)
+    title_font = _load_font(_raster_title_font_px(title_size, scale=scale))
+    length_font = _load_font(_raster_label_font_px(16.0, scale=scale))
     draw.text((cx, cy - 7 * scale), title_text, fill="#203038", font=title_font, anchor="mm")
     draw.text(
         (cx, cy + 22 * scale),

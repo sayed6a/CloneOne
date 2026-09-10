@@ -44,7 +44,7 @@ def test_linear_map_uses_collision_aware_label_lanes():
 
 def test_v293_workbench_requires_goi_name_and_no_prokka_ui():
     root = Path(__file__).resolve().parents[1]
-    source = (root / "cloneone" / "ui" / "workbench.py").read_text()
+    source = (root / "cloneone" / "ui" / "workbench.py").read_text(encoding="utf-8")
     assert '"GOI / gene name"' in source
     assert '"GOI / insert name"' in source
     assert 'Auto annotate from source metadata' in source

@@ -3,7 +3,7 @@ from pathlib import Path
 
 def _source():
     root=Path(__file__).resolve().parents[1]
-    return (root/'cloneone'/'ui'/'workbench.py').read_text()
+    return (root/'cloneone'/'ui'/'workbench.py').read_text(encoding='utf-8')
 
 
 def test_goi_optimization_settings_are_rendered_before_sequence_workspace():
@@ -22,6 +22,6 @@ def test_goi_sequence_workspace_has_large_editor_and_metrics():
     source=_source()
     assert 'height=320' in source
     assert 'render_legacy_identity_summary(expr_input' in source
-    shared=(Path(__file__).resolve().parents[1]/'cloneone/ui/sequence_input.py').read_text()
+    shared=(Path(__file__).resolve().parents[1]/'cloneone/ui/sequence_input.py').read_text(encoding='utf-8')
     for label in ['Molecule type','Length','GC content','Orientation']:
         assert label in shared

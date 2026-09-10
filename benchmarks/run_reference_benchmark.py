@@ -103,7 +103,7 @@ def main():
     parser.add_argument('--manifest',type=Path,default=Path(__file__).with_name('reference_panel.json'))
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
-    manifest=json.loads(args.manifest.read_text())
+    manifest=json.loads(args.manifest.read_text(encoding="utf-8"))
     results=[]
     for spec in manifest['records']:
         try: results.append(evaluate_record(spec,args.data))

@@ -6,7 +6,7 @@ from PIL import Image
 from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
 from cloneone.services.plasmid_mapping import map_png, map_svg, restriction_overlay_features
 from cloneone.services.restriction_mapping import restriction_map_svg
-from visualization import plasmid_raster, plasmid_svg
+from visualization import _raster_label_font_px, _raster_title_font_px, plasmid_raster, plasmid_svg
 
 
 def _feature_rows(count: int, length: int) -> list[dict]:
@@ -110,6 +110,12 @@ def test_plasmid_mapper_uses_the_canonical_cloneone_visualization_path():
     assert 'data-feature-count="8"' in svg
     assert "#FCFDFA" in svg
     assert "shared renderer" in svg
+
+
+def test_raster_export_uses_larger_readable_fonts_for_tiff_and_png():
+    assert _raster_label_font_px(12, scale=3.0) >= 45
+    assert _raster_label_font_px(13, scale=3.0) >= 48
+    assert _raster_title_font_px(14, scale=3.0) >= 62
 
 
 def test_uncapped_plasmid_raster_preserves_requested_dpi():

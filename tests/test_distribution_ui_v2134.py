@@ -5,7 +5,7 @@ from cloneone.distribution import configured_downloads
 
 def _source():
     root=Path(__file__).resolve().parents[1]
-    return (root/"cloneone"/"ui"/"workbench.py").read_text()
+    return (root/"cloneone"/"ui"/"workbench.py").read_text(encoding="utf-8")
 
 
 def test_unconfigured_downloads_are_visible_but_unavailable(monkeypatch):

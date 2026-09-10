@@ -144,9 +144,9 @@ def test_log_summary_aggregates_allowlisted_buckets_without_repeating_other_text
 
 
 def test_operations_workflows_and_verification_controls_are_shipped():
-    health = (ROOT / ".github" / "workflows" / "deployment-health.yml").read_text()
-    release = (ROOT / ".github" / "workflows" / "release-evidence.yml").read_text()
-    verifier = (ROOT / "deployment" / "verify_comments_permissions.sql").read_text()
+    health = (ROOT / ".github" / "workflows" / "deployment-health.yml").read_text(encoding="utf-8")
+    release = (ROOT / ".github" / "workflows" / "release-evidence.yml").read_text(encoding="utf-8")
+    verifier = (ROOT / "deployment" / "verify_comments_permissions.sql").read_text(encoding="utf-8")
     assert "/_stcore/health" in health
     assert "CLONEONE_PUBLIC_APP_URL" in health
     assert "python -m pytest -q" in release

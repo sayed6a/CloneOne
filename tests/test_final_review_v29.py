@@ -69,7 +69,7 @@ def test_annotated_plasmid_map_exports_svg_and_png():
 
 def test_v29_workflow_labels_upload_and_resets_are_present():
     root = Path(__file__).resolve().parents[1]
-    source = (root / "cloneone" / "ui" / "workbench.py").read_text()
+    source = (root / "cloneone" / "ui" / "workbench.py").read_text(encoding="utf-8")
     assert 'TAB_EXPRESSION="GOI Optimization Tool"' in source
     assert 'TAB_INPUTS="GOI Cloning Tool"' in source
     assert 'TAB_CONSTRUCT="Final Construct Validation"' in source

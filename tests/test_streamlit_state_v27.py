@@ -3,7 +3,7 @@ from pathlib import Path
 
 def test_recombination_to_restriction_uses_pre_rerun_callback():
     workbench = Path(__file__).parents[1] / "cloneone" / "ui" / "workbench.py"
-    source = workbench.read_text()
+    source = workbench.read_text(encoding="utf-8")
 
     assert "def _send_recombination_to_restriction(sequence):" in source
     assert "on_click=_send_recombination_to_restriction" in source

@@ -35,7 +35,7 @@ def test_terminal_cloning_annealing_regions_can_move_away_from_20_nt():
 
 def test_workflow_has_cds_and_rna_cloning_then_post_application_groups_and_separate_primer_page():
     root=Path(__file__).resolve().parents[1]
-    source=(root/"cloneone"/"ui"/"workbench.py").read_text()
+    source=(root/"cloneone"/"ui"/"workbench.py").read_text(encoding="utf-8")
     assert 'TAB_CONSTRUCT="Final Construct Validation"' in source
     assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
     assert 'TAB_VERIFICATION="Sequenced Construct Validation"' in source
@@ -48,6 +48,6 @@ def test_workflow_has_cds_and_rna_cloning_then_post_application_groups_and_separ
         assert label not in source[source.index('WORKFLOW_TABS='):source.index('# Mouse-first interaction styling')]
     assert 'TAB_CLONING=' not in source
     assert 'render_suggested_cloning_primers(' in source
-    assert 'design_detection_primers' in (root/"cloneone"/"ui"/"suggested_cloning_primers.py").read_text()
+    assert 'design_detection_primers' in (root/"cloneone"/"ui"/"suggested_cloning_primers.py").read_text(encoding="utf-8")
     assert 'C-For optional frame bases' not in source
     assert 'C-Rev optional frame bases' not in source

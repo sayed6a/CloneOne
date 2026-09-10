@@ -3,7 +3,7 @@ from pathlib import Path
 
 def _source():
     root=Path(__file__).resolve().parents[1]
-    return (root/'cloneone'/'ui'/'workbench.py').read_text()
+    return (root/'cloneone'/'ui'/'workbench.py').read_text(encoding='utf-8')
 
 
 def test_v2101_navigation_requests_scroll_to_top_on_workflow_handoff():
@@ -17,7 +17,7 @@ def test_v2101_navigation_requests_scroll_to_top_on_workflow_handoff():
 def test_v2101_clone_input_uses_compact_scientific_summary_table():
     source=_source()
     assert 'render_legacy_identity_summary' in source
-    summary=(Path(__file__).resolve().parents[1]/'cloneone/ui/sequence_input.py').read_text()
+    summary=(Path(__file__).resolve().parents[1]/'cloneone/ui/sequence_input.py').read_text(encoding='utf-8')
     for label in ['Molecule type','Length','GC content','Orientation']:
         assert label in summary
     assert 'Sequence integrity notes' in source

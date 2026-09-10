@@ -99,7 +99,7 @@ def test_confirmation_zip_contains_visual_alignment_summary_and_metadata():
 def test_workbench_renames_verification_and_adds_whole_plasmid_upload_and_zip():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
-    source = (root / "cloneone" / "ui" / "workbench.py").read_text()
+    source = (root / "cloneone" / "ui" / "workbench.py").read_text(encoding="utf-8")
     assert 'TAB_VERIFICATION="Sequenced Construct Validation"' in source
     assert '"Upload your sequence file"' in source
     assert 'assembly_upload_v211' in source

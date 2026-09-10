@@ -10,7 +10,7 @@ from cloning_workflow_tools import (
 
 def _workbench_source():
     root = Path(__file__).resolve().parents[1]
-    return (root / "cloneone" / "ui" / "workbench.py").read_text()
+    return (root / "cloneone" / "ui" / "workbench.py").read_text(encoding="utf-8")
 
 
 def test_final_review_prioritizes_only_explicitly_transferred_clone_source():

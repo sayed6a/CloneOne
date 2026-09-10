@@ -48,7 +48,7 @@ def test_fasta_save_requires_replace_or_numbered_copy_on_collision(tmp_path):
     replacement="ATG"+"AAA"*6+"TAA"
     replaced=save_fasta(tmp_path,"p1",None,"fliC_optimize_goi.fasta",replacement,header="fliC",collision="replace")
     assert replaced==first
-    assert replacement in first.read_text()
+    assert replacement in first.read_text(encoding="utf-8")
 
 
 def test_project_fasta_can_be_reused_as_upload_like_file(tmp_path):

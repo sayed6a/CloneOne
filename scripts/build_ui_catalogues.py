@@ -19,7 +19,7 @@ def strings():
     files=list((ROOT/'cloneone').rglob('*.py'))+[ROOT/'expression_architecture.py']
     for path in files:
         if path.name in {'i18n.py','preferences.py'}: continue
-        tree=ast.parse(path.read_text())
+        tree=ast.parse(path.read_text(encoding='utf-8'))
         docs={id(n.value) for n in ast.walk(tree) if isinstance(n,ast.Expr) and isinstance(n.value,ast.Constant)}
         for node in ast.walk(tree):
             value=''
@@ -69,7 +69,7 @@ def main():
     import sentencepiece as sp
     model_root=Path(sys.argv[1]); source=strings()
     correction_path=ROOT/'cloneone/data/ui_curated.json'
-    curated=json.loads(correction_path.read_text())
+    curated=json.loads(correction_path.read_text(encoding='utf-8'))
     for language in ('de','zh'):
         path=model_root/language
         encoder=sp.SentencePieceProcessor(model_file=str(path/'source.spm'))
@@ -88,7 +88,7 @@ def main():
                 out.append(' '.join(decoded[cursor:cursor+count]));cursor+=count
             return out
         destination=ROOT/'cloneone/data'/('ui_'+language+'.json')
-        result=json.loads(destination.read_text()) if destination.exists() else {}
+        result=json.loads(destination.read_text(encoding='utf-8')) if destination.exists() else {}
         correction=curated[language]
         pending=[v for v in source if v not in result and v not in correction]
         for offset in range(0,len(pending),24):
