@@ -18,7 +18,6 @@ from cloneone.services.scientific_evidence import evidence_rna_features
 from cloneone.ui.evidence_controls import evidence_input, folding_controls
 from cloneone.security import guarded_operation
 from cloneone.ui.i18n import st
-import streamlit.components.v1 as st_components
 
 from cloning_tools import gibson_design, golden_gate_design, homology_design
 from cloning_workflow_tools import (
@@ -381,7 +380,7 @@ def _render_restriction_cloning(vector: SequenceDocument, cassette: SequenceDocu
     st.session_state['rna_clone_selected_vector_fragment_v131']=selected_fragment
     st.dataframe([{'Fragment':f['id'],'Length (bp)':f['length'],'Left end':f['start_enzyme'],'Right end':f['end_enzyme'],
         'Recommended':f['recommended']} for f in digest.vector_fragments],hide_index=True,width='stretch')
-    st_components.html(restriction_digest_svg(digest,selected_fragment,'digest'),height=260)
+    st.iframe(restriction_digest_svg(digest,selected_fragment,'digest'),height=260)
     fragment=next(f for f in digest.vector_fragments if f['id']==selected_fragment)
     _fasta_download(fragment['sequence'],vector.name+'_digested_'+str(selected_fragment),'rna_digest_vector_fasta','Download vector-fragment FASTA')
     _fasta_download(digest.digested_insert,cassette.name+'_digested','rna_digest_insert_fasta','Download digested RNA-cassette FASTA')
@@ -788,11 +787,23 @@ def render_rna_final_construct_validation() -> None:
             if result and result.success and not (result.metadata or {}).get('rna_review_context'):
                 cassette=st.session_state.get('rna_expression_cassette_v130')
                 if cassette:_save_construct(result,cassette)
-            if result and result.success and source and source!=previous:
-                initialize_review_state(deepcopy(result),circular=(result.metadata or {}).get('topology')=='circular')
-                st.session_state['review_construct_name_v2150']=str((result.metadata or {}).get('goi_name') or 'RNA')+'_construct'
-                st.session_state['rna_workflow_review_source']=source
-                st.session_state['review_final_enzymes']=list((result.metadata or {}).get('rna_review_context',{}).get('enzymes',[]))
+            if result and result.success and source != previous:
+                result.metadata = dict(result.metadata or {})
+                result.metadata['review_kind'] = 'rna'
+
+                initialize_review_state(
+                deepcopy(result),
+                circular=(result.metadata or {}).get('topology') == 'circular'
+                )
+                st.session_state['review_construct_name_v2150'] = (
+                str((result.metadata or {}).get('goi_name') or 'RNA') + '_construct'
+                )
+                st.session_state['rna_workflow_review_source'] = source
+                st.session_state['review_final_enzymes'] = list(
+                (result.metadata or {})
+                .get('rna_review_context', {})
+                .get('enzymes', [])
+                )
             cr=st.session_state.get('review_construct_v29')
             if cr and previous and not source and (cr.metadata or {}).get('review_source')=='RNA Expression Cloning':
                 st.warning('Upstream RNA inputs or cloning settings changed. Generate a new ligation product before exporting this workflow.')

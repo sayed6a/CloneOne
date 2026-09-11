@@ -6,7 +6,6 @@ import hashlib
 
 import pandas as pd
 from cloneone.ui.i18n import st
-import streamlit.components.v1 as components
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument, SourceProvenance
 from cloneone.services.export_branding import branded_download_button
@@ -329,7 +328,7 @@ def render_suggested_cloning_primers(
             )
 
     st.markdown("### Map preview")
-    components.html(map_svg, height=660)
+    st.iframe(map_svg, height=660)
     st.markdown("### Method and References")
     with st.expander("Evidence, design parameters and limitations", expanded=False):
         for evidence in envelope.evidence:

@@ -23,7 +23,6 @@ def change_view(key, value):
 
 
 def render_scroll_reset(route=None):
-    from streamlit.components.v1 import html
     signature=tuple(str(st.session_state.get(k,'')) for k in (
         'cloneone_surface_v2137',TOP_KEY,'showcase_home_page_v2160','showcase_resources_page_v2162',
         'showcase_course_v2150','showcase_home_guide','cloneone_tools_workspace_v2150','basic_tools_domain_v2190',
@@ -50,4 +49,4 @@ def render_scroll_reset(route=None):
         if(RESET_NOW) reset();
       }catch(_){}})();
     </script>'''
-    html(script.replace('RESET_NOW','true' if should_reset else 'false'),height=0)
+    st.iframe(script.replace('RESET_NOW','true' if should_reset else 'false'),height=1)

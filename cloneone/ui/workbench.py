@@ -8,7 +8,7 @@ import platform
 import sys
 import pandas as pd
 from cloneone.ui.i18n import st, translate as translate_ui
-import streamlit.components.v1 as components
+
 
 from cloneone import __version__
 from cloneone.services.analysis_identity import fingerprint, invalidate_changed
@@ -196,7 +196,7 @@ st.markdown(
 # Prevent arrow-key changes in option widgets while preserving normal cursor
 # movement inside sequence/text editors. This is a defensive layer; major
 # navigation and high-impact choices below also use click buttons directly.
-components.html(
+st.iframe(
     """
     <script>
     (() => {
@@ -218,7 +218,7 @@ components.html(
     })();
     </script>
     """,
-    height=0,
+    height=1,
 )
 
 
@@ -1269,7 +1269,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
                     legend_html(["start_codon","codon_optimization","n_terminal_tag","c_terminal_tag","stop_codon"]),
                     unsafe_allow_html=True,
                 )
-                components.html(
+                st.iframe(
                     final_construct_html(opt.optimized,design.design_changes,opt.changes),
                     height=500,scrolling=True,
                 )
@@ -1865,7 +1865,7 @@ elif active_workflow_tab==TAB_INPUTS:
                                     if rec and rec.get("recommendation_reason"): st.caption("CloneOne recommendation: "+rec["recommendation_reason"])
                                 ok,msgs=selected_fragment_ligation_check(digest,selected)
                                 for msg in msgs: st.error(msg)
-                                components.html(restriction_digest_svg(digest,selected,"digest"),height=260)
+                                st.iframe(restriction_digest_svg(digest,selected,"digest"),height=260)
                                 st.caption("Blue = selected vector fragment; green = digested GOI. The vector is displayed in ligation orientation, so each matching enzyme/end is vertically aligned with the same-colored GOI end.")
                                 with st.expander("View all digested fragment sequences"):
                                     for frag in digest.vector_fragments:
@@ -1905,7 +1905,7 @@ elif active_workflow_tab==TAB_INPUTS:
                         if not ok:
                             for msg in msgs: st.error(msg)
                         else:
-                            components.html(restriction_digest_svg(digest,selected,"digest"),height=260)
+                            st.iframe(restriction_digest_svg(digest,selected,"digest"),height=260)
                             if st.button("Ligate and create cloned vector",type="primary",key="ligate_clone_v28"):
                                 new=_attach_source_metadata_to_construct(ligate_selected_restriction_fragment(digest,selected))
                                 st.session_state["restriction_ligation_v28"]=new
@@ -1921,8 +1921,8 @@ elif active_workflow_tab==TAB_INPUTS:
                                 if new.success:
                                     st.success(f"Rough circular ligation generated: {len(new.sequence):,} bp")
                                     st.markdown("#### Restriction-junction assembly view")
-                                    components.html(restriction_digest_svg(digest,selected,"ligation"),height=255)
-                                    components.html(restriction_rough_circle_svg(digest,selected),height=245)
+                                    st.iframe(restriction_digest_svg(digest,selected,"ligation"),height=255)
+                                    st.iframe(restriction_rough_circle_svg(digest,selected),height=245)
                                     st.caption("Blue = vector backbone; green = GOI.")
                                 else:
                                     st.error(new.message)
@@ -2327,7 +2327,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
 
             if alns:
                 st.markdown("### Read alignment map")
-                components.html(
+                st.iframe(
                     sanger_tracks_svg(len(expected),alns,cr.left_junction,cr.right_junction),
                     height=min(760,100+28*len(alns)),
                     scrolling=True
@@ -2352,7 +2352,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
 
                 if depth:
                     st.markdown("### Combined coverage")
-                    components.html(coverage_svg(depth),height=190)
+                    st.iframe(coverage_svg(depth),height=190)
                     ds=pd.Series(depth)
                     covered=(ds>0).mean()*100
                     a,b,c,d=st.columns(4)
@@ -2420,7 +2420,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                             )
                             ml=[f"{x.dna_position_1based} | {x.consequence} | {x.protein_notation or ''}" for x in consequences]
                             mi=st.selectbox("Inspect mutation",range(len(ml)),format_func=lambda i:ml[i],key=f"clone_mut_{selected_clone}")
-                            components.html(mutation_visual_html(consequences[mi]),height=330,scrolling=True)
+                            st.iframe(mutation_visual_html(consequences[mi]),height=330,scrolling=True)
                             st.write("Consequence summary:",consequence_summary(consequences))
                         else:
                             st.success("No coding-sequence differences detected in the selected CDS.")
@@ -2564,7 +2564,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     d.metric("Q30 bases",f'{100*qs["q30_fraction"]:.1f}%')
 
                     st.markdown("#### Quality profile")
-                    components.html(quality_track_html(rec.qualities),height=190)
+                    st.iframe(quality_track_html(rec.qualities),height=190)
 
                     st.markdown("#### Suggested trimming")
                     t1,t2,t3=st.columns(3)
@@ -2599,7 +2599,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                         trace_end=c2.number_input(
                             "Trace end base",int(trace_start),len(rec.sequence),default_end,key=f"trace_end_{selected_name}"
                         )
-                        components.html(
+                        st.iframe(
                             trace_window_html(rec,int(trace_start)-1,int(trace_end)),
                             height=340,
                             scrolling=True
@@ -2642,7 +2642,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
 
                     ab1_alns=st.session_state.get("ab1_alignments",[])
                     if ab1_alns:
-                        components.html(
+                        st.iframe(
                             sanger_tracks_svg(len(expected),ab1_alns,cr.left_junction,cr.right_junction),
                             height=min(760,100+28*len(ab1_alns)),
                             scrolling=True
@@ -2682,13 +2682,13 @@ elif active_workflow_tab==TAB_VERIFICATION:
                                 st.dataframe(pd.DataFrame(consequences_to_rows(consequences)),width="stretch",hide_index=True)
                                 ml=[f"{x.dna_position_1based} | {x.consequence} | {x.protein_notation or ''}" for x in consequences]
                                 mi=st.selectbox("Inspect AB1 mutation",range(len(ml)),format_func=lambda i:ml[i],key="ab1_mut_visual")
-                                components.html(mutation_visual_html(consequences[mi]),height=330,scrolling=True)
+                                st.iframe(mutation_visual_html(consequences[mi]),height=330,scrolling=True)
                             else:
                                 st.success("No coding-sequence differences detected in this AB1-derived read.")
 
                         adepth=st.session_state.get("ab1_depth")
                         if adepth:
-                            components.html(coverage_svg(adepth),height=190)
+                            st.iframe(coverage_svg(adepth),height=190)
 
         elif mode=="Whole-plasmid sequencing / assembly":
             st.subheader("Whole-plasmid sequencing / assembly confirmation")

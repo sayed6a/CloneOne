@@ -5,7 +5,6 @@ import json
 import re
 
 import pandas as pd
-import streamlit.components.v1 as components
 from Bio.Data import CodonTable
 
 from cloneone.ui.i18n import st
@@ -137,23 +136,43 @@ def _feature_rows(features):
     return rows
 
 
-def _select_dna_region(start,end,token):
+def _select_dna_region(start, end, token):
     """Native selection highlights the existing textarea without changing its value."""
-    components.html('''<script>
-    const doc=window.parent.document;
-    const editor=doc.querySelector('.st-key-review_final_dna_editor textarea');
-    const token='''+json.dumps(token)+''';
-    if(editor && window.parent.__cloneoneReviewSelection!==token){
-      const offsets=[];for(let i=0;i<editor.value.length;i++)if(!/\\s/.test(editor.value[i]))offsets.push(i);
-      const start='''+str(int(start))+''',end='''+str(int(end))+''';
-      if(offsets[start]!==undefined){
-        editor.focus({preventScroll:true});editor.setSelectionRange(offsets[start],(offsets[end-1]??offsets[start])+1);
-        const line=editor.value.slice(0,offsets[start]).split('\\n').length-1;
-        editor.scrollTop=line*(parseFloat(window.parent.getComputedStyle(editor).lineHeight)||22);
-      }
-      window.parent.__cloneoneReviewSelection=token;
-    }</script>''',height=0)
+    st.iframe(
+        '''<script>
+        const doc=window.parent.document;
+        const editor=doc.querySelector('.st-key-review_final_dna_editor textarea');
+        const token=''' + json.dumps(token) + ''';
 
+        if(editor && window.parent.__cloneoneReviewSelection!==token){
+          const offsets=[];
+          for(let i=0;i<editor.value.length;i++)
+            if(!/\\s/.test(editor.value[i])) offsets.push(i);
+
+          const start=''' + str(int(start)) + ''';
+          const end=''' + str(int(end)) + ''';
+
+          if(offsets[start]!==undefined){
+            editor.focus({preventScroll:true});
+            editor.setSelectionRange(
+              offsets[start],
+              (offsets[end-1] ?? offsets[start]) + 1
+            );
+
+            const line=
+              editor.value.slice(0,offsets[start]).split('\\n').length-1;
+
+            editor.scrollTop=
+              line*(parseFloat(
+                window.parent.getComputedStyle(editor).lineHeight
+              ) || 22);
+          }
+
+          window.parent.__cloneoneReviewSelection=token;
+        }
+        </script>''',
+        height=1,
+    )
 
 def render_final_construct_validation(*, continue_callback=None):
     st.markdown('<style>.st-key-review_final_dna_editor textarea{font-family:ui-monospace,monospace!important;font-size:14px!important;line-height:1.5!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important}</style>',unsafe_allow_html=True)
@@ -170,9 +189,8 @@ def render_final_construct_validation(*, continue_callback=None):
     selected=st.selectbox('RNA annotation to validate' if rna else 'GOI annotation to validate',[None,*by_id],key='review_final_goi',
         format_func=lambda value:'No GOI selected' if value is None else str(by_id[value].get('label') or value))
     goi=by_id.get(selected)
-    manual,annotations,map_tab=st.tabs(['Manual Annotation','Add Features','Final vector map and illustrate'])
-    with manual:
-        st.markdown('### Manual Annotation')
+    st.markdown('### Manual Annotation')
+    with st.container(): # existing contents from "with manual:"
         frame='+1';code=st.session_state.get('review_final_genetic_code',1)
         if not rna:
             a,b=st.columns(2)
@@ -209,11 +227,19 @@ def render_final_construct_validation(*, continue_callback=None):
                 st.caption('RNA is extracted from current DNA and its mapped feature. Primary-transcript boundaries and mature processing remain separate checks.')
             else:
                 peptide='' if stale else st.session_state['review_six_frames_v29'][frame]
-                components.html(translation_review_html(peptide,len(cr.sequence),frame,cr.features,selected),height=365,scrolling=True)
+                st.iframe(
+                    translation_review_html(
+                        peptide,
+                        len(cr.sequence),
+                        frame,
+                        cr.features,
+                        selected
+                    ),
+                    height=365,
+                )
         u1,u2=st.columns(2)
         u1.button('Undo last DNA edit',key='review_undo_v29',on_click=_restore,disabled=not st.session_state.get('review_history_v29'))
         u2.button('Reset DNA to loaded sequence',key='review_reset_sequence_v29',on_click=_restore,args=(True,))
-        position=st.number_input('DNA context start (1-based)',1,len(cr.sequence),value=min(hit['start']+1 if hit else 1,len(cr.sequence)),key=f"review_final_position_{hit_index}_{len(cr.sequence)}")
         signals=[]
         for f in cr.features:
             if str(f.get('type','')).lower() in (RNA_FEATURE_TYPES if rna else {'cds','gene','orf'}) or f.get('review_id')==selected:
@@ -225,11 +251,6 @@ def render_final_construct_validation(*, continue_callback=None):
             st.code(f"{hit['enzyme']} recognition: {hit['sequence']} at {hit['start']+1}–{hit['end']}"+(' (wraps origin)' if hit['wraps_origin'] else ''))
             for cut in hit['cuts']:
                 st.caption(f"Cut boundaries: top after base {cut['top']}; bottom after base {cut['bottom']}. "+('Available in this sequence.' if cut['supported'] else 'Outside the linear sequence: cleavage cannot be established.'))
-        st.caption('Highlighted DNA context: selected RNA blue; other RNA features green; selected recognition site orange.' if rna else 'Highlighted DNA context: GOI blue; other coding features green; selected recognition site orange.')
-        components.html(sequence_window_html(cr.sequence,position-1,min(len(cr.sequence),position+359),signals),height=205,scrolling=True)
-        if hit and hit['wraps_origin']:
-            st.caption('Recognition sequence continues across the origin at base 1:')
-            components.html(sequence_window_html(cr.sequence,0,min(len(cr.sequence),max(60,hit['end']%len(cr.sequence))),signals),height=85,scrolling=True)
         if rna and details:
             st.markdown('#### RNA construct checks')
             st.dataframe(pd.DataFrame(details['checks']),hide_index=True,width='stretch')
@@ -261,8 +282,8 @@ def render_final_construct_validation(*, continue_callback=None):
                     st.dataframe(pd.DataFrame(junction['codons']),hide_index=True,width='stretch')
                 st.caption('A different whole-vector frame does not by itself mean the GOI CDS is broken. Net length and stop-codon checks cannot prove that every edited amino acid is intended.')
         elif not goi:st.info('RNA coordinates are missing or ambiguous. Add an explicit RNA feature in Add Features.' if rna else 'GOI identity/coordinates are missing or ambiguous. Select a known CDS or add an explicit feature in Add Features.')
-    with annotations:
-        st.markdown('### Add Features')
+    st.markdown('### Add Features')
+    with st.container(): # existing contents from "with annotations:"
         st.caption('Coordinates, strand, type and qualifiers follow the current construct. Only the selected GOI name is editable in its table.')
         if goi:
             rows=_feature_rows([goi])
@@ -306,8 +327,8 @@ def render_final_construct_validation(*, continue_callback=None):
                         st.session_state['review_construct_v29']=updated;st.rerun()
         with st.expander('Source metadata',expanded=False):
             st.json({k:v for k,v in cr.metadata.items() if k.startswith(('source_','goi_source','vector_source'))})
-    with map_tab:
-        st.markdown('### Final vector map and illustrate')
+    st.markdown('### Final Construct Map & Illustration')
+    with st.container(): # existing contents from "with map_tab:"
         topology=st.radio('Map topology',['Circular','Linear'],key='review_map_topology_v29',horizontal=True,on_change=_topology_changed).lower()
         dpi=600 if rna else st.selectbox('Illustration resolution (dpi)',[600,300],key='review_final_dpi')
         name=str(st.session_state.get('review_construct_name_v2150') or 'Final cloned construct')
