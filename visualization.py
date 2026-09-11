@@ -235,8 +235,8 @@ def _place_external_labels(items, *, width, height, cx, cy, radius):
             positions = [position + shift for position in positions]
         for item, label_y in zip(group, positions, strict=True):
             item["label_y"] = label_y
-            item["label_x"] = cx + radius + 72 if side == "right" else cx - radius - 72
-            item["elbow_x"] = cx + radius + 52 if side == "right" else cx - radius - 52
+            item["label_x"] = cx + radius + 55 if side == "right" else cx - radius - 55
+            item["elbow_x"] = cx + radius + 38 if side == "right" else cx - radius - 38
     return items
 
 
@@ -527,7 +527,7 @@ def plasmid_svg(
                 f'data-kind="restriction-site-tick"/>'
             )
         side = item["side"]
-        line_end = item["label_x"] - 7 if side == "right" else item["label_x"] + 7
+        line_end = item["label_x"] - 4 if side == "right" else item["label_x"] + 4
         anchor = "start" if side == "right" else "end"
         safe_label = html.escape(item["label"])
         output.append(
@@ -565,27 +565,17 @@ def plasmid_svg(
 
 
 def _raster_label_font_px(base_size, *, scale):
-    return max(42, int(round(base_size * scale * 1.5)))
+    return max(36, int(round(base_size * scale)))
 
 
 def _raster_title_font_px(base_size, *, scale):
-    return max(62, int(round(base_size * scale * 1.5)))
+    return max(48, int(round(base_size * scale)))
 
 
 def _load_font(size):
     from PIL import ImageFont
 
-    for name in (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-        "DejaVuSans.ttf",
-        "Arial.ttf",
-    ):
-        try:
-            return ImageFont.truetype(name, size=max(1, int(size)))
-        except OSError:
-            continue
-    return ImageFont.load_default()
+    return ImageFont.load_default(size=max(1, int(size)))
 
 
 def _rotated_text(image, position, text, *, angle, font, fill):
@@ -757,7 +747,7 @@ def plasmid_raster(
                 width=max(1, int(1.7 * scale)),
             )
         elbow = (item["elbow_x"] * scale, item["label_y"] * scale)
-        line_end_x = item["label_x"] - 7 if item["side"] == "right" else item["label_x"] + 7
+        line_end_x = item["label_x"] - 4 if item["side"] == "right" else item["label_x"] + 4
         line_end = (line_end_x * scale, item["label_y"] * scale)
         draw.line((source, elbow, line_end), fill=item["color"], width=max(1, int(1.2 * scale)))
         anchor = "lm" if item["side"] == "right" else "rm"

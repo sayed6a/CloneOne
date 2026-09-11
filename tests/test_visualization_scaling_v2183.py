@@ -113,9 +113,9 @@ def test_plasmid_mapper_uses_the_canonical_cloneone_visualization_path():
 
 
 def test_raster_export_uses_larger_readable_fonts_for_tiff_and_png():
-    assert _raster_label_font_px(12, scale=3.0) >= 45
-    assert _raster_label_font_px(13, scale=3.0) >= 48
-    assert _raster_title_font_px(14, scale=3.0) >= 62
+    assert _raster_label_font_px(12, scale=3.0) >= 36
+    assert _raster_label_font_px(13, scale=3.0) >= 39
+    assert _raster_title_font_px(14, scale=3.0) >= 48
 
 
 def test_uncapped_plasmid_raster_preserves_requested_dpi():
