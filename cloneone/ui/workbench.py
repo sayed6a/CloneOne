@@ -25,12 +25,14 @@ from cloneone.services.rna_analysis import lightweight_rna_detection
 from cloneone.services.sequence_io import document_from_legacy_record, document_from_sequence, parse_single_nucleotide_input, sequence_metadata
 from cloneone.ui.basic_style import render_basic_tools_css
 from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
-from cloneone.ui.final_construct_validation import initialize_review_state, render_final_construct_validation
-from cloneone.ui.rna_tools import render_rna_expression_cloning_tool
+from cloneone.ui.final_construct_validation import initialize_review_state, render_final_construct_validation, switch_review_context, remember_review_context
+from cloneone.ui.rna_tools import render_rna_expression_cloning_tool, render_rna_final_construct_validation, RNA_FINAL_TAB
 from cloneone.ui.upload_controls import limited_file_uploader
 from cloneone.ui.sequence_input import set_shared_input, render_legacy_identity_summary
 
 VERSION_SLUG = "v" + __version__.replace(".", "_")
+st.session_state.pop("rna_workflow_navigation_pages",None)
+st.session_state.pop("rna_workflow_direct_slug",None)
 
 
 def _cloning_download(
@@ -125,7 +127,8 @@ render_basic_tools_css()
 
 TAB_EXPRESSION="GOI Optimization Tool"
 TAB_RNA_EXPRESSION="RNA Expression Cloning"
-st.caption("Configure the GOI optimization settings first. The sequence workspace is kept below the settings panel for a cleaner tool layout.")
+if st.session_state.get("workflow_tabs") not in {TAB_RNA_EXPRESSION,RNA_FINAL_TAB}:
+    st.caption("Configure the GOI optimization settings first. The sequence workspace is kept below the settings panel for a cleaner tool layout.")
 TAB_INPUTS="GOI Cloning Tool"
 TAB_CONSTRUCT="Final Construct Validation"
 TAB_PRIMERS="Suggested Cloning Primers"
@@ -139,6 +142,7 @@ TAB_CONTACT="Contact & Support"
 WORKFLOW_TABS=[
     TAB_EXPRESSION,
     TAB_RNA_EXPRESSION,
+    RNA_FINAL_TAB,
     TAB_INPUTS,
     TAB_CONSTRUCT,
     TAB_PRIMERS,
@@ -225,7 +229,8 @@ def _set_state_value(key,value):
 
 
 def _return_to_tools():
-    clear_all_session_data(st.session_state,preserve_navigation=False)
+    if st.session_state.get("workflow_tabs") not in {TAB_RNA_EXPRESSION,RNA_FINAL_TAB}:
+        clear_all_session_data(st.session_state,preserve_navigation=False)
     st.session_state["cloneone_surface_v2137"]="showcase"
     st.session_state["showcase_top_nav_v2137"]="Tools"
 
@@ -281,7 +286,7 @@ def _workflow_nav():
     with st.sidebar:
         groups=(
             ("CDS Expression Cloning",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_PRIMERS,TAB_AI_REVIEW)),
-            ("RNA Expression Cloning",(TAB_RNA_EXPRESSION,)),
+            ("RNA Expression Cloning",(TAB_RNA_EXPRESSION,RNA_FINAL_TAB)),
             ("Post-application Tools",(TAB_VERIFICATION,)),
         )
         item_index=0
@@ -289,7 +294,7 @@ def _workflow_nav():
             st.markdown(f"### {heading}")
             for label in items:
                 st.button(
-                    label,
+                    "Final Construct Validation" if label==RNA_FINAL_TAB else label,
                     key=f"workflow_nav_{item_index}_{VERSION_SLUG}",
                     type="primary" if active==label else "secondary",
                     width="stretch",
@@ -402,6 +407,8 @@ def _reset_verification():
 
 
 def _go_to_workflow_tab(label):
+    if label in {TAB_RNA_EXPRESSION,RNA_FINAL_TAB}:
+        st.session_state["rna_workflow_stage"]="final" if label==RNA_FINAL_TAB else "cloning"
     if label==TAB_VERIFICATION and st.session_state.get("review_construct_v29"):
         review=st.session_state["review_construct_v29"]
         st.session_state["construct"]=copy.deepcopy(review)
@@ -2024,7 +2031,11 @@ elif active_workflow_tab==TAB_INPUTS:
             "enzyme conditions and construct identity experimentally."
         )
 
+elif active_workflow_tab==RNA_FINAL_TAB:
+    render_rna_final_construct_validation()
+
 elif active_workflow_tab==TAB_CONSTRUCT:
+    switch_review_context("cds")
     reset_c,head_c=st.columns([1.15,5])
     reset_c.button("Reset Final Construct Validation",width="stretch",on_click=_reset_final_review,key="reset_final_review_v29")
     st.subheader("Final Construct Validation")
@@ -2120,6 +2131,7 @@ elif active_workflow_tab==TAB_CONSTRUCT:
                 st.session_state["review_construct_name_v2150"]="Final cloned construct"
             st.text_input("Construct name",key="review_construct_name_v2150")
         render_final_construct_validation(continue_callback=_continue_to_suggested_primers)
+        remember_review_context("cds")
 
 elif active_workflow_tab==TAB_PRIMERS:
     primer_construct=st.session_state.get("review_construct_v29")

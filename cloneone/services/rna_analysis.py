@@ -31,6 +31,59 @@ PROKARYOTIC_DOMAIN = "Prokaryotic Analysis"
 EUKARYOTIC_DOMAIN = "Eukaryotic Analysis"
 RNA_DOMAINS = (PROKARYOTIC_DOMAIN, EUKARYOTIC_DOMAIN)
 
+RNA_SOURCE_TAXA = ("Unknown", "Bacteria", "Archaea", "Eukaryote", "Mammal", "Yeast", "Insect", "Plant", "Alga", "Viral", "Synthetic", "Other")
+
+
+def rna_source_domain(taxon):
+    return PROKARYOTIC_DOMAIN if taxon in {"Bacteria", "Archaea"} else EUKARYOTIC_DOMAIN
+
+
+def _domain_class_options(domain: str) -> tuple[str, ...]:
+    if domain == PROKARYOTIC_DOMAIN:
+        return ("rRNA", "tRNA", "sRNA / ncRNA", "dsRNA", "Other ncRNA / uncertain")
+    return ("rRNA", "tRNA", "snRNA", "snoRNA", "miRNA", "lncRNA", "Other ncRNA / uncertain")
+
+
+def _domain_subtype_options(domain: str, rna_class: str) -> tuple[str, ...]:
+    if domain == PROKARYOTIC_DOMAIN:
+        return {
+            "rRNA": ("16S / SSU rRNA", "23S / LSU rRNA", "5S rRNA", "Other rRNA"),
+            "tRNA": ("tRNA", "Initiator tRNA", "Other tRNA"),
+            "sRNA / ncRNA": ("Small regulatory RNA", "Antisense RNA", "tmRNA", "Riboswitch / ribozyme", "Other ncRNA"),
+            "dsRNA": ("Double-stranded RNA",),
+        }.get(rna_class, ("Unresolved ncRNA",))
+    return {
+        "rRNA": ("18S / SSU rRNA", "5.8S rRNA", "28S / LSU rRNA", "25S / LSU rRNA", "5S rRNA", "Mitochondrial rRNA", "Other rRNA"),
+        "tRNA": ("tRNA", "Mitochondrial tRNA", "Other tRNA"),
+        "snRNA": ("U1", "U2", "U4", "U5", "U6", "U11", "U12", "U4atac", "U6atac", "Other snRNA"),
+        "snoRNA": ("C/D box", "H/ACA box", "Other snoRNA"),
+        "miRNA": ("pre-miRNA / miRNA precursor", "Other miRNA"),
+        "lncRNA": ("lncRNA",),
+    }.get(rna_class, ("Unresolved ncRNA",))
+
+
+
+def rna_category_options(taxon):
+    """Taxon scopes manual choices; it is not evidence that a sequence has that identity."""
+    if taxon == "Archaea":
+        return ("rRNA", "tRNA", "sRNA / ncRNA", "snoRNA", "Other ncRNA / uncertain")
+    if taxon == "Viral":
+        return ("sRNA / ncRNA", "dsRNA", "miRNA", "lncRNA", "Other ncRNA / uncertain")
+    if taxon in {"Unknown", "Synthetic", "Other"}:
+        return tuple(dict.fromkeys(_domain_class_options(PROKARYOTIC_DOMAIN)+_domain_class_options(EUKARYOTIC_DOMAIN)))
+    return _domain_class_options(rna_source_domain(taxon))
+
+
+def rna_subtype_options(taxon, rna_class):
+    if rna_class == "snoRNA":
+        return ("C/D box", "H/ACA box", "Other snoRNA")
+    if taxon in {"Unknown", "Synthetic", "Other"}:
+        values=_domain_subtype_options(PROKARYOTIC_DOMAIN,rna_class)+_domain_subtype_options(EUKARYOTIC_DOMAIN,rna_class)
+        return tuple(x for x in dict.fromkeys(values) if x != "Unresolved ncRNA") or ("Unresolved ncRNA",)
+    domain=PROKARYOTIC_DOMAIN if rna_class in {"sRNA / ncRNA", "dsRNA"} else rna_source_domain(taxon)
+    choices=_domain_subtype_options(domain,rna_class)
+    return tuple(x for x in choices if x != "tmRNA") if taxon == "Archaea" else choices
+
 RNA_REFERENCES = (
     ReferenceRecord(
         source_id="ncbi_pgap_rna",

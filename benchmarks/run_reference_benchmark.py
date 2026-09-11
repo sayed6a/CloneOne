@@ -32,7 +32,7 @@ from sequence_utils import _record_features
 RNA_TYPES={'rRNA','tRNA','ncRNA','tmRNA'}
 
 
-def evaluate_record(spec, root):
+def evaluate_record(spec, root, *, rna_cloning=False):
     path=Path(root)/spec['filename']
     result={'accession':spec['accession'],'filename':spec['filename'],'status':'NOT_RUN',
             'source_url':spec['source_url'],'checks':[],'rna_cases':[]}
@@ -73,6 +73,7 @@ def evaluate_record(spec, root):
         original=[f for f in record.features if f.type in RNA_TYPES and f.location is not None]
         parsed=[f for f in features if f['type'] in RNA_TYPES]
         check('RNA feature inventory retained',len(original)==len(parsed) and bool(parsed))
+        cloning_cases=set()
         for index,(source,feature) in enumerate(zip(original,parsed)):
             label=feature.get('label') or f'RNA_{index+1}'
             extracted,_=extract_feature(sequence,feature)
@@ -91,10 +92,46 @@ def evaluate_record(spec, root):
             if spec.get('expected_subtype'):
                 check('Small nuclear RNA subtype retained',annotated['subtype']==spec['expected_subtype'],label)
             result['rna_cases'].append(case)
+            if rna_cloning and (feature['type'],feature.get('strand')) not in cloning_cases:
+                cloning_cases.add((feature['type'],feature.get('strand')))
+                evaluate_rna_cloning(record,raw,features,feature,str(source.extract(record.seq)),check)
+
     result['status']='PASS' if all(c['status']=='PASS' for c in result['checks']) else 'FAIL'
     result['length_nt']=len(record)
     result['file_sha256']=spec['file_sha256']
     return result
+
+
+
+def evaluate_rna_cloning(record,raw,features,feature,expected,check):
+    """One representative per RNA type/strand: INSDC extraction → cassette → ligation → edited export."""
+    from cloneone.services.rna_expression import resolve_rna_expression_sequence, RNA_INPUT_ORIENTATIONS, assemble_rna_expression_cassette, annotate_rna_cassette, rna_cassette_provenance
+    from cloneone.services.construct_validation import finalize_construct
+    from cloning_tools import gibson_design
+    from final_review_tools import prepare_review_construct,apply_review_edit,final_sequence_exports
+    label=feature.get('label') or record.id
+    document=document_from_legacy_record(dict(name=label,sequence=str(record.seq),features=features,annotations=record.annotations),original_content=raw)
+    check('RNA cloning import alphabet usable',document.is_valid,label)
+    resolved=resolve_rna_expression_sequence(document.sequence,molecule_type=document.molecule_type,
+        orientation=RNA_INPUT_ORIENTATIONS[3],features=features,feature_index=features.index(feature),selection_mode='feature')
+    check('RNA cloning extraction matches INSDC',resolved['dna_insert']==expected.replace('U','T'),label)
+    cassette=assemble_rna_expression_cassette(name=document.name,rna_sequence=resolved['dna_insert'],component_sequences={},required_components=[])
+    cassette=annotate_rna_cassette(cassette,document,resolved)
+    cassette.annotations['intended_rna_transcript']=resolved['rna_transcript']
+    # Fixed synthetic vector and explicit insertion position: not a claimed expression vector.
+    vector='GACTGCATAGCTACGATGACTAGCTGACATGCATCGACTGATCGTAGCTAGCAT'
+    result,_,_=gibson_design(vector,cassette.sequence,20,15,[])
+    result=finalize_construct(result,cassette)
+    result.metadata.update(review_kind='rna',goi_source_metadata=rna_cassette_provenance(cassette))
+    gene=next(f for f in result.features if f.get('feature_id')=='rna-cassette-rna_gene')
+    check('RNA gene mapped to actual ligation interval',gene['start']==20 and gene['end']==20+len(expected) and gene['strand']==1,label)
+    check('RNA feature qualifiers retained',all(gene.get('qualifiers',{}).get(k)==v for k,v in feature.get('qualifiers',{}).items()),label)
+    edited=apply_review_edit(prepare_review_construct(result),0,0,'A')
+    output=final_sequence_exports(edited,label+'_reviewed','circular',translation_sequence=edited.sequence,acknowledge_review=True)
+    fasta=SeqIO.read(io.StringIO(output['fasta']),'fasta');genbank=SeqIO.read(io.StringIO(output['genbank']),'genbank')
+    check('RNA FASTA/GenBank contain edited construct',str(fasta.seq)==str(genbank.seq)=='A'+vector[:20]+expected.replace('U','T')+vector[20:],label)
+    matching=[f for f in genbank.features if f.type==feature['type'] and int(f.location.start)==21]
+    check('Edited GenBank extracts the intended RNA',any(str(f.extract(genbank.seq))==expected.replace('U','T') for f in matching),label)
 
 
 def main():
@@ -102,18 +139,19 @@ def main():
     parser.add_argument('--data',type=Path,required=True)
     parser.add_argument('--manifest',type=Path,default=Path(__file__).with_name('reference_panel.json'))
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--rna-cloning',action='store_true',help='Also validate representative RNA cloning, annotation and edited-export contracts.')
     args=parser.parse_args()
     manifest=json.loads(args.manifest.read_text(encoding="utf-8"))
     results=[]
     for spec in manifest['records']:
-        try: results.append(evaluate_record(spec,args.data))
+        try: results.append(evaluate_record(spec,args.data,rna_cloning=args.rna_cloning))
         except (OSError,ValueError,KeyError) as exc:
             results.append({'accession':spec['accession'],'status':'FAIL','reason':str(exc),'checks':[],'rna_cases':[]})
     cases=[case for row in results for case in row['rna_cases']]
     counts=Counter(row['status'] for row in results)
     blind_supported=sum(case['blind_call']['structural_rna_likely'] for case in cases)
     report={'generated_at':datetime.now(timezone.utc).isoformat(),'cloneone_version':__version__,
-            'python':sys.version.split()[0],'biopython':Bio.__version__,
+            'python':sys.version.split()[0],'biopython':Bio.__version__,'rna_cloning_contracts':args.rna_cloning,
             'manifest_sha256':hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
             'record_status_counts':dict(counts),'sequence_feature_checks':sum(len(r['checks']) for r in results),
             'rna_feature_count':len(cases),'blind_supported_call_count':blind_supported,

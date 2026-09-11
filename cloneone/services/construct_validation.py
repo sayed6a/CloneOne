@@ -7,7 +7,7 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 from Bio.SeqFeature import SeqFeature, SimpleLocation, CompoundLocation, BeforePosition, AfterPosition
 from cloneone.services.analysis_identity import fingerprint, sequence_sha256
-from cloneone.services.feature_coordinates import sequence_occurrences, map_insert_features, feature_parts
+from cloneone.services.feature_coordinates import sequence_occurrences, map_insert_features, feature_parts, extract_feature
 
 
 def finding(check, status, detail):
@@ -39,13 +39,25 @@ def finalize_construct(result, payload, *, circular=True):
     return result
 
 
-def validate_rna_construct(result, cassette, plan=None):
+def validate_rna_construct(result, cassette, plan=None, *, location_feature=None, intended_known=True):
     if not result or not result.success:
         return [finding('Construct sequence','FAIL',getattr(result,'message','No construct'))]
-    hits=sequence_occurrences(result.sequence,cassette.sequence,circular=True)
-    checks=[finding('Finalized RNA cassette present','PASS' if len(hits)==1 else 'FAIL',f'{len(hits)} exact copies including origin-spanning/reverse matches')]
-    if len(hits)!=1: return checks
-    hit=hits[0]; strand=hit['strand']; n=len(result.sequence)
+    circular=(result.metadata or {}).get('topology','circular')=='circular'
+    hits=sequence_occurrences(result.sequence,cassette.sequence,circular=circular)
+    checks=[finding('Finalized RNA cassette present','PASS' if len(hits)==1 else 'FAIL',f'{len(hits)} exact copies including both-strand matches')] if intended_known else []
+    payload_genes=[f for f in result.features or [] if f.get('feature_id')=='rna-cassette-rna_gene']
+    location_feature=payload_genes[0] if len(payload_genes)==1 else location_feature
+    if location_feature:
+        try:
+            _,positions=extract_feature(result.sequence,location_feature)
+            strand=feature_parts(location_feature,len(result.sequence))[0]['strand']
+            start,end=(positions[0],positions[-1]+1) if strand==1 else (positions[-1],positions[0]+1)
+            hit=dict(start=start,end=end if end>start else end+len(result.sequence),strand=strand)
+        except (ValueError,KeyError,TypeError):return checks
+    elif len(hits)==1:
+        hit=hits[0]
+    else:return checks
+    strand=hit['strand']; n=len(result.sequence)
     features=result.features or []
     promoters=[f for f in features if str(f.get('type','')).casefold()=='promoter']
     terminators=[f for f in features if str(f.get('type','')).casefold()=='terminator']
@@ -62,6 +74,12 @@ def validate_rna_construct(result, cassette, plan=None):
             rna_end=hit['end']%n if strand==1 else hit['start']
             target=rna_start if role=='Promoter' else rna_end
             return ((target-boundary)*strand if role=='Promoter' else (boundary-target)*strand)%n
+        if not circular:
+            def in_order(f):
+                if role=='Promoter': return int(f['end'])<=hit['start'] if strand==1 else int(f['start'])>=hit['end']
+                return int(f['start'])>=hit['end'] if strand==1 else int(f['end'])<=hit['start']
+            same=[f for f in same if in_order(f)]
+            if not same:return None,finding(role+' orientation','FAIL','No same-strand annotation lies in the required transcription order on this linear construct.')
         chosen=min(same,key=distance)
         return chosen,finding(role+' orientation','PASS',f'Annotated {chosen.get("label",role)} is on the cassette strand; distance {distance(chosen)} nt in transcription order. Function remains unverified.')
     promoter,pcheck=architecture(promoters,'Promoter'); term,tcheck=architecture(terminators,'Terminator')
@@ -84,16 +102,70 @@ def validate_rna_construct(result, cassette, plan=None):
         checks.append(finding('Transcription path','FAIL' if blocked else 'PASS','An annotated terminator precedes the RNA.' if blocked else 'No annotated terminator interrupts the promoter-to-cassette path.'))
     checks.append(finding('Primary transcript boundaries','UNVERIFIED','Cassette DNA is exact; vector-derived transcribed flanks, initiation/termination sites and mature RNA processing require boundary evidence.'))
     expected=cassette.annotations.get('intended_rna_transcript','').replace('U','T')
-    genes=[f for f in cassette.features if f.get('feature_id')=='rna-cassette-rna_gene']
-    preserved=bool(genes and cassette.sequence[genes[0]['start']:genes[0]['end']]==expected)
-    checks.append(finding('RNA sequence preservation','PASS' if preserved else 'FAIL','Gene DNA reconciled with the recorded intended RNA; added context is kept separate.'))
+    genes=[f for f in features if f.get('feature_id')=='rna-cassette-rna_gene']
+    # Compare the current construct, never the unchanged source cassette against itself.
+    try: actual=extract_feature(result.sequence,genes[0])[0] if len(genes)==1 else ''
+    except (ValueError,KeyError,TypeError):actual=''
+    checks.append(finding('RNA sequence preservation','PASS' if actual==expected and expected else 'FAIL' if expected else 'UNVERIFIED',
+        'Current RNA region compared with recorded intended RNA; added context is separate.' if expected else 'No independent intended RNA sequence was supplied.'))
     checks.append(finding('Terminal stop codon','NOT APPLICABLE','Noncoding RNA is not translated; stop codons do not terminate transcription.'))
-    if plan and 'III' in plan.results.get('polymerase',''):
-        runs=[{'start_1b':m.start()+1,'sequence':m.group()} for m in re.finditer('T{4,}',expected)]
+    if 'III' in (plan.results.get('polymerase','') if plan else cassette.annotations.get('polymerase','')):
+        runs=[{'start_1b':m.start()+1,'sequence':m.group()} for m in re.finditer('T{4,}',actual)]
         checks.append(finding('Internal Pol III termination-like sequence','UNVERIFIED' if runs else 'PASS',
                               str(runs) if runs else 'No run of ≥4 T in the coding strand; this screen does not prove termination efficiency.'))
     checks.append(finding('Functional RNA expression','UNVERIFIED','Sequence checks do not establish processing, localization, RNA modification or RNP/ribosome assembly.'))
     return checks
+
+
+def rna_review_details(result, feature=None):
+    """One RNA review of the edited construct using preserved intent, current features and shared site logic."""
+    from cloneone.core.contracts import SequenceDocument, MoleculeType
+    from restriction_tools import recognition_hits
+    metadata=result.metadata or {}
+    context=metadata.get('rna_review_context') or {}
+    saved=context.get('cassette') or {}
+    checks=[]; transcript=''; junctions=[]
+    if feature:
+        try:
+            dna,positions=extract_feature(result.sequence,feature)
+            transcript=dna.replace('T','U')
+            parts=feature_parts(feature,len(result.sequence))
+            checks.append(finding('RNA location and orientation','PASS',
+                f"{feature.get('label','RNA')}: "+'; '.join(f"{p['start']+1}–{p['end']} ({'+' if p['strand']==1 else '−'})" for p in parts)+'. Coordinates are 1-based; CDS frame is not applicable.'))
+        except (ValueError,KeyError,TypeError) as exc:
+            checks.append(finding('RNA location and orientation','UNVERIFIED',str(exc)))
+    else:checks.append(finding('RNA location and orientation','UNVERIFIED','Select a mapped RNA feature; missing annotations are not inferred from a CDS.'))
+    if saved:
+        cassette=SequenceDocument(saved['name'],saved['sequence'],MoleculeType.DNA,
+            features=deepcopy(saved.get('features') or []),annotations=deepcopy(saved.get('annotations') or {}))
+        checks+=validate_rna_construct(result,cassette,location_feature=feature)
+    elif transcript:
+        cassette=SequenceDocument('Uploaded RNA region',transcript.replace('U','T'),MoleculeType.DNA)
+        checks+=validate_rna_construct(result,cassette,location_feature=feature,intended_known=False)
+    checks.append(finding('Construct integrity','PASS' if result.sequence and set(result.sequence)<=set('ACGT') else 'UNVERIFIED',
+        f"{len(result.sequence):,} bp; SHA256 {sequence_sha256(result.sequence)}. Ambiguous bases cannot establish sequence identity."))
+    problems=metadata.get('review_unmapped_features') or []
+    changed=[f for f in result.features or [] if f.get('review_status')=='sequence_changed']
+    checks.append(finding('Annotation mapping','UNVERIFIED' if problems or changed else 'PASS',
+        f'{len(problems)} unmapped; {len(changed)} changed annotations require review.'))
+    if context.get('compatibility'):
+        checks.append(finding('RNA source / recipient compatibility','UNVERIFIED',context['compatibility']))
+    circular=metadata.get('topology')=='circular'
+    for label,boundary in [('5′ cloning junction',result.left_junction),('3′ cloning junction',result.right_junction)]:
+        if boundary is None:
+            junctions.append({'Junction':label,'Boundary (0-based)':'Unknown','Current DNA context':'Not supplied or no longer safely mapped'})
+        else:
+            n=len(result.sequence);b=boundary%n if circular else boundary
+            left=''.join(result.sequence[i%n] for i in range(b-12,b)) if circular else result.sequence[max(0,b-12):b]
+            right=''.join(result.sequence[i%n] for i in range(b,b+12)) if circular else result.sequence[b:min(n,b+12)]
+            junctions.append({'Junction':label,'Boundary (0-based)':boundary,'Current DNA context':left+' | '+right})
+    sites=[]
+    for enzyme in context.get('enzymes') or []:
+        hits=recognition_hits(result.sequence,enzyme,circular)
+        sites.append({'Enzyme':enzyme,'Current recognition sites (1-based)':', '.join(str(h['start']+1) for h in hits) or 'None',
+            'Cut boundaries':'; '.join(f"{c['top']}/{c['bottom']}" for h in hits for c in h['cuts'] if c['supported']) or 'None'})
+    return dict(checks=checks,transcript=transcript,junctions=junctions,sites=sites,
+                warnings=context.get('warnings') or [],primers=context.get('primers') or [])
 
 
 def annotated_genbank(name, sequence, features, *, topology='circular', provenance=None):

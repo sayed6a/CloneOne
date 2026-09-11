@@ -75,7 +75,10 @@ def _set_state(key: str, value: str) -> None:
 
 def _open_tools(workspace: str, target: str = "", domain: str = "") -> None:
     """Open one contextual view inside the single public Tools surface."""
-    clear_all_session_data(st.session_state, preserve_navigation=False)
+    if target not in {"RNA Expression Cloning", "RNA Final Construct Validation"}:
+        clear_all_session_data(st.session_state, preserve_navigation=False)
+    else:
+        st.session_state["rna_workflow_stage"]="final" if target=="RNA Final Construct Validation" else "cloning"
     request_top()
     st.session_state["cloneone_surface_v2137"] = "tools"
     st.session_state["cloneone_tools_workspace_v2150"] = workspace
@@ -519,6 +522,8 @@ def _render_tools() -> None:
             on_click=_open_tools,
             args=("cloning", "RNA Expression Cloning"),
         )
+        st.button("Final Construct Validation",width="stretch",key="showcase_rna_final_validation",
+            on_click=_open_tools,args=("cloning","RNA Final Construct Validation"))
         st.markdown("#### Post-application Tools")
         st.button(
             "Sequenced Construct Validation",

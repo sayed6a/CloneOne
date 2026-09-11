@@ -217,9 +217,140 @@ def test_cds_tools_contain_rna_guardrail_routing_without_embedding_rna_analysis_
     assert 'TAB_RNA_EXPRESSION="RNA Expression Cloning"' in workbench
     assert '("CDS Expression Cloning"' in workbench
     rna_ui = (ROOT / "cloneone" / "ui" / "rna_tools.py").read_text(encoding="utf-8")
-    assert "Proceed to Cloning Strategy" in rna_ui
+    assert "4. Cloning Strategy" in rna_ui
     assert "gibson_design" in rna_ui
     assert "ligate_selected_restriction_fragment" in rna_ui
     assert "golden_gate_design" in rna_ui
     assert "homology_design" in rna_ui
     assert 'st.session_state["workflow_tabs"] = "RNA Expression Cloning"' not in rna_ui
+
+
+def test_rna_taxon_choices_are_scoped_and_recipient_catalogue_is_shared():
+    from cloneone.services.rna_analysis import rna_category_options, rna_subtype_options
+    from cloneone.services.rna_expression import host_options
+    from cloneone.services.expression_hosts import host_choices, resolve_host
+    assert 'snRNA' not in rna_category_options('Bacteria')
+    assert 'snoRNA' in rna_category_options('Archaea')
+    assert 'tmRNA' not in rna_subtype_options('Archaea','sRNA / ncRNA')
+    assert 'miRNA' in rna_category_options('Viral')
+    assert 'U12' in rna_subtype_options('Mammal','snRNA')
+    for domain,system in [(PROKARYOTIC_DOMAIN,'prokaryotic'),(EUKARYOTIC_DOMAIN,'eukaryotic')]:
+        assert host_options(domain)==tuple(host_choices(system))
+    for name in ['Komagataella phaffii','Sf9 / Sf21','HEK293T','Chlamydomonas reinhardtii (nuclear)']:
+        assert name in host_options(EUKARYOTIC_DOMAIN)
+    assert resolve_host('E. coli K-12 / MG1655')['name']=='E. coli K-12'
+    assert resolve_host('Komagataella phaffii (Pichia pastoris)')['name']=='Komagataella phaffii'
+
+
+@pytest.mark.parametrize('source,domain,host,rna_class,subtype',[
+    ('Bacteria',EUKARYOTIC_DOMAIN,'Saccharomyces cerevisiae','rRNA','16S / SSU rRNA'),
+    ('Mammal',PROKARYOTIC_DOMAIN,'E. coli BL21(DE3)','snRNA','U6'),
+    ('Archaea',PROKARYOTIC_DOMAIN,'Haloferax volcanii','snoRNA','C/D box'),
+    ('Plant',EUKARYOTIC_DOMAIN,'Chlamydomonas reinhardtii (chloroplast)','tRNA','tRNA'),
+])
+def test_cross_host_and_organelle_rna_plans_do_not_assert_functional_compatibility(source,domain,host,rna_class,subtype):
+    plan=plan_rna_expression(RNAExpressionRequest(domain,rna_class,subtype,host,'Functional RNA expression',source_taxon=source))
+    assert plan.settings['recipient']['name']==host
+    assert plan.settings['source_taxon']==source
+    assert plan.results['compatibility'].startswith('UNVERIFIED')
+    if host=='Haloferax volcanii':assert plan.results['polymerase']=='Archaeal RNA polymerase'
+    if 'chloroplast' in host:assert 'III' not in plan.results['polymerase']
+
+
+def test_rna_cloning_preserves_genbank_metadata_through_reverse_precursor_extraction_and_ligation():
+    from Bio.Seq import Seq
+    from cloneone.services.rna_expression import annotate_rna_cassette
+    from cloneone.services.feature_coordinates import extract_feature
+    from cloneone.services.construct_validation import finalize_construct
+    from cloning_tools import gibson_design
+    from final_review_tools import prepare_review_construct,apply_review_sequence,final_sequence_exports
+    from Bio import SeqIO
+    import io
+    rna='ACGTACTAGCTAGGCTACGATCGTAGCTACG'
+    feature=dict(type='tRNA',label='test_rna',start=3,end=3+len(rna),strand=-1,
+        qualifiers={'gene':['test_rna'],'product':['fixture RNA'],'experiment':['coordinate fixture']})
+    source=_document('GGG'+str(Seq(rna).reverse_complement())+'CCC',features=[feature],name='test_rna')
+    source.annotations={'organism':'synthetic construct','accessions':['fixture']}
+    resolved=resolve_rna_expression_sequence(source.sequence,molecule_type=MoleculeType.DNA,
+        orientation=RNA_INPUT_ORIENTATIONS[3],features=source.features,feature_index=0,selection_mode='feature',flank_5=2,flank_3=1)
+    cassette=assemble_rna_expression_cassette(name=source.name,rna_sequence=resolved['dna_insert'],component_sequences={'five_prime_context':'TA'},required_components=[])
+    cassette=annotate_rna_cassette(cassette,source,resolved)
+    transferred=next(f for f in cassette.features if f['type']=='tRNA')
+    assert (transferred['start'],transferred['end'],transferred['strand'])==(4,4+len(rna),1)
+    assert extract_feature(cassette.sequence,transferred)[0]==rna
+    result,_,_=gibson_design('CGTACATGCATAGCTGACTACGATCGACTAGCT',cassette.sequence,10,15,[])
+    result=finalize_construct(result,cassette)
+    result.metadata.update(review_kind='rna',goi_source_metadata=cassette.annotations)
+    transferred=next(f for f in result.features if f['type']=='tRNA')
+    assert transferred['start']==14 and transferred['qualifiers']==feature['qualifiers']
+    review=prepare_review_construct(result)
+    # An unambiguous edit before the insert must shift the mapped annotations.
+    edited=apply_review_sequence(review,'A'+review.sequence)
+    moved=next(f for f in edited.features if f['type']=='tRNA')
+    assert moved['start']==15 and extract_feature(edited.sequence,moved)[0]==rna
+    files=final_sequence_exports(edited,'test_rna_construct','circular',translation_sequence=edited.sequence,acknowledge_review=True)
+    fasta=SeqIO.read(io.StringIO(files['fasta']),'fasta');gb=SeqIO.read(io.StringIO(files['genbank']),'genbank')
+    assert str(fasta.seq)==str(gb.seq)==edited.sequence
+    exported=next(f for f in gb.features if f.type=='tRNA')
+    assert int(exported.location.start)==15
+    assert exported.qualifiers['experiment']==['coordinate fixture']
+    assert str(exported.extract(gb.seq))==rna
+    assert 'synthetic construct' in gb.annotations['comment']
+
+
+def test_rna_review_after_insert_edit_compares_current_sequence_and_keeps_other_checks():
+    from cloning_tools import ConstructResult
+    from cloneone.services.construct_validation import finalize_construct,rna_review_details
+    from final_review_tools import prepare_review_construct,apply_review_sequence
+    rna='ACGTACTGACCTAGCTAC'
+    cassette=assemble_rna_expression_cassette(name='rna',rna_sequence=rna,component_sequences={},required_components=[])
+    cassette.annotations['intended_rna_transcript']=rna.replace('T','U')
+    result=finalize_construct(ConstructResult(True,'fixture','GGG'+rna+'CCC',rna,3,3+len(rna),features=[],metadata={}),cassette)
+    result.metadata.update(review_kind='rna',rna_review_context={'cassette':{'name':cassette.name,'sequence':cassette.sequence,'features':cassette.features,'annotations':cassette.annotations},'enzymes':['EcoRI']})
+    before=rna_review_details(result,next(f for f in result.features if f.get('cloneone_payload_feature')))
+    assert {r['Check']:r['Result'] for r in before['checks']}['RNA sequence preservation']=='PASS'
+    edited=apply_review_sequence(prepare_review_construct(result),result.sequence[:9]+'A'+result.sequence[9:])
+    check=rna_review_details(edited,next(f for f in edited.features if f.get('cloneone_payload_feature')))
+    statuses={r['Check']:r['Result'] for r in check['checks']}
+    assert statuses['RNA sequence preservation']=='FAIL'
+    assert statuses['Finalized RNA cassette present']=='FAIL'
+    assert 'Promoter orientation' in statuses and 'Annotation mapping' in statuses
+    assert check['junctions'][1]['Boundary (0-based)']==result.right_junction+1
+    assert check['transcript']!=rna.replace('T','U')
+    assert check['sites'][0]['Current recognition sites (1-based)']=='None'
+
+
+def test_linear_rna_promoter_order_does_not_wrap_across_the_ends():
+    from cloning_tools import ConstructResult
+    from cloneone.services.construct_validation import finalize_construct,validate_rna_construct
+    cassette=assemble_rna_expression_cassette(name='RNA',rna_sequence='ACGTACCGTA',component_sequences={},required_components=[])
+    cassette.annotations['intended_rna_transcript']='ACGUACCGUA'
+    features=[dict(type='promoter',label='wrong_side',start=14,end=18,strand=1)]
+    result=finalize_construct(ConstructResult(True,'linear',cassette.sequence+'GATTCCTAGG',features=features),cassette,circular=False)
+    checks={r['Check']:r['Result'] for r in validate_rna_construct(result,cassette)}
+    assert checks['Promoter orientation']=='FAIL'
+
+
+def test_public_rna_final_route_and_workbench_use_the_same_renderer():
+    from cloneone.public_tools import public_tool_by_id,resolve_public_tool_handler
+    from cloneone.ui.rna_tools import render_rna_final_construct_validation
+    tool=public_tool_by_id('rna_final_construct_validation')
+    assert tool.slug=='rna-final-construct-validation' and tool.kind=='workflow'
+    assert resolve_public_tool_handler(tool.handler_id) is render_rna_final_construct_validation
+    workbench=(ROOT/'cloneone/ui/workbench.py').read_text()
+    showcase=(ROOT/'cloneone/ui/showcase.py').read_text()
+    assert '(TAB_RNA_EXPRESSION,RNA_FINAL_TAB)' in workbench
+    assert 'elif active_workflow_tab==RNA_FINAL_TAB:' in workbench
+    assert 'args=("cloning","RNA Final Construct Validation")' in showcase
+
+
+def test_rna_feature_extraction_allows_ambiguous_bases_outside_the_selected_region():
+    source='RYNNACGTACCGTANNRY'
+    feature=dict(type='tRNA',label='defined_region',start=4,end=14,strand=1)
+    resolved=resolve_rna_expression_sequence(source,molecule_type=MoleculeType.DNA,
+        orientation=RNA_INPUT_ORIENTATIONS[3],features=[feature],feature_index=0,selection_mode='feature')
+    assert resolved['dna_insert']=='ACGTACCGTA'
+    assert resolved['source_coordinates_0b']==list(range(4,14))
+    with pytest.raises(ValueError,match='components accept'):
+        resolve_rna_expression_sequence(source,molecule_type=MoleculeType.DNA,
+            orientation=RNA_INPUT_ORIENTATIONS[0],selection_mode='whole_record')

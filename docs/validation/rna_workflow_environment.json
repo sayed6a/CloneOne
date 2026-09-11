@@ -1,0 +1,14 @@
+{
+  "python": "3.12.14",
+  "platform": "Linux-6.18.35-x86_64-with-glibc2.39",
+  "packages": {
+    "biopython": "1.88",
+    "streamlit": "1.62.0",
+    "Pillow": "12.3.0",
+    "pytest": "9.1.1",
+    "pandas": "3.0.5",
+    "numpy": "2.5.3"
+  },
+  "test_command": "PYTHONPATH=../review/deps:. python -m pytest -q",
+  "reference_command": "PYTHONPATH=../review/deps:. python benchmarks/run_reference_benchmark.py --data ../review/rna_frozen_reference_data/CloneOne_Reference_Test_Data/references --rna-cloning --output docs/validation/rna_workflow_reference_results.json"
+}

@@ -44,7 +44,7 @@ def render_scroll_reset(route=None):
           w.requestAnimationFrame(scrollTop);};
         // Native tabs can switch without a Python rerun. Bind once per document.
         if(w.cloneoneTabScrollHandler) d.removeEventListener('click',w.cloneoneTabScrollHandler,true);
-        w.cloneoneTabScrollHandler=e=>{if(e.target.closest('[role="tab"]')) reset();};
+        w.cloneoneTabScrollHandler=e=>{if(e.target.closest('[role="tab"]') && !e.target.closest('.st-key-rna_workflow,.st-key-rna_final_review')) reset();};
         d.addEventListener('click',w.cloneoneTabScrollHandler,true);
         d.documentElement.dataset.cloneoneMainScrollTop='cloneoneMainScrollTopV2132';
         if(RESET_NOW) reset();
