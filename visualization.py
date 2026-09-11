@@ -884,6 +884,7 @@ def linear_map_svg(
     """
     if length <= 0:
         return "<div>No sequence</div>"
+
     source_features = list(features or [])
     if (
         insert_start is not None
@@ -899,28 +900,45 @@ def linear_map_svg(
                 "label": "insert",
             }
         )
+
     feature_entries = []
     site_entries = _restriction_sites(source_features, None, length)
     x0, x1 = 75, width - 75
     scale = (x1 - x0) / max(1, length)
     lane_rights = {"top": [], "bottom": []}
+
     for feature, parts in _drawable_features(source_features, length):
         strand = _display_strand(feature, parts)
         label = feature_label(feature).strip() or str(feature.get("type") or "feature")
+
+        qualifiers = feature.get("qualifiers") or {}
+        locus_tag = qualifiers.get("locus_tag") or feature.get("locus_tag")
+        if isinstance(locus_tag, (list, tuple)):
+            locus_tag = locus_tag[0] if locus_tag else None
+        if locus_tag:
+            locus_tag = str(locus_tag).strip()
+        if locus_tag and locus_tag not in label:
+            label = f"{label} ({locus_tag})"
+
         label_part = max(parts, key=lambda part: part[1] - part[0])
         midpoint = x0 + ((label_part[0] + label_part[1]) / 2) * scale
         estimated_width = max(38.0, len(label) * 7.8)
         side = "top" if strand >= 0 else "bottom"
+
         lane = 0
-        while lane < len(lane_rights[side]) and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 8:
+        while (
+            lane < len(lane_rights[side])
+            and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 8
+        ):
             lane += 1
+
         if lane == len(lane_rights[side]):
             lane_rights[side].append(midpoint + estimated_width / 2)
         else:
             lane_rights[side][lane] = midpoint + estimated_width / 2
+
         feature_entries.append(
             {
-                "feature": feature,
                 "parts": parts,
                 "strand": strand,
                 "label": label,
@@ -930,17 +948,24 @@ def linear_map_svg(
                 "lane": lane,
             }
         )
+
     for site in site_entries:
         midpoint = x0 + site["position_0b"] * scale
         estimated_width = max(38.0, len(site["label"]) * 7.8)
         side = "top"
         lane = 0
-        while lane < len(lane_rights[side]) and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 8:
+
+        while (
+            lane < len(lane_rights[side])
+            and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 8
+        ):
             lane += 1
+
         if lane == len(lane_rights[side]):
             lane_rights[side].append(midpoint + estimated_width / 2)
         else:
             lane_rights[side][lane] = midpoint + estimated_width / 2
+
         feature_entries.append(
             {
                 "parts": [],
@@ -953,11 +978,13 @@ def linear_map_svg(
                 "site": site,
             }
         )
+
     top_count = max(1, len(lane_rights["top"]))
     bottom_count = max(1, len(lane_rights["bottom"]))
     title_band = 38 if title else 0
     y = title_band + 52 + top_count * 20
     actual_height = max(height + title_band, int(y + 82 + bottom_count * 20))
+
     svg = [
         (
             f'<svg viewBox="0 0 {width} {actual_height}" width="100%" role="img" '
@@ -966,12 +993,14 @@ def linear_map_svg(
             f'data-restriction-site-count="{len(site_entries)}">'
         )
     ]
+
     if title:
         svg.append(
             f'<text x="{width / 2:.1f}" y="24" text-anchor="middle" '
             f'font-size="18" font-family="Arial,sans-serif" font-weight="700" '
             f'fill="#203038">{html.escape(str(title))}</text>'
         )
+
     if viewport_start is not None and viewport_end is not None:
         viewport_x = x0 + max(0, viewport_start) * scale
         viewport_width = max(
@@ -982,7 +1011,12 @@ def linear_map_svg(
             f'<rect x="{viewport_x:.1f}" y="18" width="{viewport_width:.1f}" '
             f'height="{actual_height - 45}" rx="4" fill="#DCEBFF" opacity="0.75"/>'
         )
-    svg.append(f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="{COLORS["backbone"]}" stroke-width="3"/>')
+
+    svg.append(
+        f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" '
+        f'stroke="{COLORS["backbone"]}" stroke-width="3"/>'
+    )
+
     for entry in feature_entries:
         if "site" in entry:
             site_x = entry["midpoint"]
@@ -991,7 +1025,6 @@ def linear_map_svg(
                 f'y2="{y + 12:.1f}" stroke="{entry["color"]}" stroke-width="2.5" '
                 f'data-kind="restriction-site"/>'
             )
-            feature_y = y - 12
         else:
             for start, end, part_strand in entry["parts"]:
                 strand = part_strand or entry["strand"]
@@ -999,6 +1032,7 @@ def linear_map_svg(
                 end_x = x0 + end * scale
                 feature_y = y - 18 if strand >= 0 else y + 18
                 arrow_height = 14
+
                 if strand > 0:
                     tip = min(10, max(4, (end_x - start_x) * 0.25))
                     points = (
@@ -1024,10 +1058,12 @@ def linear_map_svg(
                         f"{end_x:.1f},{feature_y + arrow_height / 2:.1f} "
                         f"{start_x:.1f},{feature_y + arrow_height / 2:.1f}"
                     )
+
                 svg.append(
                     f'<polygon points="{points}" fill="{entry["color"]}" opacity="0.95" '
                     f'data-kind="feature"><title>{html.escape(entry["label"])}</title></polygon>'
                 )
+
         if entry["side"] == "top":
             label_y = (title_band + 24 if title else 18) + entry["lane"] * 18
             leader_end = label_y + 4
@@ -1036,6 +1072,7 @@ def linear_map_svg(
             label_y = y + 58 + entry["lane"] * 18
             leader_end = label_y - 10
             leader_start = y + 27
+
         svg.append(
             f'<line x1="{entry["midpoint"]:.1f}" y1="{leader_start:.1f}" '
             f'x2="{entry["midpoint"]:.1f}" y2="{leader_end:.1f}" '
@@ -1046,11 +1083,13 @@ def linear_map_svg(
             f'font-size="12" font-family="Arial,sans-serif" fill="#30343B">'
             f'{html.escape(entry["label"])}</text>'
         )
+
     for pos in variant_positions or []:
         variant_x = x0 + (pos - 1) * scale
         svg.append(
             f'<circle cx="{variant_x}" cy="{y}" r="4" fill="{COLORS["variant"]}"/>'
         )
+
     for fraction in (0, 0.25, 0.5, 0.75, 1):
         x = x0 + (x1 - x0) * fraction
         bp = 1 if fraction == 0 else round(length * fraction)
@@ -1062,6 +1101,7 @@ def linear_map_svg(
             f'<text x="{x:.1f}" y="{actual_height - 4}" text-anchor="middle" '
             f'font-size="10" font-family="Arial,sans-serif" fill="#606872">{bp:,}</text>'
         )
+
     svg.append("</svg>")
     return "".join(svg)
 
@@ -1099,17 +1139,33 @@ def linear_map_raster(
     for feature, parts in drawable:
         strand = _display_strand(feature, parts)
         label = feature_label(feature).strip() or str(feature.get("type") or "feature")
+
+        qualifiers = feature.get("qualifiers") or {}
+        locus_tag = qualifiers.get("locus_tag") or feature.get("locus_tag")
+        if isinstance(locus_tag, (list, tuple)):
+            locus_tag = locus_tag[0] if locus_tag else None
+        if locus_tag:
+            locus_tag = str(locus_tag).strip()
+        if locus_tag and locus_tag not in label:
+            label = f"{label} ({locus_tag})"
+
         label_part = max(parts, key=lambda part: part[1] - part[0])
         midpoint = x0 + ((label_part[0] + label_part[1]) / 2) * bp_scale
         estimated_width = max(44.0, len(label) * 8.6)
         side = "top" if strand >= 0 else "bottom"
+
         lane = 0
-        while lane < len(lane_rights[side]) and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 12:
+        while (
+            lane < len(lane_rights[side])
+            and midpoint - estimated_width / 2 <= lane_rights[side][lane] + 12
+        ):
             lane += 1
+
         if lane == len(lane_rights[side]):
             lane_rights[side].append(midpoint + estimated_width / 2)
         else:
             lane_rights[side][lane] = midpoint + estimated_width / 2
+
         entries.append(
             {
                 "parts": parts,
@@ -1121,16 +1177,23 @@ def linear_map_raster(
                 "lane": lane,
             }
         )
+
     for site in sites:
         midpoint = x0 + site["position_0b"] * bp_scale
         estimated_width = max(44.0, len(site["label"]) * 8.6)
         lane = 0
-        while lane < len(lane_rights["top"]) and midpoint - estimated_width / 2 <= lane_rights["top"][lane] + 12:
+
+        while (
+            lane < len(lane_rights["top"])
+            and midpoint - estimated_width / 2 <= lane_rights["top"][lane] + 12
+        ):
             lane += 1
+
         if lane == len(lane_rights["top"]):
             lane_rights["top"].append(midpoint + estimated_width / 2)
         else:
             lane_rights["top"][lane] = midpoint + estimated_width / 2
+
         entries.append(
             {
                 "parts": [],
