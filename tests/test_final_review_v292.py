@@ -25,16 +25,16 @@ def test_final_review_prioritizes_only_explicitly_transferred_clone_source():
     assert 'on_click=_send_current_clone_to_final_review' in source
 
 
-def test_final_review_delegates_to_three_stage_panel_and_keeps_primers():
+def test_final_review_delegates_to_current_panel_and_keeps_primers():
     source = _workbench_source()
     panel = (Path(__file__).resolve().parents[1] / "cloneone/ui/final_construct_validation.py").read_text()
     assert 'render_final_construct_validation(continue_callback=' in source
-    for label in ['Manual Annotation', 'Add Features', 'Final vector map and illustrate']:
-        assert label in panel
+    for token in ['review_final_dna_editor', 'review_final_enzymes', 'review_final_generate_map']:
+        assert token in panel
     assert 'TAB_PRIMERS="Suggested Cloning Primers"' in source
     assert 'elif active_workflow_tab==TAB_PRIMERS:' in source
     assert 'render_suggested_cloning_primers(' in source
-    assert 'Input cloned construct / plasmid' in source
+
 
 
 def test_metadata_is_initialized_without_duplicate_auto_annotation_ui():

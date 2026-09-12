@@ -166,7 +166,7 @@ def test_restriction_stages_are_downward_and_only_selected_sites_are_shown():
         assert app.session_state['workflow_tabs']=='RNA Final Construct Validation'
         assert app.session_state['review_construct_v29'].sequence==app.session_state['rna_clone_result_v131'].sequence
         assert cassette in app.session_state['review_construct_v29'].sequence
-        assert [x.label for x in app.tabs]==['Manual Annotation','Add Features','Final vector map and illustrate']
+        assert not app.tabs
         assert not any(x.label=='Reading frame' for x in app.selectbox)
         app.button(key='rna_final_back').click().run()
         assert not app.exception
