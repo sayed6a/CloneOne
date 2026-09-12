@@ -15,7 +15,7 @@ render_final_construct_validation()
 def test_ligated_dna_loads_once_and_translation_refresh_is_explicit():
     app=AppTest.from_string(APP,default_timeout=30).run()
     assert not app.exception
-    assert [x.label for x in app.tabs]==['Manual Annotation','Add Features','Final vector map and illustrate']
+    assert not app.tabs
     assert len(app.text_area)==1
     assert app.text_area[0].value=='CCCATGAAAGCTTAAGGGAATTCCC'
     original=app.session_state['review_translation_snapshot_v29']
@@ -44,7 +44,8 @@ def test_restriction_selection_does_not_change_the_sequence_or_refresh_translati
     assert app.session_state['review_construct_v29'].sequence==before
     assert app.text_area[0].value==before
     html=' '.join(x.proto.srcdoc for x in app.get('iframe'))
-    assert 'setSelectionRange' in html and 'EcoRI' in html and 'FFD18C' in html
+    assert 'EcoRI' in html
+    assert '__cloneoneReviewSelection' in html
 
 
 def test_exports_only_fasta_genbank_tiff_and_edit_clears_the_map():

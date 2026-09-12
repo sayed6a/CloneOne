@@ -110,21 +110,21 @@ def _showcase_css() -> None:
         }
         [class*="st-key-showcase_top_"] button:hover,
         [class*="st-key-showcase_top_"] button[kind="primary"] {
-            color: #ffffff !important; background: #0065bd !important; border-color: #0065bd !important;
+            color: #ffffff !important; background: var(--co-active,#0065bd) !important; border-color: var(--co-active,#0065bd) !important;
         }
         [class*="st-key-home_card_"] button {
-            color: #0065bd !important; background: transparent !important;
-            border: 1.5px solid #0065bd !important; border-radius: 12px !important;
+            color: var(--co-accent,#0065bd) !important; background: transparent !important;
+            border: 1.5px solid var(--co-border,#0065bd) !important; border-radius: 12px !important;
             min-height: 2.65rem; font-weight: 650;
         }
         [class*="st-key-home_card_"] button:hover {
-            color: #ffffff !important; background: #0065bd !important;
+            color: #ffffff !important; background: var(--co-active,#0065bd) !important;
         }
         [data-testid="stVerticalBlockBorderWrapper"] {
             border-radius: 18px !important; border-color: rgba(0,101,189,.22) !important;
         }
         .cloneone-section-kicker {
-            color:#0065bd; font-weight:700; letter-spacing:.08em;
+            color:var(--co-accent,#0065bd); font-weight:700; letter-spacing:.08em;
             text-transform:uppercase; font-size:.78rem;
         }
         </style>

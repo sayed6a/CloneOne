@@ -301,4 +301,4 @@ def test_public_rna_final_page_accepts_direct_input_and_registers_shared_navigat
     app.button(key='rna_final_load').click().run(timeout=30)
     assert not app.exception
     assert app.session_state['review_construct_v29'].metadata['review_kind']=='rna'
-    assert [x.label for x in app.tabs]==['Manual Annotation','Add Features','Final vector map and illustrate']
+    assert not app.tabs

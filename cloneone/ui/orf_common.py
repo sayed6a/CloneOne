@@ -287,11 +287,11 @@ def render_sequence_highlight(document: SequenceDocument, candidate: dict) -> No
     st.caption("Displayed 5′→3′ in the selected ORF orientation; flanks are limited to 60 nt.")
     html = (
         "<div style='font-family:monospace;overflow-wrap:anywhere;line-height:2.1'>"
-        f"<span style='color:#667085'>{context['upstream']}</span>"
-        f"<span style='background:#90caf9;border-radius:5px;padding:3px'>{context['start']}</span>"
-        f"<span style='background:#b7e4c7;border-radius:5px;padding:3px'>{context['cds']}</span>"
-        f"<span style='background:#ffcccb;border-radius:5px;padding:3px'>{context['stop']}</span>"
-        f"<span style='color:#667085'>{context['downstream']}</span>"
+        f"<span style='color:var(--co-muted,#667085)'>{context['upstream']}</span>"
+        f"<span style='background:#90caf9;color:#152739;border-radius:5px;padding:3px'>{context['start']}</span>"
+        f"<span style='background:#b7e4c7;color:#152739;border-radius:5px;padding:3px'>{context['cds']}</span>"
+        f"<span style='background:#ffcccb;color:#152739;border-radius:5px;padding:3px'>{context['stop']}</span>"
+        f"<span style='color:var(--co-muted,#667085)'>{context['downstream']}</span>"
         "</div>"
     )
     st.markdown(html, unsafe_allow_html=True)

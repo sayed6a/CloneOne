@@ -139,7 +139,7 @@ For existing Supabase installations, apply the included `deployment/supabase_com
 
 ## Interface language and browser scope
 
-Choose the language and theme in the sidebar. The preference lasts for the active session, including resets and route changes; a new session starts with defaults. Values used by scientific algorithms, widget IDs, sequences and user names remain canonical. No user sequence is sent to a translation service.
+Choose the language in the compact upper-right dropdown. The preference lasts for the active session, including resets and route changes; a new session starts in English. Language changes rerun the application within the existing session. The Theme selector was removed in the GUI controls revision; appearance follows the surrounding Streamlit/system color scheme. Values used by scientific algorithms, sequences and user names remain canonical. No user sequence is sent to a translation service. See `GUI_CONTROLS_UPDATE.md` for this revision's validation and scope.
 
 The distributed catalogues were generated offline with OPUS-MT, with curated core labels, key scientific warnings and terminology corrections. Long educational text is machine-assisted and has not received a complete professional bilingual review. Scientific exports retain their established English schemas. Uncatalogued text falls back to English. Model versions, source commits and notices are recorded in `UI_TRANSLATION_PROVENANCE.md`.
 

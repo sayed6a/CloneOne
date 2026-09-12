@@ -111,6 +111,9 @@ EMBEDDED_SHELL = bool(globals().get("CLONEONE_EMBEDDED_SHELL", False))
 DIRECT_TOOL_ROUTE = bool(globals().get("CLONEONE_DIRECT_TOOL_ROUTE", False))
 if not EMBEDDED_SHELL:
     st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout="wide")
+    from cloneone.ui.preferences import render_common_style, render_language_selector
+    render_common_style()
+    render_language_selector()
     st.markdown(
         """
         <style id="cloneone-compact-header-v2135">
@@ -162,8 +165,8 @@ st.markdown(
         transition: background-color .10s ease, border-color .10s ease;
     }
     div[data-testid="stButton"] > button[kind="primary"] {
-        background: #0065bd !important;
-        border-color: #0065bd !important;
+        background: var(--co-active,#0065bd) !important;
+        border-color: var(--co-active,#0065bd) !important;
         color: #ffffff !important;
     }
     div[data-testid="stButton"] > button[kind="primary"]:hover {
@@ -629,14 +632,16 @@ if not DIRECT_TOOL_ROUTE:
                 "Back to Tools",
                 icon=":material/arrow_back:",
                 width="stretch",
-                key="cloning_tools_back_v2137",
+                # Shell buttons must stay outside the cloning_ data-reset prefix.
+                # Deleting a rendered trigger can fire its callback on the next rerun.
+                key="workbench_back_to_tools",
                 on_click=_return_to_tools,
             )
         st.button(
             "Clear all session data",
             icon=":material/delete_sweep:",
             width="stretch",
-            key="cloning_tools_clear_session_v2140",
+            key="workbench_clear_session",
             on_click=_reset_all_analysis,
         )
         st.divider()
@@ -656,7 +661,7 @@ def _primer_anatomy_html(ladder, enzyme_name, site, frame_bases, annealing):
     for label,seq,bg,fg in parts:
         blocks.append(
             f'<span style="display:inline-block;vertical-align:top;margin:2px 4px 8px 0">'
-            f'<small style="display:block;font-family:sans-serif;font-weight:700;color:#444;margin-bottom:3px">{html.escape(label)}</small>'
+            f'<small style="display:block;font-family:sans-serif;font-weight:700;color:var(--co-muted,#444);margin-bottom:3px">{html.escape(label)}</small>'
             f'<span style="display:block;padding:8px 10px;border-radius:6px;background:{bg};color:{fg};'
             f'font-family:monospace;font-weight:700">{html.escape(seq)}</span></span>'
         )
@@ -1271,7 +1276,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
                 )
                 st.iframe(
                     final_construct_html(opt.optimized,design.design_changes,opt.changes),
-                    height=500,scrolling=True,
+                    height=500,
                 )
         with out_profile:
             with st.container(border=True):
