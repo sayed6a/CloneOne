@@ -561,16 +561,17 @@
     "category": "RNA expression and cloning",
     "page_title": "RNA Expression Cloning Workflow | CloneOne",
     "meta_description": "Plan prokaryotic or eukaryotic RNA expression by RNA class, host, polymerase, processing needs and user-supplied cassette components.",
-    "summary": "Build an RNA-specific expression plan that stays separate from CDS codon optimization, then assemble a DNA expression cassette only from user-supplied regulatory and processing sequences.",
+    "summary": "Prepare and clone a named RNA cassette from the selected source, independent recipient host and user-supplied processing context; continue into shared final construct validation.",
     "input_summary": [
-      "RNA gene DNA or RNA sequence",
-      "RNA class, host/cell system and experimental objective",
-      "User-supplied promoter/processing/terminator sequences when cassette generation is requested"
+      "RNA source taxon and RNA category",
+      "RNA sequence or annotated RNA-encoding DNA",
+      "Shared recipient host and RNA objective",
+      "Vector DNA and selected cloning settings"
     ],
     "output_summary": [
-      "RNA expression-system and polymerase recommendation",
-      "Required processing/cassette component plan",
-      "Optional user-supplied-component DNA cassette FASTA"
+      "Prepared and digested DNA FASTA where sequences are generated",
+      "Ligated construct FASTA and rough 600 dpi TIFF",
+      "Automatic handoff to RNA Final Construct Validation"
     ],
     "search_terms": [
       "RNA expression cloning",
@@ -582,6 +583,7 @@
       "18S rRNA expression"
     ],
     "related_tool_ids": [
+      "rna_final_construct_validation",
       "plasmid_design"
     ],
     "references": [
@@ -592,6 +594,41 @@
       {
         "label": "Molecular Cell 18S rRNA study",
         "url": "https://www.cell.com/molecular-cell/fulltext/S1097-2765(25)00047-4"
+      }
+    ]
+  },
+  {
+    "id": "rna_final_construct_validation",
+    "display_name": "RNA Final Construct Validation",
+    "slug": "rna-final-construct-validation",
+    "handler_id": "rna_final_construct_validation",
+    "kind": "workflow",
+    "category": "RNA expression and cloning",
+    "page_title": "RNA Final Construct Validation | CloneOne",
+    "meta_description": "Review and edit ligated RNA constructs, preserve annotations, check RNA location and transcription context, and export FASTA, GenBank and TIFF.",
+    "summary": "Validate the ligated or uploaded RNA construct using the shared manual annotation, feature and final-map workflow.",
+    "input_summary": [
+      "Current ligated construct or one uploaded/pasted DNA construct",
+      "Known RNA annotations and retained cloning context"
+    ],
+    "output_summary": [
+      "RNA location, strand, current junctions and selected restriction-site checks",
+      "Updated FASTA and annotated GenBank",
+      "Circular or linear TIFF at 600 dpi"
+    ],
+    "search_terms": [
+      "RNA final construct validation",
+      "RNA construct annotation",
+      "RNA vector map TIFF"
+    ],
+    "related_tool_ids": [
+      "rna_expression_cloning",
+      "plasmid_map"
+    ],
+    "references": [
+      {
+        "label": "Rfam genome annotation",
+        "url": "https://docs.rfam.org/en/latest/genome-annotation.html"
       }
     ]
   }

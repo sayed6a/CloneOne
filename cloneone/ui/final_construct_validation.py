@@ -5,11 +5,12 @@ import json
 import re
 
 import pandas as pd
-import streamlit.components.v1 as components
 from Bio.Data import CodonTable
 
 from cloneone.ui.i18n import st
 from cloneone.services.cds_annotations import qualifier_values
+from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES
+from cloneone.services.construct_validation import rna_review_details
 from enzyme_data import ENZYMES
 from final_review_tools import (
     FRAME_LABELS, apply_review_sequence, final_sequence_exports, goi_validation,
@@ -18,6 +19,32 @@ from final_review_tools import (
 )
 from restriction_tools import recognition_hits
 from visualization import final_map_artifacts, sequence_window_html, translation_review_html
+
+
+
+def remember_review_context(kind):
+    """Keep RNA/CDS reviews separate, including widget values hidden on another stage."""
+    values={k:deepcopy(v) for k,v in st.session_state.items() if k.startswith('review_')
+        and not ('upload_v29_' in k or k.startswith('review_final_goi_name_'))
+        and (not isinstance(v,bool) or k.startswith('review_final_ack_') or k in {
+            'review_translation_stale_v29','review_circular_v29','review_annotation_stale_v29','review_upload_open_v2123'})}
+    st.session_state.setdefault('construct_review_sessions',{})[kind]=values
+
+
+def switch_review_context(kind):
+    cr=st.session_state.get('review_construct_v29')
+    active=(cr.metadata or {}).get('review_kind','cds') if cr else st.session_state.get('construct_review_kind','cds')
+    sessions=st.session_state.setdefault('construct_review_sessions',{})
+    if active!=kind:
+        remember_review_context(active)
+        for key in list(st.session_state):
+            if key.startswith('review_'):del st.session_state[key]
+        st.session_state.update(deepcopy(sessions.get(kind,{})))
+    elif cr and 'review_final_dna_editor' not in st.session_state:
+        # Leaving a page discards native widgets, not the persisted review model.
+        for key,value in sessions.get(kind,{}).items():st.session_state.setdefault(key,deepcopy(value))
+        st.session_state.setdefault('review_final_dna_editor',_wrapped(cr.sequence))
+    st.session_state['construct_review_kind']=kind
 
 
 def _wrapped(sequence):
@@ -70,7 +97,8 @@ def refresh_translation():
     if st.session_state.get('review_final_editor_error'):return
     cr=st.session_state['review_construct_v29']
     code=st.session_state.get('review_final_genetic_code',1)
-    st.session_state['review_six_frames_v29']=six_frame_translations(cr.sequence,code)
+    if (cr.metadata or {}).get('review_kind')!='rna':
+        st.session_state['review_six_frames_v29']=six_frame_translations(cr.sequence,code)
     st.session_state['review_translation_snapshot_v29']=cr.sequence
     st.session_state['review_final_translation_code']=code
     st.session_state['review_translation_stale_v29']=False
@@ -108,45 +136,67 @@ def _feature_rows(features):
     return rows
 
 
-def _select_dna_region(start,end,token):
+def _select_dna_region(start, end, token):
     """Native selection highlights the existing textarea without changing its value."""
-    components.html('''<script>
-    const doc=window.parent.document;
-    const editor=doc.querySelector('.st-key-review_final_dna_editor textarea');
-    const token='''+json.dumps(token)+''';
-    if(editor && window.parent.__cloneoneReviewSelection!==token){
-      const offsets=[];for(let i=0;i<editor.value.length;i++)if(!/\\s/.test(editor.value[i]))offsets.push(i);
-      const start='''+str(int(start))+''',end='''+str(int(end))+''';
-      if(offsets[start]!==undefined){
-        editor.focus({preventScroll:true});editor.setSelectionRange(offsets[start],(offsets[end-1]??offsets[start])+1);
-        const line=editor.value.slice(0,offsets[start]).split('\\n').length-1;
-        editor.scrollTop=line*(parseFloat(window.parent.getComputedStyle(editor).lineHeight)||22);
-      }
-      window.parent.__cloneoneReviewSelection=token;
-    }</script>''',height=0)
+    st.iframe(
+        '''<script>
+        const doc=window.parent.document;
+        const editor=doc.querySelector('.st-key-review_final_dna_editor textarea');
+        const token=''' + json.dumps(token) + ''';
 
+        if(editor && window.parent.__cloneoneReviewSelection!==token){
+          const offsets=[];
+          for(let i=0;i<editor.value.length;i++)
+            if(!/\\s/.test(editor.value[i])) offsets.push(i);
+
+          const start=''' + str(int(start)) + ''';
+          const end=''' + str(int(end)) + ''';
+
+          if(offsets[start]!==undefined){
+            editor.focus({preventScroll:true});
+            editor.setSelectionRange(
+              offsets[start],
+              (offsets[end-1] ?? offsets[start]) + 1
+            );
+
+            const line=
+              editor.value.slice(0,offsets[start]).split('\\n').length-1;
+
+            editor.scrollTop=
+              line*(parseFloat(
+                window.parent.getComputedStyle(editor).lineHeight
+              ) || 22);
+          }
+
+          window.parent.__cloneoneReviewSelection=token;
+        }
+        </script>''',
+        height=1,
+    )
 
 def render_final_construct_validation(*, continue_callback=None):
     st.markdown('<style>.st-key-review_final_dna_editor textarea{font-family:ui-monospace,monospace!important;font-size:14px!important;line-height:1.5!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important}</style>',unsafe_allow_html=True)
     cr=st.session_state['review_construct_v29']
     if not (cr.metadata or {}).get('review_initialized'):initialize_review_state(cr,circular=st.session_state.get('review_circular_v29'))
     cr=st.session_state['review_construct_v29']
-    candidates=[f for f in cr.features if f.get('cloneone_goi') or str(f.get('type','')).lower()=='cds']
+    rna=(cr.metadata or {}).get('review_kind')=='rna'
+    candidates=[f for f in cr.features if (str(f.get('type','')).lower() in RNA_FEATURE_TYPES or f.get('feature_id')=='rna-cassette-rna_gene')] if rna else [f for f in cr.features if f.get('cloneone_goi') or str(f.get('type','')).lower()=='cds']
     by_id={f['review_id']:f for f in candidates}
     preferred=[f['review_id'] for f in candidates if f.get('cloneone_goi')]
     default=preferred[0] if len(preferred)==1 else (candidates[0]['review_id'] if len(candidates)==1 else None)
     if st.session_state.get('review_final_goi') not in by_id:
         st.session_state['review_final_goi']=default
-    selected=st.selectbox('GOI annotation to validate',[None,*by_id],key='review_final_goi',
+    selected=st.selectbox('RNA annotation to validate' if rna else 'GOI annotation to validate',[None,*by_id],key='review_final_goi',
         format_func=lambda value:'No GOI selected' if value is None else str(by_id[value].get('label') or value))
     goi=by_id.get(selected)
-    manual,annotations,map_tab=st.tabs(['Manual Annotation','Add Features','Final vector map and illustrate'])
-    with manual:
-        st.markdown('### Manual Annotation')
-        a,b=st.columns(2)
-        frame=a.selectbox('Reading frame',FRAME_LABELS,key='review_frame_v29')
-        code=b.selectbox('Translation genetic code',sorted(CodonTable.unambiguous_dna_by_id),key='review_final_genetic_code',on_change=_invalidate,
-            format_func=lambda value:f"{value}: {CodonTable.unambiguous_dna_by_id[value].names[0]}")
+    st.markdown('### Manual Annotation')
+    with st.container(): # existing contents from "with manual:"
+        frame='+1';code=st.session_state.get('review_final_genetic_code',1)
+        if not rna:
+            a,b=st.columns(2)
+            frame=a.selectbox('Reading frame',FRAME_LABELS,key='review_frame_v29')
+            code=b.selectbox('Translation genetic code',sorted(CodonTable.unambiguous_dna_by_id),key='review_final_genetic_code',on_change=_invalidate,
+                format_func=lambda value:f"{value}: {CodonTable.unambiguous_dna_by_id[value].names[0]}")
         enzymes=st.multiselect('Restriction enzymes / sites',sorted(ENZYMES),key='review_final_enzymes')
         hits=[hit for enzyme in enzymes for hit in recognition_hits(cr.sequence,enzyme,cr.metadata.get('topology')=='circular')]
         if st.session_state.get('review_final_site') not in [None,*range(len(hits))]:st.session_state['review_final_site']=None
@@ -161,18 +211,38 @@ def render_final_construct_validation(*, continue_callback=None):
             st.caption(f"Current construct: {len(cr.sequence):,} bp. Initial wrapping: 60 bases per line. No bases are changed by choosing a restriction site.")
             if st.session_state.get('review_final_editor_error'):st.error(st.session_state['review_final_editor_error'])
         with right:
-            st.button('Update Translation',key='review_update_translation_v29',on_click=refresh_translation,type='primary')
+            st.button('Update RNA validation' if rna else 'Update Translation',key='review_update_translation_v29',on_click=refresh_translation,type='primary')
             stale=bool(st.session_state.get('review_translation_stale_v29')) or st.session_state.get('review_translation_snapshot_v29')!=cr.sequence
-            if stale:st.warning('DNA or genetic code changed. Translation needs an update; the previous translation is hidden.')
-            peptide='' if stale else st.session_state['review_six_frames_v29'][frame]
-            components.html(translation_review_html(peptide,len(cr.sequence),frame,cr.features,selected),height=365,scrolling=True)
+            if stale:st.warning('DNA changed. Refresh RNA validation; previous RNA findings are hidden.' if rna else 'DNA or genetic code changed. Translation needs an update; the previous translation is hidden.')
+            details=None
+            if rna:
+                identity=(review_identity(cr),selected)
+                cached=st.session_state.get('review_final_rna_details')
+                if not stale:
+                    if not cached or cached[0]!=identity:
+                        cached=(identity,rna_review_details(cr,goi));st.session_state['review_final_rna_details']=cached
+                    details=cached[1]
+                st.text_area('RNA region — current annotated strand (5′→3′)',
+                    value=_wrapped(details['transcript']) if details else '',height=350,disabled=True)
+                st.caption('RNA is extracted from current DNA and its mapped feature. Primary-transcript boundaries and mature processing remain separate checks.')
+            else:
+                peptide='' if stale else st.session_state['review_six_frames_v29'][frame]
+                st.iframe(
+                    translation_review_html(
+                        peptide,
+                        len(cr.sequence),
+                        frame,
+                        cr.features,
+                        selected
+                    ),
+                    height=365,
+                )
         u1,u2=st.columns(2)
         u1.button('Undo last DNA edit',key='review_undo_v29',on_click=_restore,disabled=not st.session_state.get('review_history_v29'))
         u2.button('Reset DNA to loaded sequence',key='review_reset_sequence_v29',on_click=_restore,args=(True,))
-        position=st.number_input('DNA context start (1-based)',1,len(cr.sequence),value=min(hit['start']+1 if hit else 1,len(cr.sequence)),key=f"review_final_position_{hit_index}_{len(cr.sequence)}")
         signals=[]
         for f in cr.features:
-            if str(f.get('type','')).lower() in {'cds','gene','orf'} or f.get('review_id')==selected:
+            if str(f.get('type','')).lower() in (RNA_FEATURE_TYPES if rna else {'cds','gene','orf'}) or f.get('review_id')==selected:
                 for p in f.get('parts') or [f]:signals.append({'position':p['start']+1,'end':p['end'],'kind':'goi' if f.get('review_id')==selected else 'feature','label':f.get('label','feature')})
         if hit:
             signals.append({'position':hit['start']+1,'end':min(hit['end'],len(cr.sequence)),'kind':'restriction','label':hit['enzyme']})
@@ -181,12 +251,18 @@ def render_final_construct_validation(*, continue_callback=None):
             st.code(f"{hit['enzyme']} recognition: {hit['sequence']} at {hit['start']+1}–{hit['end']}"+(' (wraps origin)' if hit['wraps_origin'] else ''))
             for cut in hit['cuts']:
                 st.caption(f"Cut boundaries: top after base {cut['top']}; bottom after base {cut['bottom']}. "+('Available in this sequence.' if cut['supported'] else 'Outside the linear sequence: cleavage cannot be established.'))
-        st.caption('Highlighted DNA context: GOI blue; other coding features green; selected recognition site orange.')
-        components.html(sequence_window_html(cr.sequence,position-1,min(len(cr.sequence),position+359),signals),height=205,scrolling=True)
-        if hit and hit['wraps_origin']:
-            st.caption('Recognition sequence continues across the origin at base 1:')
-            components.html(sequence_window_html(cr.sequence,0,min(len(cr.sequence),max(60,hit['end']%len(cr.sequence))),signals),height=85,scrolling=True)
-        if goi and not stale:
+        if rna and details:
+            st.markdown('#### RNA construct checks')
+            st.dataframe(pd.DataFrame(details['checks']),hide_index=True,width='stretch')
+            st.markdown('#### Cloning junctions')
+            st.dataframe(pd.DataFrame(details['junctions']),hide_index=True,width='stretch')
+            if details['sites']:
+                st.markdown('#### Selected cloning-site state')
+                st.dataframe(pd.DataFrame(details['sites']),hide_index=True,width='stretch')
+            with st.expander('RNA context, primers and evidence',expanded=False):
+                for warning in details['warnings']:st.caption(warning)
+                if details['primers']:st.dataframe(pd.DataFrame(details['primers']),hide_index=True,width='stretch')
+        elif not rna and goi and not stale:
             check=goi_validation(cr,goi,frame,code)
             st.markdown('#### GOI and junction validation')
             if 'protein' not in check:st.warning(check.get('reason','GOI coordinates are unresolved.'))
@@ -205,13 +281,13 @@ def render_final_construct_validation(*, continue_callback=None):
                     st.markdown('**'+junction['junction']+' junction — GOI phase**')
                     st.dataframe(pd.DataFrame(junction['codons']),hide_index=True,width='stretch')
                 st.caption('A different whole-vector frame does not by itself mean the GOI CDS is broken. Net length and stop-codon checks cannot prove that every edited amino acid is intended.')
-        elif not goi:st.info('GOI identity/coordinates are missing or ambiguous. Select a known CDS or add an explicit feature in Add Features.')
-    with annotations:
-        st.markdown('### Add Features')
+        elif not goi:st.info('RNA coordinates are missing or ambiguous. Add an explicit RNA feature in Add Features.' if rna else 'GOI identity/coordinates are missing or ambiguous. Select a known CDS or add an explicit feature in Add Features.')
+    st.markdown('### Add Features')
+    with st.container(): # existing contents from "with annotations:"
         st.caption('Coordinates, strand, type and qualifiers follow the current construct. Only the selected GOI name is editable in its table.')
         if goi:
             rows=_feature_rows([goi])
-            rows[0]['GOI frame']=goi_validation(cr,goi,frame,code).get('frame','Unresolved')
+            if not rna:rows[0]['GOI frame']=goi_validation(cr,goi,frame,code).get('frame','Unresolved')
             columns=list(rows[0])
             edited=st.data_editor(pd.DataFrame(rows),disabled=[c for c in columns if c!='Name'],num_rows='fixed',hide_index=True,
                 key=f"review_final_goi_name_{selected}_{review_identity(cr)[:12]}",width='stretch')
@@ -238,7 +314,7 @@ def render_final_construct_validation(*, continue_callback=None):
                     st.session_state[key]=min(max(1,int(st.session_state[key])),len(cr.sequence))
             with st.form('review_final_add_feature'):
                 label=st.text_input('Feature / gene name',key='review_ann_label_v29')
-                kind=st.selectbox('Feature type',['CDS','misc_feature','promoter','terminator','rep_origin','primer_bind','regulatory'],key='review_ann_type_v29')
+                kind=st.selectbox('Feature type',(['ncRNA','rRNA','tRNA','misc_RNA','tmRNA'] if rna else ['CDS'])+['misc_feature','promoter','terminator','rep_origin','primer_bind','regulatory'],key='review_ann_type_v29')
                 start=st.number_input('Start (1-based)',1,len(cr.sequence),value=1,key='review_ann_start_v29')
                 end=st.number_input('End (inclusive)',1,len(cr.sequence),value=len(cr.sequence),key='review_ann_end_v29')
                 strand=st.selectbox('Direction',[1,-1],format_func=lambda s:'Forward (+)' if s==1 else 'Reverse (−)',key='review_final_add_strand')
@@ -251,16 +327,16 @@ def render_final_construct_validation(*, continue_callback=None):
                         st.session_state['review_construct_v29']=updated;st.rerun()
         with st.expander('Source metadata',expanded=False):
             st.json({k:v for k,v in cr.metadata.items() if k.startswith(('source_','goi_source','vector_source'))})
-    with map_tab:
-        st.markdown('### Final vector map and illustrate')
+    st.markdown('### Final Construct Map & Illustration')
+    with st.container(): # existing contents from "with map_tab:"
         topology=st.radio('Map topology',['Circular','Linear'],key='review_map_topology_v29',horizontal=True,on_change=_topology_changed).lower()
-        dpi=st.selectbox('Illustration resolution (dpi)',[600,300],key='review_final_dpi')
+        dpi=600 if rna else st.selectbox('Illustration resolution (dpi)',[600,300],key='review_final_dpi')
         name=str(st.session_state.get('review_construct_name_v2150') or 'Final cloned construct')
         ready=not stale and not st.session_state.get('review_final_editor_error')
         signature=hashlib.sha256(f'{review_identity(cr)}:{name}:{topology}:{dpi}:{enzymes}:{selected}'.encode()).hexdigest()
-        ack=st.checkbox('I have reviewed changed annotations and the reported GOI/frame findings. Unmapped features will remain documented without assigned coordinates.',
+        ack=st.checkbox('I have reviewed changed annotations and the RNA construct findings. Unmapped features will remain documented without assigned coordinates.' if rna else 'I have reviewed changed annotations and the reported GOI/frame findings. Unmapped features will remain documented without assigned coordinates.',
             key='review_final_ack_'+signature,disabled=not ready)
-        if not ready:st.warning('Update Translation from the current edited DNA before generating or exporting the final construct.')
+        if not ready:st.warning('Update RNA validation from the current edited DNA before generating or exporting the final construct.' if rna else 'Update Translation from the current edited DNA before generating or exporting the final construct.')
         if st.button('Generate final map',key='review_final_generate_map',disabled=not (ready and ack),type='primary'):
             try:
                 sites=[{'enzyme':h['enzyme'],'recognition_start_0b':h['start'],'position_0b':c['top'],'cut_boundary':c['top']} for h in hits for c in h['cuts'] if c['supported']]

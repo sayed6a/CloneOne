@@ -176,7 +176,19 @@
     "Comments": "Kommentare",
     "Institution": "Institution",
     "Reply to this comment": "Auf diesen Kommentar antworten",
-    "Submit for moderation": "Zur Moderation einreichen"
+    "Submit for moderation": "Zur Moderation einreichen",
+    "BsaI": "BsaI",
+    "EcoRI": "EcoRI",
+    "HaeIII": "HaeIII",
+    "MboI": "MboI",
+    "NcoI": "NcoI",
+    "NdeI": "NdeI",
+    "NheI": "NheI",
+    "NotI": "NotI",
+    "SacI": "SacI",
+    "SalI": "SalI",
+    "SpeI": "SpeI",
+    "XbaI": "XbaI"
   },
   "zh": {
     "Home": "首页",
@@ -355,6 +367,25 @@
     "Comments": "评论",
     "Institution": "所属机构",
     "Reply to this comment": "回复此评论",
-    "Submit for moderation": "提交审核"
+    "Submit for moderation": "提交审核",
+    "BamHI": "BamHI",
+    "BglII": "BglII",
+    "BsaI": "BsaI",
+    "BsmBI": "BsmBI",
+    "DpnI": "DpnI",
+    "EcoRI": "EcoRI",
+    "HaeIII": "HaeIII",
+    "HindIII": "HindIII",
+    "KpnI": "KpnI",
+    "NcoI": "NcoI",
+    "NdeI": "NdeI",
+    "NheI": "NheI",
+    "NotI": "NotI",
+    "SacI": "SacI",
+    "SalI": "SalI",
+    "SmaI": "SmaI",
+    "SpeI": "SpeI",
+    "XbaI": "XbaI",
+    "XhoI": "XhoI"
   }
 }

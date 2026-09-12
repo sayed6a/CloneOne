@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from cloneone import __version__
@@ -21,6 +21,10 @@ from cloneone.core.contracts import (
 from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES, extract_feature, feature_parts
 from cloneone.services.rna_analysis import EUKARYOTIC_DOMAIN, PROKARYOTIC_DOMAIN
 from sequence_utils import reverse_complement
+from cloneone.services.expression_hosts import host_choices, resolve_host
+from cloneone.services.project_results import fasta_record_text
+from cloneone.services.sequence_operations import normalize_iupac_dna
+from cloneone.services.analysis_identity import sequence_sha256
 
 RNA_OBJECTIVES = (
     "Produce RNA transcript",
@@ -48,27 +52,6 @@ RNA_INPUT_ORIENTATIONS = (
     "Determine from imported annotation when possible",
 )
 
-PROKARYOTIC_RNA_HOSTS = {
-    "E. coli K-12 / MG1655": "Native bacterial physiology and RNA-function studies",
-    "E. coli BL21(DE3)": "T7-capable bacterial transcript-production context",
-    "E. coli HT115(DE3)": "RNase-III-deficient T7 context commonly used for dsRNA production",
-    "Bacillus subtilis": "Gram-positive bacterial RNA-expression context",
-    "Other prokaryotic host": "User-defined bacterial/archaeal host; manual validation required",
-}
-
-EUKARYOTIC_RNA_HOSTS = {
-    "HEK293T": "Highly transfectable human transient-expression context",
-    "HEK293": "Human expression context",
-    "HeLa": "Human nuclear/nucleolar and rRNA-focused research context",
-    "K562": "Human hematopoietic context used in small-RNA/Pol-III studies",
-    "CHO-K1": "Mammalian production/transfection context",
-    "Saccharomyces cerevisiae": "Budding-yeast RNA-expression context",
-    "Komagataella phaffii (Pichia pastoris)": "Yeast expression context; host-specific RNA rules require manual validation",
-    "Sf9 / Sf21": "Insect-cell expression context",
-    "High Five": "Insect-cell expression context",
-    "Other eukaryotic host": "User-defined eukaryotic host; manual validation required",
-}
-
 RNA_EXPRESSION_REFERENCES = (
     ReferenceRecord(
         source_id="coria_2025_18s",
@@ -95,13 +78,15 @@ class RNAExpressionRequest:
     optimization_mode: str = RNA_OPTIMIZATION_MODES[0]
     source_taxon: str = "Unknown"
     compartment: str = "Native / unspecified"
+    recipient: dict = field(default_factory=dict)
 
 
 def resolve_rna_expression_sequence(sequence: str, *, molecule_type: MoleculeType, orientation: str,
                                     features=None, feature_index=None, selection_mode=None,
                                     flank_5=0, flank_3=0) -> dict[str, Any]:
     """Explicit whole-record or selected-feature extraction in biological 5′→3′ order."""
-    normalized=_clean_dna(sequence)
+    # An ambiguous base elsewhere in a genome must not reject a defined RNA feature.
+    normalized=normalize_iupac_dna(str(sequence).upper().replace('U','T'))
     if not normalized: raise ValueError('An RNA or DNA sequence is required.')
     if orientation not in RNA_INPUT_ORIENTATIONS: raise ValueError('Select an RNA orientation.')
     features=features or []
@@ -139,6 +124,7 @@ def resolve_rna_expression_sequence(sequence: str, *, molecule_type: MoleculeTyp
         source_map=list(range(len(normalized)-1,-1,-1)) if strand==-1 else list(range(len(normalized)))
         precursor,precursor_map=resolved,source_map
         basis='The whole record is explicitly selected as the intended transcript/coding strand.'
+    precursor=_clean_dna(precursor)
     return {'dna_insert':precursor,'rna_transcript':precursor.replace('T','U'),
             'mature_rna':resolved.replace('T','U'),'source_strand':'−' if strand==-1 else '+',
             'source_coordinates_0b':precursor_map,'mature_source_coordinates_0b':source_map,
@@ -147,11 +133,19 @@ def resolve_rna_expression_sequence(sequence: str, *, molecule_type: MoleculeTyp
             'basis':basis}
 
 def host_options(domain: str) -> tuple[str, ...]:
-    if domain == PROKARYOTIC_DOMAIN:
-        return tuple(PROKARYOTIC_RNA_HOSTS)
-    if domain == EUKARYOTIC_DOMAIN:
-        return tuple(EUKARYOTIC_RNA_HOSTS)
-    raise ValueError(f"Unknown RNA expression domain: {domain}")
+    systems={PROKARYOTIC_DOMAIN:"prokaryotic", EUKARYOTIC_DOMAIN:"eukaryotic"}
+    if domain not in systems: raise ValueError(f"Unknown RNA expression domain: {domain}")
+    return tuple(host_choices(systems[domain]))
+
+
+def resolve_rna_host(name, domain, recipient=None):
+    system="prokaryotic" if domain == PROKARYOTIC_DOMAIN else "eukaryotic"
+    if name in {'Other prokaryotic host','Other eukaryotic host'}:
+        raise ValueError('The legacy Other host has no resolved identity. Select a shared host or validate a custom recipient.')
+    resolved=resolve_host(name,system,taxonomy=(recipient or {}).get("taxonomy"))
+    if resolved.get("status") != "resolved":
+        raise ValueError("Validate the expression host identity before planning RNA expression.")
+    return resolved
 
 
 def _component(name: str, role: str, *, required: bool, rationale: str) -> dict[str, Any]:
@@ -324,8 +318,7 @@ def request_compartment(request):
 def plan_rna_expression(request: RNAExpressionRequest) -> ResultEnvelope:
     if request.domain not in {PROKARYOTIC_DOMAIN, EUKARYOTIC_DOMAIN}:
         raise ValueError("Select a prokaryotic or eukaryotic RNA expression domain.")
-    if request.host not in host_options(request.domain):
-        raise ValueError("The selected RNA expression host does not match the selected biological domain.")
+    recipient=resolve_rna_host(request.host,request.domain,request.recipient)
     if request.objective not in RNA_OBJECTIVES:
         raise ValueError("Select a supported RNA expression objective.")
     if request.optimization_mode not in RNA_OPTIMIZATION_MODES:
@@ -333,9 +326,19 @@ def plan_rna_expression(request: RNAExpressionRequest) -> ResultEnvelope:
 
     plan = _prokaryotic_plan(request) if request.domain == PROKARYOTIC_DOMAIN else _eukaryotic_plan(request)
     warnings = list(plan.pop("warnings"))
-    if 'Other' in request.host or 'archae' in request.source_taxon.casefold():
-        plan['compatibility']='UNVERIFIED: host-specific transcription/processing evidence required'
-        warnings.append('Bacterial transcription rules do not establish archaeal expression compatibility.')
+    source=request.source_taxon
+    source_system="prokaryotic" if source in {"Bacteria","Archaea"} else "eukaryotic"
+    uncertain=(source in {"Unknown","Other","Synthetic","Viral"} or not recipient.get("organism")
+               or source_system != recipient["system"] or "Other" in request.host
+               or source == "Archaea" or recipient["group"] in {"Archaeon","Alga","Fish","Other eukaryote"})
+    if uncertain:
+        plan["compatibility"]="UNVERIFIED: source-to-host transcription, processing and functional compatibility require specific evidence"
+        warnings.append("Recipient identity is resolved independently of RNA source; a catalogue entry does not establish functional RNA expression.")
+    if recipient["group"] == "Archaeon" or "chloroplast" in recipient["name"].casefold():
+        plan["polymerase"]="Archaeal RNA polymerase" if recipient["group"] == "Archaeon" else "Chloroplast transcription machinery"
+        plan["system"]="Host-specific RNA transcription and processing architecture — unverified"
+        plan["components"]=[_component("RNA gene","rna_gene",required=True,rationale="Preserve the selected RNA.")]
+        warnings.append("Bacterial and nuclear Pol-I/II/III promoter rules cannot establish this recipient's architecture.")
     if 'cerevisiae' in request.host and '28s' in request.subtype.casefold():
         plan['compatibility']='UNVERIFIED: budding yeast has 25S LSU rRNA; resolve heterologous processing/assembly'
     plan['objective_scope']='Transcript production' if request.objective in {'Produce RNA transcript','Study RNA sequence / structure','Mutational analysis'} else 'Functional RNA: processing, localization and RNP evidence required'
@@ -370,7 +373,7 @@ def plan_rna_expression(request: RNAExpressionRequest) -> ResultEnvelope:
     elif request.optimization_mode == RNA_OPTIMIZATION_MODES[1]:
         warnings.append("Expression-context optimization changes regulatory/processing architecture, not synonymous codons inside the RNA gene.")
 
-    host_context = (PROKARYOTIC_RNA_HOSTS if request.domain == PROKARYOTIC_DOMAIN else EUKARYOTIC_RNA_HOSTS)[request.host]
+    host_context = f"{recipient['name']} · {recipient['group']} · {recipient['identity_method']}"
     return ResultEnvelope(
         tool_id="rna_expression_cloning",
         method_version=__version__,
@@ -383,6 +386,7 @@ def plan_rna_expression(request: RNAExpressionRequest) -> ResultEnvelope:
             "objective": request.objective,
             "optimization_mode": request.optimization_mode,
             "source_taxon":request.source_taxon,"compartment":request_compartment(request),
+            "recipient":recipient,
         },
         results={
             **plan,
@@ -400,7 +404,7 @@ def plan_rna_expression(request: RNAExpressionRequest) -> ResultEnvelope:
             )
         ],
         references=list(RNA_EXPRESSION_REFERENCES),
-        export_targets=["CSV", "DNA_FASTA when user-supplied cassette is generated"],
+        export_targets=["DNA_FASTA when user-supplied cassette is generated"],
         handoff_targets=[],
     )
 
@@ -505,5 +509,65 @@ def rna_expression_plan_csv(envelope: ResultEnvelope) -> str:
     return output.getvalue()
 
 
+def annotate_rna_cassette(cassette, source, resolved):
+    """Reuse the cloning extraction projection, including minus-strand precursor flanks."""
+    from final_review_tools import payload_document_from_record
+    from cloneone.services.feature_coordinates import map_insert_features
+    output=deepcopy(cassette)
+    coordinates=resolved['source_coordinates_0b']
+    selected=deepcopy(resolved.get('selected_feature'))
+    strand=-1 if resolved['source_strand']=='−' else 1
+    if not selected or any(resolved['precursor_flanks']):
+        selected={'start':min(coordinates),'end':max(coordinates)+1,'strand':strand}
+    record=dict(sequence=source.sequence.replace('U','T'), selected_sequence=resolved['dna_insert'],
+                selected_feature=selected,features=source.features,annotations=source.annotations,
+                description=source.description,dbxrefs=source.dbxrefs)
+    payload=payload_document_from_record(record,source.name,resolved['dna_insert'])
+    gene=next(f for f in output.features if f['feature_id']=='rna-cassette-rna_gene')
+    gene.update(label=source.name,cloneone_goi=True)
+    mapped=map_insert_features(payload.features,gene['start'],payload.length,output.length)
+    for feature in mapped:
+        same=(feature['start']==gene['start'] and feature['end']==gene['end'] and feature.get('strand')==1
+              and str(feature.get('type','')).casefold() in RNA_FEATURE_TYPES)
+        if same:
+            gene.update(feature,feature_id='rna-cassette-rna_gene',label=source.name,cloneone_goi=True)
+        else:
+            feature.pop('cloneone_goi',None)
+            output.features.append(feature)
+    output.annotations.update(source_annotations=deepcopy(source.annotations),source_name=source.name,
+        source_description=source.description,source_dbxrefs=list(source.dbxrefs),source_record_id=source.record_id,
+        source_provenance=deepcopy(source.source.to_dict()),
+        cloning_metadata_warnings=payload.annotations.get('cloning_metadata_warnings',[]))
+    return output
+
+
 def cassette_fasta(document: SequenceDocument) -> str:
-    return f">{document.name} RNA_expression_cassette\n{document.sequence}\n"
+    return fasta_record_text(
+        document.sequence,
+        record_name=document.name,
+        molecule_type=MoleculeType.DNA,
+    )
+
+
+def rna_cassette_provenance(cassette):
+    """Export source provenance without embedding entire transcript strings in GenBank comments."""
+    annotations = cassette.annotations
+    output = {
+        k: deepcopy(v)
+        for k, v in annotations.items()
+        if k.startswith("source_")
+        or k
+        in {
+            "expression_settings",
+            "rna_input_orientation",
+            "terminator_source",
+            "translation_stop_codon",
+        }
+    }
+    transcript = annotations.get("intended_rna_transcript", "")
+    if transcript:
+        output.update(
+            intended_rna_length=len(transcript),
+            intended_rna_sha256=sequence_sha256(transcript),
+        )
+    return output

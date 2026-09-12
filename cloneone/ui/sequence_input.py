@@ -234,7 +234,7 @@ def render_input_identity(document: SequenceDocument, *, key_prefix: str, editab
 
 
 def render_legacy_identity_summary(sequence: str, record: dict | None, *, key_prefix: str,
-                                   name: str = "", editable_name: bool = True) -> dict:
+                                   name: str = "", editable_name: bool = True, rna_context: bool = False) -> dict:
     """Adapt legacy entry fields to the same identity and summary, retaining their APIs."""
     from copy import deepcopy
 
@@ -248,13 +248,13 @@ def render_legacy_identity_summary(sequence: str, record: dict | None, *, key_pr
     if name.strip():
         document = rename_sequence_document(document, name, metadata["organism"])
     document = render_input_identity(document, key_prefix=key_prefix, editable_name=editable_name)
-    render_input_summary(document)
+    render_input_summary(document, rna_context=rna_context)
     data["name"] = document.name
     data["annotations"] = document.annotations
     return data
 
 
-def render_input_summary(document: SequenceDocument) -> None:
+def render_input_summary(document: SequenceDocument, *, rna_context: bool = False) -> None:
     """Shared display summary; no second parsing or orientation transformation."""
     st.markdown("#### Input summary")
     columns = st.columns(4)
@@ -265,7 +265,12 @@ def render_input_summary(document: SequenceDocument) -> None:
     counted = sum(sequence.count(base) for base in "ACGT") if nucleotide else 0
     gc = 100 * (sequence.count("G") + sequence.count("C")) / counted if counted else None
     columns[2].metric("GC content", f"{gc:.2f}%" if gc is not None else "Not applicable")
-    if nucleotide:
+    if nucleotide and rna_context:
+        columns[3].metric("Orientation", "As supplied (5′→3′)")
+        st.caption("RNA transcript orientation follows the selected strand or imported RNA annotation; no CDS start/stop screen is applied.")
+        if counted != document.length:
+            st.caption("GC excludes unresolved nucleotide symbols.")
+    elif nucleotide:
         codes = {str((f.get("qualifiers") or {}).get("transl_table", [11])[0])
                  for f in document.features if str(f.get("type", "")).casefold() == "cds"
                  and isinstance((f.get("qualifiers") or {}).get("transl_table", [11]), (list, tuple))}
@@ -303,6 +308,7 @@ def render_shared_sequence_input(
     default_category: str = "insert",
     accept_multiple_files: bool = False,
     section_title: str = "1. Sequence input",
+    rna_context: bool = False,
 ) -> SequenceDocument | None:
     """Render the shared input surface and return the explicitly selected record."""
     with st.container(border=True):
@@ -320,7 +326,7 @@ def render_shared_sequence_input(
             return None
 
         selected_index = st.selectbox(
-            "Gene / CDS sequence",
+            "Gene / RNA sequence" if rna_context else "Gene / CDS sequence",
             range(len(documents)),
             format_func=lambda i: documents[i].name + (
                 " — " + sequence_metadata(documents[i])["organism"]
@@ -335,7 +341,7 @@ def render_shared_sequence_input(
             documents = list(documents)
             documents[selected_index] = document
             st.session_state[INPUT_DOCS_KEY] = documents
-        render_input_summary(document)
+        render_input_summary(document, rna_context=rna_context)
         if document.features:
             st.caption(
                 f"{len(document.features)} source annotation(s) preserved in the input record."

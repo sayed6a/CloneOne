@@ -2,6 +2,10 @@
 
 CloneOne ships local English, German (`de`) and Simplified Chinese (`zh`) interface text. User sequences, names and uploaded content are not sent to a translation API. Stable widget keys, selected host values and scientific result schemas remain unchanged by the display language.
 
+The language dropdown is rendered once in the upper-right application shell, outside forms and fragments. Its existing `cloneone_language` key is written by Streamlit before a full script rerun; no browser reload or client-side word replacement is used. The separate workbench launcher reuses the same renderer.
+
+The 11 September 2026 GUI revision corrects 12 German and 19 Chinese enzyme-name entries in the shipped catalogues and `ui_curated.json`. Restriction-enzyme identifiers must remain literal (for example, NheI and NdeI must be distinct). Tests cover all current enzyme identifiers in both languages; rebuilding catalogues retains the curated corrections.
+
 ## Build sources
 
 The initial German and Chinese catalogues were generated offline with OPUS-MT encoder/decoder models using CTranslate2 and SentencePiece. Model weights and those build-only dependencies are **not** part of the CloneOne distribution or runtime requirements.

@@ -18,7 +18,7 @@ def test_scientific_blue_navigation_palette_is_used():
     source=_source()
     assert "#0065bd" in source
     assert "#3070B3" in source
-    assert "background: #0065bd" in source
+    assert "background: var(--co-active,#0065bd)" in source
 
 
 def test_navigation_is_text_only_without_decorative_visual_cards():

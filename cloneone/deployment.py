@@ -51,7 +51,7 @@ NAVIGATION_STATE_KEYS = frozenset(
     }
 )
 SYSTEM_STATE_KEYS = frozenset({RATE_STATE_KEY, SESSION_EVENT_KEY})
-DISPLAY_PREFERENCE_KEYS = frozenset({'cloneone_language','cloneone_theme'})
+DISPLAY_PREFERENCE_KEYS = frozenset({'cloneone_language'})
 
 
 @dataclass(frozen=True)

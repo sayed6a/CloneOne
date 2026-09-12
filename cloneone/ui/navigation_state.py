@@ -1,7 +1,6 @@
 """Navigation state shared by the showcase and scientific workspaces."""
 import streamlit as st
 
-PREFERENCE_KEYS=frozenset({'cloneone_language','cloneone_theme'})
 TOP_KEY='showcase_top_nav_v2137'
 
 
@@ -23,7 +22,6 @@ def change_view(key, value):
 
 
 def render_scroll_reset(route=None):
-    from streamlit.components.v1 import html
     signature=tuple(str(st.session_state.get(k,'')) for k in (
         'cloneone_surface_v2137',TOP_KEY,'showcase_home_page_v2160','showcase_resources_page_v2162',
         'showcase_course_v2150','showcase_home_guide','cloneone_tools_workspace_v2150','basic_tools_domain_v2190',
@@ -44,10 +42,10 @@ def render_scroll_reset(route=None):
           w.requestAnimationFrame(scrollTop);};
         // Native tabs can switch without a Python rerun. Bind once per document.
         if(w.cloneoneTabScrollHandler) d.removeEventListener('click',w.cloneoneTabScrollHandler,true);
-        w.cloneoneTabScrollHandler=e=>{if(e.target.closest('[role="tab"]')) reset();};
+        w.cloneoneTabScrollHandler=e=>{if(e.target.closest('[role="tab"]') && !e.target.closest('.st-key-rna_workflow,.st-key-rna_final_review')) reset();};
         d.addEventListener('click',w.cloneoneTabScrollHandler,true);
         d.documentElement.dataset.cloneoneMainScrollTop='cloneoneMainScrollTopV2132';
         if(RESET_NOW) reset();
       }catch(_){}})();
     </script>'''
-    html(script.replace('RESET_NOW','true' if should_reset else 'false'),height=0)
+    st.iframe(script.replace('RESET_NOW','true' if should_reset else 'false'),height=1)

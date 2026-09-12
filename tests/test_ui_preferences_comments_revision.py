@@ -12,7 +12,8 @@ APP=Path(__file__).resolve().parents[1]/'cloneone/ui/application.py'
 def test_reset_preserves_display_preferences_but_discards_sequence():
     state={'cloneone_language':'zh','cloneone_theme':'dark','expr_cds':'ATGGAATAG'}
     clear_all_session_data(state,preserve_navigation=False)
-    assert state['cloneone_language']=='zh' and state['cloneone_theme']=='dark'
+    assert state['cloneone_language']=='zh'
+    assert 'cloneone_theme' not in state
     assert 'expr_cds' not in state
 
 

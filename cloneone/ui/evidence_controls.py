@@ -12,19 +12,30 @@ from cloneone.security import guarded_operation
 from cloneone.ui.upload_controls import limited_file_uploader
 
 
-def evidence_input(sequence, molecule, prefix, default_method):
+def evidence_input(sequence, molecule, prefix, default_method, *, allow_template_download=True, persist_import=False):
     with st.expander('Import model / database evidence',expanded=False):
         st.caption('Import a sequence-bound JSON result using the template. Method/version, database release and exact sequence identity are checked. No sequence is sent to an external service.')
         if st.checkbox('Prepare an evidence import template',key=prefix+'_prepare_template'):
-            branded_download_button(st,'Download evidence template',json.dumps(evidence_template(sequence,molecule,default_method),indent=2),
+            template=json.dumps(evidence_template(sequence,molecule,default_method),indent=2)
+            if allow_template_download:
+                branded_download_button(st,'Download evidence template',template,
                                     f'{prefix}_evidence_template.json','application/json',tool='Scientific evidence',key=prefix+'_template')
+            else:st.code(template,language='json')
         formats=['CloneOne evidence JSON']
         if molecule=='protein': formats+=['SignalP 6 summary','InterProScan 5 TSV','HMMER 3 hmmscan domtblout','HMMER 3 hmmsearch domtblout']
         elif molecule=='DNA': formats+=['Infernal cmscan tblout','Infernal cmsearch tblout','tRNAscan-SE table']
         selected=st.selectbox('Evidence format',formats,key=prefix+'_format')
         native=selected!='CloneOne evidence JSON'
-        upload=limited_file_uploader('Model output' if native else 'Evidence JSON',role='insert',slot=prefix+'_upload',type=['txt','tsv','tblout','domtblout'] if native else ['json'],key=prefix+'_file')
-        content=upload.getvalue() if upload else b''
+        def uploaded_bytes(label,slot,key,types,saved_key):
+            options={'on_change':lambda:st.session_state.pop(saved_key,None)} if persist_import else {}
+            upload=limited_file_uploader(label,role='insert',slot=slot,type=types,key=key,**options)
+            if upload is not None:
+                content=upload.getvalue()
+                if persist_import:st.session_state[saved_key]=content
+                return content
+            return st.session_state.get(saved_key,b'') if persist_import else b''
+        content=uploaded_bytes('Model output' if native else 'Evidence JSON',prefix+'_upload',prefix+'_file',
+            ['txt','tsv','tblout','domtblout'] if native else ['json'],prefix+'_saved_output')
         params={};run_content=b''
         if native:
             params['sequence_id']=st.text_input('Sequence ID used in model output',key=prefix+'_sequence_id')
@@ -45,8 +56,8 @@ def evidence_input(sequence, molecule, prefix, default_method):
                 params['family_classes_json']=st.text_area('Optional verified Rfam accession-to-class mapping (JSON)',value='{}',key=prefix+'_classes')
                 st.caption('Only included hits with a supplied family classification become selectable RNA features. All imported hits remain visible.')
             if selected!='InterProScan 5 TSV':
-                original=limited_file_uploader('Original FASTA used for this model run',role='insert',slot=prefix+'_original_upload',type=['fa','fasta','fna','faa'],key=prefix+'_original')
-                run_content=original.getvalue() if original else b''
+                run_content=uploaded_bytes('Original FASTA used for this model run',prefix+'_original_upload',prefix+'_original',
+                    ['fa','fasta','fna','faa'],prefix+'_saved_original')
                 st.caption('The original sequence is compared exactly; a matching identifier alone is insufficient.')
         invalidate_changed(st.session_state,prefix+'_signature',fingerprint(sequence,molecule,content,selected,params,run_content),exact=(prefix+'_data',prefix+'_error'))
         if st.button('Import evidence',disabled=not content,key=prefix+'_import'):

@@ -75,7 +75,10 @@ def _set_state(key: str, value: str) -> None:
 
 def _open_tools(workspace: str, target: str = "", domain: str = "") -> None:
     """Open one contextual view inside the single public Tools surface."""
-    clear_all_session_data(st.session_state, preserve_navigation=False)
+    if target not in {"RNA Expression Cloning", "RNA Final Construct Validation"}:
+        clear_all_session_data(st.session_state, preserve_navigation=False)
+    else:
+        st.session_state["rna_workflow_stage"]="final" if target=="RNA Final Construct Validation" else "cloning"
     request_top()
     st.session_state["cloneone_surface_v2137"] = "tools"
     st.session_state["cloneone_tools_workspace_v2150"] = workspace
@@ -107,21 +110,21 @@ def _showcase_css() -> None:
         }
         [class*="st-key-showcase_top_"] button:hover,
         [class*="st-key-showcase_top_"] button[kind="primary"] {
-            color: #ffffff !important; background: #0065bd !important; border-color: #0065bd !important;
+            color: #ffffff !important; background: var(--co-active,#0065bd) !important; border-color: var(--co-active,#0065bd) !important;
         }
         [class*="st-key-home_card_"] button {
-            color: #0065bd !important; background: transparent !important;
-            border: 1.5px solid #0065bd !important; border-radius: 12px !important;
+            color: var(--co-accent,#0065bd) !important; background: transparent !important;
+            border: 1.5px solid var(--co-border,#0065bd) !important; border-radius: 12px !important;
             min-height: 2.65rem; font-weight: 650;
         }
         [class*="st-key-home_card_"] button:hover {
-            color: #ffffff !important; background: #0065bd !important;
+            color: #ffffff !important; background: var(--co-active,#0065bd) !important;
         }
         [data-testid="stVerticalBlockBorderWrapper"] {
             border-radius: 18px !important; border-color: rgba(0,101,189,.22) !important;
         }
         .cloneone-section-kicker {
-            color:#0065bd; font-weight:700; letter-spacing:.08em;
+            color:var(--co-accent,#0065bd); font-weight:700; letter-spacing:.08em;
             text-transform:uppercase; font-size:.78rem;
         }
         </style>
@@ -519,6 +522,8 @@ def _render_tools() -> None:
             on_click=_open_tools,
             args=("cloning", "RNA Expression Cloning"),
         )
+        st.button("Final Construct Validation",width="stretch",key="showcase_rna_final_validation",
+            on_click=_open_tools,args=("cloning","RNA Final Construct Validation"))
         st.markdown("#### Post-application Tools")
         st.button(
             "Sequenced Construct Validation",

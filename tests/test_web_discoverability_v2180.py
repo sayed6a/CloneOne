@@ -44,14 +44,15 @@ EXPECTED_SLUGS = {
     "protein-targeting",
     "eukaryotic-cassette-validator",
     "rna-expression-cloning",
+    "rna-final-construct-validation",
 }
 
 
-def test_authoritative_registry_has_fourteen_unique_top_level_routes_and_safe_handlers():
+def test_authoritative_registry_has_fifteen_unique_top_level_routes_and_safe_handlers():
     tools = public_tools()
-    assert len(tools) == 14
+    assert len(tools) == 15
     assert {tool.slug for tool in tools} == EXPECTED_SLUGS
-    assert len({tool.tool_id for tool in tools}) == 14
+    assert len({tool.tool_id for tool in tools}) == 15
     assert all("/" not in tool.slug for tool in tools)
     assert all(tool.handler_id in HANDLER_IMPORTS for tool in tools)
     assert all(tool.page_title.endswith("| CloneOne") for tool in tools)
@@ -89,7 +90,7 @@ def test_web_manifest_keeps_canonical_and_application_hosts_centralized():
         "CLONEONE_PUBLIC_APP_BASE_URL": "https://app.cloneone.de/",
     }
     manifest = public_web_manifest(environment)
-    assert len(manifest) == 14
+    assert len(manifest) == 15
     orf = next(item for item in manifest if item["id"] == "orf_finder")
     assert orf["canonical_url"] == "https://www.cloneone.de/tools/orf-finder"
     assert orf["application_url"] == "https://app.cloneone.de/orf-finder"
@@ -97,7 +98,7 @@ def test_web_manifest_keeps_canonical_and_application_hosts_centralized():
     assert orf["json_ld"]["@type"] == "SoftwareApplication"
 
 
-def test_cli_exports_the_same_fourteen_record_web_manifest(capsys, monkeypatch):
+def test_cli_exports_the_same_fifteen_record_web_manifest(capsys, monkeypatch):
     monkeypatch.setenv("CLONEONE_PUBLIC_SITE_BASE_URL", "https://cloneone.de")
     monkeypatch.setenv("CLONEONE_PUBLIC_APP_BASE_URL", "https://cloneone.streamlit.app")
     cloneone_cli(["--web-manifest"])
@@ -288,3 +289,16 @@ def test_standalone_protein_analysis_uses_shared_service_and_exposes_result_down
         "Download complete expression analysis as JSON",
         "Download protein sequence analysis report as PDF"
     ]
+
+
+def test_public_rna_final_page_accepts_direct_input_and_registers_shared_navigation():
+    app=AppTest.from_file(str(DIRECT_APP))
+    app.session_state['direct_route_slug_v2180']='rna-final-construct-validation'
+    app.run(timeout=30)
+    assert not app.exception
+    assert set(app.session_state['rna_workflow_navigation_pages'])=={'cloning','final'}
+    app.text_area(key='rna_final_paste').set_value('>direct_RNA\nGGTACGTAGCTGATCGTACG').run(timeout=30)
+    app.button(key='rna_final_load').click().run(timeout=30)
+    assert not app.exception
+    assert app.session_state['review_construct_v29'].metadata['review_kind']=='rna'
+    assert not app.tabs

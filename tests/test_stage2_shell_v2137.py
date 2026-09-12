@@ -25,7 +25,7 @@ def test_showcase_has_approved_navigation_and_hover_behavior():
     source = _read("showcase.py")
     assert 'TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")' in source
     assert '[class*="st-key-showcase_top_"] button:hover' in source
-    assert "background: #0065bd !important;" in source
+    assert "background: var(--co-active,#0065bd) !important;" in source
     assert "border-radius: 12px !important;" in source
     assert "showcase_launch_tools_v2150" not in source
 

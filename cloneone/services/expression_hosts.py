@@ -25,7 +25,8 @@ for name, aliases, note in [
     ("E. coli Lemo21(DE3)", ("Lemo21", "Lemo21(DE3)"), "BL21 derivative; expression regulation is construct and culture dependent."),
 ]:
     _add(name, "prokaryotic", "Bacterium", "Escherichia coli", profile="E. coli BL21(DE3)", aliases=aliases, note=note)
-_add("E. coli K-12", "prokaryotic", "Bacterium", "Escherichia coli", profile="E. coli K-12", aliases=("K12", "K-12", "E. coli K12"))
+_add("E. coli K-12", "prokaryotic", "Bacterium", "Escherichia coli", profile="E. coli K-12", aliases=("K12", "K-12", "E. coli K12", "E. coli K-12 / MG1655"))
+_add("E. coli HT115(DE3)", "prokaryotic", "Bacterium", "Escherichia coli", aliases=("HT115(DE3)",), note="Legacy RNA host: RNase-III-deficient T7 dsRNA production context; validate the selected vector.")
 _add("E. coli Origami (K-12)", "prokaryotic", "Bacterium", "Escherichia coli", profile="E. coli K-12", aliases=("Origami",), note="Oxidizing-cytoplasm context; Origami B is a different B-strain derivative.")
 _add("E. coli Nissle 1917", "prokaryotic", "Bacterium", "Escherichia coli", aliases=("Nissle", "EcN"), note="Probiotic strain context; no Nissle-specific codon table is bundled.")
 for name, organism, aliases in [
@@ -44,7 +45,7 @@ _add("Sulfolobus acidocaldarius", "prokaryotic", "Archaeon", "Sulfolobus acidoca
 _add("General bacterial host", "prokaryotic", "Bacterium", "", note="General sequence constraints only; no species or strain is inferred.")
 for name, organism, profile, aliases in [
     ("Saccharomyces cerevisiae", "Saccharomyces cerevisiae", "Saccharomyces cerevisiae", ("S. cerevisiae",)),
-    ("Komagataella phaffii", "Komagataella phaffii", "Komagataella phaffii", ("Pichia pastoris", "Pichia", "K. phaffii")),
+    ("Komagataella phaffii", "Komagataella phaffii", "Komagataella phaffii", ("Pichia pastoris", "Pichia", "K. phaffii", "Komagataella phaffii (Pichia pastoris)")),
     ("K. phaffii GS115 / X-33", "Komagataella phaffii", "Komagataella phaffii", ("GS115", "X-33")),
     ("K. phaffii KM71H", "Komagataella phaffii", "Komagataella phaffii", ("KM71H",)),
     ("Kluyveromyces lactis", "Kluyveromyces lactis", "", ("K. lactis",)),
@@ -61,6 +62,8 @@ for name, organism, profile, aliases in [
 for name, organism, profile, aliases in [
     ("HEK293", "Homo sapiens", "HEK293", ("HEK-293",)),
     ("HEK293T", "Homo sapiens", "HEK293", ("293T",)),
+    ("HeLa", "Homo sapiens", "", ()),
+    ("K562", "Homo sapiens", "", ()),
     ("Expi293 / HEK293F", "Homo sapiens", "HEK293", ("Expi293", "293F", "HEK293F")),
     ("CHO", "Cricetulus griseus", "CHO", ()),
     ("CHO-K1", "Cricetulus griseus", "CHO", ("CHOK1",)),

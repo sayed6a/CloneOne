@@ -37,6 +37,7 @@ HANDLER_IMPORTS = {
     "eukaryotic_cassette_validator": (
         "cloneone.ui.eukaryotic_tools:render_eukaryotic_cassette_tool"
     ),
+    "rna_final_construct_validation": "cloneone.ui.rna_tools:render_rna_final_construct_validation",
     "rna_expression_cloning": (
         "cloneone.ui.rna_tools:render_rna_expression_cloning_tool"
     ),

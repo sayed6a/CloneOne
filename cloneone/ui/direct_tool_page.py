@@ -107,6 +107,17 @@ def _render_related_tools(tool: PublicTool, navigation_pages: Mapping[str, Any])
 def render_direct_tool_page(slug: str, navigation_pages: Mapping[str, Any]) -> None:
     render_basic_tools_css()
     tool = public_tool_by_slug(slug)
+    if tool.tool_id in {"rna_expression_cloning", "rna_final_construct_validation"}:
+        st.session_state['rna_workflow_navigation_pages'] = {
+            'cloning': navigation_pages['rna-expression-cloning'],
+            'final': navigation_pages['rna-final-construct-validation'],
+        }
+        if st.session_state.get('rna_workflow_direct_slug') != slug:
+            st.session_state['rna_workflow_stage'] = 'final' if tool.tool_id == 'rna_final_construct_validation' else 'cloning'
+            st.session_state['rna_workflow_direct_slug'] = slug
+    else:
+        st.session_state.pop('rna_workflow_navigation_pages', None)
+        st.session_state.pop('rna_workflow_direct_slug', None)
     _render_direct_sidebar(tool, navigation_pages)
     notice = st.session_state.pop("cloneone_direct_route_notice_v2180", None)
     if notice:

@@ -335,7 +335,7 @@ def prepare_review_construct(cr: ConstructResult) -> ConstructResult:
     marked=[f for f in out.features if f.get('cloneone_goi')]
     if not marked and len(payload)==1:
         payload[0]['cloneone_goi']=True;marked=payload
-    if not marked:
+    if not marked and out.metadata.get('review_kind')!='rna':
         goi=goi_annotation_feature(out,str(out.metadata.get('goi_name') or 'GOI'))
         if goi:
             same=[f for f in out.features if f.get('start')==goi['start'] and f.get('end')==goi['end'] and str(f.get('type','')).lower()=='cds']
