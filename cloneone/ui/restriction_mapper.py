@@ -88,7 +88,7 @@ def _fragment_table_html(fragments: list[dict]) -> str:
         ".cloneone-fragments { width:100%; border-collapse:collapse; }"
         ".cloneone-fragments th, .cloneone-fragments td { border:1px solid #D0D5DD; "
         "padding:6px 8px; vertical-align:top; text-align:left; }"
-        ".cloneone-fragments th { background:#F2F4F7; }"
+        ".cloneone-fragments th { background:var(--co-surface,#F2F4F7); color:var(--co-fg,#16324f); }"
         ".cloneone-fragments td:last-child { white-space:pre-wrap; word-break:break-all; "
         "max-width:62rem; font-family:monospace; line-height:1.45; }"
         "</style>"

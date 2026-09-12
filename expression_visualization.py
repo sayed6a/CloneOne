@@ -32,7 +32,7 @@ def legend_html(categories=None):
         out.append(
             f"<div style='display:flex;align-items:center;gap:6px;'>"
             f"<span style='width:12px;height:12px;border-radius:3px;background:{meta['color']};display:inline-block;'></span>"
-            f"<span style='font-size:12px;color:#455A64;'>{html.escape(meta['label'])}</span></div>"
+            f"<span style='font-size:12px;color:var(--co-muted,#455A64);'>{html.escape(meta['label'])}</span></div>"
         )
     out.append("</div>")
     return "".join(out)
@@ -87,7 +87,7 @@ def final_construct_html(sequence, design_changes, optimization_changes, codons_
             f"<div style='font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.8;'>"
             f"{''.join(line)}</div></div>"
         )
-    return "<div style='border:1px solid #D9E2EA;border-radius:10px;padding:12px;background:white;'>"+"".join(chunks)+"</div>"
+    return "<div style='border:1px solid #D9E2EA;border-radius:10px;padding:12px;background:white;color:#16324f;'>"+"".join(chunks)+"</div>"
 
 def highlighted_sequence_html(sequence, changes, codons_per_line=20):
     by_start={ch["start"]:ch for ch in changes or []}
@@ -115,11 +115,11 @@ def highlighted_sequence_html(sequence, changes, codons_per_line=20):
             f"<div style='font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.8;'>"
             f"{''.join(line)}</div></div>"
         )
-    return "<div style='border:1px solid #D9E2EA;border-radius:10px;padding:12px;background:white;'>"+"".join(chunks)+"</div>"
+    return "<div style='border:1px solid #D9E2EA;border-radius:10px;padding:12px;background:white;color:#16324f;'>"+"".join(chunks)+"</div>"
 
 def original_vs_final_html(original, final, changes, codons_per_line=16):
     change_map={ch["start"]:ch for ch in changes or []}
-    rows=["<div style='font-family:Arial,sans-serif;border:1px solid #D9E2EA;border-radius:10px;padding:12px;background:white;'>"]
+    rows=["<div style='font-family:Arial,sans-serif;border:1px solid #D9E2EA;border-radius:10px;padding:12px;background:white;color:#16324f;'>"]
     n_codons=max(len(original),len(final))//3
     for c0 in range(0,n_codons,codons_per_line):
         c1=min(n_codons,c0+codons_per_line)

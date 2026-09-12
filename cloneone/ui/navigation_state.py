@@ -1,7 +1,6 @@
 """Navigation state shared by the showcase and scientific workspaces."""
 import streamlit as st
 
-PREFERENCE_KEYS=frozenset({'cloneone_language','cloneone_theme'})
 TOP_KEY='showcase_top_nav_v2137'
 
 

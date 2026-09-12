@@ -115,9 +115,9 @@ def _frame_dna_html(document: SequenceDocument, frame: dict) -> str:
     trailing = oriented[offset + translated_length :]
     return (
         "<div style='font-family:monospace;line-height:2.0;overflow-wrap:anywhere'>"
-        f"<span style='color:#667085'>{html.escape(leading)}</span>"
+        f"<span style='color:var(--co-muted,#667085)'>{html.escape(leading)}</span>"
         f"<mark style='background:#B7E4C7;border-radius:4px;padding:2px'>{html.escape(translated)}</mark>"
-        f"<span style='color:#667085'>{html.escape(trailing)}</span>"
+        f"<span style='color:var(--co-muted,#667085)'>{html.escape(trailing)}</span>"
         "</div>"
     )
 

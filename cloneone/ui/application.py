@@ -18,7 +18,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from cloneone.ui.i18n import st
 
-from cloneone.ui.preferences import render_preferences, render_common_style
+from cloneone.ui.preferences import render_language_selector, render_common_style
 from cloneone.ui.navigation_state import render_scroll_reset
 from cloneone import __version__
 from cloneone.public_tools import public_tools
@@ -110,7 +110,7 @@ selected_page = st.navigation(
     [home_page, basic_tools_page, *tool_pages],
     position="hidden",
 )
-render_preferences()
-selected_page.run()
 render_common_style()
+render_language_selector()
+selected_page.run()
 render_scroll_reset(selected_page.url_path)
