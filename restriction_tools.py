@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
-from Bio.Seq import Seq
-from Bio.Restriction import CommOnly
 from Bio.Data.IUPACData import ambiguous_dna_values
-import re
+from Bio.Restriction import CommOnly
+from Bio.Seq import Seq
 
 from enzyme_data import ENZYMES
 from sequence_utils import reverse_complement
@@ -49,7 +49,16 @@ def recognition_hits(seq: str, name: str, circular: bool = False) -> list[dict]:
     Cleavage is a sequence geometry calculation; methylation/activity is not inferred.
     Type IIB enzymes can produce two cleavage pairs per recognition occurrence.
     """
-    enzyme=_enzyme(name); seq=seq.upper(); motif=str(enzyme.site).upper(); n=len(seq)
+    return recognition_hits_for_enzyme(seq, _enzyme(name), circular)
+
+
+def recognition_hits_for_enzyme(seq: str, enzyme, circular: bool = False) -> list[dict]:
+    """Recognition geometry for an explicit Biopython registry enzyme.
+
+    The conventional cloning API above remains restricted to commercial entries.
+    This helper also serves the all-enzyme mapping catalog without global mutation.
+    """
+    name=str(enzyme); seq=seq.upper(); motif=str(enzyme.site).upper(); n=len(seq)
     if not n or len(motif)>n:
         return []
     target=seq+seq[:len(motif)-1] if circular else seq
@@ -135,7 +144,7 @@ def enzyme_ends_compatible(name_a: str, name_b: str) -> bool:
     """Use Biopython's restriction-end compatibility semantics."""
     try:
         return bool(_enzyme(name_a) % _enzyme(name_b))
-    except Exception:
+    except Exception:  # noqa: BLE001 - Preserve the existing registry compatibility fallback.
         a = ENZYMES[name_a]
         b = ENZYMES[name_b]
         if a["end_type"] == "blunt" and b["end_type"] == "blunt":

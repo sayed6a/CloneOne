@@ -19,6 +19,7 @@ def test_reset_preserves_display_preferences_but_discards_sequence():
 
 def test_home_guide_returns_to_its_parent_and_main_tab_visits_reset():
     app=AppTest.from_file(APP,default_timeout=30).run()
+    app.button(key='showcase_top_home_v2137').click().run()
     app.button(key='home_card_guides_v2160').click().run()
     app.button(key='home_resource_'+_stable_key('Cloning Strategy Guide')+'_v2163').click().run()
     assert not app.exception

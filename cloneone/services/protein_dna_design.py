@@ -87,7 +87,7 @@ def load_codon_frequencies(content, genetic_code=1):
 def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa=None,
                             add_initiator_m=False, add_stop=True, frequencies=None,
                             avoid_sites=('BsaI','BsmBI'), target_gc=(35,65), max_beam=8,
-                            template_dna=None, recipient_context=None):
+                            template_dna=None, recipient_context=None, allow_code_override=False):
     protein=''.join(protein.split()).upper().removesuffix('*');end_aa=len(protein) if end_aa is None else int(end_aa)
     if not 1<=int(start_aa)<=end_aa<=len(protein): raise ValueError('Choose a nonempty protein interval within the sequence.')
     selected=protein[int(start_aa)-1:end_aa]
@@ -110,7 +110,7 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
             recipient=resolve_host(host,recipient_context.get('system'),taxonomy=recipient_context['taxonomy'])
         if recipient.get('status')!='resolved' or recipient.get('name')!=recipient_context.get('name'):
             raise ValueError('DNA design recipient must match the validated host identity.')
-        if int(genetic_code)!=recipient['genetic_code']:
+        if int(genetic_code)!=recipient['genetic_code'] and not allow_code_override:
             raise ValueError('The DNA-design genetic code conflicts with the selected host/compartment. Resolve that context before designing its CDS.')
     if not preset and recipient.get('profile'):
         preset = PREFERRED.get(recipient['profile'], {})
@@ -152,6 +152,8 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
     remaining=[hit for name in avoid_sites for hit in recognition_hits(dna,name)]
     gc=100*(dna.count('G')+dna.count('C'))/len(dna)
     unresolved=[]
+    if recipient_context is not None and int(genetic_code) != recipient['genetic_code']:
+        unresolved.append('Explicit genetic-code override differs from the resolved host; host/compartment compatibility is not established.')
     if remaining: unresolved.append('Selected restriction sites remain; choose another synonymous design or enzyme.')
     if not target_gc[0]<=gc<=target_gc[1]: unresolved.append('Overall GC remains outside the requested interval.')
     window=min(60,len(dna))

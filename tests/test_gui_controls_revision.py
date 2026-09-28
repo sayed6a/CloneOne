@@ -64,12 +64,12 @@ def test_global_header_removes_theme_and_migrates_existing_session(legacy_theme)
 
 
 @pytest.mark.parametrize('surface', [
-    'Home', 'Tools', 'Resources', 'Support', 'Basic Tools',
+    'Workspace', 'Home', 'Tools', 'Resources', 'Support', 'Basic Tools',
     'GOI Optimization Tool', 'RNA Expression Cloning',
     'RNA Final Construct Validation', 'Final Construct Validation', 'Sequenced Construct Validation',
 ])
 def test_header_is_global_on_every_navigation_surface(surface):
-    if surface in {'Home', 'Tools', 'Resources', 'Support'}:
+    if surface in {'Workspace', 'Home', 'Tools', 'Resources', 'Support'}:
         app = AppTest.from_file(APP, default_timeout=30)
         app.session_state['showcase_top_nav_v2137'] = surface
     else:

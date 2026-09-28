@@ -32,10 +32,10 @@ class MutationConsequence:
     aa_ref_context:str=""
     aa_alt_context:str=""
 
-def _translate_codon(codon):
+def _translate_codon(codon, genetic_code=1):
     if len(codon) != 3 or any(b not in "ACGT" for b in codon):
         return "X"
-    return str(Seq(codon).translate())
+    return str(Seq(codon).translate(table=genetic_code))
 
 def _priority(consequence):
     if consequence == "synonymous":
@@ -62,7 +62,7 @@ def _coding_sequences(reference_seq, observed_seq, cds_start0, cds_end0, strand)
         obs=str(Seq(obs).reverse_complement())
     return ref,obs
 
-def classify_snv(reference_seq, observed_seq, genomic_pos0, cds_start0, cds_end0, strand=1):
+def classify_snv(reference_seq, observed_seq, genomic_pos0, cds_start0, cds_end0, strand=1, genetic_code=1):
     ref_base=reference_seq[genomic_pos0]
     alt_base=observed_seq[genomic_pos0]
     ref_ctx,alt_ctx=_context(reference_seq,observed_seq,genomic_pos0)
@@ -81,8 +81,8 @@ def classify_snv(reference_seq, observed_seq, genomic_pos0, cds_start0, cds_end0
 
     ref_codon=cds_ref[codon_start:codon_start+3]
     alt_codon=cds_alt[codon_start:codon_start+3]
-    ref_aa=_translate_codon(ref_codon)
-    alt_aa=_translate_codon(alt_codon)
+    ref_aa=_translate_codon(ref_codon, genetic_code)
+    alt_aa=_translate_codon(alt_codon, genetic_code)
 
     if codon_index == 0 and ref_aa=="M" and alt_aa!="M":
         consequence="start-loss"
@@ -109,8 +109,8 @@ def classify_snv(reference_seq, observed_seq, genomic_pos0, cds_start0, cds_end0
 
     aa_s=max(0,codon_index-2)*3
     aa_e=min(len(cds_ref),(codon_index+3)*3)
-    aa_ref_ctx=str(Seq(cds_ref[aa_s:aa_e]).translate()) if aa_e-aa_s>=3 else ""
-    aa_alt_ctx=str(Seq(cds_alt[aa_s:min(aa_e,len(cds_alt))]).translate()) if len(cds_alt[aa_s:min(aa_e,len(cds_alt))])>=3 else ""
+    aa_ref_ctx=str(Seq(cds_ref[aa_s:aa_e]).translate(table=genetic_code)) if aa_e-aa_s>=3 else ""
+    aa_alt_ctx=str(Seq(cds_alt[aa_s:min(aa_e,len(cds_alt))]).translate(table=genetic_code)) if len(cds_alt[aa_s:min(aa_e,len(cds_alt))])>=3 else ""
 
     return MutationConsequence(
         genomic_pos0+1,cds_pos0+1,ref_base,alt_base,"substitution",consequence,
@@ -121,7 +121,7 @@ def classify_snv(reference_seq, observed_seq, genomic_pos0, cds_start0, cds_end0
     )
 
 def classify_indel(reference_seq, observed_seq, genomic_pos0, ref_allele, alt_allele,
-                   cds_start0, cds_end0, strand=1):
+                   cds_start0, cds_end0, strand=1, genetic_code=1):
     ref="" if ref_allele=="-" else ref_allele
     alt="" if alt_allele=="-" else alt_allele
     delta=len(alt)-len(ref)
@@ -156,11 +156,11 @@ def classify_indel(reference_seq, observed_seq, genomic_pos0, ref_allele, alt_al
         ref_tail=ref_tail[:len(ref_tail)-(len(ref_tail)%3)]
         alt_tail=alt_tail[:len(alt_tail)-(len(alt_tail)%3)]
         if ref_tail:
-            aa_ref_ctx=str(Seq(ref_tail[:30]).translate())
+            aa_ref_ctx=str(Seq(ref_tail[:30]).translate(table=genetic_code))
         if alt_tail:
-            aa_alt_ctx=str(Seq(alt_tail[:30]).translate())
+            aa_alt_ctx=str(Seq(alt_tail[:30]).translate(table=genetic_code))
         if consequence=="frameshift" and alt_tail:
-            translated=str(Seq(alt_tail).translate())
+            translated=str(Seq(alt_tail).translate(table=genetic_code))
             stop_i=translated.find("*")
             if stop_i>=0:
                 premature=stop_i
@@ -237,16 +237,16 @@ def group_adjacent_variants(variants):
     return grouped
 
 def consequences_from_comparison(reference_seq, observed_seq, variants,
-                                 cds_start0, cds_end0, strand=1):
+                                 cds_start0, cds_end0, strand=1, genetic_code=1):
     out=[]
     for g in group_adjacent_variants(variants):
         pos0=max(0,g["pos"]-1)
         if g["type"]=="substitution":
             if pos0 < len(reference_seq) and pos0 < len(observed_seq):
-                out.append(classify_snv(reference_seq,observed_seq,pos0,cds_start0,cds_end0,strand))
+                out.append(classify_snv(reference_seq,observed_seq,pos0,cds_start0,cds_end0,strand,genetic_code))
         else:
             out.append(classify_indel(reference_seq,observed_seq,pos0,g["ref"],g["alt"],
-                                      cds_start0,cds_end0,strand))
+                                      cds_start0,cds_end0,strand,genetic_code))
     return out
 
 def consequences_to_rows(items):

@@ -32,6 +32,8 @@ _ALL_OPERATION_SLOTS = threading.BoundedSemaphore(8)
 _HEAVY_OPERATION_SLOTS = threading.BoundedSemaphore(1)
 
 _OPERATION_LIMITS_BP = {
+    "read_verification": 420_000,
+    "sequence_comparison": 200_000,
     "orf_analysis": 25_000_000,
     "translation": 25_000_000,
     "protein_analysis": 1_000_000,

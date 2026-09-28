@@ -20,6 +20,7 @@ def _tools_page() -> AppTest:
 
 def test_home_explore_pages_are_informational_and_have_no_launch_actions():
     app = AppTest.from_file(str(APPLICATION)).run(timeout=30)
+    app.button(key="showcase_top_home_v2137").click().run(timeout=30)
     app.button(key="home_card_cloning_v2160").click().run(timeout=30)
     assert not app.exception
     assert any(item.value == "## Cloning Workflow Guide" for item in app.markdown)

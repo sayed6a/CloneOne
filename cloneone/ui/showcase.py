@@ -144,7 +144,7 @@ def _render_header() -> str:
         st.markdown(cloneone_logo_svg(width=190), unsafe_allow_html=True)
         st.caption(f"CloneOne {__version__}")
     with nav_col:
-        nav_columns = st.container(key='cloneone_main_navigation').columns(4, gap="small")
+        nav_columns = st.container(key='cloneone_main_navigation').columns(len(TOP_NAVIGATION), gap="small")
         for index, label in enumerate(TOP_NAVIGATION):
             nav_columns[index].button(
                 label,
