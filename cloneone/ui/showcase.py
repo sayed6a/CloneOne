@@ -8,6 +8,7 @@ import os
 from cloneone.ui.i18n import st
 
 from cloneone.ui.navigation_state import change_view, request_top
+from cloneone.ui.workspace import render_workspace
 from branding import cloneone_logo_svg
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
@@ -34,7 +35,7 @@ from cloneone.ui.scientific_guides import (
     render_genome_integration_guide,
 )
 
-TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")
+TOP_NAVIGATION = ("Workspace", "Home", "Tools", "Resources", "Support")
 
 HOME_SECTIONS = (
     (
@@ -98,6 +99,12 @@ def _open_resource(page: str) -> None:
     request_top()
 
 
+def _open_workspace_guide(page: str) -> None:
+    """Open existing guidance without presenting it as a design engine."""
+    change_view("showcase_top_nav_v2137", "Resources")
+    st.session_state["showcase_resources_page_v2162"] = page
+
+
 def _showcase_css() -> None:
     st.markdown(
         """
@@ -134,10 +141,10 @@ def _showcase_css() -> None:
 
 
 def _render_header() -> str:
-    st.session_state.setdefault("showcase_top_nav_v2137", "Home")
-    active = st.session_state.get("showcase_top_nav_v2137", "Home")
+    st.session_state.setdefault("showcase_top_nav_v2137", "Workspace")
+    active = st.session_state.get("showcase_top_nav_v2137", "Workspace")
     if active not in TOP_NAVIGATION:
-        active = "Home"
+        active = "Workspace"
         st.session_state["showcase_top_nav_v2137"] = active
     brand_col, nav_col = st.columns([1.35, 5.9], gap="medium", vertical_alignment="center")
     with brand_col:
@@ -785,7 +792,9 @@ def _render_support() -> None:
 def render_showcase() -> None:
     _showcase_css()
     active = _render_header()
-    if active == "Tools":
+    if active == "Workspace":
+        render_workspace(_open_tools, _open_workspace_guide)
+    elif active == "Tools":
         _render_tools()
     elif active == "Resources":
         _render_resources()

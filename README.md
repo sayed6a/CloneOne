@@ -1,4 +1,3 @@
-
 # CloneOne 1.3.1
 
 Input, host and interface revision (9 September 2026): see the
