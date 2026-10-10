@@ -766,9 +766,10 @@ def remove_terminal_stop_codon(seq):
     Returns ``(sequence, removed_stop)`` so UI code can report exactly what changed.
     The helper does not infer whether removal is biologically appropriate; that remains
     an explicit user choice based on the downstream vector/fusion design.
+    A stop-like triplet that is out of frame (length not divisible by 3) is left in place.
     """
     seq=(seq or "").upper()
-    if len(seq)>=3 and seq[-3:] in {"TAA","TAG","TGA"}:
+    if len(seq)>=3 and len(seq)%3==0 and seq[-3:] in {"TAA","TAG","TGA"}:
         return seq[:-3],seq[-3:]
     return seq,""
 

@@ -1,3 +1,15 @@
+## Unreleased — scientific review fixes (10 October 2026)
+
+Findings from cross-checking the cloning core against Biopython and primer3. The
+package version is unchanged.
+
+- Tm values now report their method. Primer3 rejects ambiguous IUPAC bases, so a primer containing N/R/Y silently received a crude Wallace-rule Tm; `tm_estimate` returns the method and reason, and the primer workflow shows a warning instead of presenting the estimate as nearest-neighbor.
+- Terminal stop-codon removal respects the reading frame. A stop-like triplet at the end of a sequence whose length is not divisible by three is no longer removed, and the inputs stage explains why rather than offering the checkbox.
+- Golden Gate overhang validation reports mis-ligation risk: pairs differing by a single base (directly or against the complement) and AT-only overhangs that ligate weakly. These are advisories and do not block a design; unusable overhangs still block it.
+- `site_summary` reports a sticky-end enzyme's catalogue overhang. An operator-precedence bug labelled every non-blunt enzyme "sequence-dependent" (EcoRI read as sequence-dependent rather than AATT).
+- The PCR simulator supports circular templates, so a plasmid product crossing the origin is found, and it now returns every possible product instead of silently choosing the shortest when a primer binds more than once. Overlapping primer footprints no longer yield a product.
+- Restriction cut geometry treats a boundary at position 0 or at the final base of a linear sequence as unsupported, matching Biopython. Catalogue disagreement drops from 24 enzymes to 4, all of which are degenerate sites matching both strands at one position, where CloneOne reports both orientations by design.
+
 ## 1.3.1 — recovery release (10 September 2026)
 
 - Restored scientific workflows, interface translations, supporting assets and regression coverage removed in the prior update.

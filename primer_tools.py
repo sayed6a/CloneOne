@@ -33,6 +33,8 @@ class PrimerMetrics:
     gc_total: float
     overlap_tm: float | None = None
     full_oligo_thermodynamics: dict | None = None
+    tm_method: str = "primer3"
+    tm_note: str = ""
 
 
 @dataclass
@@ -61,17 +63,54 @@ class PrimerCandidate:
         return row
 
 
-def calc_tm(seq: str) -> float:
+@dataclass
+class TmEstimate:
+    """A melting temperature together with the method that produced it."""
+
+    tm_c: float
+    method: str
+    note: str = ""
+
+    @property
+    def is_nearest_neighbor(self) -> bool:
+        return self.method == "primer3"
+
+
+def _wallace_tm(seq: str) -> float:
+    return float(2 * (seq.count("A") + seq.count("T")) + 4 * (seq.count("G") + seq.count("C")))
+
+
+def tm_estimate(seq: str) -> TmEstimate:
+    """Calculate a Tm and report which method produced it.
+
+    Primer3's nearest-neighbor model is used whenever it is installed and accepts the
+    sequence. Primer3 rejects anything other than A/C/G/T, so a primer carrying
+    ambiguous IUPAC letters (N, R, Y and the rest) falls back to the Wallace rule.
+    That rule ignores salt and oligo concentration and diverges sharply for GC-rich
+    or long primers, so the fallback is reported rather than applied silently.
+    """
     seq = (seq or "").upper()
     if not seq:
-        return 0.0
-    if primer3:
-        try:
-            from cloneone.services.primer_thermodynamics import calculate_tm
-            return calculate_tm(seq)
-        except Exception:
-            pass
-    return float(2 * (seq.count("A") + seq.count("T")) + 4 * (seq.count("G") + seq.count("C")))
+        return TmEstimate(0.0, "none", "No sequence was supplied.")
+    if primer3 is None:
+        return TmEstimate(_wallace_tm(seq), "wallace",
+                          "primer3 is not installed, so the approximate Wallace rule was used. "
+                          "Install primer3-py for nearest-neighbor Tm values.")
+    try:
+        from cloneone.services.primer_thermodynamics import calculate_tm
+        return TmEstimate(calculate_tm(seq), "primer3")
+    except Exception as exc:  # noqa: BLE001 - Report the fallback instead of hiding it.
+        ambiguous = sorted(set(seq) - set("ACGT"))
+        detail = (f"ambiguous base(s) {', '.join(ambiguous)}" if ambiguous
+                  else f"{type(exc).__name__}: {exc}")
+        return TmEstimate(_wallace_tm(seq), "wallace",
+                          f"primer3 could not calculate a nearest-neighbor Tm ({detail}); "
+                          "the approximate Wallace rule was used. Confirm this Tm before ordering primers.")
+
+
+def calc_tm(seq: str) -> float:
+    """Tm in °C. Use :func:`tm_estimate` when the calculation method matters."""
+    return tm_estimate(seq).tm_c
 
 
 def build_cloning_primer(ann: str, site: str = "", leader: str = "", frame_bases: str = "") -> str:
@@ -80,10 +119,12 @@ def build_cloning_primer(ann: str, site: str = "", leader: str = "", frame_bases
 
 def primer_metrics(full: str, ann: str, overlap: str = "") -> PrimerMetrics:
     from cloneone.services.primer_thermodynamics import full_oligo_structures
+    annealing_tm = tm_estimate(ann)
     return PrimerMetrics(
-        len(full), len(ann), calc_tm(ann), gc_percent(ann), gc_percent(full),
+        len(full), len(ann), annealing_tm.tm_c, gc_percent(ann), gc_percent(full),
         calc_tm(overlap) if overlap else None,
         full_oligo_structures(full),
+        annealing_tm.method, annealing_tm.note,
     )
 
 
@@ -227,8 +268,9 @@ def primer_annealing_guidance(forward_ann: str, reverse_ann: str) -> dict:
     5' ladders, restriction sites and other non-complementary tails are deliberately
     excluded from Tm/Ta calculations.
     """
-    f_tm = calc_tm(forward_ann)
-    r_tm = calc_tm(reverse_ann)
+    forward = tm_estimate(forward_ann)
+    reverse = tm_estimate(reverse_ann)
+    f_tm, r_tm = forward.tm_c, reverse.tm_c
     low_tm = min(f_tm, r_tm)
     max_len = max(len(forward_ann), len(reverse_ann))
     taq = max(45.0, min(68.0, low_tm - 5.0))
@@ -240,6 +282,10 @@ def primer_annealing_guidance(forward_ann: str, reverse_ann: str) -> dict:
         "taq_start_c": taq,
         "phusion_hf_start_c": phusion,
         "platinum_superfi_ii_start_c": 60.0,
+        "forward_tm_method": forward.method,
+        "reverse_tm_method": reverse.method,
+        # Annealing temperatures inherit the weaker method whenever either Tm fell back.
+        "tm_notes": [note for note in (forward.note, reverse.note) if note],
     }
 
 
