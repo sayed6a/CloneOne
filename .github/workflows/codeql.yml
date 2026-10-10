@@ -1,12 +1,27 @@
 name: CodeQL
 
+# Parked, not deleted.
+#
+# CodeQL analyses this repository fine, but it cannot upload its results: GitHub
+# limits code scanning to public repositories on the Free and Pro plans, and this
+# repository is private. The upload step therefore fails with "Code scanning is not
+# enabled for this repository", which is a plan/settings limit, not a finding about
+# the code.
+#
+# So this workflow no longer runs on pushes or pull requests, and cannot fail a run.
+# Restore the triggers below once the repository is public or GitHub Code Security is
+# enabled for it:
+#
+#   push:
+#     branches: [develop, main]
+#   pull_request:
+#     branches: [develop, main]
+#   schedule:
+#     - cron: "23 4 * * 1"
+#
+# Until then it can still be started by hand from the Actions tab.
 on:
-  push:
-    branches: [develop, main]
-  pull_request:
-    branches: [develop, main]
-  schedule:
-    - cron: "23 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   actions: read
@@ -19,6 +34,8 @@ jobs:
     name: Analyze Python
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Without code scanning enabled the upload step fails; do not fail the run for it.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/init@v3
