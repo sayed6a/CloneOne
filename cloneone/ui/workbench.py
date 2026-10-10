@@ -74,7 +74,7 @@ from cloning_workflow_tools import (
     ligate_selected_restriction_fragment, selected_fragment_ligation_check,
     restriction_digest_svg, restriction_rough_circle_svg, design_recombination_construct,
 )
-from golden_gate_tools import validate_overhangs,internal_sites
+from golden_gate_tools import overhang_report,internal_sites
 from sanger_tools import (
     align_many, combined_coverage, covered_region, infer_clone_group,
     trim_sanger_sequence, clone_level_results
@@ -669,8 +669,18 @@ def _primer_anatomy_html(ladder, enzyme_name, site, frame_bases, annealing):
     return '<div>'+''.join(blocks)+f'<div style="margin-top:6px"><b>Final cloning primer (5′→3′)</b><br><code>{html.escape(final)}</code></div></div>'
 
 
+_TM_METHOD_LABELS={"primer3":"Primer3 nearest-neighbor","wallace":"Wallace rule (approximate)","none":"Not calculated"}
+
+
+def _warn_on_approximate_tm(guidance):
+    """Show the Tm method whenever a calculation fell back to the Wallace rule."""
+    for note in guidance.get("tm_notes",[]):
+        st.warning(note)
+
+
 def _primer_pair_guidance_table(for_ann, rev_ann):
     g=primer_annealing_guidance(for_ann,rev_ann)
+    _warn_on_approximate_tm(g)
     return pd.DataFrame([
         {"Polymerase / mix":"Standard Taq — starting estimate","Annealing temperature (°C)":round(g["taq_start_c"],1),"Basis":"~5°C below lower matched-region Tm; optimize by gradient when needed"},
         {"Polymerase / mix":"Phusion High-Fidelity — starting estimate","Annealing temperature (°C)":round(g["phusion_hf_start_c"],1),"Basis":"Matched-region Tm; classic Phusion is not a universal 60°C system"},
@@ -691,6 +701,8 @@ def _cloning_export_row(name,direction,full,ladder,enzyme,site,annealing,guidanc
         "Gene/template annealing region":annealing,
         "Template position":"Insert terminus",
         "Annealing Tm (°C)":round(guidance["forward_tm"] if direction=="Forward" else guidance["reverse_tm"],2),
+        "Tm method":_TM_METHOD_LABELS.get(
+            guidance.get("forward_tm_method" if direction=="Forward" else "reverse_tm_method","primer3"),"Unknown"),
         "GC (%)":round(gc_percent(annealing),1),
         "Taq start Ta (°C)":round(guidance["taq_start_c"],1),
         "Phusion HF start Ta (°C)":round(guidance["phusion_hf_start_c"],1),
@@ -1627,7 +1639,9 @@ elif active_workflow_tab==TAB_INPUTS:
                             sequence_notes.append(f"GOI starts with {start_label} rather than canonical ATG; verify the expression-vector context.")
                         else:
                             sequence_notes.append("GOI does not begin with ATG; this can be intentional when the vector supplies an upstream start/fusion.")
-                    if boundary["has_terminal_stop"]:
+                    if boundary["has_terminal_stop"] and not boundary["in_frame"]:
+                        sequence_notes.append(f"The final {stop_label} is out of frame, so it is not offered for stop-codon removal.")
+                    elif boundary["has_terminal_stop"]:
                         remove_vector_stop=st.checkbox(
                             f"Remove terminal stop codon ({stop_label}) for a vector-encoded C-terminal tag/fusion",
                             value=False,key="remove_insert_stop_v26",
@@ -1767,6 +1781,7 @@ elif active_workflow_tab==TAB_INPUTS:
                             fp=build_cloning_primer(f_ann,ENZYMES[left]["site"],l1,"")
                             rp=build_cloning_primer(r_ann,ENZYMES[right]["site"],l2,"")
                             guidance=primer_annealing_guidance(f_ann,r_ann)
+                            _warn_on_approximate_tm(guidance)
                             st.session_state["cloning_primer_design_v26"]={
                                 "method":method,
                                 "forward":{"name":"C-For","full":fp,"ladder":l1,"enzyme":left,"site":ENZYMES[left]["site"],"annealing":f_ann},
@@ -2007,9 +2022,11 @@ elif active_workflow_tab==TAB_INPUTS:
             a,b=st.columns(2)
             loh=a.text_input("Left 4-nt fusion overhang","AATG",max_chars=4,key="gg_left_v27")
             roh=b.text_input("Right 4-nt fusion overhang","GCTT",max_chars=4,key="gg_right_v27")
-            gg_warnings=validate_overhangs(loh,roh)
-            for w in gg_warnings: st.warning(w)
-            gg_ready=not vector_sites and not insert_sites and not gg_warnings and bool(circular)
+            gg_report=overhang_report(loh,roh)
+            for w in gg_report["blocking"]: st.error(w)
+            # Fidelity advisories describe mis-ligation risk; the design stays available.
+            for w in gg_report["advisory"]: st.warning(w)
+            gg_ready=not vector_sites and not insert_sites and not gg_report["blocking"] and bool(circular)
             if st.button("Create Golden Gate construct model",type="primary",disabled=not gg_ready,key="create_gg_v27"):
                 new=golden_gate_design(vector,insert,int(pos)-1,loh,roh,vector_features,enzyme=enz)
                 new=_attach_source_metadata_to_construct(new)

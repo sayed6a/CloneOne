@@ -48,6 +48,11 @@ def recognition_hits(seq: str, name: str, circular: bool = False) -> list[dict]:
 
     Cleavage is a sequence geometry calculation; methylation/activity is not inferred.
     Type IIB enzymes can produce two cleavage pairs per recognition occurrence.
+
+    Where a degenerate site matches both strands at one position (MspJI, LpnPI, TspRI
+    and TscAI in the current catalogue), both orientations are reported. Biopython's
+    alternation regex credits such a position to one strand only, so this scan can
+    list a cut that its search omits.
     """
     return recognition_hits_for_enzyme(seq, _enzyme(name), circular)
 
@@ -73,7 +78,9 @@ def recognition_hits_for_enzyme(seq: str, enzyme, circular: bool = False) -> lis
                 a,b=getattr(enzyme,five,None),getattr(enzyme,three,None)
                 if a is None or b is None: continue
                 top,bottom=(start+int(a), start+len(motif)+int(b)) if strand==1 else (start-int(b),start+len(motif)-int(a))
-                supported=circular or (0<=top<=n and 0<=bottom<=n)
+                # A boundary at 0 or n sits at the molecule end: there is no bond to break
+                # inside this linear sequence, which also matches Biopython's cut set.
+                supported=circular or (0<top<n and 0<bottom<n)
                 low,high=min(top,bottom),max(top,bottom)
                 overhang=''.join(seq[i%n] for i in range(low,high)) if supported else ''
                 cuts.append({'top':top%n if circular else top,'bottom':bottom%n if circular else bottom,
@@ -122,7 +129,7 @@ def site_summary(seq: str, name: str, circular: bool = False):
         "positions": [x + 1 for x in starts],
         "cut_positions": [x + 1 for x in cuts],
         "end_type": e["end_type"],
-        "overhang": e["overhang"] or "blunt" if e["end_type"] == "blunt" else "sequence-dependent",
+        "overhang": e["overhang"] or ("blunt" if e["end_type"] == "blunt" else "sequence-dependent"),
     }
 
 
