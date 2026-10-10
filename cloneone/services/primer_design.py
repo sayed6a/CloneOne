@@ -753,6 +753,20 @@ def design_cloning_primers(
                     f"The {side} user/codon/linker addition is not a multiple of three bases; "
                     "reading-frame preservation cannot be confirmed."
                 )
+        if (forward_codon or reverse_codon) and len(target) % 3:
+            # Each addition is a whole number of codons, so the terminal codons stay in
+            # frame with each other only when the target itself is codon-aligned.
+            labels = [label for label, value in (("start", forward_codon), ("stop", reverse_codon)) if value]
+            added = (
+                "added start and stop codons cannot both be in frame"
+                if len(labels) == 2
+                else f"the added {labels[0]} codon cannot be in frame"
+            )
+            warnings.append(
+                f"The annealing target is {len(target):,} bases, which is not a multiple of three, "
+                f"so {added} with the rest of the construct. "
+                "Adjust the target boundaries to whole codons before relying on this design."
+            )
         if forward_site or reverse_site:
             warnings.append(
                 "Restriction-site/scar reading frame depends on the destination-vector junction "

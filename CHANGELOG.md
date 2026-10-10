@@ -1,3 +1,12 @@
+## Unreleased — full-codebase review, third pass (10 October 2026)
+
+- Cloning primer design now reports a target that is not codon-aligned. With reading-frame preservation requested, `Add ATG if absent` and `Add TAA if absent` added whole codons to a target of any length, so a target whose length is not a multiple of three produced primers whose added stop codon was out of frame, with no warning. The additions were each checked for codon length, but the target between them never was.
+
+Verified unchanged in this pass: primer binding-site search completeness against
+brute force, IUPAC complement/reverse-complement and GC against Biopython, six-frame
+translation, final-clone GOI validation on both strands with negative controls, and
+biological exon ordering through the GenBank, GFF and BED12 import paths.
+
 ## Unreleased — full-codebase review, second pass (10 October 2026)
 
 Findings from reading the rest of the codebase and cross-checking each scientific
