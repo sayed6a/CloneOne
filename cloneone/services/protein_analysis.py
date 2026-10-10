@@ -190,7 +190,12 @@ def calculate_protein_properties(
         }
 
     analysis = ProteinAnalysis(sequence)
-    percentages = {item["amino_acid"]: item["percent"] for item in composition}
+    # Mole percentages for the Ikai formula, taken from exact counts rather than the
+    # display-rounded composition above, so the reported index is exact.
+    percentages = {
+        amino_acid: 100 * counts.get(amino_acid, 0) / len(sequence)
+        for amino_acid in STANDARD_AMINO_ACIDS
+    }
     instability = analysis.instability_index()
     extinction_reduced, extinction_disulfide = analysis.molar_extinction_coefficient()
     half_life_values = dict(zip(HALF_LIFE_CONTEXTS, _HALF_LIFE[sequence[0]], strict=True))

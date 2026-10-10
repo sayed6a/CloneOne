@@ -179,6 +179,7 @@ def scan_restriction_sites(
                     "enzyme":name,"occurrence":occurrence,"recognition_start_0b":start,
                     "recognition_start_1b":start+1,"recognition_end_0b":hit['end'],"strand":hit['strand'],
                     "cut_boundary_0b":cut,"cut_bottom_0b":cut_pair['bottom'],
+                    "cleavage_supported":bool(cut_pair['supported']),
                     "cleavage_status":"supported geometry" if cut_pair['supported'] else "insufficient flanks / unsupported",
                     "cut_boundary":f"after base {cut}" if cut_pair['supported'] else "not supported by flanks",
                     "recognition_site":catalog['recognition_site'],"cut_pattern":catalog['cut_pattern'],
@@ -287,6 +288,10 @@ def digest_sequence(
     length = len(sequence)
     boundary_enzymes: dict[int, list[dict]] = defaultdict(list)
     for site in scan.results["site_rows"]:
+        # A site whose cleavage the scan could not support (its cut boundary falls
+        # outside this linear molecule) does not cut, so it cannot split a fragment.
+        if not site.get("cleavage_supported") or site["cut_boundary_0b"] is None:
+            continue
         boundary = int(site["cut_boundary_0b"])
         boundary_enzymes[boundary].append(
             {

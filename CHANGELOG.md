@@ -1,3 +1,17 @@
+## Unreleased — full-codebase review, second pass (10 October 2026)
+
+Findings from reading the rest of the codebase and cross-checking each scientific
+module against a reference implementation or a brute-force enumeration.
+
+- A restriction digest no longer splits a fragment at a cut its own scan marked unsupported. A site whose bottom-strand boundary falls outside a linear molecule (a Type IIS site near a sequence end) produced an extra fragment and wrong fragment sizes, contradicting both the enzyme table in the same result and Biopython. Site rows now carry an explicit `cleavage_supported` flag and the digest honours it.
+- The aliphatic index is calculated from exact mole percentages instead of the display-rounded composition table, so its reported six decimals are correct.
+
+Verified unchanged in this pass, each against an independent check: six-frame ORF
+enumeration and coordinates, CRISPR guide discovery and off-target screening for all
+four effectors, mutation consequence calls on both strands, feature remapping across
+edits, Gibson/homology assembly geometry and primers, expression fusion frame and
+stop handling, and the remaining protein properties.
+
 ## Unreleased — scientific review fixes (10 October 2026)
 
 Findings from cross-checking the cloning core against Biopython and primer3. The
