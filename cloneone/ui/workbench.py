@@ -13,7 +13,7 @@ from cloneone.ui.i18n import st, translate as translate_ui
 from cloneone import __version__
 from cloneone.services.analysis_identity import fingerprint, invalidate_changed
 from cloneone.services.construct_validation import finalize_construct
-from cloneone.core.contracts import MoleculeType, SequenceDocument
+from cloneone.core.contracts import SequenceDocument
 from cloneone.ai import BIOLOGICAL_MODELS, GENERAL_REVIEWERS, ReviewRequestError, build_review_request
 from cloneone.ai.registry import labels as ai_option_labels
 from cloneone.ai.requests import DATA_LEVELS
@@ -21,8 +21,8 @@ from cloneone.deployment import clear_all_session_data, clear_keys as clear_sess
 from cloneone.legal import ADMIN_EMAIL, CONTACT_EMAIL, PRIVACY_EMAIL, SUPPORT_EMAIL
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
-from cloneone.services.rna_analysis import lightweight_rna_detection
-from cloneone.services.sequence_io import document_from_legacy_record, document_from_sequence, parse_single_nucleotide_input, sequence_metadata
+from cloneone.services.rna_analysis import guardrail_document_from_record, lightweight_rna_detection
+from cloneone.services.sequence_io import parse_single_nucleotide_input, sequence_metadata
 from cloneone.ui.basic_style import render_basic_tools_css
 from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
 from cloneone.ui.final_construct_validation import initialize_review_state, render_final_construct_validation, switch_review_context, remember_review_context
@@ -422,24 +422,11 @@ def _go_to_workflow_tab(label):
 
 
 def _rna_guardrail_document(sequence, legacy_record=None):
-    if not sequence:
-        return None
-    if isinstance(legacy_record, dict):
-        try:
-            record=copy.deepcopy(legacy_record)
-            selected=str(record.get("selected_sequence") or record.get("sequence") or "").upper()
-            if selected and selected==str(sequence).upper():
-                record["sequence"]=selected
-                return document_from_legacy_record(record, source_method="cloning_workflow_input")
-        except Exception:
-            pass
-    molecule=MoleculeType.RNA if "U" in str(sequence).upper() and "T" not in str(sequence).upper() else MoleculeType.DNA
-    return document_from_sequence(
-        sequence,
-        name="cloning_workflow_input",
-        molecule_type=molecule,
-        source_method="cloning_workflow_input",
-    )
+    """Screened document for the RNA guardrail; a record read only in part is reported."""
+    document,note=guardrail_document_from_record(sequence,legacy_record)
+    if note:
+        st.warning(note)
+    return document
 
 
 def _open_rna_expression_from_cds(document, detection):

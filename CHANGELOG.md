@@ -1,3 +1,9 @@
+## Unreleased — RNA guardrail record loss (10 October 2026)
+
+- The RNA input check no longer loses a record's evidence in silence. When a saved/imported record could not be converted, `_rna_guardrail_document` caught the failure with `except: pass` and rebuilt the document from the bare sequence, dropping its features, name, description, topology and provenance. Imported annotations are the detector's strongest evidence, so an annotated tRNA/rRNA gene was then screened as an unannotated sequence: the functional-RNA warning and the "Open RNA Expression Cloning" route disappeared, and a non-coding RNA gene could be carried into the CDS expression workflow unchallenged.
+- The conversion now keeps the feature table when it is still usable — so the RNA call is preserved — and otherwise states that the check ran on the sequence alone. Annotations are reused only when the record describes that exact sequence, so edited text never inherits stale coordinates.
+- The logic moved from the Streamlit page into `rna_analysis.guardrail_document_from_record`, which returns the document and a note, so it is unit-testable; the page only renders the note.
+
 ## Unreleased — full-codebase review, third pass (10 October 2026)
 
 - Cloning primer design now reports a target that is not codon-aligned. With reading-frame preservation requested, `Add ATG if absent` and `Add TAA if absent` added whole codons to a target of any length, so a target whose length is not a multiple of three produced primers whose added stop codon was out of frame, with no warning. The additions were each checked for codon length, but the target between them never was.

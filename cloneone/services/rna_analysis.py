@@ -9,6 +9,7 @@ runtime and remains non-essential to the public application.
 
 from __future__ import annotations
 
+import copy
 import csv
 import io
 import math
@@ -407,6 +408,64 @@ def classify_rna_sequence(document: SequenceDocument, *, domain: str) -> ResultE
         export_targets=["CSV"],
         handoff_targets=["RNA Expression Cloning"],
     )
+
+
+def guardrail_document_from_record(
+    sequence: str,
+    legacy_record: dict | None = None,
+) -> tuple[SequenceDocument | None, str]:
+    """Build the document the RNA guardrail screens, and report lost record detail.
+
+    Returns ``(document, note)``. Imported annotations are the screen's strongest
+    evidence: an rRNA/tRNA feature raises the functional-RNA warning that the same
+    gene's bare sequence does not. So a record that cannot be converted keeps whatever
+    annotations remain usable and returns a note naming what was lost, rather than
+    being replaced by its bare sequence in silence. ``note`` is empty when nothing was
+    lost. Annotations are reused only when the record describes this exact sequence,
+    because their coordinates would not otherwise apply.
+    """
+    from cloneone.services.sequence_io import document_from_legacy_record, document_from_sequence
+
+    if not sequence:
+        return None, ""
+    salvaged_features: list[dict[str, Any]] = []
+    note = ""
+    if isinstance(legacy_record, dict):
+        matched = False
+        try:
+            record = copy.deepcopy(legacy_record)
+            selected = str(record.get("selected_sequence") or record.get("sequence") or "").upper()
+            matched = bool(selected) and selected == str(sequence).upper()
+            if matched:
+                record["sequence"] = selected
+                return document_from_legacy_record(
+                    record, source_method="cloning_workflow_input"
+                ), ""
+        except Exception as exc:  # noqa: BLE001 - Report the lost detail instead of hiding it.
+            # One malformed field must not cost the whole feature table.
+            raw = legacy_record.get("features") if matched else None
+            if isinstance(raw, (list, tuple)):
+                salvaged_features = [dict(item) for item in raw if isinstance(item, dict)]
+            note = (
+                f"The imported record could not be read in full ({type(exc).__name__}). "
+                + (
+                    "Its annotations were kept for the RNA check, but other source detail was not."
+                    if salvaged_features
+                    else "The RNA check ran on the sequence alone, so an annotated RNA gene cannot be recognised."
+                )
+                + " Re-import the file before relying on this screen or on source coordinates."
+            )
+    text = str(sequence).upper()
+    molecule = MoleculeType.RNA if "U" in text and "T" not in text else MoleculeType.DNA
+    document = document_from_sequence(
+        sequence,
+        name="cloning_workflow_input",
+        molecule_type=molecule,
+        source_method="cloning_workflow_input",
+    )
+    if salvaged_features:
+        document.features = salvaged_features
+    return document, note
 
 
 def lightweight_rna_detection(
