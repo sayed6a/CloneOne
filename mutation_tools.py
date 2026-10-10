@@ -164,8 +164,8 @@ def classify_indel(reference_seq, observed_seq, genomic_pos0, ref_allele, alt_al
             stop_i=translated.find("*")
             if stop_i>=0:
                 premature=stop_i
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001 - A missing result must not read as "no premature stop".
+        note+=f" Downstream translation could not be computed ({type(exc).__name__}: {exc}), so the premature-stop distance and protein context are unavailable rather than absent."
 
     if consequence=="frameshift":
         protein_notation=f"p.{codon_number}fs"

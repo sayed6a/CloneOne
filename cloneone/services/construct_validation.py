@@ -53,10 +53,16 @@ def validate_rna_construct(result, cassette, plan=None, *, location_feature=None
             strand=feature_parts(location_feature,len(result.sequence))[0]['strand']
             start,end=(positions[0],positions[-1]+1) if strand==1 else (positions[-1],positions[0]+1)
             hit=dict(start=start,end=end if end>start else end+len(result.sequence),strand=strand)
-        except (ValueError,KeyError,TypeError):return checks
+        except (ValueError,KeyError,TypeError) as exc:
+            # Stopping here drops every remaining check, so say which ones were not run.
+            return checks+[finding('RNA location and orientation','UNVERIFIED',
+                f'The annotated RNA location could not be resolved ({exc}). Promoter, orientation, '
+                'transcription path and RNA sequence preservation were therefore not checked.')]
     elif len(hits)==1:
         hit=hits[0]
-    else:return checks
+    else:return checks+[finding('RNA location and orientation','UNVERIFIED',
+        f'The finalized cassette matches the construct {len(hits)} times, so a single RNA location could not be '
+        'established. Promoter, orientation, transcription path and RNA sequence preservation were not checked.')]
     strand=hit['strand']; n=len(result.sequence)
     features=result.features or []
     promoters=[f for f in features if str(f.get('type','')).casefold()=='promoter']
@@ -104,10 +110,22 @@ def validate_rna_construct(result, cassette, plan=None, *, location_feature=None
     expected=cassette.annotations.get('intended_rna_transcript','').replace('U','T')
     genes=[f for f in features if f.get('feature_id')=='rna-cassette-rna_gene']
     # Compare the current construct, never the unchanged source cassette against itself.
-    try: actual=extract_feature(result.sequence,genes[0])[0] if len(genes)==1 else ''
-    except (ValueError,KeyError,TypeError):actual=''
-    checks.append(finding('RNA sequence preservation','PASS' if actual==expected and expected else 'FAIL' if expected else 'UNVERIFIED',
-        'Current RNA region compared with recorded intended RNA; added context is separate.' if expected else 'No independent intended RNA sequence was supplied.'))
+    # An RNA region that could not be read is unknown, not changed. Reporting FAIL for
+    # it would assert the RNA was altered when no comparison took place at all.
+    actual=''; not_compared=''
+    if expected and len(genes)!=1:
+        not_compared=(f'{len(genes)} RNA gene features are annotated, so no single region could be '
+                      'compared with the recorded intended RNA.')
+    elif len(genes)==1:
+        try: actual=extract_feature(result.sequence,genes[0])[0]
+        except (ValueError,KeyError,TypeError) as exc:
+            not_compared=(f'The annotated RNA region could not be read from the current construct ({exc}); '
+                          'no comparison with the recorded intended RNA was possible.')
+    if not_compared:
+        checks.append(finding('RNA sequence preservation','UNVERIFIED',not_compared))
+    else:
+        checks.append(finding('RNA sequence preservation','PASS' if actual==expected and expected else 'FAIL' if expected else 'UNVERIFIED',
+            'Current RNA region compared with recorded intended RNA; added context is separate.' if expected else 'No independent intended RNA sequence was supplied.'))
     checks.append(finding('Terminal stop codon','NOT APPLICABLE','Noncoding RNA is not translated; stop codons do not terminate transcription.'))
     if 'III' in (plan.results.get('polymerase','') if plan else cassette.annotations.get('polymerase','')):
         runs=[{'start_1b':m.start()+1,'sequence':m.group()} for m in re.finditer('T{4,}',actual)]

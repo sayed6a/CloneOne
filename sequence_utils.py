@@ -394,22 +394,30 @@ def _parse_snapgene_with_sgffp(raw: bytes, fallback_name: str):
         )
         rec.annotations["molecule_type"]="DNA"
         rec.annotations["topology"]=topology
+        # Metadata is read section by section so one unreadable section cannot discard
+        # the rest. Anything lost is recorded; annotations are evidence, not decoration.
+        annotation_warnings=[]
         try:
             if getattr(sgff,"has_notes",False):
                 notes=sgff.notes
                 description=str(getattr(notes,"description","") or "").strip()
                 if description:
                     rec.description=description
-        except Exception:
-            pass
+        except Exception as exc:
+            annotation_warnings.append(f"SnapGene notes could not be read ({type(exc).__name__}: {exc}); the record description was left empty.")
         try:
             if getattr(sgff,"has_features",False):
+                unmapped=0
                 for feature in sgff.features:
                     sf=_sgff_feature_to_seqfeature(feature,len(sequence),topology)
                     if sf is not None:
                         rec.features.append(sf)
-        except Exception:
-            pass
+                    else:
+                        unmapped+=1
+                if unmapped:
+                    annotation_warnings.append(f"{unmapped} SnapGene feature(s) had coordinates that could not be mapped and were not imported.")
+        except Exception as exc:
+            annotation_warnings.append(f"The SnapGene feature table could not be read ({type(exc).__name__}: {exc}); {len(rec.features)} feature(s) were imported before it failed.")
         return (rec,{
             "sequence":sequence,
             "topology":topology,
@@ -417,6 +425,7 @@ def _parse_snapgene_with_sgffp(raw: bytes, fallback_name: str):
             "packet_count":sum(len(v) if isinstance(v,list) else 1 for v in getattr(sgff,"blocks",{}).values()),
             "dna_packet_length":len(sequence),
             "parser":"sgffp",
+            "annotation_warnings":annotation_warnings,
         }),""
     except Exception as exc:
         return None,f"sgffp parser error: {exc}"
@@ -505,6 +514,7 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
     # or repaired container is readable.
     sgff_result,sgff_error=_parse_snapgene_with_sgffp(raw,fallback_name)
     sgff_rec=sgff_result[0] if sgff_result is not None else None
+    sgff_annotation_warnings=list(sgff_result[1].get("annotation_warnings") or []) if sgff_result is not None else []
 
     try:
         rec=SeqIO.read(io.BytesIO(raw),"snapgene")
@@ -523,6 +533,8 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
                 f"Biopython annotation parser warning: {bio_exc}; "
                 "sgffp annotations were used where available."
             )
+            # These annotations are the ones actually imported, so say what they lost.
+            warnings.extend(sgff_annotation_warnings)
         else:
             rec=SeqRecord(
                 Seq(authoritative["sequence"]),

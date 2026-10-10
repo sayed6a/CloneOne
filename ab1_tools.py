@@ -1,5 +1,5 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import BytesIO
 from typing import Optional
 import math
@@ -14,6 +14,8 @@ class AB1Record:
     traces:dict
     channel_order:str
     source_tags:dict
+    channel_order_source:str="assumed"
+    warnings:list=field(default_factory=list)
 
 def _first(raw, keys, default=None):
     for k in keys:
@@ -53,13 +55,27 @@ def parse_ab1_bytes(raw_bytes:bytes, name:str="trace.ab1") -> AB1Record:
     if peak_locations and len(peak_locations) > len(seq):
         peak_locations = peak_locations[:len(seq)]
 
-    dye_order = _first(raw, ["FWO_1","FWO_2"], b"GATC")
-    if isinstance(dye_order, bytes):
+    # The dye order decides which trace channel is drawn as which base, so an assumed
+    # order must never be presented as one read from the file.
+    warnings = []
+    raw_order = _first(raw, ["FWO_1","FWO_2"], None)
+    order_source = "file"
+    if isinstance(raw_order, bytes):
         try:
-            dye_order = dye_order.decode("ascii", errors="ignore")
-        except Exception:
-            dye_order = "GATC"
-    dye_order = str(dye_order).strip() or "GATC"
+            raw_order = raw_order.decode("ascii", errors="ignore")
+        except Exception as exc:
+            warnings.append(f"The dye-order tag could not be decoded ({type(exc).__name__}); channels were assumed to be GATC.")
+            raw_order = None
+    dye_order = str(raw_order or "").strip()
+    if not dye_order:
+        if raw_order is not None and not warnings:
+            warnings.append("The dye-order tag was empty; channels were assumed to be GATC.")
+        elif raw_order is None and not warnings:
+            warnings.append("This file carries no dye-order tag (FWO_1/FWO_2); channels were assumed to be GATC.")
+        dye_order, order_source = "GATC", "assumed"
+    elif sorted(dye_order.upper()) != list("ACGT"):
+        warnings.append(f"The dye-order tag {dye_order!r} is not a permutation of A/C/G/T; missing channels were padded with GATC.")
+        order_source = "file (incomplete)"
 
     # Most modern ABI files use DATA9..DATA12 for analyzed traces.
     channels = []
@@ -81,6 +97,12 @@ def parse_ab1_bytes(raw_bytes:bytes, name:str="trace.ab1") -> AB1Record:
         order = (dye_order + "GATC")[:4]
         for base, vals in zip(order, channels[:4]):
             traces[base.upper()] = vals
+    else:
+        warnings.append(
+            f"{len(channels)} of 4 trace channels were found in DATA9-DATA12 or DATA1-DATA4, "
+            "so no channel could be assigned to a base and the chromatogram is empty. "
+            "Base calls and quality values are unaffected."
+        )
 
     # Ensure stable keys for downstream display.
     for base in "ACGT":
@@ -93,6 +115,8 @@ def parse_ab1_bytes(raw_bytes:bytes, name:str="trace.ab1") -> AB1Record:
         peak_locations=peak_locations,
         traces=traces,
         channel_order=dye_order,
+        channel_order_source=order_source,
+        warnings=warnings,
         source_tags={
             "sample_name": rec.annotations.get("sample_well") or rec.annotations.get("sample_name") or "",
             "machine_model": rec.annotations.get("machine_model") or "",

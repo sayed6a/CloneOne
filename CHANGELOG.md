@@ -1,3 +1,17 @@
+## Unreleased — silent-fallback sweep (10 October 2026)
+
+Every `except` handler in the source (161 of them) was classified by what its failing
+branch does, looking for the pattern behind three earlier defects: the handler
+substitutes a weaker scientific claim and the user is never told. Five reachable cases
+were fixed; the rest are parse guards, optional-dependency probes, explicit
+`st.error` reports or documented IUPAC behaviour.
+
+- **RNA sequence preservation no longer reports FAIL when nothing was compared.** If the annotated RNA region could not be read from the construct, or if two RNA gene features were annotated, `actual` fell back to an empty string and the check asserted FAIL — claiming the RNA had been altered when no comparison had taken place. Both now report UNVERIFIED with the reason. A genuinely altered RNA still fails.
+- **An unresolvable RNA location no longer silently truncates the validation report.** The early return dropped promoter, orientation, transcription-path and preservation checks with no indication; it now names the checks that were not run.
+- **SnapGene annotation sections report what they lost.** Two `except: pass` blocks discarded the record description and the whole feature table without comment, and features with unreadable coordinates were dropped uncounted. Each loss is now recorded and surfaced through the existing import-warning channel when the sgffp record is the one used.
+- **AB1 dye order distinguishes measured from assumed.** A file with no `FWO_1`/`FWO_2` tag was given the assumed order `GATC` and reported it as if read from the file; the trace channel order decides which peak is drawn as which base. The record now carries `channel_order_source`, an incomplete or non-A/C/G/T tag is reported, and a missing channel set is reported instead of silently producing an empty chromatogram.
+- **A frameshift's premature-stop distance is no longer reported as absent when it could not be computed.** The `except: pass` left the distance as `None`, indistinguishable from "no premature stop found"; the row now says the downstream translation was unavailable.
+
 ## Unreleased — RNA guardrail record loss (10 October 2026)
 
 - The RNA input check no longer loses a record's evidence in silence. When a saved/imported record could not be converted, `_rna_guardrail_document` caught the failure with `except: pass` and rebuilt the document from the bare sequence, dropping its features, name, description, topology and provenance. Imported annotations are the detector's strongest evidence, so an annotated tRNA/rRNA gene was then screened as an unannotated sequence: the functional-RNA warning and the "Open RNA Expression Cloning" route disappeared, and a non-coding RNA gene could be carried into the CDS expression workflow unchallenged.

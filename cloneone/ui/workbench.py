@@ -2562,6 +2562,11 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     names=[r.name for r in ab1_records]
                     selected_name=st.selectbox("Chromatogram",names,key="ab1_selected")
                     rec=next(r for r in ab1_records if r.name==selected_name)
+                    for note in rec.warnings or []:
+                        st.warning(note)
+                    if rec.channel_order_source!="file":
+                        st.caption(f"Trace channel order {rec.channel_order} ({rec.channel_order_source}); "
+                                   "verify peak colours against the sequencing provider's report.")
 
                     qs=quality_summary(rec.qualities)
                     suggested_left,suggested_right=suggested_trim(rec.qualities,min_q=20,window=10)
