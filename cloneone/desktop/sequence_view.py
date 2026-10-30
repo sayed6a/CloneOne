@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF
-from PySide6.QtGui import QColor, QFontDatabase, QFontMetricsF, QPainter
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QAbstractScrollArea, QWidget
 
 from cloneone.desktop.sequence_format import format_sequence_lines, line_count
@@ -16,7 +16,9 @@ class SequenceView(QAbstractScrollArea):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._sequence = ""
-        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        font = QFont("Menlo")
+        font.setStyleHint(QFont.StyleHint.Monospace)
+        font.setFixedPitch(True)
         font.setPixelSize(13)
         self.viewport().setFont(font)
         self._metrics = QFontMetricsF(font)
@@ -48,12 +50,22 @@ class SequenceView(QAbstractScrollArea):
     def paintEvent(self, _event) -> None:  # noqa: N802
         painter = QPainter(self.viewport())
         painter.fillRect(self.viewport().rect(), QColor(COLOURS["window"]))
-        position_width = self._metrics.horizontalAdvance(" " * (POSITION_WIDTH + 2))
-        y = 14 + self._metrics.ascent()
+        # Positions are right-aligned in their own column, so they line up whatever
+        # font the Mac supplies.
+        number_width = self._metrics.horizontalAdvance("9" * POSITION_WIDTH)
+        top = 12.0
         for line in self.visible_lines():
             painter.setPen(QColor(COLOURS["muted"]))
-            painter.drawText(QPointF(12, y), line[:POSITION_WIDTH])
+            painter.drawText(
+                QRectF(12, top, number_width, self._line_height),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                line[:POSITION_WIDTH].strip(),
+            )
             painter.setPen(QColor(COLOURS["ink"]))
-            painter.drawText(QPointF(12 + position_width, y), line[POSITION_WIDTH + 2 :])
-            y += self._line_height
+            painter.drawText(
+                QRectF(12 + number_width + 14, top, 10_000, self._line_height),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                line[POSITION_WIDTH + 2 :],
+            )
+            top += self._line_height
         painter.end()

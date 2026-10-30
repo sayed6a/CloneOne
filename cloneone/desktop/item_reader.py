@@ -100,7 +100,14 @@ def read_item(path: Path) -> ItemContent:
             return ItemContent(trace=ab1_tools.parse_ab1_bytes(path.read_bytes(), path.name))
         documents = sequence_io.parse_project_sequence(path)
     except Exception as exc:  # noqa: BLE001 - every parser failure becomes a readable reason.
-        return ItemContent(error=f"CloneOne could not read this file: {exc}")
+        reason = str(exc).strip()
+        if not reason:
+            reason = (
+                "the AB1 chromatogram reader (Biopython) rejected one of its data blocks."
+                if kind == "trace"
+                else f"its reader stopped with {type(exc).__name__}."
+            )
+        return ItemContent(error=f"CloneOne could not read this file: {reason}")
     if not documents:
         return ItemContent(error="CloneOne found no sequence record in this file.")
     return ItemContent(documents=list(documents))

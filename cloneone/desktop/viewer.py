@@ -95,6 +95,10 @@ class ViewerTabs(QWidget):
         header_layout.addWidget(self.record_picker)
 
         self.map_view = MapView()
+        self.map_scroll = QScrollArea()
+        self.map_scroll.setWidget(self.map_view)
+        self.map_scroll.setWidgetResizable(True)
+        self.map_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.trace_view = TraceView()
         self.trace_scroll = QScrollArea()
         self.trace_scroll.setWidget(self.trace_view)
@@ -112,12 +116,14 @@ class ViewerTabs(QWidget):
         message_layout.addWidget(self.open_button, 0, Qt.AlignmentFlag.AlignHCenter)
         message_layout.addStretch(1)
         self.map_page = QStackedWidget()
-        for page in (self.map_view, self.trace_scroll, message_page):
+        for page in (self.map_scroll, self.trace_scroll, message_page):
             self.map_page.addWidget(page)
         self._message_page = message_page
 
         self.sequence_view = SequenceView()
         self.features_table = _table(FEATURE_COLUMNS)
+        for column, width in enumerate((220, 120, 80, 80, 60)):
+            self.features_table.setColumnWidth(column, width)
         self.history_table = _table(("When", "What"))
         self.history_table.setColumnWidth(0, 150)
 
@@ -231,7 +237,7 @@ class ViewerTabs(QWidget):
             return
         document = self._documents[index]
         self.map_view.set_document(document)
-        self.map_page.setCurrentWidget(self.map_view)
+        self.map_page.setCurrentWidget(self.map_scroll)
         self.sequence_view.set_sequence(document.sequence)
         self._fill_features(document)
 

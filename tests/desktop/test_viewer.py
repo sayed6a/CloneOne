@@ -148,6 +148,19 @@ def test_attachment_offers_open_in_default_app(qtbot, viewer, library, folder, m
     assert opened and opened[0].toLocalFile().endswith("map.png")
 
 
+def test_linear_map_grows_with_lanes(qtbot):
+    view = MapView()
+    qtbot.addWidget(view)
+    view.resize(700, 300)
+    features = [
+        {"type": "CDS", "start": i, "end": 1500 + i, "strand": 1, "label": f"gene {i}", "parts": []}
+        for i in range(12)
+    ]
+    view.set_document(SequenceDocument(name="g", sequence="A" * 2000, features=features))
+    assert view.required_height() == 72 + 12 * 40
+    assert view.minimumHeight() == view.required_height()
+
+
 def test_sequence_tab_formats_lines(qtbot, viewer, library, folder):
     record = library.new_sequence(folder, "EGFP", EGFP)
     _show(qtbot, viewer, record.item_id)

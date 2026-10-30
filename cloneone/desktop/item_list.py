@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QPushButton,
+    QStackedWidget,
     QTableView,
     QVBoxLayout,
     QWidget,
@@ -128,6 +129,9 @@ class ItemListView(QWidget):
     trashRequested = Signal(list)
     putBackRequested = Signal(list)
     emptyTrashRequested = Signal()
+    filesDropped = Signal(list)
+
+    DROP_TEXT = "Drag GenBank, FASTA, SnapGene (.dna), EMBL or AB1 files here, or choose Import."
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -183,10 +187,44 @@ class ItemListView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(header)
-        layout.addWidget(self.table, 1)
+        self.empty_label = QLabel(self.DROP_TEXT)
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_label.setWordWrap(True)
+        self.empty_label.setStyleSheet(
+            "QLabel { border: 1.5px dashed #AEB4BD; border-radius: 10px; color: #4A4F57;"
+            " margin: 16px; padding: 24px; font-size: 13px; }"
+        )
+        self.list_stack = QStackedWidget()
+        self.list_stack.addWidget(self.table)
+        self.list_stack.addWidget(self.empty_label)
+        layout.addWidget(self.list_stack, 1)
+        self.setAcceptDrops(True)
+        self.table.setAcceptDrops(False)
+        self.table.viewport().setAcceptDrops(False)
         self._trash_mode = False
         self._actions = self._build_actions()
         self._set_trash_mode(False)
+
+    # -- dropping files from Finder ----------------------------------------
+
+    @staticmethod
+    def _local_paths(event) -> list[str]:
+        urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
+        return [url.toLocalFile() for url in urls if url.isLocalFile()]
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if self._local_paths(event) and not self._trash_mode:
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event) -> None:  # noqa: N802
+        if self._local_paths(event) and not self._trash_mode:
+            event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        paths = self._local_paths(event)
+        if paths and not self._trash_mode:
+            event.acceptProposedAction()
+            self.filesDropped.emit(paths)
 
     def _build_actions(self) -> list[QAction]:
         rename = QAction("Rename…", self)
@@ -211,12 +249,22 @@ class ItemListView(QWidget):
         self.empty_trash_button.setVisible(trash_mode)
 
     def show_records(
-        self, records: Sequence[ItemRecord], *, title: str, path: str, trash_mode: bool = False
+        self,
+        records: Sequence[ItemRecord],
+        *,
+        title: str,
+        path: str,
+        trash_mode: bool = False,
+        empty_text: str | None = None,
     ) -> None:
         self.model.set_records(records)
         self.title_label.setText(title)
         self.path_label.setText(path)
         self._set_trash_mode(trash_mode)
+        if trash_mode:
+            empty_text = "Trash is empty"
+        self.empty_label.setText(empty_text or self.DROP_TEXT)
+        self.list_stack.setCurrentWidget(self.empty_label if not records else self.table)
 
     def selected_ids(self) -> list[str]:
         rows = self.table.selectionModel().selectedRows()

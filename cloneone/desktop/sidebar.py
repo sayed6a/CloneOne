@@ -28,16 +28,56 @@ SMART_FOLDERS = (
 )
 
 
+class _DropTree(QTreeWidget):
+    """Accepts files dragged from Finder onto a project or folder."""
+
+    filesDropped = Signal(list, str)
+
+    def __init__(self):
+        super().__init__()
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QTreeWidget.DragDropMode.DropOnly)
+
+    def _folder_key(self, event) -> str | None:
+        item = self.itemAt(event.position().toPoint())
+        key = item.data(0, KEY_ROLE) if item is not None else None
+        return key if key and not key.startswith(("smart:", "pending:")) else None
+
+    @staticmethod
+    def _paths(event) -> list[str]:
+        urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
+        return [url.toLocalFile() for url in urls if url.isLocalFile()]
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if self._paths(event):
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event) -> None:  # noqa: N802
+        if self._paths(event) and self._folder_key(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        key = self._folder_key(event)
+        paths = self._paths(event)
+        if key and paths:
+            event.acceptProposedAction()
+            self.filesDropped.emit(paths, key)
+
+
 class SidebarView(QWidget):
     """Emits ``selectionChanged(key)``: a folder's relative path, ``smart:recent``,
     ``smart:starred``, ``smart:trash`` or ``pending:<result id>``."""
 
     selectionChanged = Signal(str)
+    filesDropped = Signal(list, str)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("sidebarPanel")
-        self.tree = QTreeWidget()
+        self.tree = _DropTree()
+        self.tree.filesDropped.connect(self.filesDropped)
         self.tree.setObjectName("sidebarTree")
         self.tree.setHeaderHidden(True)
         self.tree.setColumnCount(2)

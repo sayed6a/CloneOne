@@ -113,6 +113,22 @@ def test_read_item_reports_parser_error(monkeypatch, tmp_path):
     assert "bad header on line 1" in content.error
 
 
+def test_read_item_explains_errors_without_message(monkeypatch, tmp_path):
+    """Biopython's AB1 reader stops some real chromatograms with a bare AssertionError."""
+    path = tmp_path / "read.ab1"
+    path.write_bytes(b"ABIF")
+
+    def broken(raw, name):
+        raise AssertionError()
+
+    monkeypatch.setattr(ab1_tools, "parse_ab1_bytes", broken)
+    error = read_item(path).error
+    assert error == (
+        "CloneOne could not read this file: the AB1 chromatogram reader (Biopython) "
+        "rejected one of its data blocks."
+    )
+
+
 def test_zero_byte_file_is_an_error(tmp_path):
     path = tmp_path / "empty.fasta"
     path.write_bytes(b"")

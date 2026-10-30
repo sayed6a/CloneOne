@@ -63,7 +63,24 @@ class MapView(QWidget):
         spans = sorted(feature_spans(document), key=lambda s: s.end - s.start, reverse=True)
         self._spans = spans[:MAX_MAPPED_FEATURES]
         self.mode = "circular" if str(document.topology).lower() == "circular" else "linear"
+        self._update_height()
         self.update()
+
+    def required_height(self) -> int:
+        """Linear maps grow one 40 px lane at a time; the viewer scrolls them."""
+        if self.mode != "linear" or self._document is None:
+            return 240
+        usable = max(1.0, self.width() - 48)
+        layout = linear_layout(self._spans, len(self._document.sequence), width_px=usable)
+        lanes = 1 + max((feature.lane for feature in layout), default=-1)
+        return max(240, 72 + lanes * 40)
+
+    def _update_height(self) -> None:
+        self.setMinimumHeight(self.required_height())
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._update_height()
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         painter = QPainter(self)
