@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, Signal
@@ -37,8 +38,11 @@ from cloneone.desktop.item_reader import SEQUENCE_EXTENSIONS, TRACE_EXTENSIONS
 from cloneone.desktop.library_store import FolderNode, LibraryStore, folder_label
 from cloneone.desktop.library_watcher import LibraryWatcher
 from cloneone.desktop.lock import LockState
+from cloneone.desktop.old_projects import copy_old_projects
+from cloneone.desktop.paths import DesktopSettings, load_settings, save_settings
 from cloneone.desktop.pending_watcher import PendingWatcher
 from cloneone.desktop.save_sheet import SaveResultSheet
+from cloneone.desktop.settings_dialog import SettingsDialog
 from cloneone.desktop.sidebar import SidebarView
 from cloneone.desktop.theme import COLOURS, stylesheet
 from cloneone.desktop.tool_catalog import TOOL_GROUPS
@@ -243,6 +247,7 @@ class MainWindow(QMainWindow):
         self.inspector.itemLinkActivated.connect(self.open_item)
         self.watcher = LibraryWatcher(self.store, self)
         self.watcher.changed.connect(self.refresh_library)
+        self.settingsRequested.connect(self.open_settings)
         self.toolRequested.connect(self.open_tool)
         self.tool_pane.closed.connect(self.close_tool)
         self.tool_pane.fullWidthToggled.connect(self._set_full_width)
@@ -426,6 +431,70 @@ class MainWindow(QMainWindow):
             if not key.startswith(("smart:", "pending:")):
                 self.sidebar.select_key(key)
                 return
+        # An empty library points to the one place that creates a project.
+        self.item_list.show_records(
+            [],
+            title="Welcome to CloneOne",
+            path=folder_label(""),
+            empty_text="Create your first project with New project at the bottom of the sidebar.",
+        )
+
+    # -- settings and old projects -----------------------------------------
+
+    def open_settings(self) -> None:
+        dialog = SettingsDialog(load_settings(), parent=self)
+        self._open_sheet(dialog, lambda: self.apply_settings(dialog.settings()))
+
+    def apply_settings(self, settings: DesktopSettings, settings_path: Path | None = None) -> None:
+        save_settings(settings, settings_path)
+        if Path(settings.library_root) == self.store.root:
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setText(f"CloneOne will open the library at {settings.library_root}.")
+        box.setInformativeText("Restart now? The current library stays where it is.")
+        box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
+        box.restart_button = box.addButton("Restart now", QMessageBox.ButtonRole.AcceptRole)
+        box.setWindowModality(Qt.WindowModality.WindowModal)
+        box.finished.connect(
+            lambda _code: self.restart_app() if box.clickedButton() is box.restart_button else None
+        )
+        self._open_sheet(box)
+
+    def restart_app(self) -> None:
+        from PySide6.QtCore import QProcess
+
+        from cloneone.desktop.app import relaunch_command
+
+        program, arguments = relaunch_command()
+        application = QApplication.instance()
+        application.aboutToQuit.connect(lambda: QProcess.startDetached(program, arguments))
+        if self.close():
+            application.quit()
+
+    def offer_old_projects(
+        self, projects: list, settings: DesktopSettings, settings_path: Path | None = None
+    ) -> None:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setText("Copy your earlier CloneOne projects into this library?")
+        folder = str(projects[0].parent).replace(str(Path.home()), "~", 1)
+        box.setInformativeText(
+            f"CloneOne found {len(projects)} project{'' if len(projects) == 1 else 's'} in "
+            f"{folder}. They are copied; the originals stay where they are."
+        )
+        box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+        box.copy_button = box.addButton("Copy", QMessageBox.ButtonRole.AcceptRole)
+        box.setWindowModality(Qt.WindowModality.WindowModal)
+
+        def finished(_code) -> None:
+            save_settings(replace(settings, offered_old_projects=True), settings_path)
+            if box.clickedButton() is box.copy_button:
+                copy_old_projects(self.store, projects)
+                self.refresh_library()
+
+        box.finished.connect(finished)
+        self._open_sheet(box)
 
     def show_key(self, key: str) -> None:
         if key.startswith("pending:"):

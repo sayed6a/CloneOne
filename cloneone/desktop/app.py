@@ -8,6 +8,13 @@ from datetime import date
 from pathlib import Path
 
 
+def relaunch_command() -> tuple[str, list[str]]:
+    """How to start CloneOne again: the app bundle itself, or the Python module."""
+    if getattr(sys, "frozen", False):
+        return sys.executable, []
+    return sys.executable, ["-m", "cloneone.desktop"]
+
+
 def collect_garbage_on_main_thread(parent):
     """Collect reference cycles only on the window's thread.
 
@@ -62,7 +69,8 @@ def main(argv: list[str] | None = None) -> int:
     from cloneone.desktop.library_store import LibraryStore
     from cloneone.desktop.lock import LibraryLock
     from cloneone.desktop.main_window import MainWindow
-    from cloneone.desktop.paths import load_settings
+    from cloneone.desktop.old_projects import find_old_projects, should_offer_old_projects
+    from cloneone.desktop.paths import load_settings, save_settings, support_dir
 
     app = QApplication.instance() or QApplication([sys.argv[0], *args])
     app.setApplicationName("CloneOne")
@@ -70,7 +78,10 @@ def main(argv: list[str] | None = None) -> int:
     theme.apply(app)
     collect_garbage_on_main_thread(app)
 
-    root = load_settings().library_root
+    settings = load_settings()
+    if not (support_dir() / "settings.json").exists():
+        save_settings(settings)  # first launch: remember the default library location
+    root = settings.library_root
     index_was_missing = root.exists() and not index_path(root).exists()
     lock = LibraryLock(root)
     state = lock.acquire()
@@ -86,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
     window.show()
     if engine is not None:
         app.aboutToQuit.connect(engine.stop)
+    if not store.read_only and should_offer_old_projects(settings, Path.home()):
+        window.offer_old_projects(find_old_projects(Path.home()), settings)
     heartbeat = QTimer(window)
     heartbeat.setInterval(60_000)
     heartbeat.timeout.connect(lock.heartbeat)
