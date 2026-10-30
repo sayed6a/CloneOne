@@ -1,3 +1,14 @@
+## Unreleased — CloneOne for Mac (30 October 2026)
+
+A macOS app with a library window, built on the approved design
+(`docs/superpowers/specs/2026-10-30-macos-desktop-app-design.md`).
+
+- **Library on the Mac.** Projects, folders and items are plain folders and files in `~/Documents/CloneOne Library`; a SQLite index keeps item identity across renames and moves, plus links, history, tags, stars and notes, backed up daily. Import copies files and never moves them; deleting goes through Trash; changes made in Finder are followed. A shared library opens read-only on a second Mac while another has it open.
+- **Window.** Toolbar (Import, New sequence, New folder and nine tool groups in which every tool appears once), folder sidebar with Recent, Starred and Trash, sortable item list, viewer with circular or linear map, sequence, features and history (AB1 traces for Sanger reads), and an inspector with the saved file location, links, tags and notes. No option appears twice on a screen.
+- **Tools inside the window.** CloneOne's existing Streamlit tool screens run on a private local engine and open in a tool pane with the selected item already loaded. Uploads become library pickers and download buttons become "Save … to library"; results wait under Unsaved results until the Save sheet stores them with links and history. With `CLONEONE_DESKTOP` unset, the web app is unchanged.
+- **CloneOne.app.** `tools/build_macos_app.py` builds an ad-hoc signed Apple-silicon app with PyInstaller. New optional extras: `desktop` (PySide6 6.11.3) and `macos-build` (PyInstaller 6.22.3); `pytest-qt` 4.5.0 joins `dev`.
+- **Known limitation found while testing.** Biopython 1.88's AB1 reader rejects some chromatograms with a bare `AssertionError`; CloneOne now says so in plain words instead of showing an empty message. The reader itself is unchanged.
+
 ## Unreleased — silent-fallback sweep (10 October 2026)
 
 Every `except` handler in the source (161 of them) was classified by what its failing

@@ -150,6 +150,40 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
 CloneOne is an in-silico research tool, not a diagnostic, clinical or regulated
 decision system. Results must be reviewed and experimentally validated.
 
+## CloneOne for Mac
+
+CloneOne for Mac keeps your work in a library on your Mac, in the style of
+Geneious Prime and UGENE: projects and folders on the left, the items in the
+selected folder in the middle with a map, sequence, features and history
+viewer, and details, tags and notes on the right. Every CloneOne tool opens
+inside the window, starting with the item you selected, and the files a tool
+makes are saved into the library with links to the items they came from.
+
+**Where your work is saved.** The library is an ordinary folder,
+`~/Documents/CloneOne Library` unless you choose another in CloneOne ›
+Settings. Each project and folder in the sidebar is a real folder, and each
+item is a normal GenBank, FASTA, SnapGene or AB1 file that other programs can
+open. Deleted items go to the library's Trash folder until you empty it. A
+hidden `.cloneone` folder holds the index of links, history, tags, stars and
+notes, with a daily backup. Changes you make in Finder appear in CloneOne.
+
+**Build and install (this Mac only).** From the repository folder:
+
+```bash
+.venv/bin/python -m pip install -e ".[desktop,macos-build]"
+.venv/bin/python tools/build_macos_app.py --install
+```
+
+This builds `dist/CloneOne.app` (Apple silicon, ad-hoc signed) and copies it to
+`~/Applications`; an older copy there is moved to the Trash first. To run the
+app without building it: `.venv/bin/python -m cloneone.desktop`.
+
+The app runs CloneOne's tool screens on a private engine at `127.0.0.1` that
+only the app can open, and sends nothing off the Mac. Engine messages are
+written to `~/Library/Logs/CloneOne/engine.log`. Sharing the app with other
+people needs a licence review, a Developer ID signature and notarization first
+(see `THIRD_PARTY_NOTICES.md`).
+
 ## Private operator/developer installation
 
 These commands are for the private repository and approved deployment operators.
