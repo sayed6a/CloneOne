@@ -1,0 +1,305 @@
+"""The library index: what plain sequence files cannot hold.
+
+Files are the source of truth for sequences. The index keeps item identity
+across renames and moves, display fields for fast listing, stars, tags,
+notes, links between items and each item's history.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from dataclasses import dataclass, fields
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Sequence
+
+SCHEMA_VERSION = 1
+INDEX_DIR = ".cloneone"
+INDEX_FILE = "library.sqlite"
+ACTIVE_STATUSES = ("ok", "error", "too_large")
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def index_path(root: Path) -> Path:
+    return Path(root) / INDEX_DIR / INDEX_FILE
+
+
+@dataclass(frozen=True)
+class ItemRecord:
+    item_id: str
+    rel_path: str
+    name: str
+    kind: str = "sequence"
+    size: int = 0
+    mtime: float = 0.0
+    sha256: str = ""
+    type_label: str = ""
+    length: int | None = None
+    unit: str = ""
+    topology: str = ""
+    description: str = ""
+    search_text: str = ""
+    created_at: str = ""
+    created_by: str = ""
+    starred: bool = False
+    tags: tuple[str, ...] = ()
+    notes: str = ""
+    status: str = "ok"
+    error: str = ""
+    original_rel_path: str = ""
+
+
+@dataclass(frozen=True)
+class Link:
+    from_id: str
+    to_id: str
+    relation: str
+
+
+@dataclass(frozen=True)
+class HistoryEntry:
+    at: str
+    text: str
+
+
+_COLUMNS = tuple(field.name for field in fields(ItemRecord))
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS items (
+    item_id TEXT PRIMARY KEY,
+    rel_path TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    mtime REAL NOT NULL,
+    sha256 TEXT NOT NULL,
+    type_label TEXT NOT NULL,
+    length INTEGER,
+    unit TEXT NOT NULL,
+    topology TEXT NOT NULL,
+    description TEXT NOT NULL,
+    search_text TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    starred INTEGER NOT NULL,
+    tags TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    status TEXT NOT NULL,
+    error TEXT NOT NULL,
+    original_rel_path TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS items_sha256 ON items (sha256);
+CREATE TABLE IF NOT EXISTS links (
+    from_id TEXT NOT NULL,
+    to_id TEXT NOT NULL,
+    relation TEXT NOT NULL,
+    UNIQUE (from_id, to_id, relation)
+);
+CREATE TABLE IF NOT EXISTS history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS opened (item_id TEXT PRIMARY KEY, at TEXT NOT NULL);
+"""
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class LibraryIndex:
+    """SQLite index at ``<root>/.cloneone/library.sqlite``."""
+
+    def __init__(self, root: Path, *, read_only: bool = False):
+        self.root = Path(root)
+        self.read_only = read_only
+        self.path = index_path(self.root)
+        self._lock = threading.RLock()
+        if read_only:
+            self._connection = sqlite3.connect(
+                f"file:{self.path}?mode=ro", uri=True, check_same_thread=False
+            )
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._connection = sqlite3.connect(self.path, check_same_thread=False)
+            self._connection.execute("PRAGMA journal_mode=WAL")
+            self._connection.executescript(_SCHEMA)
+            self._connection.execute(
+                "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
+                (str(SCHEMA_VERSION),),
+            )
+            self._connection.commit()
+
+    # -- helpers -----------------------------------------------------------
+
+    def _writable(self) -> None:
+        if self.read_only:
+            raise PermissionError("This library is open read-only.")
+
+    def _query(self, sql: str, parameters: Sequence = ()) -> list[tuple]:
+        with self._lock:
+            return self._connection.execute(sql, tuple(parameters)).fetchall()
+
+    def _write(self, sql: str, parameters: Sequence = ()) -> None:
+        self._writable()
+        with self._lock:
+            self._connection.execute(sql, tuple(parameters))
+            self._connection.commit()
+
+    @staticmethod
+    def _record(row: tuple) -> ItemRecord:
+        values = dict(zip(_COLUMNS, row))
+        values["starred"] = bool(values["starred"])
+        values["tags"] = tuple(json.loads(values["tags"] or "[]"))
+        return ItemRecord(**values)
+
+    def _records(self, where: str, parameters: Sequence = ()) -> list[ItemRecord]:
+        rows = self._query(
+            f"SELECT {', '.join(_COLUMNS)} FROM items WHERE {where} ORDER BY name COLLATE NOCASE, rel_path",
+            parameters,
+        )
+        return [self._record(row) for row in rows]
+
+    def _active_clause(self) -> str:
+        return "status IN (" + ", ".join(f"'{status}'" for status in ACTIVE_STATUSES) + ")"
+
+    # -- items -------------------------------------------------------------
+
+    def schema_version(self) -> int:
+        rows = self._query("SELECT value FROM meta WHERE key = 'schema_version'")
+        return int(rows[0][0]) if rows else 0
+
+    def upsert_item(self, record: ItemRecord) -> None:
+        values = [getattr(record, column) for column in _COLUMNS]
+        values[_COLUMNS.index("starred")] = int(record.starred)
+        values[_COLUMNS.index("tags")] = json.dumps(list(record.tags))
+        placeholders = ", ".join("?" for _ in _COLUMNS)
+        updates = ", ".join(f"{column} = excluded.{column}" for column in _COLUMNS if column != "item_id")
+        self._write(
+            f"INSERT INTO items ({', '.join(_COLUMNS)}) VALUES ({placeholders}) "
+            f"ON CONFLICT(item_id) DO UPDATE SET {updates}",
+            values,
+        )
+
+    def get(self, item_id: str) -> ItemRecord | None:
+        found = self._records("item_id = ?", (item_id,))
+        return found[0] if found else None
+
+    def by_path(self, rel_path: str) -> ItemRecord | None:
+        found = self._records("rel_path = ?", (rel_path,))
+        return found[0] if found else None
+
+    def by_hash(self, sha256: str) -> list[ItemRecord]:
+        return self._records("sha256 = ? AND sha256 != ''", (sha256,))
+
+    def in_folder(self, rel_folder: str) -> list[ItemRecord]:
+        folder = rel_folder.strip("/")
+        if folder:
+            candidates = self._records(
+                f"rel_path LIKE ? ESCAPE '\\' AND {self._active_clause()}",
+                (_escape_like(folder) + "/%",),
+            )
+            prefix = folder + "/"
+            return [record for record in candidates if "/" not in record.rel_path[len(prefix):]]
+        return [
+            record for record in self._records(self._active_clause()) if "/" not in record.rel_path
+        ]
+
+    def all_items(self) -> list[ItemRecord]:
+        return self._records("1 = 1")
+
+    def delete(self, item_id: str) -> None:
+        self._writable()
+        with self._lock:
+            for sql in (
+                "DELETE FROM items WHERE item_id = ?",
+                "DELETE FROM links WHERE from_id = ? OR to_id = ?",
+                "DELETE FROM history WHERE item_id = ?",
+                "DELETE FROM opened WHERE item_id = ?",
+            ):
+                self._connection.execute(sql, (item_id,) * sql.count("?"))
+            self._connection.commit()
+
+    # -- user data ---------------------------------------------------------
+
+    def set_star(self, item_id: str, starred: bool) -> None:
+        self._write("UPDATE items SET starred = ? WHERE item_id = ?", (int(bool(starred)), item_id))
+
+    def set_tags(self, item_id: str, tags: Sequence[str]) -> None:
+        cleaned = [str(tag).strip() for tag in tags if str(tag).strip()]
+        self._write("UPDATE items SET tags = ? WHERE item_id = ?", (json.dumps(cleaned), item_id))
+
+    def set_notes(self, item_id: str, notes: str) -> None:
+        self._write("UPDATE items SET notes = ? WHERE item_id = ?", (str(notes or ""), item_id))
+
+    def starred(self) -> list[ItemRecord]:
+        return self._records(f"starred = 1 AND {self._active_clause()}")
+
+    # -- links and history -------------------------------------------------
+
+    def add_link(self, from_id: str, to_id: str, relation: str) -> None:
+        self._write(
+            "INSERT OR IGNORE INTO links (from_id, to_id, relation) VALUES (?, ?, ?)",
+            (from_id, to_id, relation),
+        )
+
+    def links_for(self, item_id: str) -> list[Link]:
+        rows = self._query(
+            "SELECT from_id, to_id, relation FROM links WHERE from_id = ? OR to_id = ? "
+            "ORDER BY rowid",
+            (item_id, item_id),
+        )
+        return [Link(*row) for row in rows]
+
+    def add_history(self, item_id: str, text: str, at: str | None = None) -> None:
+        self._write(
+            "INSERT INTO history (item_id, at, text) VALUES (?, ?, ?)",
+            (item_id, at or utc_now(), text),
+        )
+
+    def history_for(self, item_id: str) -> list[HistoryEntry]:
+        rows = self._query(
+            "SELECT at, text FROM history WHERE item_id = ? ORDER BY at, id", (item_id,)
+        )
+        return [HistoryEntry(*row) for row in rows]
+
+    # -- smart folders and search ------------------------------------------
+
+    def record_opened(self, item_id: str, at: str | None = None) -> None:
+        self._write(
+            "INSERT INTO opened (item_id, at) VALUES (?, ?) "
+            "ON CONFLICT(item_id) DO UPDATE SET at = excluded.at",
+            (item_id, at or utc_now()),
+        )
+
+    def recent(self, since_iso: str) -> list[ItemRecord]:
+        since_epoch = datetime.fromisoformat(since_iso).timestamp()
+        return self._records(
+            f"{self._active_clause()} AND (mtime >= ? OR created_at >= ? OR item_id IN "
+            "(SELECT item_id FROM opened WHERE at >= ?))",
+            (since_epoch, since_iso, since_iso),
+        )
+
+    def search(self, text: str) -> list[ItemRecord]:
+        needle = str(text or "").strip().casefold()
+        if not needle:
+            return []
+        return [
+            record
+            for record in self._records(self._active_clause())
+            if needle in " ".join(
+                (record.name, record.description, record.search_text, " ".join(record.tags), record.notes)
+            ).casefold()
+        ]
+
+    def close(self) -> None:
+        with self._lock:
+            self._connection.close()
