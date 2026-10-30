@@ -1,0 +1,154 @@
+import time
+
+import pytest
+
+import ab1_tools
+from cloneone.core.contracts import SequenceDocument
+from cloneone.desktop import item_reader
+from cloneone.desktop.map_view import MapView
+from cloneone.desktop.viewer import ViewerTabs
+
+EGFP = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
+
+
+@pytest.fixture
+def folder(library):
+    project = library.create_project("P")
+    return library.create_folder(project, "Inserts")
+
+
+@pytest.fixture
+def viewer(qtbot, library):
+    widget = ViewerTabs(library)
+    qtbot.addWidget(widget)
+    widget.resize(900, 500)
+    return widget
+
+
+def _show(qtbot, viewer, item_id):
+    viewer.show_item(item_id)
+    qtbot.waitUntil(lambda: viewer.loaded_item_id == item_id, timeout=5000)
+
+
+def test_tabs_for_dna_and_trace(qtbot, viewer, library, folder, monkeypatch):
+    dna = library.new_sequence(folder, "EGFP", EGFP)
+    _show(qtbot, viewer, dna.item_id)
+    assert viewer.tab_labels() == ["Map", "Sequence", "Features", "History"]
+
+    trace_path = library.root / folder / "read.ab1"
+    trace_path.write_bytes(b"ABIF")
+    record = ab1_tools.AB1Record(
+        name="read.ab1",
+        sequence="ACGTACGT",
+        qualities=[30] * 8,
+        peak_locations=[6, 18, 30, 42, 54, 66, 78, 90],
+        traces={base: [0, 10, 50, 10, 0] * 20 for base in "ACGT"},
+        channel_order="GATC",
+        source_tags={},
+    )
+    monkeypatch.setattr(ab1_tools, "parse_ab1_bytes", lambda raw, name: record)
+    library.scan()
+    trace = library.index.by_path(f"{folder}/read.ab1")
+    _show(qtbot, viewer, trace.item_id)
+    assert viewer.tab_labels() == ["Trace", "Base calls", "Features", "History"]
+    assert not viewer.trace_view.grab().isNull()
+
+
+def test_map_paints_circular_and_linear_offscreen(qtbot):
+    view = MapView()
+    qtbot.addWidget(view)
+    view.resize(700, 420)
+    features = [
+        {"type": "CDS", "start": 10, "end": 700, "strand": -1, "label": "EGFP", "parts": []},
+        {"type": "CDS", "start": 900, "end": 1700, "strand": 1, "label": "KanR", "parts": []},
+    ]
+    for topology in ("circular", "linear"):
+        view.set_document(
+            SequenceDocument(name="p", sequence="A" * 2000, topology=topology, features=features)
+        )
+        assert view.mode == topology
+        assert not view.grab().isNull()
+
+
+def test_error_item_shows_reason(qtbot, viewer, library, folder):
+    (library.root / folder / "broken.gb").write_text("LOCUS nonsense\n")
+    library.scan()
+    record = library.index.by_path(f"{folder}/broken.gb")
+    _show(qtbot, viewer, record.item_id)
+    assert viewer.message_label.isVisibleTo(viewer)
+    assert "no sequence record" in viewer.message_label.text()
+
+
+def test_reading_happens_off_the_ui_thread(qtbot, viewer, library, folder, monkeypatch):
+    record = library.new_sequence(folder, "EGFP", EGFP)
+    original = item_reader.read_item
+
+    def slow(path):
+        time.sleep(0.4)
+        return original(path)
+
+    monkeypatch.setattr(item_reader, "read_item", slow)
+    start = time.perf_counter()
+    viewer.show_item(record.item_id)
+    assert time.perf_counter() - start < 0.2
+    qtbot.waitUntil(lambda: viewer.loaded_item_id == record.item_id, timeout=5000)
+
+
+def test_record_picker_only_for_multi_record(qtbot, viewer, library, folder):
+    single = library.new_sequence(folder, "one", EGFP)
+    multi = library.new_sequence(folder, "three", ">a\nATGCATGC\n>b\nGGCCGGCC\n>c\nTTAATTAA")
+    _show(qtbot, viewer, single.item_id)
+    assert not viewer.record_picker.isVisibleTo(viewer)
+    _show(qtbot, viewer, multi.item_id)
+    assert viewer.record_picker.isVisibleTo(viewer)
+    assert viewer.record_picker.count() == 3
+
+
+def test_features_table_shows_one_based_coordinates(qtbot, viewer, library, folder, write_genbank):
+    write_genbank(
+        library.root / folder / "pX.gb",
+        "ATGC" * 100,
+        topology="circular",
+        features=[("CDS", 0, 30, -1, "KanR")],
+    )
+    library.scan()
+    record = library.index.by_path(f"{folder}/pX.gb")
+    _show(qtbot, viewer, record.item_id)
+    table = viewer.features_table
+    row = [table.item(0, column).text() for column in range(table.columnCount())]
+    assert row == ["KanR", "CDS", "1", "30", "−", "30 bp"]
+
+
+def test_history_tab_lists_entries(qtbot, viewer, library, folder):
+    record = library.new_sequence(folder, "EGFP", EGFP)
+    library.rename_item(record.item_id, "EGFP CDS")
+    _show(qtbot, viewer, record.item_id)
+    texts = [
+        viewer.history_table.item(row, 1).text() for row in range(viewer.history_table.rowCount())
+    ]
+    assert texts == ["Created as a new sequence", "Renamed from EGFP"]
+
+
+def test_show_item_records_opened(qtbot, viewer, library, folder):
+    record = library.new_sequence(folder, "EGFP", EGFP)
+    _show(qtbot, viewer, record.item_id)
+    opened = library.index._query("SELECT item_id FROM opened")
+    assert opened == [(record.item_id,)]
+
+
+def test_attachment_offers_open_in_default_app(qtbot, viewer, library, folder, monkeypatch):
+    (library.root / folder / "map.png").write_bytes(b"\x89PNG")
+    library.scan()
+    record = library.index.by_path(f"{folder}/map.png")
+    opened = []
+    monkeypatch.setattr("cloneone.desktop.viewer.QDesktopServices.openUrl", opened.append)
+    _show(qtbot, viewer, record.item_id)
+    assert viewer.tab_labels() == ["File", "History"]
+    viewer.open_button.click()
+    assert opened and opened[0].toLocalFile().endswith("map.png")
+
+
+def test_sequence_tab_formats_lines(qtbot, viewer, library, folder):
+    record = library.new_sequence(folder, "EGFP", EGFP)
+    _show(qtbot, viewer, record.item_id)
+    assert viewer.sequence_view.visible_lines()[0].startswith("        1  ATGGTGAGCA")

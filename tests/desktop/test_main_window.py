@@ -85,6 +85,15 @@ def test_item_selection_emits_item_id(window, qtbot):
     assert blocker.args == [record.item_id]
 
 
+def test_selecting_item_shows_it_in_viewer(window, qtbot):
+    window.sidebar.select_key("GFP expression in E. coli/Inserts")
+    record = window.item_list.model.record_at(0)
+    window.item_list.table.selectRow(0)
+    qtbot.waitUntil(lambda: window.viewer.loaded_item_id == record.item_id, timeout=5000)
+    assert window.viewer_area.currentWidget() is window.viewer
+    assert window.viewer.name_label.text() == "EGFP CDS"
+
+
 def test_star_column_toggles_star(window, library):
     window.sidebar.select_key("GFP expression in E. coli/Inserts")
     record = window.item_list.model.record_at(0)

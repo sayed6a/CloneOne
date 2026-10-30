@@ -28,6 +28,7 @@ from cloneone.desktop.lock import LockState
 from cloneone.desktop.sidebar import SidebarView
 from cloneone.desktop.theme import COLOURS, stylesheet
 from cloneone.desktop.tool_catalog import TOOL_GROUPS
+from cloneone.desktop.viewer import ViewerTabs
 
 SMART_TITLES = {
     "smart:recent": ("Recent", "Smart folder · items opened or changed in the last 7 days"),
@@ -169,6 +170,8 @@ class MainWindow(QMainWindow):
         self.viewer_placeholder.setObjectName("muted")
         self.viewer_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.viewer_area.addWidget(self.viewer_placeholder)
+        self.viewer = ViewerTabs(self.store)
+        self.viewer_area.addWidget(self.viewer)
         self.center_splitter = QSplitter(Qt.Orientation.Vertical)
         self.center_splitter.addWidget(self.item_list)
         self.center_splitter.addWidget(self.viewer_area)
@@ -201,6 +204,11 @@ class MainWindow(QMainWindow):
         self.item_list.trashRequested.connect(self._trash)
         self.item_list.putBackRequested.connect(self._put_back)
         self.item_list.duplicateRequested.connect(self._duplicate)
+        self.item_list.itemSelected.connect(self.show_item)
+
+    def show_item(self, item_id: str) -> None:
+        self.viewer_area.setCurrentWidget(self.viewer)
+        self.viewer.show_item(item_id)
 
     def _apply_read_only(self) -> None:
         if not self.lock_state.read_only:
