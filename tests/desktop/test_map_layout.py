@@ -1,0 +1,135 @@
+import math
+
+import pytest
+
+from cloneone.core.contracts import SequenceDocument
+from cloneone.desktop.map_layout import (
+    TYPE_COLOURS,
+    FeatureSpan,
+    circular_layout,
+    colour_key,
+    feature_spans,
+    linear_layout,
+)
+
+
+def span(start, end, *, label="f", parts=None, strand=1):
+    return FeatureSpan(label, "cds", start, end, strand, parts or ((start, end),))
+
+
+def test_type_colours_are_the_preview_palette():
+    assert TYPE_COLOURS == {
+        "cds": "#C76F1A",
+        "promoter": "#2E8B57",
+        "terminator": "#B83A3A",
+        "origin": "#7B8290",
+        "marker": "#6A4BB0",
+        "tag": "#00807C",
+        "regulator": "#3B6FB6",
+        "site": "#A07A00",
+        "primer": "#073B7C",
+        "region": "#C2185B",
+    }
+
+
+def test_quarter_arc():
+    (feature,) = circular_layout([span(0, 1000)], 4000)
+    assert feature.segments == ((0.0, pytest.approx(math.pi / 2)),)
+
+
+def test_origin_spanning_feature_has_two_segments():
+    (feature,) = circular_layout([span(0, 4000, parts=((3900, 4000), (0, 100)))], 4000)
+    assert len(feature.segments) == 2
+    assert feature.segments[0][0] == pytest.approx(3900 / 4000 * 2 * math.pi)
+    # The label sits at the middle of the arc, which is the origin (straight up).
+    assert feature.label_y < 0 and abs(feature.label_x) < 60
+
+
+def test_labels_keep_min_gap_per_side():
+    features = circular_layout([span(i * 20, i * 20 + 10) for i in range(6)], 6000)
+    ys = sorted(f.label_y for f in features if f.anchor == "start")
+    assert len(ys) == 6
+    assert all(b - a >= 17.0 - 1e-6 for a, b in zip(ys, ys[1:], strict=False))
+
+
+def test_left_side_labels_anchor_at_end():
+    (feature,) = circular_layout([span(2900, 3100)], 4000)
+    assert feature.anchor == "end" and feature.label_x < 0
+
+
+@pytest.mark.parametrize(
+    "feature,key",
+    [
+        ({"type": "CDS", "label": "KanR"}, "marker"),
+        ({"type": "CDS", "label": "AmpR"}, "marker"),
+        ({"type": "CDS", "label": "TcR"}, "marker"),
+        ({"type": "CDS", "qualifiers": {"product": ["neomycin resistance protein"]}}, "marker"),
+        ({"type": "CDS", "label": "lacI"}, "regulator"),
+        ({"type": "CDS", "label": "TetR"}, "regulator"),
+        ({"type": "CDS", "label": "EGFP"}, "cds"),
+        ({"type": "CDS", "label": "6xHis"}, "tag"),
+        ({"type": "sig_peptide", "label": "PelB"}, "tag"),
+        ({"type": "rep_origin", "label": "ori"}, "origin"),
+        ({"type": "primer_bind", "label": "T7"}, "primer"),
+        ({"type": "misc_feature", "label": "MCS"}, "site"),
+        ({"type": "promoter", "label": "T7 promoter"}, "promoter"),
+        ({"type": "terminator", "label": "T7 terminator"}, "terminator"),
+        ({"type": "protein_bind", "label": "lac operator"}, "region"),
+    ],
+)
+def test_colour_keys(feature, key):
+    assert colour_key(feature) == key
+
+
+def test_feature_spans_skip_source_and_keep_parts():
+    document = SequenceDocument(
+        name="p",
+        sequence="A" * 4000,
+        topology="circular",
+        features=[
+            {"type": "source", "start": 0, "end": 4000, "strand": 1, "label": "", "parts": []},
+            {
+                "type": "CDS",
+                "start": 0,
+                "end": 4000,
+                "strand": -1,
+                "label": "",
+                "qualifiers": {"gene": ["bla"]},
+                "parts": [{"start": 3900, "end": 4000}, {"start": 0, "end": 100}],
+            },
+            {
+                "type": "misc_feature",
+                "start": 10,
+                "end": 20,
+                "strand": None,
+                "label": "",
+                "parts": [],
+            },
+        ],
+    )
+    spans = feature_spans(document)
+    assert [(s.label, s.colour_key, s.strand, s.parts) for s in spans] == [
+        ("bla", "marker", -1, ((3900, 4000), (0, 100))),
+        ("misc_feature", "region", 0, ((10, 20),)),
+    ]
+
+
+def test_linear_lanes_do_not_overlap_labels():
+    spans = [
+        FeatureSpan("EGFP", "cds", 0, 720, 1, ((0, 720),)),
+        FeatureSpan("Chromophore TYG", "region", 195, 204, 0, ((195, 204),)),
+        FeatureSpan("EGFP_NdeI_F", "primer", 0, 21, 1, ((0, 21),)),
+        FeatureSpan("EGFP_XhoI_R", "primer", 696, 720, -1, ((696, 720),)),
+    ]
+    layout = {f.span.label: f for f in linear_layout(spans, 720, width_px=800)}
+    assert layout["EGFP"].lane == 0
+    assert {layout[name].lane for name in ("Chromophore TYG", "EGFP_NdeI_F", "EGFP_XhoI_R")} == {1}
+    assert layout["EGFP_XhoI_R"].label_right_aligned
+    assert not layout["EGFP_NdeI_F"].label_right_aligned
+    assert layout["EGFP"].x0 == 0.0 and layout["EGFP"].x1 == 1.0
+
+
+def test_linear_overlapping_features_use_separate_lanes():
+    spans = [span(0, 500, label="a"), span(100, 400, label="b"), span(200, 300, label="c")]
+    lanes = sorted(f.lane for f in linear_layout(spans, 1000, width_px=800))
+    assert lanes == [0, 1, 2]
