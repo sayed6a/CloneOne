@@ -23,7 +23,9 @@ def test_logs_and_support_dirs(monkeypatch, tmp_path):
 def test_icloud_detection(tmp_path):
     (tmp_path / "Library/Mobile Documents/com~apple~CloudDocs/Documents").mkdir(parents=True)
     assert is_icloud_synced(tmp_path / "Documents" / "Lib", home=tmp_path)
-    assert is_icloud_synced(tmp_path / "Library/Mobile Documents/com~apple~CloudDocs/Lib", home=tmp_path)
+    assert is_icloud_synced(
+        tmp_path / "Library/Mobile Documents/com~apple~CloudDocs/Lib", home=tmp_path
+    )
     assert not is_icloud_synced(tmp_path / "Lab" / "Lib", home=tmp_path)
 
 
@@ -39,7 +41,9 @@ def test_settings_round_trip(tmp_path):
 
 def test_missing_or_broken_settings_give_defaults(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
-    assert load_settings(tmp_path / "absent.json") == DesktopSettings(library_root=default_library_root())
+    assert load_settings(tmp_path / "absent.json") == DesktopSettings(
+        library_root=default_library_root()
+    )
     broken = tmp_path / "broken.json"
     broken.write_text("{not json")
     assert load_settings(broken).library_root == default_library_root()

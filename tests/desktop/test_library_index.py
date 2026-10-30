@@ -6,7 +6,12 @@ from cloneone.desktop.library_index import SCHEMA_VERSION, ItemRecord, LibraryIn
 
 
 def _item(item_id, rel_path, **fields):
-    return ItemRecord(item_id=item_id, rel_path=rel_path, name=rel_path.rsplit("/", 1)[-1].rsplit(".", 1)[0], **fields)
+    return ItemRecord(
+        item_id=item_id,
+        rel_path=rel_path,
+        name=rel_path.rsplit("/", 1)[-1].rsplit(".", 1)[0],
+        **fields,
+    )
 
 
 @pytest.fixture
@@ -23,7 +28,9 @@ def test_new_index_creates_schema_v1(tmp_path, index):
 
 
 def test_upsert_and_lookup_by_path_and_hash(index):
-    record = _item("a", "P/Vectors/pUC19.gb", sha256="abc", length=2686, unit="bp", tags=("vector",))
+    record = _item(
+        "a", "P/Vectors/pUC19.gb", sha256="abc", length=2686, unit="bp", tags=("vector",)
+    )
     index.upsert_item(record)
     assert index.get("a") == record
     assert index.by_path("P/Vectors/pUC19.gb") == record
@@ -48,7 +55,9 @@ def test_links_are_visible_from_both_ends(index):
     index.upsert_item(_item("b", "b.gb"))
     index.add_link("b", "a", "made from")
     index.add_link("b", "a", "made from")
-    assert [(l.from_id, l.to_id, l.relation) for l in index.links_for("a")] == [("b", "a", "made from")]
+    assert [(link.from_id, link.to_id, link.relation) for link in index.links_for("a")] == [
+        ("b", "a", "made from")
+    ]
     assert index.links_for("b") == index.links_for("a")
 
 
@@ -57,7 +66,11 @@ def test_history_is_oldest_first(index):
     index.add_history("a", "Imported from a.gb", at="2026-10-30T10:00:00+00:00")
     index.add_history("a", "Renamed from b", at="2026-10-30T11:00:00+00:00")
     index.add_history("a", "Moved to Trash")
-    assert [h.text for h in index.history_for("a")] == ["Imported from a.gb", "Renamed from b", "Moved to Trash"]
+    assert [h.text for h in index.history_for("a")] == [
+        "Imported from a.gb",
+        "Renamed from b",
+        "Moved to Trash",
+    ]
 
 
 def test_search_matches_tags_notes_and_feature_labels(index):
@@ -78,15 +91,23 @@ def test_star_tags_and_notes_round_trip(index):
     index.set_tags("a", ["vector", "E. coli"])
     index.set_notes("a", "Kanamycin 50 µg/mL")
     record = index.get("a")
-    assert (record.starred, record.tags, record.notes) == (True, ("vector", "E. coli"), "Kanamycin 50 µg/mL")
+    assert (record.starred, record.tags, record.notes) == (
+        True,
+        ("vector", "E. coli"),
+        "Kanamycin 50 µg/mL",
+    )
     assert [r.item_id for r in index.starred()] == ["a"]
 
 
 def test_recent_includes_opened_and_modified(index):
     old = time.time() - 30 * 86400
     index.upsert_item(_item("old", "old.gb", mtime=old, created_at="2026-01-01T00:00:00+00:00"))
-    index.upsert_item(_item("opened", "opened.gb", mtime=old, created_at="2026-01-01T00:00:00+00:00"))
-    index.upsert_item(_item("changed", "changed.gb", mtime=time.time(), created_at="2026-01-01T00:00:00+00:00"))
+    index.upsert_item(
+        _item("opened", "opened.gb", mtime=old, created_at="2026-01-01T00:00:00+00:00")
+    )
+    index.upsert_item(
+        _item("changed", "changed.gb", mtime=time.time(), created_at="2026-01-01T00:00:00+00:00")
+    )
     index.record_opened("opened", "2026-10-30T09:00:00+00:00")
     since = "2026-10-23T00:00:00+00:00"
     assert sorted(r.item_id for r in index.recent(since)) == ["changed", "opened"]

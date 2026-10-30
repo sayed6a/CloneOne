@@ -10,10 +10,10 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass, fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Sequence
 
 SCHEMA_VERSION = 1
 INDEX_DIR = ".cloneone"
@@ -22,7 +22,7 @@ ACTIVE_STATUSES = ("ok", "error", "too_large")
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def index_path(root: Path) -> Path:
@@ -163,7 +163,8 @@ class LibraryIndex:
 
     def _records(self, where: str, parameters: Sequence = ()) -> list[ItemRecord]:
         rows = self._query(
-            f"SELECT {', '.join(_COLUMNS)} FROM items WHERE {where} ORDER BY name COLLATE NOCASE, rel_path",
+            f"SELECT {', '.join(_COLUMNS)} FROM items WHERE {where} "
+            "ORDER BY name COLLATE NOCASE, rel_path",
             parameters,
         )
         return [self._record(row) for row in rows]
@@ -182,7 +183,9 @@ class LibraryIndex:
         values[_COLUMNS.index("starred")] = int(record.starred)
         values[_COLUMNS.index("tags")] = json.dumps(list(record.tags))
         placeholders = ", ".join("?" for _ in _COLUMNS)
-        updates = ", ".join(f"{column} = excluded.{column}" for column in _COLUMNS if column != "item_id")
+        updates = ", ".join(
+            f"{column} = excluded.{column}" for column in _COLUMNS if column != "item_id"
+        )
         self._write(
             f"INSERT INTO items ({', '.join(_COLUMNS)}) VALUES ({placeholders}) "
             f"ON CONFLICT(item_id) DO UPDATE SET {updates}",
@@ -208,7 +211,7 @@ class LibraryIndex:
                 (_escape_like(folder) + "/%",),
             )
             prefix = folder + "/"
-            return [record for record in candidates if "/" not in record.rel_path[len(prefix):]]
+            return [record for record in candidates if "/" not in record.rel_path[len(prefix) :]]
         return [
             record for record in self._records(self._active_clause()) if "/" not in record.rel_path
         ]
@@ -295,8 +298,15 @@ class LibraryIndex:
         return [
             record
             for record in self._records(self._active_clause())
-            if needle in " ".join(
-                (record.name, record.description, record.search_text, " ".join(record.tags), record.notes)
+            if needle
+            in " ".join(
+                (
+                    record.name,
+                    record.description,
+                    record.search_text,
+                    " ".join(record.tags),
+                    record.notes,
+                )
             ).casefold()
         ]
 

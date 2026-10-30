@@ -12,7 +12,9 @@ def test_clean_name_allows_exactly_the_limit():
     assert clean_name("x" * 100) == "x" * 100
 
 
-@pytest.mark.parametrize("bad", ["", "   ", "a/b", "x" * 101, ".hidden", "ends.", "tab\tname", "q?"])
+@pytest.mark.parametrize(
+    "bad", ["", "   ", "a/b", "x" * 101, ".hidden", "ends.", "tab\tname", "q?"]
+)
 def test_clean_name_rejects(bad):
     with pytest.raises(ValueError):
         clean_name(bad)
