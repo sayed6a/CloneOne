@@ -23,6 +23,7 @@ import cloneone
 from cloneone.desktop_bridge import ENV_DESKTOP, ENV_ROOT, ENV_TOKEN
 
 APPLICATION = Path(cloneone.__file__).resolve().parent / "ui" / "application.py"
+ENV_PARENT_PID = "CLONEONE_PARENT_PID"
 
 
 class EngineError(RuntimeError):
@@ -59,9 +60,10 @@ def _streamlit_flags(port: int) -> list[str]:
 
 
 def engine_command(config: EngineConfig, port: int) -> list[str]:
+    """The engine runs through engine_entry, which also stops it if CloneOne dies."""
     if config.frozen:
         return [config.python, "--engine", *_streamlit_flags(port)]
-    return [config.python, "-m", "streamlit", "run", str(APPLICATION), *_streamlit_flags(port)]
+    return [config.python, "-m", "cloneone.desktop.engine_entry", *_streamlit_flags(port)]
 
 
 def engine_env(config: EngineConfig, base: Mapping[str, str]) -> dict[str, str]:
@@ -69,6 +71,7 @@ def engine_env(config: EngineConfig, base: Mapping[str, str]) -> dict[str, str]:
     env[ENV_DESKTOP] = "1"
     env[ENV_TOKEN] = config.token
     env[ENV_ROOT] = str(config.library_root)
+    env[ENV_PARENT_PID] = str(os.getpid())
     env["PYTHONUNBUFFERED"] = "1"
     return env
 

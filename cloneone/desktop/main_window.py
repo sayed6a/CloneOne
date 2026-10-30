@@ -37,10 +37,16 @@ from cloneone.desktop.item_reader import SEQUENCE_EXTENSIONS, TRACE_EXTENSIONS
 from cloneone.desktop.library_store import FolderNode, LibraryStore, folder_label
 from cloneone.desktop.library_watcher import LibraryWatcher
 from cloneone.desktop.lock import LockState
+from cloneone.desktop.pending_watcher import PendingWatcher
+from cloneone.desktop.save_sheet import SaveResultSheet
 from cloneone.desktop.sidebar import SidebarView
 from cloneone.desktop.theme import COLOURS, stylesheet
 from cloneone.desktop.tool_catalog import TOOL_GROUPS
+from cloneone.desktop.tool_pane import ToolPane
 from cloneone.desktop.viewer import ViewerTabs
+from cloneone.desktop_bridge import list_pending
+
+TOOL_PANE_WIDTH = 480
 
 SMART_TITLES = {
     "smart:recent": ("Recent", "Smart folder · items opened or changed in the last 7 days"),
@@ -53,7 +59,11 @@ class MainWindow(QMainWindow):
     toolRequested = Signal(object)
     settingsRequested = Signal()
 
-    def __init__(self, store: LibraryStore, *, lock_state: LockState, engine=None):
+    def __init__(
+        self, store: LibraryStore, *, lock_state: LockState, engine=None, view_factory=None
+    ):
+        self._view_factory = view_factory
+        self._quit_confirmed = False
         super().__init__()
         self.store = store
         self.lock_state = lock_state
@@ -192,6 +202,10 @@ class MainWindow(QMainWindow):
         self.side_panel.setMinimumWidth(260)
         self.inspector = Inspector(self.store)
         self.side_panel.addWidget(self.inspector)
+        self.tool_pane = ToolPane(
+            self.engine, library_root=self.store.root, view_factory=self._view_factory
+        )
+        self.side_panel.addWidget(self.tool_pane)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(self.sidebar)
         self.splitter.addWidget(self.center_splitter)
@@ -229,6 +243,12 @@ class MainWindow(QMainWindow):
         self.inspector.itemLinkActivated.connect(self.open_item)
         self.watcher = LibraryWatcher(self.store, self)
         self.watcher.changed.connect(self.refresh_library)
+        self.toolRequested.connect(self.open_tool)
+        self.tool_pane.closed.connect(self.close_tool)
+        self.tool_pane.fullWidthToggled.connect(self._set_full_width)
+        self.pending_watcher = PendingWatcher(self.store.root, self)
+        self.pending_watcher.changed.connect(self.refresh_library)
+        self.pending_watcher.resultAdded.connect(self._on_result_added)
         application = QApplication.instance()
         if application is not None:
             application.applicationStateChanged.connect(self._on_application_state)
@@ -240,6 +260,7 @@ class MainWindow(QMainWindow):
     def shutdown(self) -> None:
         """Stop watching the library; called when the window closes."""
         self.watcher.stop()
+        self.pending_watcher.stop()
         application = QApplication.instance()
         if application is not None:
             try:
@@ -248,9 +269,94 @@ class MainWindow(QMainWindow):
                 pass
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        pending = list_pending(self.store.root)
+        if pending and not self._quit_confirmed:
+            event.ignore()
+            self._ask_before_quitting(len(pending))
+            return
         self.inspector.save_notes()
         self.shutdown()
         super().closeEvent(event)
+
+    def _ask_before_quitting(self, count: int) -> None:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        plural = count != 1
+        box.setText(
+            f"{count} tool result{'s' if plural else ''} {'are' if plural else 'is'} not saved yet."
+        )
+        box.setInformativeText(
+            "They wait under Unsaved results and will be there next time you open CloneOne."
+        )
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.quit_button = box.addButton("Quit", QMessageBox.ButtonRole.AcceptRole)
+        box.setWindowModality(Qt.WindowModality.WindowModal)
+
+        def finished(_code) -> None:
+            if box.clickedButton() is box.quit_button:
+                self._quit_confirmed = True
+                self.close()
+
+        box.finished.connect(finished)
+        self._open_sheet(box)
+
+    # -- tools -------------------------------------------------------------
+
+    def open_tool(self, entry) -> None:
+        """Open a tool in place of the inspector, starting with the selected item."""
+        item_id, item_name = None, ""
+        record = self.store.index.get(self.viewer.current_item_id or "")
+        if record is not None and record.status == "ok" and record.kind != "attachment":
+            item_id, item_name = record.item_id, record.name
+        if self.side_panel.currentWidget() is not self.tool_pane:
+            self._sizes_before_tool = self.splitter.sizes()
+            sidebar, center, side = self._sizes_before_tool
+            wanted = max(side, TOOL_PANE_WIDTH)
+            # The item list and viewer give up the width the tool pane needs.
+            self.splitter.setSizes([sidebar, max(300, center + side - wanted), wanted])
+        self.side_panel.setCurrentWidget(self.tool_pane)
+        self.tool_pane.open_tool(entry, item_id, item_name)
+
+    def close_tool(self) -> None:
+        self._set_full_width(False)
+        self.side_panel.setCurrentWidget(self.inspector)
+        sizes = getattr(self, "_sizes_before_tool", None)
+        if sizes:
+            self.splitter.setSizes(sizes)
+
+    def _set_full_width(self, on: bool) -> None:
+        self.sidebar.setVisible(not on)
+        self.center_splitter.setVisible(not on)
+        button = self.tool_pane.full_width_button
+        if button.isChecked() != on:
+            button.blockSignals(True)
+            button.setChecked(on)
+            button.blockSignals(False)
+
+    # -- tool results ------------------------------------------------------
+
+    def _on_result_added(self, result) -> None:
+        self.refresh_library()
+        dialog = getattr(self, "active_dialog", None)
+        if dialog is None or not dialog.isVisible():
+            self.open_save_sheet(result)
+
+    def open_save_sheet(self, result) -> None:
+        default = self.current_folder()
+        for item_id in result.input_ids:
+            record = self.store.index.get(item_id)
+            if record is not None and "/" in record.rel_path and record.status == "ok":
+                default = record.rel_path.rsplit("/", 1)[0]
+                break
+        sheet = SaveResultSheet(self.store, result, self.folder_choices(), default, self)
+        sheet.saved.connect(self._after_save)
+        sheet.discarded.connect(self.pending_watcher.check_now)
+        self._open_sheet(sheet)
+
+    def _after_save(self, record) -> None:
+        self.pending_watcher.check_now()
+        self.refresh_library()
+        self.open_item(record.item_id)
 
     def show_item(self, item_id: str) -> None:
         self.viewer_area.setCurrentWidget(self.viewer)
@@ -309,8 +415,11 @@ class MainWindow(QMainWindow):
             self.inspector.show_item(shown)
 
     def pending_entries(self) -> list[tuple[str, str]]:
-        """Unsaved tool results as (id, label); filled in once tools run in the window."""
-        return []
+        """Unsaved tool results as (id, label) for the sidebar."""
+        return [
+            (result.result_id, f"{result.tool_title} · {result.file_name}")
+            for result in list_pending(self.store.root)
+        ]
 
     def _select_first_folder(self) -> None:
         for key in self.sidebar.keys():
@@ -319,6 +428,14 @@ class MainWindow(QMainWindow):
                 return
 
     def show_key(self, key: str) -> None:
+        if key.startswith("pending:"):
+            result = next(
+                (r for r in list_pending(self.store.root) if f"pending:{r.result_id}" == key),
+                None,
+            )
+            if result is not None:
+                self.open_save_sheet(result)
+            return
         self._current_key = key
         if self.search_field.text():
             self.search_field.blockSignals(True)

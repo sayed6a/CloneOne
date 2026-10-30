@@ -2,13 +2,57 @@
 
 from __future__ import annotations
 
+import secrets
 import sys
 from datetime import date
+from pathlib import Path
+
+
+def collect_garbage_on_main_thread(parent):
+    """Collect reference cycles only on the window's thread.
+
+    Background threads read files; if Python's cycle collector ran there it could
+    destroy Qt objects off the main thread, which crashes. Objects without cycles
+    are still freed at once; cycles wait at most two seconds.
+    """
+    import gc
+
+    from PySide6.QtCore import QTimer
+
+    gc.disable()
+    timer = QTimer(parent)
+    timer.setInterval(2000)
+    timer.timeout.connect(gc.collect)
+    timer.start()
+    return timer
+
+
+def start_engine(root: Path):
+    """Start CloneOne's tool engine now, so the first tool opens quickly."""
+    from cloneone.desktop.engine import EngineConfig, EngineProcess
+    from cloneone.desktop.paths import logs_dir
+
+    engine = EngineProcess(
+        EngineConfig(
+            library_root=root,
+            token=secrets.token_urlsafe(32),
+            log_path=logs_dir() / "engine.log",
+            python=sys.executable,
+            frozen=bool(getattr(sys, "frozen", False)),
+        )
+    )
+    try:
+        engine.start()
+    except OSError:
+        return None
+    return engine
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
 
+    # The web engine must be loaded before the application object exists.
+    from PySide6 import QtWebEngineWidgets  # noqa: F401
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
@@ -24,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("CloneOne")
     app.setOrganizationName("CloneOne")
     theme.apply(app)
+    collect_garbage_on_main_thread(app)
 
     root = load_settings().library_root
     index_was_missing = root.exists() and not index_path(root).exists()
@@ -36,8 +81,11 @@ def main(argv: list[str] | None = None) -> int:
             restore_user_data(root)
         backup_index(root, date.today())
 
-    window = MainWindow(store, lock_state=state)
+    engine = start_engine(root)
+    window = MainWindow(store, lock_state=state, engine=engine)
     window.show()
+    if engine is not None:
+        app.aboutToQuit.connect(engine.stop)
     heartbeat = QTimer(window)
     heartbeat.setInterval(60_000)
     heartbeat.timeout.connect(lock.heartbeat)

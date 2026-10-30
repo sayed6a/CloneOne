@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import os
 from pathlib import Path
 
@@ -9,6 +10,23 @@ import pytest
 
 # Qt widgets are tested without a visible window.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+@pytest.fixture(autouse=True)
+def _release_qt_objects_on_main_thread():
+    """Destroy each test's Qt objects on the main thread.
+
+    Otherwise Python's garbage collector may free them later on a Streamlit
+    script thread (AppTest), and destroying Qt objects off the main thread crashes.
+    """
+    yield
+    try:
+        from PySide6.QtCore import QCoreApplication, QEvent
+    except ImportError:
+        return
+    if QCoreApplication.instance() is not None:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gc.collect()
 
 
 def _write_genbank(path: Path, sequence: str, *, topology: str = "linear", features=()) -> Path:

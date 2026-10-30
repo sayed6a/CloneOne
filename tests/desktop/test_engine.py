@@ -1,6 +1,9 @@
 import os
+import signal
 import stat
+import subprocess
 import sys
+import time
 import urllib.parse
 
 import pytest
@@ -36,7 +39,7 @@ def test_free_port_is_usable():
 
 def test_command_binds_localhost_and_disables_stats(config):
     command = engine_command(config, 8601)
-    assert command[:5] == [config.python, "-m", "streamlit", "run", str(APPLICATION)]
+    assert command[:3] == [config.python, "-m", "cloneone.desktop.engine_entry"]
     assert APPLICATION.name == "application.py" and APPLICATION.is_file()
     assert _flag(command, "--server.address") == "127.0.0.1"
     assert _flag(command, "--server.port") == "8601"
@@ -53,6 +56,39 @@ def test_frozen_command_uses_engine_flag(config):
     assert command[:2] == ["/Apps/CloneOne", "--engine"]
     assert "streamlit" not in command and "run" not in command
     assert _flag(command, "--server.port") == "8601"
+
+
+def test_env_names_the_parent_app(config):
+    assert engine_env(config, {})["CLONEONE_PARENT_PID"] == str(os.getpid())
+
+
+def test_engine_exits_when_the_app_that_started_it_dies(config, library, tmp_path):
+    """If CloneOne itself crashes, its engine must not keep running."""
+    script = tmp_path / "parent.py"
+    script.write_text(
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        "from cloneone.desktop.engine import EngineConfig, EngineProcess\n"
+        f"engine = EngineProcess(EngineConfig(library_root=Path({str(library.root)!r}),"
+        f" token='t', log_path=Path({str(tmp_path / 'engine.log')!r})))\n"
+        "engine.start()\n"
+        "engine.wait_ready(timeout=90)\n"
+        "print(engine._process.pid, flush=True)\n"
+        "os._exit(0)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, str(script)], capture_output=True, text=True, timeout=120
+    )
+    engine_pid = int(result.stdout.strip())
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        try:
+            os.kill(engine_pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.25)
+    os.kill(engine_pid, signal.SIGKILL)
+    pytest.fail("The engine kept running after the app that started it was gone.")
 
 
 def test_env_sets_desktop_token_and_root(config):

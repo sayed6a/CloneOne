@@ -1,0 +1,184 @@
+"""The tool pane: one CloneOne tool screen at a time, in place of the inspector."""
+
+from __future__ import annotations
+
+import tempfile
+from collections import OrderedDict
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QStackedWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from cloneone.desktop.tool_catalog import ToolEntry
+from cloneone.desktop.worker import run_in_background
+from cloneone.desktop_bridge import ENV_ROOT, write_pending_result
+
+
+class ToolPane(QWidget):
+    closed = Signal()
+    fullWidthToggled = Signal(bool)
+    MAX_LIVE_VIEWS = 2
+
+    def __init__(self, engine, *, library_root: Path, view_factory=None, parent=None):
+        super().__init__(parent)
+        self.engine = engine
+        self.library_root = Path(library_root)
+        self._view_factory = view_factory or self._default_view
+        self._download_hooked = False
+        self.entry: ToolEntry | None = None
+        self.item_id: str | None = None
+        self._views: OrderedDict[str, QWidget] = OrderedDict()
+        self._urls: dict[str, str] = {}
+
+        self.title_label = QLabel("")
+        self.title_label.setStyleSheet("font-size: 15px; font-weight: 700;")
+        self.item_label = QLabel("")
+        self.item_label.setObjectName("muted")
+        self.full_width_button = QToolButton()
+        self.full_width_button.setText("Full width")
+        self.full_width_button.setCheckable(True)
+        self.full_width_button.toggled.connect(self.fullWidthToggled.emit)
+        self.close_button = QToolButton()
+        self.close_button.setText("Close")
+        self.close_button.setAccessibleName("Close tool")
+        self.close_button.clicked.connect(self.closed.emit)
+        header = QWidget()
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(14, 10, 10, 8)
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        titles.addWidget(self.title_label)
+        titles.addWidget(self.item_label)
+        header_layout.addLayout(titles, 1)
+        header_layout.addWidget(self.full_width_button)
+        header_layout.addWidget(self.close_button)
+
+        self.loading_label = QLabel("Starting CloneOne's tools…")
+        self.loading_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.loading_label.setObjectName("muted")
+        self.error_label = QLabel("")
+        self.error_label.setWordWrap(True)
+        self.error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.retry_button = QPushButton("Retry")
+        self.retry_button.clicked.connect(self.retry)
+        error_page = QWidget()
+        error_layout = QVBoxLayout(error_page)
+        error_layout.addStretch(1)
+        error_layout.addWidget(self.error_label)
+        error_layout.addWidget(self.retry_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        error_layout.addStretch(1)
+        self._error_page = error_page
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self.loading_label)
+        self.stack.addWidget(error_page)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(header)
+        layout.addWidget(self.stack, 1)
+
+    # -- opening tools -----------------------------------------------------
+
+    def open_tool(self, entry: ToolEntry, item_id: str | None, item_name: str = "") -> None:
+        self.entry = entry
+        self.item_id = item_id
+        self.title_label.setText(entry.label)
+        self.item_label.setText(item_name)
+        self.item_label.setVisible(bool(item_name))
+        if self.engine is None:
+            self._show_error("CloneOne's tools are not available in this window.")
+            return
+        if self.engine.ready and self.engine.is_running():
+            self._load()
+            return
+        self.stack.setCurrentWidget(self.loading_label)
+        run_in_background(self._prepare_engine, lambda _result: self._load(), self._show_error)
+
+    def _prepare_engine(self) -> None:
+        if self.engine.is_running():
+            self.engine.wait_ready()
+        else:
+            self.engine.ensure_running()
+
+    def retry(self) -> None:
+        self.stack.setCurrentWidget(self.loading_label)
+        run_in_background(self.engine.restart, lambda _result: self._load(), self._show_error)
+
+    def _show_error(self, message: str) -> None:
+        self.error_label.setText(message)
+        self.retry_button.setVisible(self.engine is not None)
+        self.stack.setCurrentWidget(self._error_page)
+
+    def _load(self) -> None:
+        if self.entry is None:
+            return
+        route = self.entry.route
+        url = self.engine.url_for(route, self.item_id)
+        view = self._views.get(route)
+        if view is None:
+            view = self._view_factory()
+            self.stack.addWidget(view)
+            self._views[route] = view
+        if self._urls.get(route) != url:
+            view.load(QUrl(url))
+            self._urls[route] = url
+        self._views.move_to_end(route)
+        while len(self._views) > self.MAX_LIVE_VIEWS:
+            old_route, old_view = self._views.popitem(last=False)
+            self._urls.pop(old_route, None)
+            self.stack.removeWidget(old_view)
+            old_view.deleteLater()
+        self.stack.setCurrentWidget(view)
+
+    def current_view(self) -> QWidget | None:
+        widget = self.stack.currentWidget()
+        return widget if widget in self._views.values() else None
+
+    def live_routes(self) -> list[str]:
+        return list(self._views)
+
+    # -- downloads the tool page starts itself -----------------------------
+
+    def _default_view(self) -> QWidget:
+        from PySide6.QtWebEngineCore import QWebEngineProfile
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+
+        if not self._download_hooked:
+            QWebEngineProfile.defaultProfile().downloadRequested.connect(self._on_download)
+            self._download_hooked = True
+        return QWebEngineView()
+
+    def _on_download(self, request) -> None:
+        request.setDownloadDirectory(tempfile.mkdtemp(prefix="cloneone-download-"))
+        request.isFinishedChanged.connect(lambda: self._download_finished(request))
+        request.accept()
+
+    def _download_finished(self, request) -> None:
+        from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
+
+        if request.state() == QWebEngineDownloadRequest.DownloadState.DownloadCompleted:
+            path = Path(request.downloadDirectory()) / request.downloadFileName()
+            self.store_download(path, request.mimeType())
+
+    def store_download(self, path: Path, mime: str) -> None:
+        """Safety net: a file the tool page downloaded becomes a pending library result."""
+        if self.entry is None:
+            return
+        write_pending_result(
+            data=Path(path).read_bytes(),
+            file_name=Path(path).name,
+            mime=mime,
+            tool_route=self.entry.route,
+            tool_title=self.entry.label,
+            input_ids=[self.item_id] if self.item_id else [],
+            environ={ENV_ROOT: str(self.library_root)},
+        )

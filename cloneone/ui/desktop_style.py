@@ -19,7 +19,8 @@ _DESKTOP_CSS = """
   }
   h1 { font-size: 1.3rem !important; } h2 { font-size: 1.12rem !important; }
   h3 { font-size: 1rem !important; }
-  .stButton button[kind="primary"], .stDownloadButton button[kind="primary"] {
+  .stButton button[kind="primary"]:not(:disabled),
+  .stDownloadButton button[kind="primary"]:not(:disabled) {
     background: #145DA0; border-color: #145DA0;
   }
 </style>

@@ -294,6 +294,71 @@ class LibraryStore:
         shutil.copy2(source, target)
         return self._add(target, created_by="Duplicated", history=f"Duplicated from {record.name}")
 
+    # -- tool results ------------------------------------------------------
+
+    GENBANK_SUFFIXES = (".gb", ".gbk", ".genbank")
+
+    def save_pending_result(
+        self,
+        result,
+        dest_rel: str,
+        name: str,
+        *,
+        collision: str = "ask",
+        tags: Sequence[str] = (),
+        notes: str = "",
+        link_inputs: bool = True,
+        save_as: str | None = None,
+    ) -> ItemRecord:
+        """Store a tool's pending result in a folder, linked to the items it was made from.
+
+        ``collision`` is "ask" (raise FileExistsError), "keep_both" ("name 2") or
+        "replace" (the old file goes to Trash first). ``save_as="fasta"`` converts a
+        GenBank result to FASTA.
+        """
+        self._writable()
+        clean = clean_name(name)
+        folder = self._folder(dest_rel)
+        source = result.path
+        suffix = source.suffix.lower()
+        convert = save_as == "fasta" and suffix in self.GENBANK_SUFFIXES
+        target = folder / f"{clean}{'.fasta' if convert else source.suffix}"
+        if target.exists():
+            if collision == "keep_both":
+                target = unique_path(target)
+            elif collision == "replace":
+                existing = self.index.by_path(self._rel(target))
+                if existing is not None:
+                    self.trash_items([existing.item_id])
+                else:
+                    shutil.move(target, unique_path(self.root / self.TRASH_DIR / target.name))
+            else:
+                raise FileExistsError(
+                    f"An item named {clean} already exists in {folder_label(dest_rel)}."
+                )
+        if convert:
+            records = list(SeqIO.parse(source, "genbank"))
+            SeqIO.write(records, target, "fasta")
+        else:
+            shutil.copy2(source, target)
+        record = self._add(
+            target, created_by=result.tool_title, history=f"Made by {result.tool_title}"
+        )
+        if tags:
+            self.index.set_tags(record.item_id, tags)
+        if notes:
+            self.index.set_notes(record.item_id, notes)
+        if link_inputs:
+            for input_id in result.input_ids:
+                if self.index.get(input_id) is None:
+                    continue
+                self.index.add_link(record.item_id, input_id, "made from")
+                self.index.add_history(
+                    input_id, f"Used by {result.tool_title} to make {record.name}"
+                )
+        shutil.rmtree(result.directory, ignore_errors=True)
+        return self.index.get(record.item_id)
+
     # -- trash -------------------------------------------------------------
 
     def trash_items(self, item_ids: Sequence[str]) -> None:
