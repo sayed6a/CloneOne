@@ -1,0 +1,70 @@
+"""Colours and the window stylesheet, taken from the approved preview."""
+
+from __future__ import annotations
+
+COLOURS = {
+    "ink": "#1D1D1F",
+    "ink2": "#4A4F57",
+    "muted": "#5F6570",
+    "line": "#DADDE1",
+    "line_soft": "#EEF0F2",
+    "sidebar": "#F2F3F5",
+    "toolbar": "#F6F7F8",
+    "panel": "#FAFAFB",
+    "window": "#FFFFFF",
+    "selection": "#145DA0",
+    "selection_soft": "#DCE6F3",
+    "navy": "#073B7C",
+    "teal": "#007C79",
+    "banner": "#FFF4D6",
+    "banner_ink": "#5C4300",
+    "leader": "#8D939C",
+    "ring": "#C3C8CF",
+}
+
+
+def stylesheet() -> str:
+    c = COLOURS
+    return f"""
+QMainWindow, QWidget#centralArea {{ background: {c["window"]}; }}
+QToolBar {{ background: {c["toolbar"]}; border: 0; border-bottom: 1px solid {c["line"]};
+    padding: 4px 8px; spacing: 2px; }}
+QToolBar QToolButton {{ color: #33373D; font-size: 11px; padding: 3px 6px; border-radius: 7px; }}
+QToolBar QToolButton:hover {{ background: #E6E8EB; }}
+QToolBar QToolButton:checked, QToolBar QToolButton:pressed {{ background: {c["selection_soft"]};
+    color: #0E4A85; }}
+QLineEdit#searchField {{ border: 1px solid #CFD3D9; border-radius: 7px; padding: 4px 8px;
+    min-width: 220px; background: {c["window"]}; }}
+QWidget#sidebarPanel, QTreeWidget#sidebarTree {{ background: {c["sidebar"]}; border: 0; }}
+QTreeWidget#sidebarTree {{ font-size: 13px; outline: 0; }}
+QTreeWidget#sidebarTree::item {{ padding: 4px 2px; border-radius: 6px; }}
+QTreeWidget#sidebarTree::item:selected {{ background: {c["selection"]}; color: white; }}
+QWidget#sidebarFooter {{ border-top: 1px solid {c["line"]}; }}
+QLabel#folderTitle {{ font-size: 17px; font-weight: 700; color: {c["ink"]}; }}
+QLabel#folderPath, QLabel#muted {{ font-size: 12px; color: {c["muted"]}; }}
+QTableView {{ border: 0; gridline-color: {c["line_soft"]}; font-size: 13px;
+    selection-background-color: {c["selection"]}; selection-color: white; }}
+QHeaderView::section {{ background: #F8F9FA; border: 0; border-bottom: 1px solid {c["line"]};
+    padding: 5px 8px; font-size: 12px; font-weight: 600; color: {c["ink2"]}; }}
+QLabel#readOnlyBanner {{ background: {c["banner"]}; color: {c["banner_ink"]}; padding: 6px 16px;
+    border-bottom: 1px solid #E8D9A8; }}
+QStatusBar {{ background: {c["toolbar"]}; border-top: 1px solid {c["line"]}; color: {c["ink2"]};
+    font-size: 12px; }}
+QStatusBar QLabel {{ color: {c["ink2"]}; padding: 0 8px; }}
+QPushButton {{ border: 1px solid #C9CDD3; border-radius: 6px; background: {c["window"]};
+    padding: 4px 10px; color: {c["ink"]}; }}
+QPushButton:hover {{ background: {c["sidebar"]}; }}
+QPushButton#primary {{ background: {c["selection"]}; border-color: {c["selection"]}; color: white;
+    font-weight: 600; }}
+QPushButton:disabled {{ color: #A3A8AF; }}
+"""
+
+
+def apply(app) -> None:
+    """Use the light appearance from the preview, whatever the Mac's setting."""
+    from PySide6.QtCore import Qt
+
+    hints = app.styleHints()
+    if hasattr(hints, "setColorScheme"):
+        hints.setColorScheme(Qt.ColorScheme.Light)
+    app.setStyleSheet(stylesheet())

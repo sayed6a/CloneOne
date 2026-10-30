@@ -10,7 +10,11 @@ def line_count(length: int, per_line: int = 60) -> int:
 def format_sequence_lines(
     sequence: str, first_line: int, count: int, *, per_line: int = 60, block: int = 10
 ) -> list[str]:
-    """Lines ``first_line .. first_line + count - 1`` (0-based) as ``'<1-based position>  <blocks>'``."""
+    """Lines ``first_line`` to ``first_line + count - 1`` (0-based).
+
+    Each line is the 1-based position of its first letter, right-aligned in 9
+    characters, two spaces, then the letters in blocks of ``block``.
+    """
     lines = []
     last_line = min(line_count(len(sequence), per_line), first_line + count)
     for line in range(max(0, first_line), last_line):

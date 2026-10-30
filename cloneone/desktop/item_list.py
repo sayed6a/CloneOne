@@ -1,0 +1,243 @@
+"""The list of items in the selected folder."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import datetime
+
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QModelIndex,
+    QPoint,
+    QSortFilterProxyModel,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QMenu,
+    QPushButton,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
+)
+
+from cloneone.desktop.icons import icon
+from cloneone.desktop.library_index import ItemRecord
+from cloneone.desktop.theme import COLOURS
+
+COLUMNS = ("", "Name", "Type", "Length", "Modified", "Description")
+SORT_ROLE = Qt.ItemDataRole.UserRole + 2
+ID_ROLE = Qt.ItemDataRole.UserRole + 3
+
+
+def kind_icon_name(record: ItemRecord) -> str:
+    if record.kind == "trace":
+        return "trace"
+    if record.kind == "attachment":
+        return "attachment"
+    return {
+        "Circular DNA": "circular",
+        "Oligo": "oligo",
+        "Protein": "protein",
+    }.get(record.type_label, "linear")
+
+
+def length_text(record: ItemRecord) -> str:
+    return f"{record.length:,} {record.unit}" if record.length is not None else ""
+
+
+def modified_text(record: ItemRecord) -> str:
+    if not record.mtime:
+        return ""
+    return datetime.fromtimestamp(record.mtime).strftime("%-d %b %Y")
+
+
+class ItemTableModel(QAbstractTableModel):
+    def __init__(self):
+        super().__init__()
+        self._records: list[ItemRecord] = []
+
+    def set_records(self, records: Sequence[ItemRecord]) -> None:
+        self.beginResetModel()
+        self._records = list(records)
+        self.endResetModel()
+
+    def record_at(self, row: int) -> ItemRecord:
+        return self._records[row]
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008, N802
+        return 0 if parent.isValid() else len(self._records)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008, N802
+        return 0 if parent.isValid() else len(COLUMNS)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):  # noqa: N802
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return COLUMNS[section]
+        return None
+
+    def data(self, index: QModelIndex, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        record = self._records[index.row()]
+        column = index.column()
+        if role == ID_ROLE:
+            return record.item_id
+        if role == Qt.ItemDataRole.DisplayRole:
+            return (
+                "",
+                record.name,
+                record.type_label,
+                length_text(record),
+                modified_text(record),
+                record.description if record.status == "ok" else record.error,
+            )[column]
+        if role == SORT_ROLE:
+            return (
+                int(record.starred),
+                record.name.casefold(),
+                record.type_label,
+                record.length or 0,
+                record.mtime,
+                record.description,
+            )[column]
+        if role == Qt.ItemDataRole.DecorationRole:
+            if column == 0 and record.starred:
+                return icon("star_filled", "#C98A00", 14)
+            if column == 1:
+                return icon(kind_icon_name(record), COLOURS["teal"], 16)
+        if role == Qt.ItemDataRole.ForegroundRole and record.status != "ok" and column in (1, 5):
+            return Qt.GlobalColor.darkRed if column == 5 else None
+        if role == Qt.ItemDataRole.TextAlignmentRole and column == 3:
+            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        if role == Qt.ItemDataRole.ToolTipRole and column == 0:
+            return "Unstar" if record.starred else "Star"
+        return None
+
+
+class ItemListView(QWidget):
+    itemSelected = Signal(str)
+    starToggled = Signal(str, bool)
+    renameRequested = Signal(str)
+    duplicateRequested = Signal(str)
+    trashRequested = Signal(list)
+    putBackRequested = Signal(list)
+    emptyTrashRequested = Signal()
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.title_label = QLabel("")
+        self.title_label.setObjectName("folderTitle")
+        self.path_label = QLabel("")
+        self.path_label.setObjectName("folderPath")
+        self.put_back_button = QPushButton("Put back")
+        self.empty_trash_button = QPushButton("Empty Trash")
+        self.put_back_button.clicked.connect(
+            lambda: self.putBackRequested.emit(self.selected_ids())
+        )
+        self.empty_trash_button.clicked.connect(self.emptyTrashRequested.emit)
+        header = QWidget()
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(16, 12, 16, 10)
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        titles.addWidget(self.title_label)
+        titles.addWidget(self.path_label)
+        header_layout.addLayout(titles, 1)
+        header_layout.addWidget(self.put_back_button)
+        header_layout.addWidget(self.empty_trash_button)
+
+        self.model = ItemTableModel()
+        self.proxy = QSortFilterProxyModel()
+        self.proxy.setSourceModel(self.model)
+        self.proxy.setSortRole(SORT_ROLE)
+        self.table = QTableView()
+        self.table.setModel(self.proxy)
+        self.table.setSortingEnabled(True)
+        self.table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.table.setShowGrid(False)
+        self.table.setAlternatingRowColors(False)
+        self.table.verticalHeader().hide()
+        self.table.verticalHeader().setDefaultSectionSize(30)
+        self.table.setStyleSheet(
+            f"QTableView {{ selection-background-color: {COLOURS['selection']}; }}"
+        )
+        header_view = self.table.horizontalHeader()
+        header_view.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header_view.setStretchLastSection(True)
+        for column, width in enumerate((28, 220, 110, 96, 104)):
+            self.table.setColumnWidth(column, width)
+        self.table.clicked.connect(self._on_clicked)
+        self.table.selectionModel().selectionChanged.connect(self._on_selection_changed)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_context_menu)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(header)
+        layout.addWidget(self.table, 1)
+        self._trash_mode = False
+        self._actions = self._build_actions()
+        self._set_trash_mode(False)
+
+    def _build_actions(self) -> list[QAction]:
+        rename = QAction("Rename…", self)
+        rename.triggered.connect(lambda: self._emit_single(self.renameRequested))
+        duplicate = QAction("Duplicate", self)
+        duplicate.triggered.connect(lambda: self._emit_single(self.duplicateRequested))
+        trash = QAction("Move to Trash", self)
+        trash.triggered.connect(lambda: self.trashRequested.emit(self.selected_ids()))
+        return [rename, duplicate, trash]
+
+    def context_actions(self) -> list[QAction]:
+        return [] if self._trash_mode else list(self._actions)
+
+    def _emit_single(self, signal) -> None:
+        ids = self.selected_ids()
+        if ids:
+            signal.emit(ids[0])
+
+    def _set_trash_mode(self, trash_mode: bool) -> None:
+        self._trash_mode = trash_mode
+        self.put_back_button.setVisible(trash_mode)
+        self.empty_trash_button.setVisible(trash_mode)
+
+    def show_records(
+        self, records: Sequence[ItemRecord], *, title: str, path: str, trash_mode: bool = False
+    ) -> None:
+        self.model.set_records(records)
+        self.title_label.setText(title)
+        self.path_label.setText(path)
+        self._set_trash_mode(trash_mode)
+
+    def selected_ids(self) -> list[str]:
+        rows = self.table.selectionModel().selectedRows()
+        return [self.proxy.data(row, ID_ROLE) for row in rows]
+
+    def _on_selection_changed(self, *_args) -> None:
+        ids = self.selected_ids()
+        if len(ids) == 1:
+            self.itemSelected.emit(ids[0])
+
+    def _on_clicked(self, index: QModelIndex) -> None:
+        if index.column() != 0:
+            return
+        source = self.proxy.mapToSource(index)
+        record = self.model.record_at(source.row())
+        self.starToggled.emit(record.item_id, not record.starred)
+
+    def _show_context_menu(self, position: QPoint) -> None:
+        actions = self.context_actions()
+        if not actions or not self.selected_ids():
+            return
+        menu = QMenu(self)
+        menu.addActions(actions)
+        menu.exec(self.table.viewport().mapToGlobal(position))

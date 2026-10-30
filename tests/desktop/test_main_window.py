@@ -1,0 +1,157 @@
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QPushButton
+
+from cloneone.desktop.lock import LockState
+from cloneone.desktop.main_window import MainWindow
+
+EGFP = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
+
+
+@pytest.fixture
+def window(qtbot, library):
+    project = library.create_project("GFP expression in E. coli")
+    inserts = library.create_folder(project, "Inserts")
+    library.create_folder(project, "Vectors")
+    library.new_sequence(inserts, "EGFP CDS", EGFP)
+    w = MainWindow(library, lock_state=LockState(False, ""))
+    qtbot.addWidget(w)
+    return w
+
+
+def _toolbar_labels(w):
+    return [action.text() for action in w.toolbar.actions() if action.text()]
+
+
+def test_toolbar_has_exactly_the_spec_actions(window):
+    assert _toolbar_labels(window) == [
+        "Import",
+        "New sequence",
+        "New folder",
+        "Sequence",
+        "Primers",
+        "Digest",
+        "Plasmids",
+        "Cloning",
+        "CRISPR",
+        "Eukaryotic",
+        "Verify",
+        "Guides",
+    ]
+    assert set(window.toolbar_actions) == {
+        "import", "new_sequence", "new_folder", "sequence", "primers", "digest", "plasmids",
+        "cloning", "crispr", "eukaryotic", "verify", "guides",
+    }  # fmt: skip
+
+
+def test_group_menus_hold_each_tool_once(window):
+    menu_labels = []
+    for key in ("sequence", "plasmids", "cloning", "eukaryotic", "guides"):
+        menu_labels += [a.text() for a in window.toolbar_actions[key].menu().actions()]
+    for key in ("primers", "digest", "crispr", "verify"):
+        assert window.toolbar_actions[key].menu() is None
+    # 18 tools in all: 14 in menus plus the 4 single-tool buttons.
+    assert len(menu_labels) == len(set(menu_labels)) == 14
+
+
+def test_tool_action_emits_tool_requested(window, qtbot):
+    with qtbot.waitSignal(window.toolRequested) as blocker:
+        window.toolbar_actions["primers"].trigger()
+    assert blocker.args[0].route == "primer-design"
+
+
+def test_no_visible_action_label_repeats(window):
+    window.show()
+    labels = _toolbar_labels(window) + [
+        button.text() for button in window.findChildren(QPushButton) if button.isVisible()
+    ]
+    assert len(labels) == len(set(labels)), labels
+
+
+def test_selecting_folder_lists_its_items(window):
+    assert window.sidebar.select_key("GFP expression in E. coli/Inserts")
+    model = window.item_list.model
+    assert model.rowCount() == 1
+    assert model.record_at(0).name == "EGFP CDS"
+    assert window.item_list.title_label.text() == "Inserts"
+    assert window.status_text() == "1 item in Inserts"
+
+
+def test_item_selection_emits_item_id(window, qtbot):
+    window.sidebar.select_key("GFP expression in E. coli/Inserts")
+    record = window.item_list.model.record_at(0)
+    with qtbot.waitSignal(window.item_list.itemSelected) as blocker:
+        window.item_list.table.selectRow(0)
+    assert blocker.args == [record.item_id]
+
+
+def test_star_column_toggles_star(window, library):
+    window.sidebar.select_key("GFP expression in E. coli/Inserts")
+    record = window.item_list.model.record_at(0)
+    index = window.item_list.proxy.index(0, 0)
+    window.item_list.table.clicked.emit(index)
+    assert library.index.get(record.item_id).starred is True
+    window.sidebar.select_key("smart:starred")
+    assert window.item_list.model.rowCount() == 1
+
+
+def test_sidebar_has_smart_folders_and_counts(window):
+    keys = window.sidebar.keys()
+    assert {"smart:recent", "smart:starred", "smart:trash"} <= set(keys)
+    assert "GFP expression in E. coli" in keys
+    assert window.sidebar.count_text("GFP expression in E. coli/Inserts") == "1"
+
+
+def test_search_field_lists_matches_from_all_folders(window):
+    window.sidebar.select_key("GFP expression in E. coli/Vectors")
+    window.search_field.setText("egfp")
+    assert window.item_list.model.rowCount() == 1
+    assert window.item_list.title_label.text() == "Search results"
+    window.search_field.setText("")
+    assert window.item_list.title_label.text() == "Vectors"
+
+
+def test_menu_bar_has_only_standard_menus(window):
+    titles = [action.text() for action in window.menuBar().actions()]
+    assert titles == ["Edit", "Window", "Help"]
+
+
+def test_read_only_library_shows_banner_and_disables_changes(qtbot, library):
+    w = MainWindow(library, lock_state=LockState(True, "sayed on mac-b"))
+    qtbot.addWidget(w)
+    w.show()
+    assert w.read_only_banner.isVisible()
+    assert "sayed on mac-b" in w.read_only_banner.text()
+    for key in ("import", "new_sequence", "new_folder"):
+        assert not w.toolbar_actions[key].isEnabled()
+    assert not w.sidebar.new_project_button.isEnabled()
+
+
+def test_trash_view_shows_put_back_and_empty_only_there(window, library):
+    record = library.items_in("GFP expression in E. coli/Inserts")[0]
+    library.trash_items([record.item_id])
+    window.refresh_library()
+    window.show()
+    window.sidebar.select_key("smart:trash")
+    assert window.item_list.put_back_button.isVisible()
+    assert window.item_list.empty_trash_button.isVisible()
+    window.sidebar.select_key("GFP expression in E. coli/Inserts")
+    assert not window.item_list.put_back_button.isVisible()
+
+
+def test_context_menu_actions(window):
+    window.sidebar.select_key("GFP expression in E. coli/Inserts")
+    assert [a.text() for a in window.item_list.context_actions()] == [
+        "Rename…",
+        "Duplicate",
+        "Move to Trash",
+    ]
+
+
+def test_window_keeps_light_selection_colour(window):
+    assert "#145DA0" in window.styleSheet() or "#145DA0" in window.item_list.table.styleSheet()
+    assert (
+        window.item_list.table.selectionBehavior()
+        == window.item_list.table.SelectionBehavior.SelectRows
+    )
+    assert window.sidebar.tree.focusPolicy() != Qt.NoFocus
