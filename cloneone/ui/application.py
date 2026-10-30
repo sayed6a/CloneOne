@@ -26,12 +26,19 @@ from cloneone.security import record_application_session
 from cloneone.ui.basic_tools import render_basic_tools_workspace
 from cloneone.ui.direct_tool_page import render_direct_tool_page
 from cloneone.ui.showcase import render_showcase
+from cloneone.desktop_bridge import desktop_mode
 
 st.set_page_config(
     page_title=f"CloneOne {__version__}",
     page_icon="🧬",
     layout="wide",
 )
+if desktop_mode():
+    # CloneOne for Mac shows one tool page at a time inside its own window.
+    from cloneone.ui.desktop_pages import run_desktop_app
+
+    run_desktop_app()
+    st.stop()
 record_application_session(st.session_state)
 
 

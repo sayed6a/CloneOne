@@ -17,6 +17,7 @@ from cloneone.public_tools import (
     resolve_public_tool_handler,
 )
 from cloneone.ui.basic_style import render_basic_tools_css
+from cloneone.desktop_bridge import desktop_mode
 
 
 def _clear_direct_tool() -> None:
@@ -118,16 +119,22 @@ def render_direct_tool_page(slug: str, navigation_pages: Mapping[str, Any]) -> N
     else:
         st.session_state.pop('rna_workflow_navigation_pages', None)
         st.session_state.pop('rna_workflow_direct_slug', None)
-    _render_direct_sidebar(tool, navigation_pages)
+    # In CloneOne for Mac the window already provides navigation, the tool's name
+    # and the library, so the public sidebar, header and related links are left out.
+    desktop = desktop_mode()
+    if not desktop:
+        _render_direct_sidebar(tool, navigation_pages)
     notice = st.session_state.pop("cloneone_direct_route_notice_v2180", None)
     if notice:
         st.success(notice)
-    record_public_tool_event(
-        "direct_tool_view",
-        tool_id=tool.tool_id,
-        state=st.session_state,
-    )
-    _render_public_context(tool)
+    if not desktop:
+        record_public_tool_event(
+            "direct_tool_view",
+            tool_id=tool.tool_id,
+            state=st.session_state,
+        )
+        _render_public_context(tool)
     handler = resolve_public_tool_handler(tool.handler_id)
     handler()
-    _render_related_tools(tool, navigation_pages)
+    if not desktop:
+        _render_related_tools(tool, navigation_pages)

@@ -109,6 +109,9 @@ from final_review_tools import (
 
 EMBEDDED_SHELL = bool(globals().get("CLONEONE_EMBEDDED_SHELL", False))
 DIRECT_TOOL_ROUTE = bool(globals().get("CLONEONE_DIRECT_TOOL_ROUTE", False))
+# Set by CloneOne for Mac: "cds" shows only the CDS cloning steps, "verify" only
+# Sequenced Construct Validation. Unset in the web app.
+DESKTOP_WORKFLOW = globals().get("CLONEONE_DESKTOP_WORKFLOW")
 if not EMBEDDED_SHELL:
     st.set_page_config(page_title=f"CloneOne {__version__}",page_icon="🧬",layout="wide")
     from cloneone.ui.preferences import render_common_style, render_language_selector
@@ -130,7 +133,7 @@ render_basic_tools_css()
 
 TAB_EXPRESSION="GOI Optimization Tool"
 TAB_RNA_EXPRESSION="RNA Expression Cloning"
-if st.session_state.get("workflow_tabs") not in {TAB_RNA_EXPRESSION,RNA_FINAL_TAB}:
+if DESKTOP_WORKFLOW!="verify" and st.session_state.get("workflow_tabs") not in {TAB_RNA_EXPRESSION,RNA_FINAL_TAB}:
     st.caption("Configure the GOI optimization settings first. The sequence workspace is kept below the settings panel for a cleaner tool layout.")
 TAB_INPUTS="GOI Cloning Tool"
 TAB_CONSTRUCT="Final Construct Validation"
@@ -283,9 +286,32 @@ def _mouse_choice(label,options,key,default=None,columns=None,help_text=None):
     return st.session_state.get(key)
 
 
+def _desktop_workflow_nav(active):
+    """CloneOne for Mac: the steps of one workflow across the top, nothing else."""
+    if DESKTOP_WORKFLOW=="verify":
+        st.session_state["workflow_tabs"]=TAB_VERIFICATION
+        return TAB_VERIFICATION
+    stages=(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_PRIMERS,TAB_AI_REVIEW)
+    if active not in stages:
+        active=TAB_EXPRESSION
+        st.session_state["workflow_tabs"]=active
+    for index,(column,label) in enumerate(zip(st.columns(len(stages)),stages)):
+        column.button(
+            label,
+            key=f"desktop_workflow_nav_{index}",
+            type="primary" if active==label else "secondary",
+            width="stretch",
+            on_click=_go_to_workflow_tab,
+            args=(label,),
+        )
+    return st.session_state.get("workflow_tabs",active)
+
+
 def _workflow_nav():
     """Render every category inside the single public Tools workspace."""
     active=st.session_state.get("workflow_tabs",TAB_EXPRESSION)
+    if DESKTOP_WORKFLOW:
+        return _desktop_workflow_nav(active)
     with st.sidebar:
         groups=(
             ("CDS Expression Cloning",(TAB_EXPRESSION,TAB_INPUTS,TAB_CONSTRUCT,TAB_PRIMERS,TAB_AI_REVIEW)),
@@ -600,14 +626,20 @@ def _active_project_name():
 
 
 def _project_file_editor(category,key_prefix,label,feature_selection=False):
-    st.info("Project-file input is unavailable in the public beta. Paste or upload the sequence instead.")
+    if DESKTOP_WORKFLOW:
+        st.info("Choose the sequence from your CloneOne library with the library picker.")
+    else:
+        st.info("Project-file input is unavailable in the public beta. Paste or upload the sequence instead.")
     return "",None
 
 
 def _save_to_cloneone_panel(sequence,suggested_filename,category,key_prefix,header=None):
     if not sequence:
         return
-    st.caption("Project saving is disabled in the public beta. Use the download controls to keep this result.")
+    if DESKTOP_WORKFLOW:
+        st.caption("Use a Save … to library button to keep this result in your CloneOne library.")
+    else:
+        st.caption("Project saving is disabled in the public beta. Use the download controls to keep this result.")
 
 if not DIRECT_TOOL_ROUTE:
     with st.sidebar:
