@@ -1,0 +1,255 @@
+import shutil
+
+import pytest
+from Bio import SeqIO
+
+from cloneone.desktop.library_store import LibraryStore
+
+EGFP_START = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
+
+
+def _project(library):
+    project = library.create_project("GFP expression in E. coli")
+    vectors = library.create_folder(project, "Vectors")
+    inserts = library.create_folder(project, "Inserts")
+    return project, vectors, inserts
+
+
+def test_open_creates_layout(tmp_path):
+    store = LibraryStore.open(tmp_path / "Lib")
+    assert (tmp_path / "Lib" / ".cloneone" / "library.sqlite").is_file()
+    assert (tmp_path / "Lib" / "Trash").is_dir()
+    store.index.close()
+
+
+def test_create_project_and_folder(library):
+    project, vectors, _ = _project(library)
+    assert project == "GFP expression in E. coli"
+    assert vectors == "GFP expression in E. coli/Vectors"
+    assert (library.root / vectors).is_dir()
+    with pytest.raises(FileExistsError):
+        library.create_folder(project, "Vectors")
+    with pytest.raises(ValueError):
+        library.create_project("bad/name")
+
+
+def test_import_copies_and_never_moves(library, tmp_path, write_genbank):
+    _, vectors, _ = _project(library)
+    source = write_genbank(tmp_path / "outside" / "pUC19.gb", "ATGC" * 100, topology="circular")
+    before = source.read_bytes()
+    (record,) = library.import_files([source], vectors)
+    assert source.read_bytes() == before
+    assert (library.root / record.rel_path).read_bytes() == before
+    assert record.rel_path == f"{vectors}/pUC19.gb"
+    assert record.type_label == "Circular DNA"
+
+
+def test_import_same_name_twice_keeps_both(library, tmp_path, write_genbank):
+    _, vectors, _ = _project(library)
+    source = write_genbank(tmp_path / "outside" / "pUC19.gb", "ATGC" * 100)
+    first = library.import_files([source], vectors)[0]
+    second = library.import_files([source], vectors)[0]
+    assert (first.name, second.name) == ("pUC19", "pUC19 2")
+    assert [r.name for r in library.items_in(vectors)] == ["pUC19", "pUC19 2"]
+
+
+def test_new_dna_sequence_saves_genbank_with_topology(library):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP start", EGFP_START, topology="circular")
+    path = library.path_of(record.item_id)
+    assert path.suffix == ".gb"
+    parsed = SeqIO.read(path, "genbank")
+    assert str(parsed.seq) == EGFP_START
+    assert parsed.annotations["topology"] == "circular"
+    assert parsed.annotations["molecule_type"] == "DNA"
+    assert record.name == "EGFP start"
+
+
+def test_new_protein_sequence_saves_fasta(library):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP protein", ">EGFP\nMVSKGEELFTGVVPILVELDGDVNGHKFSV")
+    path = library.path_of(record.item_id)
+    assert path.suffix == ".fasta"
+    assert record.type_label == "Protein"
+
+
+def test_new_sequence_rejects_empty_text(library):
+    _, _, inserts = _project(library)
+    with pytest.raises(ValueError):
+        library.new_sequence(inserts, "empty", "   ")
+
+
+def test_rename_renames_file_and_keeps_id(library):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    renamed = library.rename_item(record.item_id, "EGFP CDS")
+    assert renamed.item_id == record.item_id
+    assert renamed.rel_path == f"{inserts}/EGFP CDS.gb"
+    assert library.path_of(record.item_id).is_file()
+    assert not (library.root / record.rel_path).exists()
+
+
+def test_rename_rejects_illegal_name(library):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    with pytest.raises(ValueError):
+        library.rename_item(record.item_id, "EGFP/CDS")
+    assert library.path_of(record.item_id).name == "EGFP.gb"
+
+
+def test_rename_refuses_existing_name(library):
+    _, _, inserts = _project(library)
+    first = library.new_sequence(inserts, "A", EGFP_START)
+    library.new_sequence(inserts, "B", EGFP_START)
+    with pytest.raises(FileExistsError):
+        library.rename_item(first.item_id, "B")
+
+
+def test_move_and_duplicate(library):
+    _, vectors, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    (moved,) = library.move_items([record.item_id], vectors)
+    assert moved.rel_path == f"{vectors}/EGFP.gb" and moved.item_id == record.item_id
+    copy = library.duplicate_item(record.item_id)
+    assert copy.item_id != record.item_id and copy.name == "EGFP 2"
+    assert library.index.history_for(copy.item_id)[-1].text == "Duplicated from EGFP"
+
+
+def test_trash_and_put_back_restore_original_folder(library):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    library.trash_items([record.item_id])
+    assert library.items_in(inserts) == []
+    assert [r.item_id for r in library.trashed()] == [record.item_id]
+    assert (library.root / "Trash" / "EGFP.gb").is_file()
+    (back,) = library.put_back([record.item_id])
+    assert back.rel_path == f"{inserts}/EGFP.gb" and back.status == "ok"
+    assert library.trashed() == []
+
+
+def test_empty_trash_deletes_only_trash(library):
+    _, _, inserts = _project(library)
+    keep = library.new_sequence(inserts, "keep", EGFP_START)
+    gone = library.new_sequence(inserts, "gone", EGFP_START)
+    library.trash_items([gone.item_id])
+    assert library.empty_trash() == 1
+    assert library.index.get(gone.item_id) is None
+    assert library.path_of(keep.item_id).is_file()
+    assert list((library.root / "Trash").iterdir()) == []
+
+
+def test_scan_picks_up_file_added_in_finder(library, write_genbank):
+    _, vectors, _ = _project(library)
+    write_genbank(library.root / vectors / "pBR322.gb", "ATGC" * 50, topology="circular")
+    report = library.scan()
+    assert report.added == 1
+    (record,) = library.items_in(vectors)
+    assert record.name == "pBR322"
+    assert library.index.history_for(record.item_id)[0].text == "Added in Finder"
+
+
+def test_scan_keeps_id_after_finder_rename(library):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    library.index.set_star(record.item_id, True)
+    path = library.path_of(record.item_id)
+    path.rename(path.with_name("EGFP renamed.gb"))
+    report = library.scan()
+    assert report.moved == 1 and report.missing == 0
+    after = library.index.get(record.item_id)
+    assert (after.name, after.starred) == ("EGFP renamed", True)
+    assert library.index.history_for(record.item_id)[-1].text == "Renamed from EGFP"
+
+
+def test_scan_keeps_id_after_finder_move_to_other_folder(library):
+    _, vectors, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    shutil.move(library.path_of(record.item_id), library.root / vectors / "EGFP.gb")
+    library.scan()
+    after = library.index.get(record.item_id)
+    assert after.rel_path == f"{vectors}/EGFP.gb"
+    assert library.index.history_for(record.item_id)[-1].text == (
+        "Moved from GFP expression in E. coli › Inserts"
+    )
+
+
+def test_scan_marks_deleted_file_missing(library):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    library.path_of(record.item_id).unlink()
+    report = library.scan()
+    assert report.missing == 1
+    assert library.index.get(record.item_id).status == "missing"
+    assert library.items_in(inserts) == []
+
+
+def test_scan_updates_changed_file(library, write_genbank):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "seq", ">seq\n" + "A" * 200)
+    path = library.path_of(record.item_id)
+    write_genbank(path, "A" * 300)
+    report = library.scan()
+    assert report.updated == 1
+    assert library.index.get(record.item_id).length == 300
+
+
+def test_scan_lists_corrupt_file_with_error_status(library):
+    _, vectors, _ = _project(library)
+    (library.root / vectors / "broken.gb").write_text("LOCUS nonsense\n")
+    library.scan()
+    (record,) = library.items_in(vectors)
+    assert record.status == "error" and record.description
+
+
+def test_history_written_for_import_rename_move_trash(library, tmp_path):
+    _, vectors, inserts = _project(library)
+    source = tmp_path / "EGFP.fasta"
+    source.write_text(">EGFP\n" + EGFP_START + "\n")
+    (record,) = library.import_files([source], inserts)
+    library.rename_item(record.item_id, "EGFP CDS")
+    library.move_items([record.item_id], vectors)
+    library.trash_items([record.item_id])
+    assert [h.text for h in library.index.history_for(record.item_id)] == [
+        "Imported from EGFP.fasta",
+        "Renamed from EGFP",
+        "Moved from GFP expression in E. coli › Inserts",
+        "Moved to Trash",
+    ]
+
+
+def test_folder_tree_counts_and_skips_hidden_and_trash(library):
+    project, vectors, inserts = _project(library)
+    library.create_folder(vectors, "Old")
+    library.new_sequence(inserts, "EGFP", EGFP_START)
+    (library.root / ".hidden").mkdir()
+    tree = library.folder_tree()
+    assert [child.name for child in tree.children] == [project]
+    (project_node,) = tree.children
+    assert project_node.is_project
+    assert [(c.name, c.item_count) for c in project_node.children] == [
+        ("Inserts", 1),
+        ("Vectors", 0),
+    ]
+    assert [c.name for c in project_node.children[1].children] == ["Old"]
+
+
+def test_search_and_starred(library):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    library.index.set_star(record.item_id, True)
+    assert [r.item_id for r in library.search("egfp")] == [record.item_id]
+    assert [r.item_id for r in library.starred()] == [record.item_id]
+
+
+def test_read_only_store_refuses_changes(tmp_path):
+    writer = LibraryStore.open(tmp_path / "Lib")
+    project = writer.create_project("P")
+    reader = LibraryStore.open(tmp_path / "Lib", read_only=True)
+    try:
+        with pytest.raises(PermissionError):
+            reader.create_folder(project, "Vectors")
+        with pytest.raises(PermissionError):
+            reader.scan()
+    finally:
+        reader.index.close()
+        writer.index.close()

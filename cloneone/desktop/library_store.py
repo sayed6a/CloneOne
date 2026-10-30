@@ -1,0 +1,467 @@
+"""The CloneOne library: ordinary folders and files, kept in step with the index."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import uuid
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Sequence
+
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqRecord import SeqRecord
+
+from cloneone.core.contracts import MoleculeType
+from cloneone.desktop.item_reader import item_kind, read_item, summarize
+from cloneone.desktop.library_index import (
+    ACTIVE_STATUSES,
+    INDEX_DIR,
+    ItemRecord,
+    LibraryIndex,
+    utc_now,
+)
+from cloneone.desktop.names import clean_name, unique_path
+from cloneone.services import sequence_io
+
+
+@dataclass(frozen=True)
+class FolderNode:
+    name: str
+    rel_path: str
+    children: tuple[FolderNode, ...]
+    item_count: int
+    is_project: bool
+
+
+@dataclass(frozen=True)
+class ScanReport:
+    added: int = 0
+    updated: int = 0
+    moved: int = 0
+    missing: int = 0
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _parent(rel_path: str) -> str:
+    return rel_path.rsplit("/", 1)[0] if "/" in rel_path else ""
+
+
+def folder_label(rel_folder: str) -> str:
+    """'GFP expression in E. coli/Inserts' -> 'GFP expression in E. coli › Inserts'."""
+    return " › ".join(rel_folder.split("/")) if rel_folder else "the library"
+
+
+class LibraryStore:
+    TRASH_DIR = "Trash"
+
+    def __init__(self, root: Path, index: LibraryIndex, read_only: bool):
+        self.root = root
+        self.index = index
+        self.read_only = read_only
+
+    @classmethod
+    def open(cls, root: Path, *, read_only: bool = False) -> LibraryStore:
+        root = Path(root).expanduser()
+        if not read_only:
+            (root / INDEX_DIR).mkdir(parents=True, exist_ok=True)
+            (root / cls.TRASH_DIR).mkdir(exist_ok=True)
+        return cls(root, LibraryIndex(root, read_only=read_only), read_only)
+
+    # -- paths -------------------------------------------------------------
+
+    def _writable(self) -> None:
+        if self.read_only:
+            raise PermissionError("This library is open read-only.")
+
+    def _rel(self, path: Path) -> str:
+        return Path(path).relative_to(self.root).as_posix()
+
+    def _folder(self, rel_folder: str) -> Path:
+        folder = (self.root / rel_folder) if rel_folder else self.root
+        resolved = folder.resolve()
+        root = self.root.resolve()
+        if resolved != root and root not in resolved.parents:
+            raise PermissionError("That folder is outside the CloneOne library.")
+        top = rel_folder.split("/", 1)[0]
+        if top == self.TRASH_DIR or top.startswith("."):
+            raise ValueError("Choose a project folder, not Trash or a hidden folder.")
+        if not folder.is_dir():
+            raise FileNotFoundError(f"The folder {folder_label(rel_folder)} no longer exists.")
+        return folder
+
+    def path_of(self, item_id: str) -> Path:
+        record = self._get(item_id)
+        return self.root / record.rel_path
+
+    def _get(self, item_id: str) -> ItemRecord:
+        record = self.index.get(item_id)
+        if record is None:
+            raise KeyError(f"Unknown library item: {item_id}")
+        return record
+
+    # -- records -----------------------------------------------------------
+
+    def _build_record(
+        self,
+        path: Path,
+        *,
+        item_id: str,
+        created_by: str,
+        base: ItemRecord | None = None,
+        sha256: str | None = None,
+    ) -> ItemRecord:
+        content = read_item(path)
+        summary = summarize(path, content)
+        stat = path.stat()
+        status = "too_large" if content.too_large else ("error" if content.error else "ok")
+        values = dict(
+            item_id=item_id,
+            rel_path=self._rel(path),
+            name=path.stem,
+            kind=item_kind(path),
+            size=stat.st_size,
+            mtime=stat.st_mtime,
+            sha256=sha256 or _sha256(path),
+            type_label=summary.type_label,
+            length=summary.length,
+            unit=summary.unit,
+            topology=summary.topology,
+            description=summary.description,
+            search_text=summary.search_text,
+            status=status,
+            error=content.error,
+            original_rel_path="",
+        )
+        if base is not None:
+            return replace(base, **values)
+        return ItemRecord(created_at=utc_now(), created_by=created_by, **values)
+
+    def _add(self, path: Path, *, created_by: str, history: str) -> ItemRecord:
+        record = self._build_record(path, item_id=uuid.uuid4().hex, created_by=created_by)
+        self.index.upsert_item(record)
+        self.index.add_history(record.item_id, history)
+        return record
+
+    # -- folders -----------------------------------------------------------
+
+    def create_project(self, name: str) -> str:
+        return self._create_directory("", name, "project")
+
+    def create_folder(self, parent_rel: str, name: str) -> str:
+        return self._create_directory(parent_rel, name, "folder")
+
+    def _create_directory(self, parent_rel: str, name: str, noun: str) -> str:
+        self._writable()
+        clean = clean_name(name)
+        if not parent_rel and clean == self.TRASH_DIR:
+            raise ValueError("Trash is reserved for deleted items.")
+        target = self._folder(parent_rel) / clean
+        if target.exists():
+            raise FileExistsError(f"A {noun} named {clean} already exists here.")
+        target.mkdir()
+        return self._rel(target)
+
+    def folder_tree(self) -> FolderNode:
+        def node(folder: Path, depth: int) -> FolderNode:
+            rel = "" if folder == self.root else self._rel(folder)
+            children = []
+            for child in sorted(folder.iterdir(), key=lambda p: p.name.casefold()):
+                if not child.is_dir() or child.is_symlink() or child.name.startswith("."):
+                    continue
+                if depth == 0 and child.name == self.TRASH_DIR:
+                    continue
+                children.append(node(child, depth + 1))
+            return FolderNode(
+                name=folder.name,
+                rel_path=rel,
+                children=tuple(children),
+                item_count=len(self.index.in_folder(rel)),
+                is_project=depth == 1,
+            )
+
+        return node(self.root, 0)
+
+    def items_in(self, rel_folder: str) -> list[ItemRecord]:
+        return self.index.in_folder(rel_folder)
+
+    # -- adding items ------------------------------------------------------
+
+    def import_files(self, paths: Sequence[Path], dest_rel: str) -> list[ItemRecord]:
+        """Copy files into a folder. The originals are never moved or changed."""
+        self._writable()
+        folder = self._folder(dest_rel)
+        records = []
+        for source in paths:
+            source = Path(source)
+            if not source.is_file():
+                raise FileNotFoundError(f"{source.name} is not a file.")
+            target = unique_path(folder / source.name.lstrip("."))
+            shutil.copy2(source, target)
+            records.append(
+                self._add(target, created_by="Imported", history=f"Imported from {source.name}")
+            )
+        return records
+
+    def new_sequence(
+        self, dest_rel: str, name: str, text: str, *, topology: str = "linear"
+    ) -> ItemRecord:
+        """Save pasted sequence text: DNA and RNA as GenBank, protein as FASTA."""
+        self._writable()
+        clean = clean_name(name)
+        folder = self._folder(dest_rel)
+        documents = sequence_io.parse_pasted_sequences(text, name=clean)
+        if not documents:
+            raise ValueError("CloneOne found no sequence in the pasted text.")
+        if documents[0].molecule_type is MoleculeType.PROTEIN:
+            target = unique_path(folder / f"{clean}.fasta")
+            lines = []
+            for document in documents:
+                lines.append(f">{document.name}")
+                sequence = document.sequence
+                lines.extend(sequence[i : i + 60] for i in range(0, len(sequence), 60))
+            target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        else:
+            target = unique_path(folder / f"{clean}.gb")
+            records = []
+            for document in documents:
+                locus = re.sub(r"[^A-Za-z0-9_]", "_", document.name)[:16] or "sequence"
+                record = SeqRecord(
+                    Seq(document.sequence), id=locus, name=locus, description=document.name
+                )
+                record.annotations = {
+                    "molecule_type": "RNA" if document.molecule_type is MoleculeType.RNA else "DNA",
+                    "topology": "circular" if topology == "circular" else "linear",
+                }
+                records.append(record)
+            SeqIO.write(records, target, "genbank")
+        return self._add(target, created_by="New sequence", history="Created as a new sequence")
+
+    # -- changing items ----------------------------------------------------
+
+    def rename_item(self, item_id: str, new_name: str) -> ItemRecord:
+        self._writable()
+        record = self._get(item_id)
+        clean = clean_name(new_name)
+        path = self.root / record.rel_path
+        target = path.with_name(clean + path.suffix)
+        if target == path:
+            return record
+        if target.exists():
+            raise FileExistsError(f"An item named {clean} already exists in this folder.")
+        path.rename(target)
+        updated = replace(
+            record, rel_path=self._rel(target), name=target.stem, mtime=target.stat().st_mtime
+        )
+        self.index.upsert_item(updated)
+        self.index.add_history(item_id, f"Renamed from {record.name}")
+        return updated
+
+    def move_items(self, item_ids: Sequence[str], dest_rel: str) -> list[ItemRecord]:
+        self._writable()
+        folder = self._folder(dest_rel)
+        moved = []
+        for item_id in item_ids:
+            record = self._get(item_id)
+            source = self.root / record.rel_path
+            if source.parent == folder:
+                moved.append(record)
+                continue
+            target = unique_path(folder / source.name)
+            shutil.move(source, target)
+            updated = replace(record, rel_path=self._rel(target), name=target.stem)
+            self.index.upsert_item(updated)
+            self.index.add_history(item_id, f"Moved from {folder_label(_parent(record.rel_path))}")
+            moved.append(updated)
+        return moved
+
+    def duplicate_item(self, item_id: str) -> ItemRecord:
+        self._writable()
+        record = self._get(item_id)
+        source = self.root / record.rel_path
+        target = unique_path(source)
+        shutil.copy2(source, target)
+        return self._add(target, created_by="Duplicated", history=f"Duplicated from {record.name}")
+
+    # -- trash -------------------------------------------------------------
+
+    def trash_items(self, item_ids: Sequence[str]) -> None:
+        self._writable()
+        trash = self.root / self.TRASH_DIR
+        trash.mkdir(exist_ok=True)
+        for item_id in item_ids:
+            record = self._get(item_id)
+            if record.status == "trashed":
+                continue
+            source = self.root / record.rel_path
+            target = unique_path(trash / source.name)
+            shutil.move(source, target)
+            self.index.upsert_item(
+                replace(
+                    record,
+                    rel_path=self._rel(target),
+                    status="trashed",
+                    original_rel_path=record.rel_path,
+                )
+            )
+            self.index.add_history(item_id, "Moved to Trash")
+
+    def put_back(self, item_ids: Sequence[str]) -> list[ItemRecord]:
+        self._writable()
+        restored = []
+        for item_id in item_ids:
+            record = self._get(item_id)
+            if record.status != "trashed":
+                continue
+            original = self.root / record.original_rel_path
+            original.parent.mkdir(parents=True, exist_ok=True)
+            target = unique_path(original)
+            shutil.move(self.root / record.rel_path, target)
+            updated = self._build_record(
+                target,
+                item_id=item_id,
+                created_by=record.created_by,
+                base=record,
+                sha256=record.sha256,
+            )
+            self.index.upsert_item(updated)
+            self.index.add_history(
+                item_id, f"Put back to {folder_label(_parent(updated.rel_path))}"
+            )
+            restored.append(updated)
+        return restored
+
+    def trashed(self) -> list[ItemRecord]:
+        return [record for record in self.index.all_items() if record.status == "trashed"]
+
+    def empty_trash(self) -> int:
+        """Delete everything in Trash permanently. Returns the number of items deleted."""
+        self._writable()
+        records = self.trashed()
+        for record in records:
+            self.index.delete(record.item_id)
+        trash = self.root / self.TRASH_DIR
+        for entry in trash.iterdir() if trash.is_dir() else ():
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+        return len(records)
+
+    # -- finding items -----------------------------------------------------
+
+    def recent(self, now: datetime | None = None) -> list[ItemRecord]:
+        now = now or datetime.now().astimezone()
+        return self.index.recent((now - timedelta(days=7)).isoformat())
+
+    def starred(self) -> list[ItemRecord]:
+        return self.index.starred()
+
+    def search(self, text: str) -> list[ItemRecord]:
+        return self.index.search(text)
+
+    # -- following Finder --------------------------------------------------
+
+    def _current_files(self) -> dict[str, Path]:
+        files = {}
+        for directory, dirnames, filenames in os.walk(self.root):
+            rel_dir = Path(directory).relative_to(self.root).as_posix()
+            rel_dir = "" if rel_dir == "." else rel_dir
+            dirnames[:] = sorted(
+                name
+                for name in dirnames
+                if not name.startswith(".") and not (rel_dir == "" and name == self.TRASH_DIR)
+            )
+            for filename in filenames:
+                if filename.startswith("."):
+                    continue
+                rel = f"{rel_dir}/{filename}" if rel_dir else filename
+                files[rel] = Path(directory) / filename
+        return files
+
+    def scan(self, now: str | None = None) -> ScanReport:
+        """Bring the index in line with the files on disk."""
+        self._writable()
+        current = self._current_files()
+        existing = {record.rel_path: record for record in self.index.all_items()}
+        added = updated = moved = missing = 0
+        moved_ids: set[str] = set()
+        for rel, path in sorted(current.items()):
+            record = existing.get(rel)
+            stat = path.stat()
+            if (
+                record is not None
+                and record.status != "missing"
+                and record.size == stat.st_size
+                and record.mtime == stat.st_mtime
+            ):
+                continue
+            sha256 = _sha256(path)
+            if record is not None:
+                self.index.upsert_item(
+                    self._build_record(
+                        path,
+                        item_id=record.item_id,
+                        created_by=record.created_by,
+                        base=record,
+                        sha256=sha256,
+                    )
+                )
+                updated += 1
+                continue
+            candidates = [
+                other
+                for other in self.index.by_hash(sha256)
+                if other.rel_path not in current
+                and other.status != "trashed"
+                and other.item_id not in moved_ids
+            ]
+            if candidates:
+                previous = candidates[0]
+                self.index.upsert_item(
+                    self._build_record(
+                        path,
+                        item_id=previous.item_id,
+                        created_by=previous.created_by,
+                        base=previous,
+                        sha256=sha256,
+                    )
+                )
+                if _parent(previous.rel_path) == _parent(rel):
+                    self.index.add_history(previous.item_id, f"Renamed from {previous.name}", now)
+                else:
+                    self.index.add_history(
+                        previous.item_id,
+                        f"Moved from {folder_label(_parent(previous.rel_path))}",
+                        now,
+                    )
+                moved_ids.add(previous.item_id)
+                moved += 1
+                continue
+            record = self._build_record(
+                path, item_id=uuid.uuid4().hex, created_by="Added in Finder", sha256=sha256
+            )
+            self.index.upsert_item(record)
+            self.index.add_history(record.item_id, "Added in Finder", now)
+            added += 1
+        for rel, record in existing.items():
+            if rel in current or record.item_id in moved_ids:
+                continue
+            if record.status == "trashed":
+                if not (self.root / rel).exists():
+                    self.index.delete(record.item_id)
+            elif record.status in ACTIVE_STATUSES:
+                self.index.upsert_item(replace(record, status="missing"))
+                missing += 1
+        return ScanReport(added=added, updated=updated, moved=moved, missing=missing)
