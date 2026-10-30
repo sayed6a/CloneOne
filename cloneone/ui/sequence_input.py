@@ -12,6 +12,7 @@ from cloneone.deployment import (
     unregister_upload_slot,
     upload_role_limit,
 )
+from cloneone.desktop_bridge import desktop_mode
 from cloneone.services.sequence_io import (
     parse_pasted_sequences,
     parse_uploaded_sequences,
@@ -42,6 +43,53 @@ def _load_documents(documents: list[SequenceDocument], source_label: str) -> Non
     set_shared_input(documents, source_label=source_label)
 
 
+def _render_library_source(
+    key_prefix: str,
+    default_category: str,
+    *,
+    accept_multiple_files: bool = False,
+) -> None:
+    """CloneOne for Mac: the item a tool was opened with loads once, automatically;
+    other inputs come from the library picker. Pasting happens with New sequence."""
+    from cloneone.desktop_bridge import note_inputs, open_library_item
+
+    role = str(default_category or "insert").strip().lower()
+    handed = st.query_params.get("item")
+    handed_key = f"{key_prefix}_desktop_handed_item"
+    if handed and st.session_state.get(handed_key) != handed:
+        st.session_state[handed_key] = handed
+        try:
+            upload = open_library_item(handed)
+            if len(upload.getvalue()) > upload_role_limit(role):
+                raise ValueError(
+                    f"{upload.name} is larger than the {upload_role_limit(role) // MEBIBYTE} MB "
+                    "limit for this input."
+                )
+            _load_documents(parse_uploaded_sequences(upload), "Library item")
+            note_inputs(st.session_state, [handed])
+        except (FileNotFoundError, PermissionError, ValueError) as exc:
+            st.error(str(exc))
+    uploaded = limited_file_uploader(
+        "Upload a sequence file",
+        role=role,
+        slot=f"{key_prefix}_sequence_upload_v2140",
+        type=SEQUENCE_UPLOAD_EXTENSIONS,
+        key=f"{key_prefix}_library",
+        accept_multiple_files=accept_multiple_files,
+    )
+    if st.button(
+        "Load library item",
+        type="primary",
+        width="stretch",
+        disabled=not uploaded,
+        key=f"{key_prefix}_load_library",
+    ):
+        try:
+            _load_documents(parse_uploaded_sequences(uploaded), "Library item")
+        except Exception as exc:  # noqa: BLE001 - parser errors are user-facing validation.
+            st.error(str(exc))
+
+
 def _render_source_controls(
     key_prefix: str,
     default_category: str,
@@ -49,6 +97,11 @@ def _render_source_controls(
     *,
     accept_multiple_files: bool = False,
 ) -> None:
+    if desktop_mode():
+        _render_library_source(
+            key_prefix, default_category, accept_multiple_files=accept_multiple_files
+        )
+        return
     category_labels = tuple(INPUT_CATEGORIES)
     requested_role = str(default_category or "insert").strip().lower()
     default_index = next(

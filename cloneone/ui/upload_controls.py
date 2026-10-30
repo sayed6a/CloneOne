@@ -13,6 +13,66 @@ from cloneone.deployment import (
     unregister_upload_slot,
     upload_role_limit,
 )
+from cloneone.desktop_bridge import desktop_mode
+
+
+def library_picker_label(label: str) -> str:
+    """'Upload a sequence file' -> 'Choose a sequence file from library'."""
+    text = str(label or "").strip()
+    if text.lower().startswith("upload "):
+        return f"Choose {text[len('upload '):]} from library"
+    return f"{text} (from library)"
+
+
+def _library_picker(
+    label: str,
+    *,
+    role: str,
+    widget_key: str,
+    accept_multiple_files: bool,
+    types: Any,
+) -> Any:
+    """CloneOne for Mac: choose library items instead of uploading files. Returns the
+    same upload-like objects, so every tool reads them exactly as uploads."""
+    from cloneone.desktop_bridge import note_inputs, open_library_item, picker_items
+
+    empty = [] if accept_multiple_files else None
+    labels = {item.item_id: item.label for item in picker_items(types)}
+    if not labels:
+        st.info("No matching files in your CloneOne library yet. Add them with Import.")
+        return empty
+    if accept_multiple_files:
+        chosen = st.multiselect(
+            library_picker_label(label), list(labels), format_func=labels.get, key=widget_key
+        )
+    else:
+        choice = st.selectbox(
+            library_picker_label(label),
+            [None, *labels],
+            format_func=lambda item_id: "Choose an item…" if item_id is None else labels[item_id],
+            key=widget_key,
+        )
+        chosen = [choice] if choice else []
+    limit = upload_role_limit(role)
+    files = []
+    for item_id in chosen:
+        try:
+            upload = open_library_item(item_id)
+        except (FileNotFoundError, PermissionError) as exc:
+            st.error(str(exc))
+            return empty
+        size = len(upload.getvalue())
+        if size > limit:
+            st.error(
+                f"{upload.name} is {size / MEBIBYTE:.1f} MB; this input is limited to "
+                f"{limit // MEBIBYTE} MB."
+            )
+            return empty
+        files.append(upload)
+    note_inputs(st.session_state, chosen)
+    if accept_multiple_files:
+        return files
+    return files[0] if files else None
 
 
 def limited_file_uploader(
@@ -27,6 +87,14 @@ def limited_file_uploader(
     """Render an uploader and reject data before any scientific parser runs."""
     epoch = int(st.session_state.get(UPLOAD_EPOCH_KEY, 0))
     widget_key = f"{key}_epoch_{epoch}"
+    if desktop_mode():
+        return _library_picker(
+            label,
+            role=role,
+            widget_key=widget_key,
+            accept_multiple_files=accept_multiple_files,
+            types=kwargs.get("type"),
+        )
     max_megabytes = upload_role_limit(role) // MEBIBYTE
     uploaded = st.file_uploader(
         label,

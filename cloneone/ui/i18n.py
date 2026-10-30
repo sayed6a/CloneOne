@@ -110,6 +110,12 @@ class _UI:
                 kwargs['format_func']=lambda value:translate(formatter(value),language)
             if name=='tabs' and args: args[0]=[translate(x) for x in args[0]]
             if name in {'dataframe','table'} and args: args[0]=_table(args[0])
+            if name=='download_button':
+                # CloneOne for Mac keeps tool files in the library instead of downloading them.
+                from cloneone.desktop_bridge import desktop_mode
+                if desktop_mode():
+                    from cloneone.ui.desktop_results import save_to_library_button
+                    return save_to_library_button(self._target,args,kwargs)
             result=obj(*args,**kwargs)
             if name in {'columns','tabs'}: return [_UI(item) for item in result]
             if name in {'container','expander','form','empty','popover','status'}: return _UI(result)
