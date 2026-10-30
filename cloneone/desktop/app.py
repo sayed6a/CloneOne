@@ -57,6 +57,11 @@ def start_engine(root: Path):
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == ["--engine"]:
+        # Inside CloneOne.app the same executable also runs the tool engine.
+        from cloneone.desktop import engine_entry
+
+        return engine_entry.run_engine(args[1:])
 
     # The web engine must be loaded before the application object exists.
     from PySide6 import QtWebEngineWidgets  # noqa: F401

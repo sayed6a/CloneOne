@@ -32,6 +32,24 @@ bundled vector or biological-part sequence database.
 - defusedxml (`>=0.7`): Python Software Foundation License; parses taxonomy XML defensively.
 - The committed `uv.lock` records exact dependency versions for the prepared build.
 
+## CloneOne for Mac (optional `desktop` and `macos-build` extras)
+
+The Mac app (`cloneone-desktop`, `CloneOne.app`) adds these components. The web
+deployment does not install them.
+
+| Component | Constraint | Licence family / notice |
+|---|---|---|
+| PySide6 / Qt for Python (`PySide6`, `PySide6_Essentials`, `PySide6_Addons`, `shiboken6`) | `==6.11.3` | GNU LGPL v3 (Qt community edition); the app bundle is built in one-folder mode so the Qt libraries stay separate and replaceable |
+| Qt WebEngine (inside PySide6 Addons) | as above | LGPL v3, with Chromium components under BSD-style and other open-source licences listed by Qt in its WebEngine third-party notices |
+| PyInstaller | `==6.22.3` (build only) | GNU GPL v2 with the PyInstaller bootloader exception, which allows the bundled bootloader in applications under any licence |
+| pytest-qt | `==4.5.0` (development only) | MIT |
+
+The `CloneOne.app` built by `tools/build_macos_app.py` is ad-hoc signed for the
+owner's Mac only. It bundles every runtime dependency above, including
+primer3-py (GPL v2). Before the app is shared beyond the owner, obtain a
+qualified licence review covering GPL, LGPL and Chromium obligations, and add a
+Developer ID signature and Apple notarization.
+
 ## Offline interface translation
 
 German and Chinese catalogues were built with OPUS-MT models and curated corrections. Model weights are not distributed. Upstream attribution, conversion revisions, licences and review scope are recorded in [UI translation provenance](docs/UI_TRANSLATION_PROVENANCE.md). The build-only CTranslate2 and SentencePiece packages are not production dependencies.

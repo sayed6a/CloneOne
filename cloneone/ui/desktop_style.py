@@ -23,6 +23,10 @@ _DESKTOP_CSS = """
   .stDownloadButton button[kind="primary"]:not(:disabled) {
     background: #145DA0; border-color: #145DA0;
   }
+  /* A button that cannot be pressed yet must not look like one that can. */
+  .stButton button:disabled, .stDownloadButton button:disabled {
+    background: #EEF0F2 !important; border-color: #DADDE1 !important; color: #8D939C !important;
+  }
 </style>
 """
 
