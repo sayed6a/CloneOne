@@ -111,7 +111,8 @@ def test_only_the_loaded_item_counts_as_the_tools_input(desktop, library):
     assert _inputs(app) == [second.item_id]
 
 
-def test_picker_enforces_role_limit(desktop, library):
+def test_shared_input_takes_items_up_to_the_genome_limit(desktop, library):
+    # On the web any tool's shared input takes 25 MB once "Genome" is chosen.
     big = library.root / desktop / "big.fasta"
     big.write_text(">big\n" + "ACGT" * (2 * 2**20 // 4) + "\n")
     library.scan()
@@ -119,9 +120,9 @@ def test_picker_enforces_role_limit(desktop, library):
     app = _desktop("orf-finder")
     _library_picker(app).set_value(record.item_id).run()
     app.button(key="orf_finder_v2139_load_library").click().run()
-    assert any("1 MB" in str(error.value) for error in app.error)
-    loaded = app.session_state[INPUT_DOCS_KEY] if INPUT_DOCS_KEY in app.session_state else []
-    assert loaded == []
+    assert not app.exception
+    assert not app.error
+    assert len(app.session_state[INPUT_DOCS_KEY][0].sequence) == 2 * 2**20
 
 
 def test_download_button_relabelled_and_writes_pending_with_inputs(desktop, library):

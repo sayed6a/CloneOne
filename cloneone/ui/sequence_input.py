@@ -45,17 +45,14 @@ def _load_documents(documents: list[SequenceDocument], source_label: str) -> Non
     set_shared_input(documents, source_label=source_label)
 
 
-def _render_library_source(
-    key_prefix: str,
-    default_category: str,
-    *,
-    accept_multiple_files: bool = False,
-) -> None:
+def _render_library_source(key_prefix: str, *, accept_multiple_files: bool = False) -> None:
     """CloneOne for Mac: the item a tool was opened with loads once, automatically;
     other inputs come from the library picker. Pasting happens with New sequence."""
     from cloneone.desktop_bridge import note_inputs, open_library_item
 
-    role = str(default_category or "insert").strip().lower()
+    # The web's input category only sets the size limit, and any tool takes a genome
+    # once "Genome" is chosen. Library items are already on this Mac, so the largest applies.
+    role = "genome"
     handed = st.query_params.get("item")
     handed_key = f"{key_prefix}_desktop_handed_item"
     if handed and st.session_state.get(handed_key) != handed:
@@ -108,9 +105,7 @@ def _render_source_controls(
     accept_multiple_files: bool = False,
 ) -> None:
     if desktop_mode():
-        _render_library_source(
-            key_prefix, default_category, accept_multiple_files=accept_multiple_files
-        )
+        _render_library_source(key_prefix, accept_multiple_files=accept_multiple_files)
         return
     category_labels = tuple(INPUT_CATEGORIES)
     requested_role = str(default_category or "insert").strip().lower()
