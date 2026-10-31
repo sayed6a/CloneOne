@@ -6,7 +6,7 @@ import tempfile
 from collections import OrderedDict
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -37,6 +37,10 @@ class ToolPane(QWidget):
         self.item_id: str | None = None
         self._views: OrderedDict[str, QWidget] = OrderedDict()
         self._urls: dict[str, str] = {}
+        # While a tool is shown, notice an engine that stopped instead of showing a dead page.
+        self._engine_watch = QTimer(self)
+        self._engine_watch.setInterval(2000)
+        self._engine_watch.timeout.connect(self.check_engine)
 
         self.title_label = QLabel("")
         self.title_label.setStyleSheet("font-size: 15px; font-weight: 700;")
@@ -113,7 +117,22 @@ class ToolPane(QWidget):
         self.stack.setCurrentWidget(self.loading_label)
         run_in_background(self.engine.restart, lambda _result: self._load(), self._show_error)
 
+    def check_engine(self) -> None:
+        if self.engine is None or self.current_view() is None or self.engine.is_running():
+            return
+        # The views point at the stopped engine's port; Retry loads fresh ones.
+        while self._views:
+            _route, view = self._views.popitem()
+            self.stack.removeWidget(view)
+            view.deleteLater()
+        self._urls.clear()
+        self._show_error(
+            "CloneOne's tool engine stopped. Choose Retry to start it again. "
+            f"Details are in {self.engine.config.log_path}."
+        )
+
     def _show_error(self, message: str) -> None:
+        self._engine_watch.stop()
         self.error_label.setText(message)
         self.retry_button.setVisible(self.engine is not None)
         self.stack.setCurrentWidget(self._error_page)
@@ -138,6 +157,7 @@ class ToolPane(QWidget):
             self.stack.removeWidget(old_view)
             old_view.deleteLater()
         self.stack.setCurrentWidget(view)
+        self._engine_watch.start()
 
     def current_view(self) -> QWidget | None:
         widget = self.stack.currentWidget()

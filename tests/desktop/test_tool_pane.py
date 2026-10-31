@@ -127,6 +127,22 @@ def test_tool_pane_shows_error_state_with_log_path(qtbot, library):
     assert engine.restarts == 1
 
 
+def test_an_engine_that_stops_after_a_tool_loaded_is_reported(qtbot, pane):
+    pane.show()
+    pane.open_tool(entry_for_route("primer-design"), None)
+    qtbot.waitUntil(lambda: pane.current_view() is not None, timeout=3000)
+    pane.engine.error = EngineError("stopped")  # the engine process has gone
+    qtbot.waitUntil(lambda: pane.error_label.isVisible(), timeout=5000)
+    assert "stopped" in pane.error_label.text()
+    assert "/logs/engine.log" in pane.error_label.text()
+    assert pane.retry_button.isVisible()
+    assert pane.live_routes() == []
+    pane.retry_button.click()
+    qtbot.waitUntil(lambda: pane.current_view() is not None, timeout=3000)
+    assert pane.engine.restarts == 1
+    assert len(StubView.created) == 2
+
+
 def test_download_safety_net_writes_pending(pane, library, tmp_path):
     pane.open_tool(entry_for_route("primer-design"), "item42")
     downloaded = tmp_path / "map.png"
