@@ -2371,7 +2371,6 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 st.iframe(
                     sanger_tracks_svg(len(expected),alns,cr.left_junction,cr.right_junction),
                     height=min(760,100+28*len(alns)),
-                    scrolling=True
                 )
 
                 rows=[]
@@ -2461,7 +2460,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                             )
                             ml=[f"{x.dna_position_1based} | {x.consequence} | {x.protein_notation or ''}" for x in consequences]
                             mi=st.selectbox("Inspect mutation",range(len(ml)),format_func=lambda i:ml[i],key=f"clone_mut_{selected_clone}")
-                            st.iframe(mutation_visual_html(consequences[mi]),height=330,scrolling=True)
+                            st.iframe(mutation_visual_html(consequences[mi]),height=330)
                             st.write("Consequence summary:",consequence_summary(consequences))
                         else:
                             st.success("No coding-sequence differences detected in the selected CDS.")
@@ -2648,7 +2647,6 @@ elif active_workflow_tab==TAB_VERIFICATION:
                         st.iframe(
                             trace_window_html(rec,int(trace_start)-1,int(trace_end)),
                             height=340,
-                            scrolling=True
                         )
 
                     st.markdown("#### Sequence")
@@ -2691,7 +2689,6 @@ elif active_workflow_tab==TAB_VERIFICATION:
                         st.iframe(
                             sanger_tracks_svg(len(expected),ab1_alns,cr.left_junction,cr.right_junction),
                             height=min(760,100+28*len(ab1_alns)),
-                            scrolling=True
                         )
                         adf=pd.DataFrame([{
                             "Read":a.name,
@@ -2728,7 +2725,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                                 st.dataframe(pd.DataFrame(consequences_to_rows(consequences)),width="stretch",hide_index=True)
                                 ml=[f"{x.dna_position_1based} | {x.consequence} | {x.protein_notation or ''}" for x in consequences]
                                 mi=st.selectbox("Inspect AB1 mutation",range(len(ml)),format_func=lambda i:ml[i],key="ab1_mut_visual")
-                                st.iframe(mutation_visual_html(consequences[mi]),height=330,scrolling=True)
+                                st.iframe(mutation_visual_html(consequences[mi]),height=330)
                             else:
                                 st.success("No coding-sequence differences detected in this AB1-derived read.")
 
