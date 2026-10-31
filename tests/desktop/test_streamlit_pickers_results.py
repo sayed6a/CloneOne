@@ -125,6 +125,33 @@ def test_shared_input_takes_items_up_to_the_genome_limit(desktop, library):
     assert len(app.session_state[INPUT_DOCS_KEY][0].sequence) == 2 * 2**20
 
 
+def test_workflow_picker_starts_with_the_item_the_tool_was_opened_with(
+    desktop, library, write_genbank
+):
+    write_genbank(library.root / desktop / "pEGFP.gb", EGFP * 3, topology="circular")
+    library.scan()
+    record = library.index.by_path(f"{desktop}/pEGFP.gb")
+    app = _desktop("sequenced-construct-validation", record.item_id)
+    assert not app.exception
+    picker = next(
+        box
+        for box in app.selectbox
+        if box.label == "Choose expected annotated cloned vector from library"
+    )
+    assert picker.value == record.item_id
+
+
+def test_the_handed_item_fills_only_the_first_picker_that_takes_it(desktop, library):
+    (library.root / desktop / "EGFP.fasta").write_text(f">EGFP\n{EGFP}\n")
+    library.scan()
+    record = library.index.by_path(f"{desktop}/EGFP.fasta")
+    app = _desktop("primer-design", record.item_id)
+    assert not app.exception
+    pickers = [box for box in app.selectbox if "from library" in str(box.label)]
+    assert len(pickers) >= 2
+    assert [box.value for box in pickers] == [record.item_id] + [None] * (len(pickers) - 1)
+
+
 def test_download_button_relabelled_and_writes_pending_with_inputs(desktop, library):
     record = library.new_sequence(desktop, "albumin peptide", f">alb\n{PROTEIN}")
     app = _desktop("protein-analysis", record.item_id)

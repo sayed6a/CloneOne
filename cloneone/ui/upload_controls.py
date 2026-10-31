@@ -24,6 +24,21 @@ def library_picker_label(label: str) -> str:
     return f"{text} (from library)"
 
 
+HANDED_PICKER_KEY = "desktop_handed_item_picker"
+
+
+def _handed_item(widget_key: str, offered: Any) -> str | None:
+    """The item the tool was opened with, preselected once per page: in the first
+    picker that takes its file type, so one item never fills two different inputs."""
+    handed = st.query_params.get("item")
+    if not handed or handed not in offered:
+        return None
+    claimed = st.session_state.get(HANDED_PICKER_KEY)
+    if claimed is None:
+        claimed = st.session_state[HANDED_PICKER_KEY] = (handed, widget_key)
+    return handed if tuple(claimed) == (handed, widget_key) else None
+
+
 def _library_picker(
     label: str,
     *,
@@ -43,14 +58,21 @@ def _library_picker(
     if not labels:
         st.info("No matching files in your CloneOne library yet. Add them with Import.")
         return empty
+    handed = _handed_item(widget_key, labels)
     if accept_multiple_files:
         chosen = st.multiselect(
-            library_picker_label(label), list(labels), format_func=labels.get, key=widget_key
+            library_picker_label(label),
+            list(labels),
+            default=[handed] if handed else None,
+            format_func=labels.get,
+            key=widget_key,
         )
     else:
+        options = [None, *labels]
         choice = st.selectbox(
             library_picker_label(label),
-            [None, *labels],
+            options,
+            index=options.index(handed) if handed else 0,
             format_func=lambda item_id: "Choose an item…" if item_id is None else labels[item_id],
             key=widget_key,
         )
