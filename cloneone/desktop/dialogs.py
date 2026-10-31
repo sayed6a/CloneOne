@@ -49,6 +49,7 @@ class FormSheet(QDialog):
         self.setMinimumWidth(460)
         self._on_submit = on_submit
         self.result_value = None
+        self._cursor_placed = False
         heading = QLabel(title)
         heading.setStyleSheet("font-size: 15px; font-weight: 700;")
         self.form = QFormLayout()
@@ -67,6 +68,22 @@ class FormSheet(QDialog):
         layout.addLayout(self.form)
         layout.addWidget(self.error_label)
         layout.addWidget(buttons)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        """Open with the cursor in the first field, ready to type.
+
+        Without this the buttons come first in the tab order (they are built
+        before the subclass adds its rows), so the sheet opens with a button
+        focused and typing goes nowhere.
+        """
+        super().showEvent(event)
+        if self._cursor_placed:
+            return
+        self._cursor_placed = True
+        row = self.form.itemAt(0, QFormLayout.ItemRole.FieldRole)
+        field = row.widget() if row is not None else None
+        if field is not None:
+            field.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def values(self) -> SheetValues:
         raise NotImplementedError

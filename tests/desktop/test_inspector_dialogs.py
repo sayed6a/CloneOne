@@ -34,6 +34,28 @@ def test_new_sequence_dialog_creates_item_in_selected_folder(window, library):
     assert window.item_list.model.rowCount() == 1
 
 
+def test_each_sheet_opens_with_the_cursor_in_its_first_field(window, library):
+    from PySide6.QtTest import QTest
+
+    record = library.new_sequence(INSERTS, "EGFP", EGFP)
+    window.refresh_library()
+    for open_sheet in (window.new_project, window.new_folder, window.new_sequence):
+        open_sheet()
+        sheet = window.active_dialog
+        assert sheet.focusWidget() is sheet.name_field, open_sheet.__name__
+        QTest.keyClicks(sheet.focusWidget(), "Typed name")
+        assert sheet.name_field.text() == "Typed name", open_sheet.__name__
+        sheet.reject()
+    window.rename_item(record.item_id)
+    sheet = window.active_dialog
+    assert sheet.focusWidget() is sheet.name_field
+    # The old name is selected, so typing replaces it instead of adding to it.
+    assert sheet.name_field.selectedText() == "EGFP"
+    QTest.keyClicks(sheet.focusWidget(), "EGFP CDS")
+    assert sheet.name_field.text() == "EGFP CDS"
+    sheet.reject()
+
+
 def test_illegal_name_shows_message_and_keeps_dialog_open(window, library):
     window.toolbar_actions["new_sequence"].trigger()
     dialog = window.active_dialog
