@@ -84,6 +84,24 @@ def test_snapgene_binary_upload_preserves_feature_name_and_circular_parts():
     assert extract_feature_sequence(rec,feature)=="TTTAAA"
 
 
+def test_snapgene_prose_comment_does_not_become_the_molecule_name():
+    # SnapGene files carry no name field: Biopython takes the first word of the
+    # file comment, so pUC19.dna was called "See" ("See also GenBank accession...").
+    import struct
+
+    cookie = struct.pack(">8sHHH", b"SnapGene", 1, 1, 1)
+    dna = bytes([1]) + b"ATGCGTACCTAA"
+    notes = (
+        "<Notes><Type>Synthetic</Type>"
+        "<Comments>See also GenBank accession L09137.</Comments></Notes>"
+    ).encode("utf-8")
+    raw = _snapgene_packet(0x09, cookie) + _snapgene_packet(0x00, dna) + _snapgene_packet(0x06, notes)
+    rec = parse_sequence_upload(Upload("pUC19.dna", raw))[0]
+    assert rec["name"] == "pUC19"
+    assert rec["description"] == "See also GenBank accession L09137."
+    assert rec["record_name"] == "See"
+
+
 def test_coding_boundary_summary_is_advisory_data():
     from sequence_utils import coding_boundary_summary
     with_stop=coding_boundary_summary("ATGAAATAA")

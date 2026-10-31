@@ -600,6 +600,12 @@ def parse_sequence_upload(uploaded_file):
         snap_raw=raw if snap_raw is None else snap_raw
         rec,native,parser_warning=_parse_snapgene_upload(snap_raw,name)
         packed=pack(rec,"SnapGene DNA")
+        # A SnapGene file has no name field, so Biopython uses the first word of
+        # the file's comment ("See also GenBank accession ..." -> "See"). The file
+        # name is what SnapGene itself shows, so prefer it over that word.
+        comment_word=str(packed.get("description") or "").split(" ",1)[0].strip()
+        if comment_word and packed.get("name")==comment_word:
+            packed["name"]=Path(name).stem or packed["name"]
         packed["snapgene"]={
             "native_binary":True,
             "packet_count":native["packet_count"],
