@@ -183,6 +183,95 @@ def test_scan_marks_deleted_file_missing(library):
     assert library.items_in(inserts) == []
 
 
+def test_name_of_a_file_deleted_in_finder_can_be_used_again(library, tmp_path, write_genbank):
+    _, vectors, _ = _project(library)
+    first = write_genbank(tmp_path / "first" / "pUC19.gb", "ATGC" * 100)
+    (old,) = library.import_files([first], vectors)
+    library.index.set_notes(old.item_id, "colony 3, box 12")
+    library.path_of(old.item_id).unlink()
+    library.scan()
+    second = write_genbank(tmp_path / "second" / "pUC19.gb", "GGCC" * 100)
+    (new,) = library.import_files([second], vectors)
+    assert new.item_id != old.item_id and new.rel_path == f"{vectors}/pUC19.gb"
+    library.scan()
+    assert [r.item_id for r in library.items_in(vectors)] == [new.item_id]
+    assert library.index.get(new.item_id).notes == ""
+    assert [h.text for h in library.index.history_for(new.item_id)] == ["Imported from pUC19.gb"]
+    assert library.index.get(old.item_id).status == "missing"
+
+
+def test_name_used_again_before_the_rescan_marks_the_old_item_missing(
+    library, tmp_path, write_genbank
+):
+    _, vectors, _ = _project(library)
+    first = write_genbank(tmp_path / "first" / "pUC19.gb", "ATGC" * 100)
+    (old,) = library.import_files([first], vectors)
+    library.path_of(old.item_id).unlink()
+    second = write_genbank(tmp_path / "second" / "pUC19.gb", "GGCC" * 100)
+    (new,) = library.import_files([second], vectors)
+    assert library.index.get(old.item_id).status == "missing"
+    assert [r.item_id for r in library.items_in(vectors)] == [new.item_id]
+
+
+def test_rename_to_a_name_freed_in_finder_keeps_the_items_identity(library):
+    _, _, inserts = _project(library)
+    a = library.new_sequence(inserts, "A", EGFP_START)
+    b = library.new_sequence(inserts, "B", ">B\n" + "ATGC" * 30)
+    library.index.set_notes(b.item_id, "colony 3, box 12")
+    library.path_of(a.item_id).unlink()
+    library.scan()
+    library.rename_item(b.item_id, "A")
+    library.scan()
+    after = library.index.get(b.item_id)
+    assert (after.rel_path, after.status, after.notes) == (
+        f"{inserts}/A.gb",
+        "ok",
+        "colony 3, box 12",
+    )
+    assert library.index.get(a.item_id).status == "missing"
+
+
+def test_put_back_to_a_name_freed_in_finder(library):
+    _, _, inserts = _project(library)
+    trashed = library.new_sequence(inserts, "A", EGFP_START)
+    library.trash_items([trashed.item_id])
+    other = library.new_sequence(inserts, "A", ">A\n" + "ATGC" * 30)
+    library.path_of(other.item_id).unlink()
+    library.scan()
+    (back,) = library.put_back([trashed.item_id])
+    assert (back.rel_path, back.status) == (f"{inserts}/A.gb", "ok")
+
+
+def test_file_put_back_in_finder_gets_its_identity_back(library):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    library.index.set_notes(record.item_id, "box 12")
+    path = library.path_of(record.item_id)
+    saved = path.read_bytes()
+    path.unlink()
+    library.scan()
+    path.write_bytes(saved)
+    report = library.scan()
+    assert report.added == 0
+    after = library.index.get(record.item_id)
+    assert (after.status, after.notes) == ("ok", "box 12")
+
+
+def test_different_file_at_a_missing_items_path_is_a_new_item(library, write_genbank):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    library.index.set_notes(record.item_id, "box 12")
+    path = library.path_of(record.item_id)
+    path.unlink()
+    library.scan()
+    write_genbank(path, "GGCC" * 100)
+    report = library.scan()
+    assert report.added == 1
+    (current,) = library.items_in(inserts)
+    assert current.item_id != record.item_id and current.notes == ""
+    assert library.index.get(record.item_id).status == "missing"
+
+
 def test_scan_updates_changed_file(library, write_genbank):
     _, _, inserts = _project(library)
     record = library.new_sequence(inserts, "seq", ">seq\n" + "A" * 200)

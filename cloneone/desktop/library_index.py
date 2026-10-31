@@ -15,10 +15,14 @@ from dataclasses import dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 INDEX_DIR = ".cloneone"
 INDEX_FILE = "library.sqlite"
 ACTIVE_STATUSES = ("ok", "error", "too_large")
+
+
+class IndexVersionError(RuntimeError):
+    """The index was written by a newer CloneOne than this one."""
 
 
 def utc_now() -> str:
@@ -69,11 +73,12 @@ class HistoryEntry:
 
 _COLUMNS = tuple(field.name for field in fields(ItemRecord))
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+# A missing item keeps its last path for its history, but no longer holds it:
+# only live items (and trashed ones, inside Trash) must have a path of their own.
+_ITEMS_TABLE = """
 CREATE TABLE IF NOT EXISTS items (
     item_id TEXT PRIMARY KEY,
-    rel_path TEXT NOT NULL UNIQUE,
+    rel_path TEXT NOT NULL,
     name TEXT NOT NULL,
     kind TEXT NOT NULL,
     size INTEGER NOT NULL,
@@ -94,6 +99,15 @@ CREATE TABLE IF NOT EXISTS items (
     error TEXT NOT NULL,
     original_rel_path TEXT NOT NULL
 );
+"""
+
+_SCHEMA = (
+    """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+    + _ITEMS_TABLE
+    + """
+CREATE UNIQUE INDEX IF NOT EXISTS items_live_path ON items (rel_path) WHERE status != 'missing';
 CREATE INDEX IF NOT EXISTS items_sha256 ON items (sha256);
 CREATE TABLE IF NOT EXISTS links (
     from_id TEXT NOT NULL,
@@ -109,6 +123,7 @@ CREATE TABLE IF NOT EXISTS history (
 );
 CREATE TABLE IF NOT EXISTS opened (item_id TEXT PRIMARY KEY, at TEXT NOT NULL);
 """
+)
 
 
 def _escape_like(value: str) -> str:
@@ -127,16 +142,55 @@ class LibraryIndex:
             self._connection = sqlite3.connect(
                 f"file:{self.path}?mode=ro", uri=True, check_same_thread=False
             )
+            self._refuse_newer_index()
         else:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._connection = sqlite3.connect(self.path, check_same_thread=False)
             self._connection.execute("PRAGMA journal_mode=WAL")
+            if self._refuse_newer_index() == 1:
+                self._upgrade_from_v1()
             self._connection.executescript(_SCHEMA)
             self._connection.execute(
                 "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
                 (str(SCHEMA_VERSION),),
             )
             self._connection.commit()
+
+    def _stored_version(self) -> int | None:
+        """The schema version written in the index, or None for a new index."""
+        has_meta = self._connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'"
+        ).fetchone()
+        if not has_meta:
+            return None
+        row = self._connection.execute(
+            "SELECT value FROM meta WHERE key = 'schema_version'"
+        ).fetchone()
+        return int(row[0]) if row else None
+
+    def _refuse_newer_index(self) -> int | None:
+        version = self._stored_version()
+        if version is not None and version > SCHEMA_VERSION:
+            self._connection.close()
+            raise IndexVersionError(
+                "This library was last opened by a newer CloneOne. "
+                "Update CloneOne to open it."
+            )
+        return version
+
+    def _upgrade_from_v1(self) -> None:
+        """Schema 1 kept every path unique, so a missing item blocked its name forever."""
+        columns = ", ".join(_COLUMNS)
+        self._connection.executescript(
+            "BEGIN;"
+            "ALTER TABLE items RENAME TO items_v1;"
+            "DROP INDEX IF EXISTS items_sha256;"
+            + _ITEMS_TABLE
+            + f"INSERT INTO items ({columns}) SELECT {columns} FROM items_v1;"
+            "DROP TABLE items_v1;"
+            "UPDATE meta SET value = '2' WHERE key = 'schema_version';"
+            "COMMIT;"
+        )
 
     # -- helpers -----------------------------------------------------------
 
@@ -197,7 +251,8 @@ class LibraryIndex:
         return found[0] if found else None
 
     def by_path(self, rel_path: str) -> ItemRecord | None:
-        found = self._records("rel_path = ?", (rel_path,))
+        """The item that holds this path now; missing items hold none."""
+        found = self._records("rel_path = ? AND status != 'missing'", (rel_path,))
         return found[0] if found else None
 
     def by_hash(self, sha256: str) -> list[ItemRecord]:

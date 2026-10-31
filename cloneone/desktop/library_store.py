@@ -148,9 +148,23 @@ class LibraryStore:
             return replace(base, **values)
         return ItemRecord(created_at=utc_now(), created_by=created_by, **values)
 
+    def _save(self, record: ItemRecord) -> None:
+        """Write a record at its path.
+
+        CloneOne only writes files to free paths, so another record still holding
+        this path lost its file in Finder: it becomes missing (or, in Trash, goes).
+        """
+        holder = self.index.by_path(record.rel_path)
+        if holder is not None and holder.item_id != record.item_id:
+            if holder.status == "trashed":
+                self.index.delete(holder.item_id)
+            else:
+                self.index.upsert_item(replace(holder, status="missing"))
+        self.index.upsert_item(record)
+
     def _add(self, path: Path, *, created_by: str, history: str) -> ItemRecord:
         record = self._build_record(path, item_id=uuid.uuid4().hex, created_by=created_by)
-        self.index.upsert_item(record)
+        self._save(record)
         self.index.add_history(record.item_id, history)
         return record
 
@@ -264,7 +278,7 @@ class LibraryStore:
         updated = replace(
             record, rel_path=self._rel(target), name=target.stem, mtime=target.stat().st_mtime
         )
-        self.index.upsert_item(updated)
+        self._save(updated)
         self.index.add_history(item_id, f"Renamed from {record.name}")
         return updated
 
@@ -281,7 +295,7 @@ class LibraryStore:
             target = unique_path(folder / source.name)
             shutil.move(source, target)
             updated = replace(record, rel_path=self._rel(target), name=target.stem)
-            self.index.upsert_item(updated)
+            self._save(updated)
             self.index.add_history(item_id, f"Moved from {folder_label(_parent(record.rel_path))}")
             moved.append(updated)
         return moved
@@ -372,7 +386,7 @@ class LibraryStore:
             source = self.root / record.rel_path
             target = unique_path(trash / source.name)
             shutil.move(source, target)
-            self.index.upsert_item(
+            self._save(
                 replace(
                     record,
                     rel_path=self._rel(target),
@@ -400,7 +414,7 @@ class LibraryStore:
                 base=record,
                 sha256=record.sha256,
             )
-            self.index.upsert_item(updated)
+            self._save(updated)
             self.index.add_history(
                 item_id, f"Put back to {folder_label(_parent(updated.rel_path))}"
             )
@@ -459,7 +473,13 @@ class LibraryStore:
         """Bring the index in line with the files on disk."""
         self._writable()
         current = self._current_files()
-        existing = {record.rel_path: record for record in self.index.all_items()}
+        # Missing items hold no path: a file that appears where one was is matched
+        # by its content below, like a file moved back from elsewhere.
+        existing = {
+            record.rel_path: record
+            for record in self.index.all_items()
+            if record.status != "missing"
+        }
         added = updated = moved = missing = 0
         moved_ids: set[str] = set()
         for rel, path in sorted(current.items()):
@@ -467,14 +487,13 @@ class LibraryStore:
             stat = path.stat()
             if (
                 record is not None
-                and record.status != "missing"
                 and record.size == stat.st_size
                 and record.mtime == stat.st_mtime
             ):
                 continue
             sha256 = _sha256(path)
             if record is not None:
-                self.index.upsert_item(
+                self._save(
                     self._build_record(
                         path,
                         item_id=record.item_id,
@@ -488,13 +507,13 @@ class LibraryStore:
             candidates = [
                 other
                 for other in self.index.by_hash(sha256)
-                if other.rel_path not in current
+                if (other.status == "missing" or other.rel_path not in current)
                 and other.status != "trashed"
                 and other.item_id not in moved_ids
             ]
             if candidates:
                 previous = candidates[0]
-                self.index.upsert_item(
+                self._save(
                     self._build_record(
                         path,
                         item_id=previous.item_id,
@@ -503,7 +522,9 @@ class LibraryStore:
                         sha256=sha256,
                     )
                 )
-                if _parent(previous.rel_path) == _parent(rel):
+                if previous.rel_path == rel:
+                    self.index.add_history(previous.item_id, "Found again in Finder", now)
+                elif _parent(previous.rel_path) == _parent(rel):
                     self.index.add_history(previous.item_id, f"Renamed from {previous.name}", now)
                 else:
                     self.index.add_history(
@@ -517,7 +538,7 @@ class LibraryStore:
             record = self._build_record(
                 path, item_id=uuid.uuid4().hex, created_by="Added in Finder", sha256=sha256
             )
-            self.index.upsert_item(record)
+            self._save(record)
             self.index.add_history(record.item_id, "Added in Finder", now)
             added += 1
         for rel, record in existing.items():

@@ -1,8 +1,16 @@
+import sqlite3
 import time
+from contextlib import closing
 
 import pytest
 
-from cloneone.desktop.library_index import SCHEMA_VERSION, ItemRecord, LibraryIndex
+from cloneone.desktop.library_index import (
+    SCHEMA_VERSION,
+    IndexVersionError,
+    ItemRecord,
+    LibraryIndex,
+    index_path,
+)
 
 
 def _item(item_id, rel_path, **fields):
@@ -21,10 +29,70 @@ def index(tmp_path):
     idx.close()
 
 
-def test_new_index_creates_schema_v1(tmp_path, index):
+def test_new_index_creates_schema_v2(tmp_path, index):
     assert (tmp_path / ".cloneone" / "library.sqlite").is_file()
-    assert SCHEMA_VERSION == 1
-    assert index.schema_version() == 1
+    assert SCHEMA_VERSION == 2
+    assert index.schema_version() == 2
+
+
+def test_missing_items_do_not_hold_their_path(index):
+    index.upsert_item(_item("a", "P/x.gb", status="missing"))
+    index.upsert_item(_item("b", "P/x.gb"))
+    index.upsert_item(_item("c", "P/x.gb", status="missing"))
+    assert index.by_path("P/x.gb").item_id == "b"
+    with pytest.raises(sqlite3.IntegrityError):
+        index.upsert_item(_item("d", "P/x.gb"))
+
+
+# The items table as CloneOne for Mac first wrote it (schema 1).
+_V1_SCHEMA = """
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE items (
+    item_id TEXT PRIMARY KEY, rel_path TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+    kind TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, sha256 TEXT NOT NULL,
+    type_label TEXT NOT NULL, length INTEGER, unit TEXT NOT NULL, topology TEXT NOT NULL,
+    description TEXT NOT NULL, search_text TEXT NOT NULL, created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL, starred INTEGER NOT NULL, tags TEXT NOT NULL, notes TEXT NOT NULL,
+    status TEXT NOT NULL, error TEXT NOT NULL, original_rel_path TEXT NOT NULL
+);
+CREATE INDEX items_sha256 ON items (sha256);
+CREATE TABLE links (from_id TEXT NOT NULL, to_id TEXT NOT NULL, relation TEXT NOT NULL,
+    UNIQUE (from_id, to_id, relation));
+CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL,
+    at TEXT NOT NULL, text TEXT NOT NULL);
+CREATE TABLE opened (item_id TEXT PRIMARY KEY, at TEXT NOT NULL);
+INSERT INTO meta VALUES ('schema_version', '1');
+INSERT INTO items VALUES ('a', 'P/x.gb', 'x', 'sequence', 10, 1.0, 'abc', 'Linear DNA', 100,
+    'bp', 'linear', '', '', '2026-10-30T10:00:00+00:00', 'Imported', 1, '["vector"]',
+    'box 12', 'missing', '', '');
+INSERT INTO history (item_id, at, text) VALUES ('a', '2026-10-30T10:00:00+00:00', 'Imported');
+"""
+
+
+def test_version_1_index_is_upgraded_and_keeps_its_data(tmp_path):
+    path = index_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(path)) as connection:
+        connection.executescript(_V1_SCHEMA)
+    upgraded = LibraryIndex(tmp_path)
+    try:
+        assert upgraded.schema_version() == 2
+        record = upgraded.get("a")
+        assert (record.notes, record.tags, record.starred) == ("box 12", ("vector",), True)
+        assert [h.text for h in upgraded.history_for("a")] == ["Imported"]
+        assert upgraded.by_hash("abc") == [record]
+        upgraded.upsert_item(_item("b", "P/x.gb"))
+        assert upgraded.by_path("P/x.gb").item_id == "b"
+    finally:
+        upgraded.close()
+
+
+def test_index_from_a_newer_cloneone_is_refused(tmp_path, index):
+    index._write("UPDATE meta SET value = '99' WHERE key = 'schema_version'")
+    with pytest.raises(IndexVersionError, match="newer CloneOne"):
+        LibraryIndex(tmp_path)
+    with pytest.raises(IndexVersionError, match="newer CloneOne"):
+        LibraryIndex(tmp_path, read_only=True)
 
 
 def test_upsert_and_lookup_by_path_and_hash(index):
