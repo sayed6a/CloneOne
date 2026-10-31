@@ -31,6 +31,7 @@ QToolBar {{ background: {c["toolbar"]}; border: 0; border-bottom: 1px solid {c["
     padding: 4px 8px; spacing: 2px; }}
 QToolBar QToolButton {{ color: #33373D; font-size: 11px; padding: 3px 6px; border-radius: 7px; }}
 QToolBar QToolButton:hover {{ background: #E6E8EB; }}
+QToolBar QToolButton::menu-indicator {{ image: none; width: 0px; }}
 QToolBar QToolButton:checked, QToolBar QToolButton:pressed {{ background: {c["selection_soft"]};
     color: #0E4A85; }}
 QLineEdit#searchField {{ border: 1px solid #CFD3D9; border-radius: 7px; padding: 4px 8px;

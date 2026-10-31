@@ -100,8 +100,8 @@ use" caption. A tool's own Reset button and its own workflow steps stay, because
 ## 7. Window layout
 
 As in preview screen 1:
-- **Toolbar:** Import, New sequence, New folder | Sequence ▾, Primers, Digest, Plasmids ▾, Cloning ▾, CRISPR,
-  Eukaryotic ▾, Verify, Guides ▾ | search. Groups with one tool open it directly. Groups with several show a menu.
+- **Toolbar:** Import, New sequence, New folder | Sequence, Primers, Digest, Plasmids, Cloning, CRISPR,
+  Eukaryotic, Verify, Guides | search. Groups with one tool open it directly. Groups with several show a menu when clicked (no arrow is drawn).
 - **Sidebar:** "On this Mac": the library, its projects and their folders as a tree with item counts. "Smart
   folders": Recent (opened or changed in the last 7 days), Starred, Trash. "Unsaved results" appears only while
   tool results are waiting. Footer: New project.
@@ -123,22 +123,22 @@ through those workflows and not listed again.
 
 | Toolbar | Entry | Engine route (desktop) | Handler |
 |---|---|---|---|
-| Sequence ▾ | ORF Finder | `orf-finder` | `orf_finder` |
+| Sequence | ORF Finder | `orf-finder` | `orf_finder` |
 | | Translate | `dna-translation` | `dna_translation` |
 | | Complement and Reverse | `reverse-complement` | `reverse_complement` |
 | | Protein Sequence Analysis | `protein-analysis` | `protein_analysis` |
 | Primers | Design Primers | `primer-design` | `primer_design` |
 | Digest | Find Restriction Sites & Map | `restriction-sites` | `restriction_sites` |
-| Plasmids ▾ | Illustrate Plasmid/Vector/Multiple CDS | `plasmid-map` | `plasmid_map` |
+| Plasmids | Illustrate Plasmid/Vector/Multiple CDS | `plasmid-map` | `plasmid_map` |
 | | Design and Generate Plasmid/Vector | `plasmid-design` | `plasmid_design` |
-| Cloning ▾ | CDS Expression Cloning (GOI Optimization → GOI Cloning → Final Construct Validation → Suggested Cloning Primers → AI Review) | new `cds-expression-cloning` | `workbench.py` with `workflow_tabs` = GOI Optimization Tool |
+| Cloning | CDS Expression Cloning (GOI Optimization → GOI Cloning → Final Construct Validation → Suggested Cloning Primers → AI Review) | new `cds-expression-cloning` | `workbench.py` with `workflow_tabs` = GOI Optimization Tool |
 | | RNA Expression Cloning (cloning → RNA Final Construct Validation) | `rna-expression-cloning` | `rna_expression_cloning` |
 | CRISPR | CRISPR-Cas Guide RNA and PAM Finder | `crispr-guide-finder` | `crispr_guide_finder` |
-| Eukaryotic ▾ | Eukaryotic CDS & Transcript Analysis | `eukaryotic-sequence-analysis` | `eukaryotic_sequence_analysis` |
+| Eukaryotic | Eukaryotic CDS & Transcript Analysis | `eukaryotic-sequence-analysis` | `eukaryotic_sequence_analysis` |
 | | Protein Targeting & Secretion Analysis | `protein-targeting` | `protein_targeting` |
 | | Eukaryotic Expression Cassette Validator | `eukaryotic-cassette-validator` | `eukaryotic_cassette_validator` |
 | Verify | Sequenced Construct Validation (Sanger, AB1 chromatograms, alignment) | new `sequenced-construct-validation` | `workbench.py` with `workflow_tabs` = Sequenced Construct Validation |
-| Guides ▾ | Cloning Strategy, Genome Integration, CRISPR-Cas Systems | new `guide-cloning-strategy`, `guide-genome-integration`, `guide-crispr-systems` | `scientific_guides.render_*_guide` |
+| Guides | Cloning Strategy, Genome Integration, CRISPR-Cas Systems | new `guide-cloning-strategy`, `guide-genome-integration`, `guide-crispr-systems` | `scientific_guides.render_*_guide` |
 
 The new routes exist only in desktop mode. In desktop mode the workbench's own Tutorial, FAQ & Comments,
 About, Premium & Pricing and Contact tabs are hidden. The workbench's stage navigation inside each workflow stays.

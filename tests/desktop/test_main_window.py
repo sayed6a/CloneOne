@@ -203,3 +203,21 @@ def test_a_failed_rescan_is_shown_and_cleared_by_the_next_one(window):
         del window.store.scan
     window.watcher.rescan()
     assert not window.problem_banner.isVisibleTo(window)
+
+
+def test_tool_group_buttons_show_no_menu_arrow(window, qtbot):
+    from PySide6.QtWidgets import QToolButton
+
+    window.show()
+    qtbot.waitExposed(window)
+    for key in ("sequence", "plasmids", "cloning", "eukaryotic", "guides"):
+        button = window.toolbar.widgetForAction(window.toolbar_actions[key])
+        plain = QToolButton(window.toolbar)
+        plain.setIcon(button.icon())
+        plain.setText(button.text())
+        plain.setIconSize(button.iconSize())
+        plain.setToolButtonStyle(button.toolButtonStyle())
+        plain.setAutoRaise(button.autoRaise())
+        plain.resize(button.size())
+        assert button.grab().toImage() == plain.grab().toImage(), key
+        plain.deleteLater()
