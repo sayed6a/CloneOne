@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import time
 from datetime import date, timedelta
 
@@ -132,3 +133,11 @@ def test_restore_without_backup_returns_false(tmp_path):
     store = LibraryStore.open(tmp_path)
     assert restore_user_data(tmp_path) is False
     store.index.close()
+
+
+def test_heartbeat_survives_an_unreachable_library(tmp_path):
+    lock = LibraryLock(tmp_path / "Lib")
+    lock.acquire()
+    shutil.rmtree(tmp_path / "Lib")
+    (tmp_path / "Lib").write_text("the drive went away")
+    lock.heartbeat()

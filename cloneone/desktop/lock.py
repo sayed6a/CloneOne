@@ -100,8 +100,12 @@ class LibraryLock:
         return LockState(read_only=False, holder="")
 
     def heartbeat(self, now: float | None = None) -> None:
-        if self._held:
+        if not self._held:
+            return
+        try:
             self._write(time.time() if now is None else now)
+        except OSError:
+            pass  # the library's drive is away; the next heartbeat tries again
 
     def release(self) -> None:
         existing = self._read()

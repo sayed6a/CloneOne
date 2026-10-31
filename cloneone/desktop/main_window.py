@@ -185,6 +185,11 @@ class MainWindow(QMainWindow):
         self.read_only_banner.setWordWrap(True)
         self.read_only_banner.hide()
         layout.addWidget(self.read_only_banner)
+        self.problem_banner = QLabel("")
+        self.problem_banner.setObjectName("readOnlyBanner")
+        self.problem_banner.setWordWrap(True)
+        self.problem_banner.hide()
+        layout.addWidget(self.problem_banner)
 
         self.sidebar = SidebarView()
         self.sidebar.setMinimumWidth(200)
@@ -246,7 +251,8 @@ class MainWindow(QMainWindow):
         self.toolbar_actions["new_folder"].triggered.connect(self.new_folder)
         self.inspector.itemLinkActivated.connect(self.open_item)
         self.watcher = LibraryWatcher(self.store, self)
-        self.watcher.changed.connect(self.refresh_library)
+        self.watcher.changed.connect(self._on_library_checked)
+        self.watcher.failed.connect(self._on_library_check_failed)
         self.settingsRequested.connect(self.open_settings)
         self.toolRequested.connect(self.open_tool)
         self.tool_pane.closed.connect(self.close_tool)
@@ -257,6 +263,14 @@ class MainWindow(QMainWindow):
         application = QApplication.instance()
         if application is not None:
             application.applicationStateChanged.connect(self._on_application_state)
+
+    def _on_library_checked(self) -> None:
+        self.problem_banner.hide()
+        self.refresh_library()
+
+    def _on_library_check_failed(self, text: str) -> None:
+        self.problem_banner.setText(text)
+        self.problem_banner.show()
 
     def _on_application_state(self, state) -> None:
         if state == Qt.ApplicationState.ApplicationActive:

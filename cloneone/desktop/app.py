@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 import secrets
+import sqlite3
 import sys
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
+
+
+class LibraryUnavailable(Exception):
+    """The library could not be opened; the message says why in plain words."""
 
 
 def relaunch_command() -> tuple[str, list[str]]:
@@ -55,6 +61,113 @@ def start_engine(root: Path):
     return engine
 
 
+def describe_problem(root: Path, exc: BaseException) -> str:
+    """Why the library at ``root`` cannot be opened, in words for the person at the Mac."""
+    parts = Path(root).parts
+    if len(parts) > 2 and parts[1] == "Volumes" and not Path("/Volumes", parts[2]).exists():
+        return f"The drive “{parts[2]}” is not connected."
+    if isinstance(exc, PermissionError):
+        return "macOS did not let CloneOne use this folder. Choose another location."
+    if isinstance(exc, OSError):
+        return f"{exc.strerror or exc}."
+    return str(exc)
+
+
+def open_library(root: Path):
+    """Lock and open the library, rebuilding a damaged index, and bring it up to date.
+
+    Returns ``(lock, lock_state, store)``. Raises LibraryUnavailable with a plain reason.
+    """
+    from cloneone.desktop.backups import backup_index, restore_user_data, set_aside_damaged_index
+    from cloneone.desktop.library_index import IndexVersionError, index_path
+    from cloneone.desktop.library_store import LibraryStore
+    from cloneone.desktop.lock import LibraryLock
+
+    root = Path(root).expanduser()
+    lock = LibraryLock(root)
+    try:
+        index_was_missing = root.exists() and not index_path(root).exists()
+        state = lock.acquire()
+        read_only = state.read_only and index_path(root).exists()
+        try:
+            store = LibraryStore.open(root, read_only=read_only)
+        except sqlite3.DatabaseError:
+            if read_only:
+                raise LibraryUnavailable(
+                    "Its index is damaged. Open CloneOne on the Mac that is using the library "
+                    "first; it repairs the index."
+                ) from None
+            set_aside_damaged_index(root)
+            store = LibraryStore.open(root)
+            index_was_missing = True
+        if not store.read_only:
+            try:
+                store.scan()
+            except (OSError, sqlite3.Error):
+                store.index.close()
+                raise
+            try:
+                if index_was_missing:
+                    restore_user_data(root)
+                backup_index(root, date.today())
+            except (OSError, sqlite3.Error):
+                pass  # the library works without them; the next launch tries again
+    except LibraryUnavailable:
+        lock.release()
+        raise
+    except IndexVersionError as exc:
+        lock.release()
+        raise LibraryUnavailable(str(exc)) from exc
+    except (OSError, sqlite3.Error) as exc:
+        lock.release()
+        raise LibraryUnavailable(describe_problem(root, exc)) from exc
+    return lock, state, store
+
+
+def open_library_with_help(settings, ask, *, settings_path: Path | None = None):
+    """Open the library, asking what to do while it cannot be opened.
+
+    ``ask(root, reason)`` returns "retry", "quit" or a folder to use instead.
+    Returns ``(lock, lock_state, store, settings)``, or None when the person quits.
+    """
+    from cloneone.desktop.paths import save_settings
+
+    while True:
+        try:
+            return (*open_library(settings.library_root), settings)
+        except LibraryUnavailable as problem:
+            answer = ask(settings.library_root, str(problem))
+        if answer == "quit":
+            return None
+        if isinstance(answer, Path):
+            settings = replace(settings, library_root=answer)
+            save_settings(settings, settings_path)
+
+
+def ask_about_library(root: Path, reason: str):
+    """The startup dialog shown when the library cannot be opened."""
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    box = QMessageBox()
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setWindowTitle("CloneOne")
+    box.setText(f"CloneOne cannot open the library at {root}.")
+    box.setInformativeText(reason)
+    choose = box.addButton("Choose Another Location…", QMessageBox.ButtonRole.ActionRole)
+    retry = box.addButton("Try Again", QMessageBox.ButtonRole.AcceptRole)
+    box.addButton("Quit", QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(retry)
+    box.exec()
+    if box.clickedButton() is retry:
+        return "retry"
+    if box.clickedButton() is choose:
+        chosen = QFileDialog.getExistingDirectory(
+            None, "Choose a folder for the CloneOne library", str(Path.home())
+        )
+        return Path(chosen) if chosen else "retry"
+    return "quit"
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] == ["--engine"]:
@@ -69,10 +182,6 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtWidgets import QApplication
 
     from cloneone.desktop import theme
-    from cloneone.desktop.backups import backup_index, restore_user_data
-    from cloneone.desktop.library_index import index_path
-    from cloneone.desktop.library_store import LibraryStore
-    from cloneone.desktop.lock import LibraryLock
     from cloneone.desktop.main_window import MainWindow
     from cloneone.desktop.old_projects import find_old_projects, should_offer_old_projects
     from cloneone.desktop.paths import load_settings, save_settings, support_dir
@@ -86,16 +195,11 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_settings()
     if not (support_dir() / "settings.json").exists():
         save_settings(settings)  # first launch: remember the default library location
-    root = settings.library_root
-    index_was_missing = root.exists() and not index_path(root).exists()
-    lock = LibraryLock(root)
-    state = lock.acquire()
-    store = LibraryStore.open(root, read_only=state.read_only and index_path(root).exists())
-    if not store.read_only:
-        store.scan()
-        if index_was_missing:
-            restore_user_data(root)
-        backup_index(root, date.today())
+    opened = open_library_with_help(settings, ask_about_library)
+    if opened is None:
+        return 0
+    lock, state, store, settings = opened
+    root = store.root
 
     engine = start_engine(root)
     window = MainWindow(store, lock_state=state, engine=engine)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from cloneone.desktop.library_index import INDEX_DIR, LibraryIndex, index_path
@@ -33,6 +33,18 @@ def backup_index(root: Path, today: date) -> Path | None:
     backups = sorted(folder.glob("library-*.sqlite"))
     for old in backups[:-KEEP_BACKUPS]:
         old.unlink()
+    return target
+
+
+def set_aside_damaged_index(root: Path, now: datetime | None = None) -> Path:
+    """Move a damaged index out of the way so a scan can rebuild it. Nothing is deleted."""
+    source = index_path(root)
+    stamp = (now or datetime.now().astimezone()).strftime("%Y-%m-%d-%H%M%S")
+    target = source.with_name(f"library-damaged-{stamp}.sqlite")
+    for suffix in ("", "-wal", "-shm"):
+        part = Path(f"{source}{suffix}")
+        if part.exists():
+            part.rename(Path(f"{target}{suffix}"))
     return target
 
 

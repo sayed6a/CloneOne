@@ -164,3 +164,18 @@ def test_window_keeps_light_selection_colour(window):
         == window.item_list.table.SelectionBehavior.SelectRows
     )
     assert window.sidebar.tree.focusPolicy() != Qt.NoFocus
+
+
+def test_a_failed_rescan_is_shown_and_cleared_by_the_next_one(window):
+    def unavailable(*_args, **_kwargs):
+        raise FileNotFoundError("The library folder ~/Lib is not available.")
+
+    window.store.scan = unavailable
+    try:
+        window.watcher.rescan()
+        assert window.problem_banner.isVisibleTo(window)
+        assert "not available" in window.problem_banner.text()
+    finally:
+        del window.store.scan
+    window.watcher.rescan()
+    assert not window.problem_banner.isVisibleTo(window)

@@ -146,15 +146,22 @@ class LibraryIndex:
         else:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._connection = sqlite3.connect(self.path, check_same_thread=False)
-            self._connection.execute("PRAGMA journal_mode=WAL")
-            if self._refuse_newer_index() == 1:
-                self._upgrade_from_v1()
-            self._connection.executescript(_SCHEMA)
-            self._connection.execute(
-                "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
-                (str(SCHEMA_VERSION),),
-            )
-            self._connection.commit()
+            try:
+                self._prepare()
+            except sqlite3.Error:
+                self._connection.close()
+                raise
+
+    def _prepare(self) -> None:
+        self._connection.execute("PRAGMA journal_mode=WAL")
+        if self._refuse_newer_index() == 1:
+            self._upgrade_from_v1()
+        self._connection.executescript(_SCHEMA)
+        self._connection.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
+            (str(SCHEMA_VERSION),),
+        )
+        self._connection.commit()
 
     def _stored_version(self) -> int | None:
         """The schema version written in the index, or None for a new index."""
@@ -173,8 +180,7 @@ class LibraryIndex:
         if version is not None and version > SCHEMA_VERSION:
             self._connection.close()
             raise IndexVersionError(
-                "This library was last opened by a newer CloneOne. "
-                "Update CloneOne to open it."
+                "This library was last opened by a newer CloneOne. Update CloneOne to open it."
             )
         return version
 

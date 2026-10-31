@@ -1,3 +1,4 @@
+import os
 import shutil
 
 import pytest
@@ -288,6 +289,74 @@ def test_scan_lists_corrupt_file_with_error_status(library):
     library.scan()
     (record,) = library.items_in(vectors)
     assert record.status == "error" and record.description
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may read every file")
+def test_scan_lists_a_file_it_may_not_read_and_reads_it_once_allowed(library, write_genbank):
+    _, vectors, _ = _project(library)
+    path = write_genbank(library.root / vectors / "locked.gb", "ATGC" * 50)
+    path.chmod(0)
+    try:
+        library.scan()
+        (record,) = library.items_in(vectors)
+        assert record.status == "error"
+        assert "not allowed to read" in record.error
+        assert record.description == record.error
+    finally:
+        path.chmod(0o644)
+    library.scan()
+    (record,) = library.items_in(vectors)
+    assert (record.status, record.length) == ("ok", 200)
+
+
+def test_scan_skips_broken_links(library, write_genbank):
+    _, vectors, _ = _project(library)
+    (library.root / vectors / "gone.gb").symlink_to(library.root / "nowhere.gb")
+    write_genbank(library.root / vectors / "real.gb", "ATGC" * 50)
+    library.scan()
+    assert [r.name for r in library.items_in(vectors)] == ["real"]
+
+
+def test_scan_carries_on_when_a_file_vanishes_midway(library, write_genbank, monkeypatch):
+    from cloneone.desktop import library_store
+
+    _, vectors, _ = _project(library)
+    write_genbank(library.root / vectors / "a.gb", "ATGC" * 50)
+    write_genbank(library.root / vectors / "b.gb", "GGCC" * 50)
+    real_sha256 = library_store._sha256
+
+    def vanishing(path):
+        if path.name == "a.gb":
+            raise FileNotFoundError(2, "No such file or directory")
+        return real_sha256(path)
+
+    monkeypatch.setattr(library_store, "_sha256", vanishing)
+    library.scan()
+    assert [r.name for r in library.items_in(vectors)] == ["b"]
+
+
+def test_scan_refuses_while_the_library_folder_is_unavailable(library, tmp_path):
+    _, _, inserts = _project(library)
+    record = library.new_sequence(inserts, "EGFP", EGFP_START)
+    library.root.rename(tmp_path / "unplugged")
+    try:
+        with pytest.raises(FileNotFoundError, match="not available"):
+            library.scan()
+    finally:
+        (tmp_path / "unplugged").rename(library.root)
+    assert library.index.get(record.item_id).status == "ok"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may read every folder")
+def test_folder_tree_survives_a_folder_it_may_not_read(library):
+    _, vectors, _ = _project(library)
+    locked = library.root / vectors
+    locked.chmod(0)
+    try:
+        tree = library.folder_tree()
+    finally:
+        locked.chmod(0o755)
+    assert [c.name for c in tree.children[0].children] == ["Inserts", "Vectors"]
 
 
 def test_history_written_for_import_rename_move_trash(library, tmp_path):

@@ -17,7 +17,7 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
 from cloneone.core.contracts import MoleculeType
-from cloneone.desktop.item_reader import item_kind, read_item, summarize
+from cloneone.desktop.item_reader import ItemContent, item_kind, read_item, summarize
 from cloneone.desktop.library_index import (
     ACTIVE_STATUSES,
     INDEX_DIR,
@@ -191,7 +191,11 @@ class LibraryStore:
         def node(folder: Path, depth: int) -> FolderNode:
             rel = "" if folder == self.root else self._rel(folder)
             children = []
-            for child in sorted(folder.iterdir(), key=lambda p: p.name.casefold()):
+            try:
+                entries = sorted(folder.iterdir(), key=lambda p: p.name.casefold())
+            except OSError:
+                entries = []  # a folder CloneOne may not open is shown without subfolders
+            for child in entries:
                 if not child.is_dir() or child.is_symlink() or child.name.startswith("."):
                     continue
                 if depth == 0 and child.name == self.TRASH_DIR:
@@ -463,15 +467,22 @@ class LibraryStore:
                 if not name.startswith(".") and not (rel_dir == "" and name == self.TRASH_DIR)
             )
             for filename in filenames:
-                if filename.startswith("."):
+                path = Path(directory) / filename
+                # Broken links and other non-files have nothing to read.
+                if filename.startswith(".") or not path.is_file():
                     continue
                 rel = f"{rel_dir}/{filename}" if rel_dir else filename
-                files[rel] = Path(directory) / filename
+                files[rel] = path
         return files
 
     def scan(self, now: str | None = None) -> ScanReport:
         """Bring the index in line with the files on disk."""
         self._writable()
+        if not self.root.is_dir():
+            # An unplugged drive must not turn every item into a missing one.
+            raise FileNotFoundError(
+                f"The library folder {self.root} is not available. Is its drive connected?"
+            )
         current = self._current_files()
         # Missing items hold no path: a file that appears where one was is matched
         # by its content below, like a file moved back from elsewhere.
@@ -480,67 +491,19 @@ class LibraryStore:
             for record in self.index.all_items()
             if record.status != "missing"
         }
-        added = updated = moved = missing = 0
+        counts = {"added": 0, "updated": 0, "moved": 0}
         moved_ids: set[str] = set()
         for rel, path in sorted(current.items()):
             record = existing.get(rel)
-            stat = path.stat()
-            if (
-                record is not None
-                and record.size == stat.st_size
-                and record.mtime == stat.st_mtime
-            ):
-                continue
-            sha256 = _sha256(path)
-            if record is not None:
-                self._save(
-                    self._build_record(
-                        path,
-                        item_id=record.item_id,
-                        created_by=record.created_by,
-                        base=record,
-                        sha256=sha256,
-                    )
-                )
-                updated += 1
-                continue
-            candidates = [
-                other
-                for other in self.index.by_hash(sha256)
-                if (other.status == "missing" or other.rel_path not in current)
-                and other.status != "trashed"
-                and other.item_id not in moved_ids
-            ]
-            if candidates:
-                previous = candidates[0]
-                self._save(
-                    self._build_record(
-                        path,
-                        item_id=previous.item_id,
-                        created_by=previous.created_by,
-                        base=previous,
-                        sha256=sha256,
-                    )
-                )
-                if previous.rel_path == rel:
-                    self.index.add_history(previous.item_id, "Found again in Finder", now)
-                elif _parent(previous.rel_path) == _parent(rel):
-                    self.index.add_history(previous.item_id, f"Renamed from {previous.name}", now)
-                else:
-                    self.index.add_history(
-                        previous.item_id,
-                        f"Moved from {folder_label(_parent(previous.rel_path))}",
-                        now,
-                    )
-                moved_ids.add(previous.item_id)
-                moved += 1
-                continue
-            record = self._build_record(
-                path, item_id=uuid.uuid4().hex, created_by="Added in Finder", sha256=sha256
-            )
-            self._save(record)
-            self.index.add_history(record.item_id, "Added in Finder", now)
-            added += 1
+            try:
+                outcome = self._scan_file(rel, path, record, current, moved_ids, now)
+            except FileNotFoundError:
+                continue  # it went away during the scan; the next scan catches up
+            except OSError as exc:
+                outcome = self._list_unreadable(path, record, exc, now)
+            if outcome:
+                counts[outcome] += 1
+        missing = 0
         for rel, record in existing.items():
             if rel in current or record.item_id in moved_ids:
                 continue
@@ -550,4 +513,116 @@ class LibraryStore:
             elif record.status in ACTIVE_STATUSES:
                 self.index.upsert_item(replace(record, status="missing"))
                 missing += 1
-        return ScanReport(added=added, updated=updated, moved=moved, missing=missing)
+        return ScanReport(missing=missing, **counts)
+
+    def _scan_file(
+        self,
+        rel: str,
+        path: Path,
+        record: ItemRecord | None,
+        current: dict[str, Path],
+        moved_ids: set[str],
+        now: str | None,
+    ) -> str | None:
+        """Index one file found on disk; returns "added", "updated", "moved" or None."""
+        stat = path.stat()
+        # A record without a checksum belongs to a file that could not be read; try again.
+        if (
+            record is not None
+            and record.sha256
+            and record.size == stat.st_size
+            and record.mtime == stat.st_mtime
+        ):
+            return None
+        sha256 = _sha256(path)
+        if record is not None:
+            self._save(
+                self._build_record(
+                    path,
+                    item_id=record.item_id,
+                    created_by=record.created_by,
+                    base=record,
+                    sha256=sha256,
+                )
+            )
+            return "updated"
+        candidates = [
+            other
+            for other in self.index.by_hash(sha256)
+            if (other.status == "missing" or other.rel_path not in current)
+            and other.status != "trashed"
+            and other.item_id not in moved_ids
+        ]
+        if candidates:
+            previous = candidates[0]
+            self._save(
+                self._build_record(
+                    path,
+                    item_id=previous.item_id,
+                    created_by=previous.created_by,
+                    base=previous,
+                    sha256=sha256,
+                )
+            )
+            if previous.rel_path == rel:
+                self.index.add_history(previous.item_id, "Found again in Finder", now)
+            elif _parent(previous.rel_path) == _parent(rel):
+                self.index.add_history(previous.item_id, f"Renamed from {previous.name}", now)
+            else:
+                self.index.add_history(
+                    previous.item_id,
+                    f"Moved from {folder_label(_parent(previous.rel_path))}",
+                    now,
+                )
+            moved_ids.add(previous.item_id)
+            return "moved"
+        record = self._build_record(
+            path, item_id=uuid.uuid4().hex, created_by="Added in Finder", sha256=sha256
+        )
+        self._save(record)
+        self.index.add_history(record.item_id, "Added in Finder", now)
+        return "added"
+
+    def _list_unreadable(
+        self, path: Path, record: ItemRecord | None, exc: OSError, now: str | None
+    ) -> str:
+        """A file CloneOne cannot read is still listed, with the reason."""
+        if isinstance(exc, PermissionError):
+            reason = (
+                "CloneOne is not allowed to read this file. "
+                "Check its permissions in Finder (File › Get Info)."
+            )
+        else:
+            reason = f"CloneOne could not read this file: {exc.strerror or exc}."
+        try:
+            stat = path.stat()
+            size, mtime = stat.st_size, stat.st_mtime
+        except OSError:
+            size, mtime = 0, 0.0
+        summary = summarize(path, ItemContent(error=reason))
+        values = {
+            "rel_path": self._rel(path),
+            "name": path.stem,
+            "kind": item_kind(path),
+            "size": size,
+            "mtime": mtime,
+            "sha256": "",
+            "type_label": summary.type_label,
+            "length": None,
+            "unit": "",
+            "topology": "",
+            "description": reason,
+            "search_text": "",
+            "status": "error",
+            "error": reason,
+            "original_rel_path": "",
+        }
+        if record is not None:
+            self._save(replace(record, **values))
+            return "updated"
+        record = ItemRecord(
+            item_id=uuid.uuid4().hex, created_at=utc_now(), created_by="Added in Finder", **values
+        )
+        self._save(record)
+        self.index.add_history(record.item_id, "Added in Finder", now)
+        return "added"

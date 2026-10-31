@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer, Signal
 
@@ -11,6 +12,7 @@ from cloneone.desktop.library_store import LibraryStore
 
 class LibraryWatcher(QObject):
     changed = Signal()
+    failed = Signal(str)
 
     def __init__(self, store: LibraryStore, parent: QObject | None = None):
         super().__init__(parent)
@@ -44,7 +46,11 @@ class LibraryWatcher(QObject):
         if self._stopped:
             return
         if not self.store.read_only:
-            self.store.scan()
+            try:
+                self.store.scan()
+            except (OSError, sqlite3.Error) as exc:
+                self.failed.emit(f"CloneOne could not check the library for changes. {exc}")
+                return
         self.watch_all()
         self.changed.emit()
 
