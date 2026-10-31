@@ -428,7 +428,9 @@ class MainWindow(QMainWindow):
             trash=len(self.store.trashed()),
             pending=self.pending_entries(),
         )
-        if self._current_key and self._current_key in self.sidebar.keys():
+        if self.search_field.text().strip():
+            self._on_search(self.search_field.text())  # a refresh keeps the search
+        elif self._current_key and self._current_key in self.sidebar.keys():
             self.show_key(self._current_key)
         shown = self.viewer.current_item_id
         record = self.store.index.get(shown) if shown else None

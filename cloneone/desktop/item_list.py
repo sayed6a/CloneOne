@@ -230,6 +230,7 @@ class ItemListView(QWidget):
         self.table.viewport().setAcceptDrops(False)
         self._trash_mode = False
         self._read_only = False
+        self._restoring_selection = False
         self._actions = self._build_actions()
         self._set_trash_mode(False)
 
@@ -294,7 +295,13 @@ class ItemListView(QWidget):
         trash_mode: bool = False,
         empty_text: str | None = None,
     ) -> None:
-        self.model.set_records(records)
+        kept = set(self.selected_ids())
+        self._restoring_selection = True
+        try:
+            self.model.set_records(records)
+            self._select_ids(kept)  # a refresh of the same list keeps what was selected
+        finally:
+            self._restoring_selection = False
         self.title_label.setText(title)
         self.path_label.setText(path)
         self._set_trash_mode(trash_mode)
@@ -303,11 +310,23 @@ class ItemListView(QWidget):
         self.empty_label.setText(empty_text or self.DROP_TEXT)
         self.list_stack.setCurrentWidget(self.empty_label if not records else self.table)
 
+    def _select_ids(self, item_ids: set[str]) -> None:
+        if not item_ids:
+            return
+        selection = self.table.selectionModel()
+        flags = selection.SelectionFlag.Select | selection.SelectionFlag.Rows
+        for row in range(self.proxy.rowCount()):
+            index = self.proxy.index(row, 0)
+            if self.proxy.data(index, ID_ROLE) in item_ids:
+                selection.select(index, flags)
+
     def selected_ids(self) -> list[str]:
         rows = self.table.selectionModel().selectedRows()
         return [self.proxy.data(row, ID_ROLE) for row in rows]
 
     def _on_selection_changed(self, *_args) -> None:
+        if self._restoring_selection:
+            return
         ids = self.selected_ids()
         if len(ids) == 1:
             self.itemSelected.emit(ids[0])

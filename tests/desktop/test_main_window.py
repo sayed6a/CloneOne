@@ -120,6 +120,30 @@ def test_search_field_lists_matches_from_all_folders(window):
     assert window.item_list.title_label.text() == "Vectors"
 
 
+def test_search_survives_a_refresh_and_a_star_click(window, library):
+    window.sidebar.select_key("GFP expression in E. coli/Vectors")
+    window.search_field.setText("egfp")
+    window.watcher.rescan()  # what returning to CloneOne does
+    assert window.search_field.text() == "egfp"
+    assert window.item_list.title_label.text() == "Search results"
+    window.item_list.table.clicked.emit(window.item_list.proxy.index(0, 0))
+    assert window.search_field.text() == "egfp"
+    assert window.item_list.title_label.text() == "Search results"
+    assert window.item_list.model.record_at(0).starred
+
+
+def test_selection_survives_a_refresh_without_reloading_the_viewer(window, library, qtbot):
+    library.new_sequence("GFP expression in E. coli/Inserts", "EGFP short", EGFP[:60])
+    window.refresh_library()
+    window.sidebar.select_key("GFP expression in E. coli/Inserts")
+    window.item_list.table.selectAll()
+    before = sorted(window.item_list.selected_ids())
+    assert len(before) == 2
+    with qtbot.assertNotEmitted(window.item_list.itemSelected):
+        window.watcher.rescan()
+    assert sorted(window.item_list.selected_ids()) == before
+
+
 def test_menu_bar_has_only_standard_menus(window):
     titles = [action.text() for action in window.menuBar().actions()]
     assert titles == ["Edit", "Window", "Help"]
