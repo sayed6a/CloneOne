@@ -270,3 +270,24 @@ def test_quit_with_pending_results_asks(window, library):
     assert "1 tool result" in box.text()
     box.quit_button.click()
     assert not w.isVisible()
+
+
+def test_save_sheet_without_any_project_says_what_to_do(qtbot, library):
+    from cloneone.desktop.save_sheet import SaveResultSheet
+
+    result = bridge.write_pending_result(
+        data=b">F\nCCGCATATG\n",
+        file_name="primers.fasta",
+        mime="text/plain",
+        tool_route="primer-design",
+        tool_title="Design Primers",
+        input_ids=[],
+        environ={bridge.ENV_ROOT: str(library.root)},
+    )
+    sheet = SaveResultSheet(library, result, [], None)
+    qtbot.addWidget(sheet)
+    sheet.show()
+    assert not sheet.save_button.isEnabled()
+    assert sheet.error_label.isVisible()
+    assert "Create a project first" in sheet.error_label.text()
+    assert sheet.later_button.isEnabled() and sheet.discard_button.isEnabled()

@@ -146,6 +146,15 @@ class SaveResultSheet(QDialog):
         self.error_label.hide()
         self.keep_both_button.hide()
         self.replace_button.hide()
+        has_folder = self.folder_combo.count() > 0
+        self.save_button.setEnabled(has_folder)
+        if not has_folder:
+            self.destination_label.setText("")
+            self.error_label.setText(
+                "Create a project first with New project at the bottom of the sidebar. "
+                "Until then this result waits under Unsaved results."
+            )
+            self.error_label.show()
 
     def _save(self, collision: str) -> None:
         try:
