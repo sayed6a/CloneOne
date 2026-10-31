@@ -82,12 +82,23 @@ def test_open_trashed_or_unknown_item_is_refused(env, items):
 def test_inputs_are_noted_per_route():
     session = {}
     bridge.set_current_route(session, "primer-design")
-    bridge.note_inputs(session, ["a", "b", "a"])
+    bridge.note_inputs(session, ["a", "b", "a"], slot="template")
     bridge.set_current_route(session, "orf-finder")
-    bridge.note_inputs(session, ["c"])
+    bridge.note_inputs(session, ["c"], slot="template")
     assert bridge.inputs_for(session) == ["c"]
     bridge.set_current_route(session, "primer-design")
     assert bridge.inputs_for(session) == ["a", "b"]
+
+
+def test_each_input_keeps_only_its_latest_items():
+    session = {}
+    bridge.set_current_route(session, "cds-expression-cloning")
+    bridge.note_inputs(session, ["egfp"], slot="insert")
+    bridge.note_inputs(session, ["pet28"], slot="vector")
+    bridge.note_inputs(session, ["mcherry"], slot="insert")
+    assert bridge.inputs_for(session) == ["mcherry", "pet28"]
+    bridge.note_inputs(session, [], slot="vector")
+    assert bridge.inputs_for(session) == ["mcherry"]
 
 
 def test_pending_result_manifest_round_trip(env, library):

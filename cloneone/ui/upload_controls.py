@@ -31,9 +31,11 @@ def _library_picker(
     widget_key: str,
     accept_multiple_files: bool,
     types: Any,
+    input_slot: str | None,
 ) -> Any:
     """CloneOne for Mac: choose library items instead of uploading files. Returns the
-    same upload-like objects, so every tool reads them exactly as uploads."""
+    same upload-like objects, so every tool reads them exactly as uploads. The chosen
+    items are recorded as the tool's inputs under ``input_slot`` (None: not recorded)."""
     from cloneone.desktop_bridge import note_inputs, open_library_item, picker_items
 
     empty = [] if accept_multiple_files else None
@@ -68,8 +70,10 @@ def _library_picker(
                 f"{limit // MEBIBYTE} MB."
             )
             return empty
+        upload.library_item_id = item_id
         files.append(upload)
-    note_inputs(st.session_state, chosen)
+    if input_slot is not None:
+        note_inputs(st.session_state, chosen, slot=input_slot)
     if accept_multiple_files:
         return files
     return files[0] if files else None
@@ -82,9 +86,14 @@ def limited_file_uploader(
     slot: str,
     key: str,
     accept_multiple_files: bool = False,
+    record_inputs: bool = True,
     **kwargs: Any,
 ) -> Any:
-    """Render an uploader and reject data before any scientific parser runs."""
+    """Render an uploader and reject data before any scientific parser runs.
+
+    ``record_inputs`` (CloneOne for Mac only): picked items count as the tool's
+    inputs at once; a caller that loads them in a later step records them itself.
+    """
     epoch = int(st.session_state.get(UPLOAD_EPOCH_KEY, 0))
     widget_key = f"{key}_epoch_{epoch}"
     if desktop_mode():
@@ -94,6 +103,7 @@ def limited_file_uploader(
             widget_key=widget_key,
             accept_multiple_files=accept_multiple_files,
             types=kwargs.get("type"),
+            input_slot=slot if record_inputs else None,
         )
     max_megabytes = upload_role_limit(role) // MEBIBYTE
     uploaded = st.file_uploader(

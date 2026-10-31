@@ -123,17 +123,20 @@ def current_route(session_state: Mapping) -> str:
     return str(session_state.get(SESSION_ROUTE_KEY, ""))
 
 
-def note_inputs(session_state: MutableMapping, item_ids: Iterable[str]) -> None:
-    """Remember which library items the current tool used, for links and history."""
+def note_inputs(session_state: MutableMapping, item_ids: Iterable[str], *, slot: str) -> None:
+    """Remember which library items one input of the current tool holds now.
+
+    Each input (a picker, the shared sequence) keeps only its latest items, so a
+    result is linked to what the tool used, not to everything once picked.
+    """
     inputs = session_state.setdefault(SESSION_INPUTS_KEY, {})
-    noted = inputs.setdefault(current_route(session_state), [])
-    for item_id in item_ids:
-        if item_id and item_id not in noted:
-            noted.append(item_id)
+    slots = inputs.setdefault(current_route(session_state), {})
+    slots[slot] = list(dict.fromkeys(item_id for item_id in item_ids if item_id))
 
 
 def inputs_for(session_state: Mapping) -> list[str]:
-    return list(session_state.get(SESSION_INPUTS_KEY, {}).get(current_route(session_state), []))
+    slots = session_state.get(SESSION_INPUTS_KEY, {}).get(current_route(session_state), {})
+    return list(dict.fromkeys(item_id for item_ids in slots.values() for item_id in item_ids))
 
 
 @dataclass(frozen=True)

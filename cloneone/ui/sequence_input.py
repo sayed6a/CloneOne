@@ -25,6 +25,8 @@ from sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS, sequence_orientation_summ
 
 INPUT_DOCS_KEY = "shared_sequence_documents_v2138"
 INPUT_SOURCE_KEY = "shared_sequence_source_v2138"
+# CloneOne for Mac: the library items behind the shared input, for links and history.
+SHARED_INPUT_SLOT = "shared sequence input"
 INPUT_CATEGORIES = {
     "Gene of interest / insert — 1 MB": "insert",
     "Plasmid / vector — 1 MB": "plasmid",
@@ -66,7 +68,7 @@ def _render_library_source(
                     "limit for this input."
                 )
             _load_documents(parse_uploaded_sequences(upload), "Library item")
-            note_inputs(st.session_state, [handed])
+            note_inputs(st.session_state, [handed], slot=SHARED_INPUT_SLOT)
         except (FileNotFoundError, PermissionError, ValueError) as exc:
             st.error(str(exc))
     uploaded = limited_file_uploader(
@@ -76,6 +78,7 @@ def _render_library_source(
         type=SEQUENCE_UPLOAD_EXTENSIONS,
         key=f"{key_prefix}_library",
         accept_multiple_files=accept_multiple_files,
+        record_inputs=False,
     )
     if st.button(
         "Load library item",
@@ -88,6 +91,13 @@ def _render_library_source(
             _load_documents(parse_uploaded_sequences(uploaded), "Library item")
         except Exception as exc:  # noqa: BLE001 - parser errors are user-facing validation.
             st.error(str(exc))
+        else:
+            files = uploaded if isinstance(uploaded, list) else [uploaded]
+            note_inputs(
+                st.session_state,
+                [getattr(file, "library_item_id", "") for file in files],
+                slot=SHARED_INPUT_SLOT,
+            )
 
 
 def _render_source_controls(

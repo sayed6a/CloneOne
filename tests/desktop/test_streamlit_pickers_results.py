@@ -44,6 +44,11 @@ def _library_picker(app):
     return next(box for box in app.selectbox if "from library" in str(box.label))
 
 
+def _inputs(app, route="protein-analysis"):
+    noted = app.session_state[bridge.SESSION_INPUTS_KEY][route]
+    return list(dict.fromkeys(item for ids in noted.values() for item in ids))
+
+
 def test_web_uploader_unchanged_without_env(web):
     app = AppTest.from_file(str(DIRECT_APP), default_timeout=60)
     app.session_state["direct_route_slug_v2180"] = "protein-analysis"
@@ -78,7 +83,7 @@ def test_handed_item_is_preloaded_once(desktop, library):
     assert not app.exception
     documents = app.session_state[INPUT_DOCS_KEY]
     assert [doc.sequence for doc in documents] == [PROTEIN]
-    assert app.session_state[bridge.SESSION_INPUTS_KEY]["protein-analysis"] == [record.item_id]
+    assert _inputs(app) == [record.item_id]
     app.session_state[INPUT_DOCS_KEY] = []
     app.run()
     assert app.session_state[INPUT_DOCS_KEY] == []
@@ -91,7 +96,19 @@ def test_picker_returns_local_project_file_and_notes_input(desktop, library):
     app.button(key="protein_analysis_v2180_load_library").click().run()
     assert not app.exception
     assert [doc.sequence for doc in app.session_state[INPUT_DOCS_KEY]] == [PROTEIN]
-    assert app.session_state[bridge.SESSION_INPUTS_KEY]["protein-analysis"] == [record.item_id]
+    assert _inputs(app) == [record.item_id]
+
+
+def test_only_the_loaded_item_counts_as_the_tools_input(desktop, library):
+    first = library.new_sequence(desktop, "albumin peptide", f">alb\n{PROTEIN}")
+    second = library.new_sequence(desktop, "signal peptide", ">sig\nMKKLLPTAAAGLLLLAAQPAMA")
+    app = _desktop("protein-analysis", first.item_id)
+    _library_picker(app).set_value(second.item_id).run()
+    assert not app.exception
+    assert _inputs(app) == [first.item_id]
+    app.button(key="protein_analysis_v2180_load_library").click().run()
+    assert not app.exception
+    assert _inputs(app) == [second.item_id]
 
 
 def test_picker_enforces_role_limit(desktop, library):
