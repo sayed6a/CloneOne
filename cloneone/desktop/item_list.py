@@ -7,6 +7,7 @@ from datetime import datetime
 
 from PySide6.QtCore import (
     QAbstractTableModel,
+    QMimeData,
     QModelIndex,
     QPoint,
     QSortFilterProxyModel,
@@ -34,6 +35,14 @@ from cloneone.desktop.theme import COLOURS
 COLUMNS = ("", "Name", "Type", "Length", "Modified", "Description")
 SORT_ROLE = Qt.ItemDataRole.UserRole + 2
 ID_ROLE = Qt.ItemDataRole.UserRole + 3
+# Items dragged from the list onto a sidebar folder; carries item IDs, never files.
+ITEM_MIME = "application/x-cloneone-item-ids"
+
+
+def item_ids_from_mime(mime: QMimeData) -> list[str]:
+    if not mime.hasFormat(ITEM_MIME):
+        return []
+    return [line for line in bytes(mime.data(ITEM_MIME)).decode().splitlines() if line]
 
 
 def kind_icon_name(record: ItemRecord) -> str:
@@ -76,6 +85,22 @@ class ItemTableModel(QAbstractTableModel):
 
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008, N802
         return 0 if parent.isValid() else len(COLUMNS)
+
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
+        flags = super().flags(index)
+        return flags | Qt.ItemFlag.ItemIsDragEnabled if index.isValid() else flags
+
+    def mimeTypes(self) -> list[str]:  # noqa: N802
+        return [ITEM_MIME]
+
+    def mimeData(self, indexes) -> QMimeData:  # noqa: N802
+        ids = dict.fromkeys(self._records[index.row()].item_id for index in indexes)
+        mime = QMimeData()
+        mime.setData(ITEM_MIME, "\n".join(ids).encode())
+        return mime
+
+    def supportedDragActions(self) -> Qt.DropAction:  # noqa: N802
+        return Qt.DropAction.MoveAction
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):  # noqa: N802
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
@@ -166,6 +191,8 @@ class ItemListView(QWidget):
         self.table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        # Items are moved by dragging them onto a folder in the sidebar.
+        self.table.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(False)
         self.table.verticalHeader().hide()
@@ -202,6 +229,7 @@ class ItemListView(QWidget):
         self.table.setAcceptDrops(False)
         self.table.viewport().setAcceptDrops(False)
         self._trash_mode = False
+        self._read_only = False
         self._actions = self._build_actions()
         self._set_trash_mode(False)
 
@@ -235,6 +263,14 @@ class ItemListView(QWidget):
         trash.triggered.connect(lambda: self.trashRequested.emit(self.selected_ids()))
         return [rename, duplicate, trash]
 
+    def set_read_only(self, read_only: bool) -> None:
+        self._read_only = read_only
+        self._set_trash_mode(self._trash_mode)
+
+    def drag_mime(self) -> QMimeData:
+        """What dragging the selected items carries (their IDs)."""
+        return self.proxy.mimeData(self.table.selectionModel().selectedRows())
+
     def context_actions(self) -> list[QAction]:
         return [] if self._trash_mode else list(self._actions)
 
@@ -245,6 +281,7 @@ class ItemListView(QWidget):
 
     def _set_trash_mode(self, trash_mode: bool) -> None:
         self._trash_mode = trash_mode
+        self.table.setDragEnabled(not trash_mode and not self._read_only)
         self.put_back_button.setVisible(trash_mode)
         self.empty_trash_button.setVisible(trash_mode)
 

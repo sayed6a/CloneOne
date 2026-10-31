@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.desktop.icons import icon
+from cloneone.desktop.item_list import item_ids_from_mime
 from cloneone.desktop.library_store import FolderNode
 from cloneone.desktop.theme import COLOURS
 
@@ -29,9 +30,11 @@ SMART_FOLDERS = (
 
 
 class _DropTree(QTreeWidget):
-    """Accepts files dragged from Finder onto a project or folder."""
+    """Accepts files dragged from Finder, and items dragged from the item list,
+    onto a project or folder."""
 
     filesDropped = Signal(list, str)
+    itemsDropped = Signal(list, str)
 
     def __init__(self):
         super().__init__()
@@ -48,20 +51,34 @@ class _DropTree(QTreeWidget):
         urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
         return [url.toLocalFile() for url in urls if url.isLocalFile()]
 
-    def dragEnterEvent(self, event) -> None:  # noqa: N802
-        if self._paths(event):
+    def _accept(self, event) -> None:
+        if item_ids_from_mime(event.mimeData()):
+            event.setDropAction(Qt.DropAction.MoveAction)
+            event.accept()
+        else:
             event.acceptProposedAction()
 
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if self._paths(event) or item_ids_from_mime(event.mimeData()):
+            self._accept(event)
+
     def dragMoveEvent(self, event) -> None:  # noqa: N802
-        if self._paths(event) and self._folder_key(event):
-            event.acceptProposedAction()
+        wanted = self._paths(event) or item_ids_from_mime(event.mimeData())
+        if wanted and self._folder_key(event):
+            self._accept(event)
         else:
             event.ignore()
 
     def dropEvent(self, event) -> None:  # noqa: N802
         key = self._folder_key(event)
+        if not key:
+            return
+        item_ids = item_ids_from_mime(event.mimeData())
         paths = self._paths(event)
-        if key and paths:
+        if item_ids:
+            self._accept(event)
+            self.itemsDropped.emit(item_ids, key)
+        elif paths:
             event.acceptProposedAction()
             self.filesDropped.emit(paths, key)
 
@@ -72,12 +89,14 @@ class SidebarView(QWidget):
 
     selectionChanged = Signal(str)
     filesDropped = Signal(list, str)
+    itemsDropped = Signal(list, str)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("sidebarPanel")
         self.tree = _DropTree()
         self.tree.filesDropped.connect(self.filesDropped)
+        self.tree.itemsDropped.connect(self.itemsDropped)
         self.tree.setObjectName("sidebarTree")
         self.tree.setHeaderHidden(True)
         self.tree.setColumnCount(2)

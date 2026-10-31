@@ -1,4 +1,5 @@
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from cloneone.desktop.lock import LockState
@@ -90,6 +91,58 @@ def test_drop_files_on_folder_imports_copies(window, library, tmp_path):
     window.sidebar.filesDropped.emit([str(source)], "GFP expression in E. coli/Vectors")
     assert [r.name for r in library.items_in("GFP expression in E. coli/Vectors")] == ["pUC19"]
     assert source.exists()
+
+
+VECTORS = "GFP expression in E. coli/Vectors"
+
+
+def _drop_on_folder(window, key, mime):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QDropEvent
+
+    tree = window.sidebar.tree
+    point = QPointF(tree.visualItemRect(window.sidebar._items[key]).center())
+    event = QDropEvent(
+        point,
+        Qt.DropAction.MoveAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    tree.dropEvent(event)
+    return event
+
+
+def test_dragging_items_onto_a_folder_moves_them(window, library, qtbot):
+    first = library.new_sequence(INSERTS, "EGFP", EGFP)
+    second = library.new_sequence(INSERTS, "EGFP short", EGFP[:60])
+    window.refresh_library()
+    window.show()
+    qtbot.waitExposed(window)
+    window.item_list.table.selectAll()
+    assert window.item_list.table.dragEnabled()
+    mime = window.item_list.drag_mime()
+    with qtbot.waitSignal(window.sidebar.itemsDropped) as blocker:
+        _drop_on_folder(window, VECTORS, mime)
+    assert sorted(blocker.args[0]) == sorted([first.item_id, second.item_id])
+    assert blocker.args[1] == VECTORS
+    assert library.items_in(INSERTS) == []
+    assert sorted(r.name for r in library.items_in(VECTORS)) == ["EGFP", "EGFP short"]
+    assert library.index.history_for(first.item_id)[-1].text == (
+        "Moved from GFP expression in E. coli › Inserts"
+    )
+
+
+def test_items_cannot_be_dragged_out_of_trash_or_a_read_only_library(window, library, qtbot):
+    record = library.new_sequence(INSERTS, "EGFP", EGFP)
+    library.trash_items([record.item_id])
+    window.refresh_library()
+    window.sidebar.select_key("smart:trash")
+    assert not window.item_list.table.dragEnabled()
+    reader = MainWindow(library, lock_state=LockState(True, "someone on another Mac"))
+    qtbot.addWidget(reader)
+    reader.sidebar.select_key(INSERTS)
+    assert not reader.item_list.table.dragEnabled()
 
 
 def test_notes_and_tags_persist_after_reopen(window, library, qtbot):

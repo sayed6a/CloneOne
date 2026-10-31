@@ -81,6 +81,7 @@ Anti-goals (the work fails if any of these happen, even if the app runs):
 | Switch the viewer | Viewer tabs: Map, Sequence, Features, History (for AB1 reads: Trace, Base calls, Features, History) |
 | Star or unstar | Star column in the item list |
 | Rename, duplicate, move to Trash | Right-click menu on an item in the list |
+| Move items to another folder | Drag them from the item list onto a folder in the sidebar |
 | Show in Finder, Export | Inspector |
 | Edit tags and notes | Inspector |
 | Put back, Empty Trash | Shown only while Trash is selected |

@@ -245,6 +245,7 @@ class MainWindow(QMainWindow):
         self.item_list.emptyTrashRequested.connect(self.empty_trash)
         self.item_list.filesDropped.connect(self._drop_on_current_folder)
         self.sidebar.filesDropped.connect(self.import_paths)
+        self.sidebar.itemsDropped.connect(self.move_items)
         self.sidebar.new_project_button.clicked.connect(self.new_project)
         self.toolbar_actions["import"].triggered.connect(self.import_files)
         self.toolbar_actions["new_sequence"].triggered.connect(self.new_sequence)
@@ -415,6 +416,7 @@ class MainWindow(QMainWindow):
             action.setEnabled(False)
         self.item_list.put_back_button.setEnabled(False)
         self.item_list.empty_trash_button.setEnabled(False)
+        self.item_list.set_read_only(True)
 
     # -- showing folders ---------------------------------------------------
 
@@ -697,6 +699,16 @@ class MainWindow(QMainWindow):
             self.store.import_files([Path(path) for path in paths], folder)
         except (ValueError, FileNotFoundError, PermissionError) as exc:
             self._tell(f"CloneOne could not import those files: {exc}")
+        self.refresh_library()
+
+    def move_items(self, item_ids: list, folder: str) -> None:
+        """Items dragged from the list onto a sidebar folder."""
+        if not item_ids or self.lock_state.read_only:
+            return
+        try:
+            self.store.move_items(item_ids, folder)
+        except (KeyError, ValueError, OSError) as exc:
+            self._tell(f"CloneOne could not move those items: {exc}")
         self.refresh_library()
 
     def _drop_on_current_folder(self, paths: list) -> None:
