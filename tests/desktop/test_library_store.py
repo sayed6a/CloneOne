@@ -139,6 +139,40 @@ def test_empty_trash_deletes_only_trash(library):
     assert list((library.root / "Trash").iterdir()) == []
 
 
+def test_empty_trash_leaves_files_it_does_not_list(library):
+    _, _, inserts = _project(library)
+    gone = library.new_sequence(inserts, "gone", EGFP_START)
+    library.trash_items([gone.item_id])
+    stranger = library.root / "Trash" / "lab notebook.docx"
+    stranger.write_text("not a CloneOne item")
+    (library.root / "Trash" / "Old scans").mkdir()
+    assert library.empty_trash() == 1
+    assert library.index.get(gone.item_id) is None
+    assert not (library.root / "Trash" / "gone.gb").exists()
+    assert stranger.exists()
+    assert (library.root / "Trash" / "Old scans").is_dir()
+
+
+def test_replacing_a_file_the_index_has_not_seen_lists_it_in_trash(library, tmp_path):
+    _, _, inserts = _project(library)
+    unseen = library.root / inserts / "EGFP.fasta"
+    unseen.write_text(f">EGFP\n{EGFP_START}\n")
+    result_dir = tmp_path / "pending"
+    result_dir.mkdir()
+    (result_dir / "EGFP.fasta").write_text(f">EGFP\n{EGFP_START}ATG\n")
+
+    class Result:
+        directory = result_dir
+        path = result_dir / "EGFP.fasta"
+        tool_title = "Design Primers"
+        input_ids = ()
+
+    library.save_pending_result(Result(), inserts, "EGFP", collision="replace")
+    assert [r.name for r in library.trashed()] == ["EGFP"]
+    assert library.empty_trash() == 1
+    assert list((library.root / "Trash").iterdir()) == []
+
+
 def test_scan_picks_up_file_added_in_finder(library, write_genbank):
     _, vectors, _ = _project(library)
     write_genbank(library.root / vectors / "pBR322.gb", "ATGC" * 50, topology="circular")

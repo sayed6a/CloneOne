@@ -346,10 +346,12 @@ class LibraryStore:
                 target = unique_path(target)
             elif collision == "replace":
                 existing = self.index.by_path(self._rel(target))
-                if existing is not None:
-                    self.trash_items([existing.item_id])
-                else:
-                    shutil.move(target, unique_path(self.root / self.TRASH_DIR / target.name))
+                if existing is None:
+                    # Not indexed yet: list it first, so Trash shows what Empty Trash deletes.
+                    existing = self._add(
+                        target, created_by="Added in Finder", history="Added in Finder"
+                    )
+                self.trash_items([existing.item_id])
             else:
                 raise FileExistsError(
                     f"An item named {clean} already exists in {folder_label(dest_rel)}."
@@ -429,17 +431,21 @@ class LibraryStore:
         return [record for record in self.index.all_items() if record.status == "trashed"]
 
     def empty_trash(self) -> int:
-        """Delete everything in Trash permanently. Returns the number of items deleted."""
+        """Delete the items listed in Trash permanently. Returns how many were deleted.
+
+        Only those items: anything else in the Trash folder (put there in Finder, or
+        there before the folder became a library) was never shown, so it stays.
+        """
         self._writable()
         records = self.trashed()
         for record in records:
+            path = self.root / record.rel_path
+            if record.rel_path.split("/", 1)[0] == self.TRASH_DIR:
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink(missing_ok=True)
             self.index.delete(record.item_id)
-        trash = self.root / self.TRASH_DIR
-        for entry in trash.iterdir() if trash.is_dir() else ():
-            if entry.is_dir() and not entry.is_symlink():
-                shutil.rmtree(entry)
-            else:
-                entry.unlink()
         return len(records)
 
     # -- finding items -----------------------------------------------------
