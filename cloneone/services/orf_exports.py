@@ -12,6 +12,51 @@ from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocume
 from cloneone.services.project_results import fasta_record_text
 
 
+def candidate_table_rows(
+    envelope: ResultEnvelope,
+    *,
+    complete_only: bool = False,
+    translation_mode: bool = False,
+    show_protein_length: bool = True,
+) -> list[dict]:
+    """The candidate table exactly as the tools show it, web and app alike."""
+    rows = envelope.results.get("candidates", [])
+    if complete_only:
+        rows = [item for item in rows if item.get("start_complete") and item.get("stop_complete")]
+    if translation_mode:
+        return [
+            {
+                "Frame": item["frame"],
+                "Strand": "+" if item["strand"] == 1 else "\u2212",
+                "CDS coordinates (1-based)": f"{item['ui_start']}\u2013{item['ui_end']}",
+                "CDS length (nt)": item["cds_length_nt"],
+                "Translation": "Methionine start \u2192 stop codon",
+                "Status": item["status"],
+            }
+            for item in rows
+        ]
+    table_rows = [
+        {
+            "Rank": item["rank"],
+            "Candidate": item["candidate_id"],
+            "Strand": "+" if item["strand"] == 1 else "\u2212",
+            "Frame": item["frame"],
+            "Start (1-based)": item["ui_start"],
+            "End (1-based)": item["ui_end"],
+            "Start codon": item["start_codon"] or "Partial",
+            "Stop codon": item["stop_codon"] or "Partial",
+            "CDS length (nt)": item["cds_length_nt"],
+            "Status": item["status"],
+            "Evidence summary": item["evidence_summary"],
+        }
+        for item in rows
+    ]
+    if show_protein_length:
+        for row, item in zip(table_rows, rows, strict=True):
+            row["Protein (aa)"] = item["protein_length_aa"]
+    return table_rows
+
+
 def six_frame_translation_rows(envelope: ResultEnvelope) -> list[dict]:
     """Return one display row for every reading frame in Translate.
 

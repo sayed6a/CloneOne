@@ -1,0 +1,22 @@
+"""Which tools already have a native screen.
+
+A route listed here opens as a Mac screen and needs no engine; every other
+route still opens its Streamlit page in the web view, until its slice.
+"""
+
+from __future__ import annotations
+
+from cloneone.desktop.tools.orf_finder import OrfFinderScreen
+from cloneone.desktop.tools.screen import ToolScreen
+
+NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
+    OrfFinderScreen.route: OrfFinderScreen,
+}
+
+
+def native_screen_for(route: str) -> type[ToolScreen] | None:
+    return NATIVE_SCREENS.get(str(route))
+
+
+def native_routes() -> tuple[str, ...]:
+    return tuple(NATIVE_SCREENS)

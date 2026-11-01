@@ -1,0 +1,294 @@
+"""The frame a native tool screen is built on.
+
+A screen holds the tool's name, the library item it works on, its settings, a
+Run button, its results and its Save buttons. Subclasses fill in the settings,
+the calculation and how the results are shown; everything else is the same for
+every tool, so the tools look and behave alike.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+from cloneone.desktop.item_reader import read_item
+from cloneone.desktop.library_store import LibraryStore
+from cloneone.desktop.theme import COLOURS
+from cloneone.desktop.tools.widgets import FormGroup, NoticeBar, RunBar
+from cloneone.desktop.worker import run_in_background
+
+
+@dataclass(frozen=True)
+class ToolOutput:
+    """A file a tool produced, on its way to the Save sheet."""
+
+    data: bytes
+    file_name: str
+    mime: str
+    tags: tuple[str, ...] = field(default=())
+
+
+class ToolScreen(QWidget):
+    """Base class for the native tool screens.
+
+    Subclasses set ``route``, ``title``, ``description``, ``run_label`` and
+    ``method_text``, and implement ``build_settings``, ``read_settings``,
+    ``run`` and ``show_results``.
+    """
+
+    resultProduced = Signal(object, object)  # ToolOutput, [input item ids]
+    handoffRequested = Signal(str, object)  # route, payload
+    runFinished = Signal()
+    itemChangeRequested = Signal()
+
+    route = ""
+    title = ""
+    description = ""
+    run_label = "Run"
+    method_text = ""
+
+    def __init__(self, store: LibraryStore, item_id: str | None = None, parent=None):
+        super().__init__(parent)
+        self.store = store
+        self.item_id: str | None = None
+        self.document = None
+        self.result = None
+        self._save_buttons: dict[str, QPushButton] = {}
+        self._build()
+        self.build_settings()
+        self._settings_layout.addStretch(0)
+        self.set_item(item_id)
+
+    # -- building ----------------------------------------------------------
+
+    def _build(self) -> None:
+        self.title_label = QLabel(self.title)
+        self.title_label.setStyleSheet("font-size: 15px; font-weight: 700;")
+        self.description_label = QLabel(self.description)
+        self.description_label.setObjectName("muted")
+        self.description_label.setWordWrap(True)
+        self.reset_button = QPushButton("Reset tool")
+        self.reset_button.clicked.connect(self.reset)
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        titles.addWidget(self.title_label)
+        titles.addWidget(self.description_label)
+        header = QHBoxLayout()
+        header.addLayout(titles, 1)
+        header.addWidget(self.reset_button, 0, Qt.AlignmentFlag.AlignTop)
+
+        self.item_label = QLabel("")
+        self.item_label.setWordWrap(True)
+        self.change_item_button = QPushButton("Choose another…")
+        self.change_item_button.clicked.connect(self.itemChangeRequested.emit)
+        input_group = FormGroup("1  Sequence")
+        input_row = QWidget()
+        row_layout = QHBoxLayout(input_row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        row_layout.setSpacing(10)
+        row_layout.addWidget(self.item_label, 1)
+        row_layout.addWidget(self.change_item_button)
+        input_group.add_widget(input_row)
+        self.input_group = input_group
+
+        self.notice = NoticeBar()
+        self.run_bar = RunBar(self.run_label)
+        self.run_bar.runRequested.connect(self.start_run)
+        self.run_bar.cancelRequested.connect(self.cancel_run)
+
+        self.results_area = QWidget()
+        self._results_layout = QVBoxLayout(self.results_area)
+        self._results_layout.setContentsMargins(0, 0, 0, 0)
+        self._results_layout.setSpacing(12)
+
+        self.save_row = QWidget()
+        self._save_layout = QHBoxLayout(self.save_row)
+        self._save_layout.setContentsMargins(0, 0, 0, 0)
+        self._save_layout.setSpacing(10)
+        self._save_layout.addStretch(1)
+
+        self.method_box = QLabel(self.method_text)
+        self.method_box.setWordWrap(True)
+        self.method_box.setObjectName("muted")
+        self.method_box.setTextFormat(Qt.TextFormat.RichText)
+        self.method_box.setOpenExternalLinks(True)
+
+        self.settings_area = QWidget()
+        self._settings_layout = QVBoxLayout(self.settings_area)
+        self._settings_layout.setContentsMargins(0, 0, 0, 0)
+        self._settings_layout.setSpacing(12)
+
+        page = QWidget()
+        page.setStyleSheet(f"background: {COLOURS['panel']};")
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 14, 16, 16)
+        layout.setSpacing(12)
+        layout.addLayout(header)
+        layout.addWidget(input_group)
+        layout.addWidget(self.settings_area)
+        layout.addWidget(self.run_bar)
+        layout.addWidget(self.notice)
+        layout.addWidget(self.results_area)
+        layout.addWidget(self.save_row)
+        layout.addWidget(self.method_box)
+        layout.addStretch(1)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.scroll.setWidget(page)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.scroll)
+
+    def add_settings_group(self, title: str) -> FormGroup:
+        group = FormGroup(title)
+        self._settings_layout.addWidget(group)
+        return group
+
+    def add_result_widget(self, widget: QWidget) -> QWidget:
+        self._results_layout.addWidget(widget)
+        return widget
+
+    def add_save_button(self, label: str, build: Callable[[], ToolOutput]) -> QPushButton:
+        button = QPushButton(label)
+        button.clicked.connect(lambda: self._save(build))
+        self._save_layout.insertWidget(self._save_layout.count() - 1, button)
+        self._save_buttons[label] = button
+        return button
+
+    def save_button(self, label: str) -> QPushButton:
+        return self._save_buttons[label]
+
+    def save_buttons(self) -> list[QPushButton]:
+        return list(self._save_buttons.values())
+
+    # -- the library item --------------------------------------------------
+
+    def set_item(self, item_id: str | None) -> None:
+        """Load the library item this tool works on, and say what is wrong if it cannot."""
+        self.item_id = item_id
+        self.document = None
+        self.clear_results()
+        self.notice.clear()
+        record = self.store.index.get(item_id) if item_id else None
+        if record is None:
+            self.item_label.setText("No item chosen.")
+            self.run_bar.set_ready(False, "Choose a sequence from the library first.")
+            return
+        self.item_label.setText(self._item_description(record))
+        content = read_item(self.store.root / record.rel_path)
+        if content.error or not content.documents:
+            self.notice.fail(content.error or "CloneOne found no sequence record in this file.")
+            self.run_bar.set_ready(False, "")
+            return
+        self.document = content.documents[0]
+        self.on_item_loaded(self.document)
+
+    @staticmethod
+    def _item_description(record) -> str:
+        parts = [record.name, record.type_label]
+        if record.length is not None:
+            parts.append(f"{record.length:,} {record.unit}")
+        return " · ".join(part for part in parts if part)
+
+    def on_item_loaded(self, document) -> None:
+        """Called when a readable item is loaded; subclasses may refuse it here."""
+        self.run_bar.set_ready(True, "")
+
+    def input_ids(self) -> list[str]:
+        return [self.item_id] if self.item_id else []
+
+    # -- running -----------------------------------------------------------
+
+    def start_run(self) -> None:
+        if self.document is None:
+            return
+        self.notice.clear()
+        self.clear_results()
+        settings = self.read_settings()
+        self._run_token = object()
+        token = self._run_token
+        self.run_bar.set_running(True, self.running_text())
+        document = self.document
+
+        def work():
+            return self.run(document, settings)
+
+        def done(result) -> None:
+            if token is not self._run_token:
+                return  # a cancelled or superseded run
+            self.result = result
+            self.run_bar.set_running(False)
+            self.show_results(result)
+            self.runFinished.emit()
+
+        def failed(message: str) -> None:
+            if token is not self._run_token:
+                return
+            self.run_bar.set_running(False)
+            self.notice.fail(message)
+            self.runFinished.emit()
+
+        run_in_background(work, done, failed)
+
+    def cancel_run(self) -> None:
+        """Let go of the running calculation: its result is discarded."""
+        self._run_token = object()
+        self.run_bar.set_running(False)
+        self.notice.inform("The run was cancelled.")
+
+    def running_text(self) -> str:
+        return "Working…"
+
+    def clear_results(self) -> None:
+        self.result = None
+        while self._results_layout.count():
+            item = self._results_layout.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        for button in self._save_buttons.values():
+            self._save_layout.removeWidget(button)
+            button.deleteLater()
+        self._save_buttons = {}
+
+    def reset(self) -> None:
+        self.clear_results()
+        self.notice.clear()
+        if self.document is not None:
+            self.run_bar.set_ready(True, "")
+
+    def _save(self, build: Callable[[], ToolOutput]) -> None:
+        try:
+            output = build()
+        except Exception as exc:  # noqa: BLE001 - a failed export is user-facing.
+            self.notice.fail(f"CloneOne could not prepare that file: {exc}")
+            return
+        self.resultProduced.emit(output, self.input_ids())
+
+    # -- for subclasses ----------------------------------------------------
+
+    def build_settings(self) -> None:
+        """Add the tool's settings groups."""
+
+    def read_settings(self):
+        """Return the settings object the calculation needs."""
+        return
+
+    def run(self, document, settings):
+        """Do the calculation. Runs on a worker thread; never touch widgets here."""
+        raise NotImplementedError
+
+    def show_results(self, result) -> None:
+        """Fill the results area and add the Save buttons."""
+        raise NotImplementedError

@@ -12,7 +12,7 @@ from cloneone.services.orf_analysis import (
     StartCodonPolicy,
     genetic_code_choices,
 )
-from cloneone.services.orf_exports import six_frame_translation_rows
+from cloneone.services.orf_exports import candidate_table_rows, six_frame_translation_rows
 from cloneone.services.sequence_operations import reverse_complement_iupac
 
 
@@ -114,47 +114,15 @@ def render_candidate_table(
     translation_mode: bool = False,
     show_protein_length: bool = True,
 ) -> None:
-    rows = envelope.results.get("candidates", [])
-    if complete_only:
-        rows = [
-            item
-            for item in rows
-            if item.get("start_complete") and item.get("stop_complete")
-        ]
-    if translation_mode:
-        table_rows = [
-            {
-                "Frame": item["frame"],
-                "Strand": "+" if item["strand"] == 1 else "−",
-                "CDS coordinates (1-based)": f"{item['ui_start']}–{item['ui_end']}",
-                "CDS length (nt)": item["cds_length_nt"],
-                "Translation": "Methionine start → stop codon",
-                "Status": item["status"],
-            }
-            for item in rows
-        ]
-    else:
-        table_rows = [
-            {
-                "Rank": item["rank"],
-                "Candidate": item["candidate_id"],
-                "Strand": "+" if item["strand"] == 1 else "−",
-                "Frame": item["frame"],
-                "Start (1-based)": item["ui_start"],
-                "End (1-based)": item["ui_end"],
-                "Start codon": item["start_codon"] or "Partial",
-                "Stop codon": item["stop_codon"] or "Partial",
-                "CDS length (nt)": item["cds_length_nt"],
-                "Status": item["status"],
-                "Evidence summary": item["evidence_summary"],
-            }
-            for item in rows
-        ]
-        if show_protein_length:
-            for row, item in zip(table_rows, rows, strict=True):
-                row["Protein (aa)"] = item["protein_length_aa"]
     st.dataframe(
-        pd.DataFrame(table_rows),
+        pd.DataFrame(
+            candidate_table_rows(
+                envelope,
+                complete_only=complete_only,
+                translation_mode=translation_mode,
+                show_protein_length=show_protein_length,
+            )
+        ),
         width="stretch",
         hide_index=True,
     )
@@ -203,7 +171,9 @@ def render_candidate_selector(
     return next(candidate for candidate in candidates if candidate["candidate_id"] == selected_id)
 
 
-def _sequence_context(document: SequenceDocument, candidate: dict, flank: int = 60) -> dict[str, str]:
+def _sequence_context(
+    document: SequenceDocument, candidate: dict, flank: int = 60
+) -> dict[str, str]:
     oriented = (
         document.sequence
         if candidate["strand"] == 1
@@ -214,11 +184,11 @@ def _sequence_context(document: SequenceDocument, candidate: dict, flank: int = 
     stop_start = end - 3 if candidate["stop_complete"] else end
     coding_start = start + 3 if candidate["start_complete"] else start
     return {
-        "upstream": oriented[max(0, start - flank):start],
+        "upstream": oriented[max(0, start - flank) : start],
         "start": oriented[start:coding_start],
         "cds": oriented[coding_start:stop_start],
         "stop": oriented[stop_start:end],
-        "downstream": oriented[end:min(len(oriented), end + flank)],
+        "downstream": oriented[end : min(len(oriented), end + flank)],
     }
 
 
@@ -270,8 +240,7 @@ def render_candidate_details_configured(
     regulatory = [
         item
         for item in candidate.get("regulatory_features", [])
-        if item.get("feature")
-        and item.get("evidence_label")
+        if item.get("feature") and item.get("evidence_label")
         if item.get("start") is not None
         and item.get("end") is not None
         and item.get("ui_start") is not None
@@ -313,5 +282,3 @@ def render_candidate_details_configured(
             width="stretch",
             hide_index=True,
         )
-
-

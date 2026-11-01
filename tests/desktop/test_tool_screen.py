@@ -1,0 +1,134 @@
+"""The frame every native tool screen is built on."""
+
+import threading
+
+import pytest
+from PySide6.QtWidgets import QLineEdit
+
+from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
+
+EGFP = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
+
+
+class StubScreen(ToolScreen):
+    route = "stub-tool"
+    title = "Stub Tool"
+    description = "A tool that counts bases."
+    run_label = "Count the bases"
+    method_text = "Counting is exact; it proves nothing about expression."
+
+    def build_settings(self):
+        group = self.add_settings_group("1  Settings")
+        self.label_field = group.add_row("Label", QLineEdit("count"))
+
+    def read_settings(self):
+        return {"label": self.label_field.text()}
+
+    def run(self, document, settings):
+        self.ran_on_thread = threading.current_thread().name
+        if settings["label"] == "boom":
+            raise ValueError("The label 'boom' is not allowed.")
+        return {"length": len(document.sequence), "label": settings["label"]}
+
+    def show_results(self, result):
+        self.notice.inform(f"{result['label']}: {result['length']} bases")
+        self.add_save_button(
+            "Save the count as CSV to library",
+            lambda: ToolOutput(
+                data=f"label,length\n{result['label']},{result['length']}\n".encode(),
+                file_name=f"{self.document.name}_count.csv",
+                mime="text/csv",
+            ),
+        )
+
+
+@pytest.fixture
+def screen(qtbot, library, write_genbank):
+    project = library.create_project("P")
+    folder = library.create_folder(project, "Inserts")
+    write_genbank(library.root / folder / "EGFP.gb", EGFP)
+    library.scan()
+    record = library.index.by_path(f"{folder}/EGFP.gb")
+    widget = StubScreen(library, item_id=record.item_id)
+    qtbot.addWidget(widget)
+    return widget, record
+
+
+def test_screen_shows_its_name_description_and_item(screen):
+    widget, record = screen
+    assert widget.title_label.text() == "Stub Tool"
+    assert widget.description_label.text() == "A tool that counts bases."
+    assert record.name in widget.item_label.text()
+    assert widget.document.sequence == EGFP
+    assert widget.run_bar.button.text() == "Count the bases"
+
+
+def test_run_calls_the_tool_off_the_main_thread_and_shows_its_result(screen, qtbot):
+    widget, _record = screen
+    with qtbot.waitSignal(widget.runFinished, timeout=5000):
+        widget.run_bar.button.click()
+    assert widget.ran_on_thread != threading.main_thread().name
+    assert widget.notice.text() == f"count: {len(EGFP)} bases"
+    assert widget.notice.level() == "info"
+    assert not widget.run_bar.progress.isVisibleTo(widget)
+
+
+def test_a_failing_run_says_why_and_offers_the_button_again(screen, qtbot):
+    widget, _record = screen
+    widget.label_field.setText("boom")
+    with qtbot.waitSignal(widget.runFinished, timeout=5000):
+        widget.run_bar.button.click()
+    assert widget.notice.level() == "error"
+    assert widget.notice.text() == "The label 'boom' is not allowed."
+    assert widget.run_bar.button.text() == "Count the bases"
+    assert widget.run_bar.button.isEnabled()
+
+
+def test_saving_a_result_hands_the_bytes_over(screen, qtbot):
+    widget, record = screen
+    with qtbot.waitSignal(widget.runFinished, timeout=5000):
+        widget.run_bar.button.click()
+    button = widget.save_button("Save the count as CSV to library")
+    with qtbot.waitSignal(widget.resultProduced) as blocker:
+        button.click()
+    output, input_ids = blocker.args
+    assert output.file_name == "EGFP_count.csv"
+    assert output.mime == "text/csv"
+    assert output.data.decode().splitlines()[1] == f"count,{len(EGFP)}"
+    assert input_ids == [record.item_id]
+
+
+def test_reset_clears_the_results_and_the_message(screen, qtbot):
+    widget, _record = screen
+    with qtbot.waitSignal(widget.runFinished, timeout=5000):
+        widget.run_bar.button.click()
+    assert widget.save_buttons()
+    widget.reset_button.click()
+    assert widget.notice.text() == ""
+    assert widget.save_buttons() == []
+    assert widget.result is None
+
+
+def test_without_a_readable_item_the_run_button_explains_itself(qtbot, library):
+    widget = StubScreen(library, item_id=None)
+    qtbot.addWidget(widget)
+    assert not widget.run_bar.button.isEnabled()
+    assert "Choose" in widget.run_bar.status_label.text()
+
+
+def test_an_unreadable_item_is_reported_not_run(qtbot, library):
+    project = library.create_project("P")
+    folder = library.create_folder(project, "Inserts")
+    (library.root / folder / "broken.gb").write_text("LOCUS nonsense\n")
+    library.scan()
+    record = library.index.by_path(f"{folder}/broken.gb")
+    widget = StubScreen(library, item_id=record.item_id)
+    qtbot.addWidget(widget)
+    assert widget.document is None
+    assert widget.notice.level() == "error"
+    assert not widget.run_bar.button.isEnabled()
+
+
+def test_the_method_section_carries_the_tools_own_words(screen):
+    widget, _record = screen
+    assert widget.method_box.text() == "Counting is exact; it proves nothing about expression."

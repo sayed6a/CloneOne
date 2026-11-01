@@ -212,7 +212,10 @@ class MainWindow(QMainWindow):
         self.inspector = Inspector(self.store)
         self.side_panel.addWidget(self.inspector)
         self.tool_pane = ToolPane(
-            self.engine, library_root=self.store.root, view_factory=self._view_factory
+            self.engine,
+            library_root=self.store.root,
+            view_factory=self._view_factory,
+            store=self.store,
         )
         self.side_panel.addWidget(self.tool_pane)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -258,6 +261,8 @@ class MainWindow(QMainWindow):
         self.toolRequested.connect(self.open_tool)
         self.tool_pane.closed.connect(self.close_tool)
         self.tool_pane.fullWidthToggled.connect(self._set_full_width)
+        self.tool_pane.resultSaved.connect(self._on_native_result)
+        self.tool_pane.handoffRequested.connect(self._on_tool_handoff)
         self.pending_watcher = PendingWatcher(self.store.root, self)
         self.pending_watcher.changed.connect(self.refresh_library)
         self.pending_watcher.resultAdded.connect(self._on_result_added)
@@ -336,6 +341,16 @@ class MainWindow(QMainWindow):
             self.splitter.setSizes([sidebar, max(300, center + side - wanted), wanted])
         self.side_panel.setCurrentWidget(self.tool_pane)
         self.tool_pane.open_tool(entry, item_id, item_name)
+
+    def _on_native_result(self) -> None:
+        """A native tool produced a file: offer the Save sheet at once."""
+        self.pending_watcher.check_now()
+
+    def _on_tool_handoff(self, route: str, payload) -> None:
+        """One tool sending its selection to another."""
+        from cloneone.desktop.tool_catalog import entry_for_route
+
+        self.open_tool(entry_for_route(route))
 
     def close_tool(self) -> None:
         self._set_full_width(False)

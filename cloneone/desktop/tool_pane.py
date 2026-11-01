@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cloneone.desktop.tool_catalog import ToolEntry
+from cloneone.desktop.tool_catalog import ToolEntry, entry_for_route
+from cloneone.desktop.tools.registry import native_screen_for
 from cloneone.desktop.worker import run_in_background
 from cloneone.desktop_bridge import ENV_ROOT, write_pending_result
 
@@ -25,12 +26,16 @@ from cloneone.desktop_bridge import ENV_ROOT, write_pending_result
 class ToolPane(QWidget):
     closed = Signal()
     fullWidthToggled = Signal(bool)
+    resultSaved = Signal()
+    handoffRequested = Signal(str, object)
     MAX_LIVE_VIEWS = 2
 
-    def __init__(self, engine, *, library_root: Path, view_factory=None, parent=None):
+    def __init__(self, engine, *, library_root: Path, view_factory=None, store=None, parent=None):
         super().__init__(parent)
         self.engine = engine
         self.library_root = Path(library_root)
+        self.store = store
+        self._native: dict[str, QWidget] = {}
         self._view_factory = view_factory or self._default_view
         self._download_hooked = False
         self.entry: ToolEntry | None = None
@@ -98,6 +103,8 @@ class ToolPane(QWidget):
         self.title_label.setText(entry.label)
         self.item_label.setText(item_name)
         self.item_label.setVisible(bool(item_name))
+        if self._open_native(entry, item_id):
+            return
         if self.engine is None:
             self._show_error("CloneOne's tools are not available in this window.")
             return
@@ -130,6 +137,71 @@ class ToolPane(QWidget):
             "CloneOne's tool engine stopped. Choose Retry to start it again. "
             f"Details are in {self.engine.config.log_path}."
         )
+
+    # -- native tool screens -----------------------------------------------
+
+    def _open_native(self, entry: ToolEntry, item_id: str | None) -> bool:
+        """Show the tool's own Mac screen, if it has one. No engine is involved."""
+        screen_class = native_screen_for(entry.route)
+        if screen_class is None or self.store is None:
+            return False
+        self._engine_watch.stop()
+        screen = self._native.get(entry.route)
+        if screen is None:
+            screen = screen_class(self.store)
+            screen.resultProduced.connect(
+                lambda output, input_ids, route=entry.route: self._keep_result(
+                    route, output, input_ids
+                )
+            )
+            screen.handoffRequested.connect(self.handoffRequested)
+            screen.itemChangeRequested.connect(
+                lambda route=entry.route: self._choose_item_for(route)
+            )
+            self._native[entry.route] = screen
+            self.stack.addWidget(screen)
+        if screen.item_id != item_id:
+            screen.set_item(item_id)
+        self.stack.setCurrentWidget(screen)
+        return True
+
+    def _choose_item_for(self, route: str) -> None:
+        """The screen's "Choose another…" button: pick another library item."""
+        from cloneone.desktop.tools.item_picker import ItemPickerDialog
+
+        screen = self._native.get(route)
+        if screen is None or self.store is None:
+            return
+        dialog = ItemPickerDialog(self.store, parent=self)
+        self._item_dialog = dialog
+
+        def chosen(_result) -> None:
+            if dialog.chosen_id:
+                screen.set_item(dialog.chosen_id)
+                self.item_label.setText(screen.item_label.text())
+                self.item_label.setVisible(True)
+
+        dialog.finished.connect(chosen)
+        dialog.open()
+
+    def native_screen(self) -> QWidget | None:
+        """The native screen on show, or None while a web page is shown."""
+        current = self.stack.currentWidget()
+        return current if current in self._native.values() else None
+
+    def _keep_result(self, route: str, output, input_ids: list) -> None:
+        """A native tool's file becomes a pending result, like a tool page's download."""
+        entry = entry_for_route(route)
+        write_pending_result(
+            data=output.data,
+            file_name=output.file_name,
+            mime=output.mime,
+            tool_route=route,
+            tool_title=entry.label,
+            input_ids=list(input_ids),
+            environ={ENV_ROOT: str(self.library_root)},
+        )
+        self.resultSaved.emit()
 
     def _show_error(self, message: str) -> None:
         self._engine_watch.stop()
