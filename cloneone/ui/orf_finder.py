@@ -14,9 +14,8 @@ from cloneone.services.orf_analysis import (
     analyze_orfs,
     build_orf_selection_handoff,
 )
+from cloneone.services.orf_exports import candidate_csv, candidate_dna_fasta
 from cloneone.ui.orf_common import (
-    candidate_csv,
-    candidate_dna_fasta,
     render_candidate_details_configured,
     render_candidate_selector,
     render_candidate_table,

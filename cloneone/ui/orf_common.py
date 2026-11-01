@@ -5,14 +5,14 @@ from __future__ import annotations
 import pandas as pd
 from cloneone.ui.i18n import st
 
-from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
+from cloneone.core.contracts import ResultEnvelope, SequenceDocument
 from cloneone.services.orf_analysis import (
     OrfSettings,
     SequenceClass,
     StartCodonPolicy,
     genetic_code_choices,
 )
-from cloneone.services.project_results import fasta_record_text
+from cloneone.services.orf_exports import six_frame_translation_rows
 from cloneone.services.sequence_operations import reverse_complement_iupac
 
 
@@ -158,65 +158,6 @@ def render_candidate_table(
         width="stretch",
         hide_index=True,
     )
-
-
-def six_frame_translation_rows(envelope: ResultEnvelope) -> list[dict]:
-    """Return one display row for every reading frame in Translate.
-
-    A frame without a complete CDS is deliberately retained as a ``none
-    identified`` row.  This keeps the six-frame comparison literal and avoids
-    implying that an absent row was not examined.
-    """
-    frame_order = tuple(
-        row.get("frame")
-        for row in envelope.results.get("six_frames", [])
-        if row.get("frame")
-    ) or ("+1", "+2", "+3", "-1", "-2", "-3")
-    complete_by_frame: dict[str, list[dict]] = {frame: [] for frame in frame_order}
-    for candidate in envelope.results.get("candidates", []):
-        if not (candidate.get("start_complete") and candidate.get("stop_complete")):
-            continue
-        complete_by_frame.setdefault(str(candidate.get("frame")), []).append(candidate)
-
-    rows: list[dict] = []
-    for frame in frame_order:
-        candidates = complete_by_frame.get(frame, [])
-        if candidates:
-            coordinates = "; ".join(
-                f"{item['ui_start']}–{item['ui_end']}" for item in candidates
-            )
-            lengths = "; ".join(str(item["cds_length_nt"]) for item in candidates)
-            labels = "; ".join(
-                f"Methionine start → {item.get('stop_codon') or 'stop'} stop codon"
-                for item in candidates
-            )
-            rows.append(
-                {
-                    "Frame": frame,
-                    "Complete CDS": len(candidates),
-                    "CDS coordinates (1-based)": coordinates,
-                    "CDS length (nt)": lengths,
-                    "CDS labels": "; ".join(
-                        f"CDS {index}: Methionine start → {item.get('stop_codon') or 'stop'} stop codon"
-                        for index, item in enumerate(candidates, start=1)
-                    ),
-                    "Translation label": labels,
-                    "Status": "Complete CDS identified",
-                }
-            )
-        else:
-            rows.append(
-                {
-                    "Frame": frame,
-                    "Complete CDS": 0,
-                    "CDS coordinates (1-based)": "—",
-                    "CDS length (nt)": "—",
-                    "CDS labels": "—",
-                    "Translation label": "No complete methionine-start-to-stop CDS",
-                    "Status": "None identified",
-                }
-            )
-    return rows
 
 
 def render_six_frame_translation_table(envelope: ResultEnvelope) -> None:
@@ -374,61 +315,3 @@ def render_candidate_details_configured(
         )
 
 
-def candidate_dna_fasta(document: SequenceDocument, candidate: dict) -> str:
-    return fasta_record_text(
-        candidate["dna_sequence"],
-        record_name=f"{document.name}_{candidate['candidate_id']}_DNA",
-        molecule_type=MoleculeType.DNA,
-        description=(
-            f"frame={candidate['frame']} coordinates={candidate['ui_start']}-{candidate['ui_end']} "
-            f"status={candidate['status']}"
-        ),
-    )
-
-
-def candidate_protein_fasta(document: SequenceDocument, candidate: dict) -> str:
-    return fasta_record_text(
-        candidate["protein_sequence"],
-        record_name=f"{document.name}_{candidate['candidate_id']}_protein",
-        molecule_type=MoleculeType.PROTEIN,
-        description=f"frame={candidate['frame']} status={candidate['status']}",
-    )
-
-
-def all_six_frame_protein_fasta(document: SequenceDocument, envelope: ResultEnvelope) -> str:
-    """Export the six frame translations without adding another analysis report."""
-    lines: list[str] = []
-    safe_name = str(document.name or "sequence").replace(" ", "_")
-    for row in envelope.results.get("six_frames", []):
-        sequence = str(row.get("protein_sequence") or "")
-        lines.append(
-            f">{safe_name}_{row['frame']}_protein frame={row['frame']} "
-            f"codons={row.get('codon_count', 0)}"
-        )
-        lines.extend(sequence[index : index + 80] for index in range(0, len(sequence), 80))
-    return "\n".join(lines) + "\n"
-
-
-def candidate_csv(envelope: ResultEnvelope) -> str:
-    fields = (
-        "rank",
-        "candidate_id",
-        "frame",
-        "strand",
-        "ui_start",
-        "ui_end",
-        "start_codon",
-        "stop_codon",
-        "start_complete",
-        "stop_complete",
-        "cds_length_nt",
-        "status",
-        "score",
-        "evidence_summary",
-        "regulatory_features",
-    )
-    rows = [
-        {field: candidate.get(field) for field in fields}
-        for candidate in envelope.results.get("candidates", [])
-    ]
-    return pd.DataFrame(rows, columns=fields).to_csv(index=False)
