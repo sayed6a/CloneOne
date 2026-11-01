@@ -291,3 +291,27 @@ def test_save_sheet_without_any_project_says_what_to_do(qtbot, library):
     assert sheet.error_label.isVisible()
     assert "Create a project first" in sheet.error_label.text()
     assert sheet.later_button.isEnabled() and sheet.discard_button.isEnabled()
+
+
+def test_save_sheet_cleans_a_name_a_file_cannot_have(qtbot, library):
+    """A record named from a FASTA header carries | and :, which no file name may hold."""
+    from cloneone.desktop.save_sheet import SaveResultSheet
+
+    project = library.create_project("P")
+    result = bridge.write_pending_result(
+        data=b"rank,candidate\n1,orf_1\n",
+        file_name="ref|NC_000913.3|:c2003606-2002110_orf_candidates.csv",
+        mime="text/csv",
+        tool_route="orf-finder",
+        tool_title="ORF Finder",
+        input_ids=[],
+        environ={bridge.ENV_ROOT: str(library.root)},
+    )
+    sheet = SaveResultSheet(library, result, [(project, project)], project)
+    qtbot.addWidget(sheet)
+    assert sheet.name_field.text() == "ref-NC_000913.3-c2003606-2002110_orf_candidates"
+    sheet.save_button.click()
+    assert sheet.error_label.text() == ""
+    (saved,) = [item for item in library.index.all_items() if item.kind == "attachment"]
+    assert saved.name == "ref-NC_000913.3-c2003606-2002110_orf_candidates"
+    assert saved.rel_path.endswith(".csv")

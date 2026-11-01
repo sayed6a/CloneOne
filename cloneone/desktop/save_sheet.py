@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.desktop.library_store import LibraryStore
+from cloneone.desktop.names import suggested_name
 from cloneone.desktop_bridge import PendingResult, discard_pending
 
 _FORMATS = (("GenBank (.gb)", None), ("FASTA (.fasta)", "fasta"))
@@ -58,7 +59,7 @@ class SaveResultSheet(QDialog):
 
         heading = QLabel(f"Save the result from {result.tool_title}")
         heading.setStyleSheet("font-size: 15px; font-weight: 700;")
-        self.name_field = QLineEdit(Path(result.file_name).stem)
+        self.name_field = QLineEdit(suggested_name(Path(result.file_name).stem))
         self.folder_combo = QComboBox()
         for rel_path, label in folders:
             self.folder_combo.addItem(label, rel_path)

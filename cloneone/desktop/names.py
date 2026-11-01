@@ -27,6 +27,21 @@ def clean_name(value: str) -> str:
     return name
 
 
+def suggested_name(value: str) -> str:
+    """Turn a tool's own name for a file into one a Mac file can carry.
+
+    Sequence names often come from a FASTA header ("ref|NC_000913.3|:c2003606"),
+    which holds characters no file name may hold. They become "-" so the Save
+    sheet opens with a name that can be used, not one it must refuse.
+    """
+    name = str(value or "").strip()
+    for character in _RESERVED:
+        name = name.replace(character, "-")
+    name = re.sub(r"[\x00-\x1f\x7f]", "", name)
+    name = re.sub(r"-{2,}", "-", name).strip(" .-")
+    return name[:MAX_NAME_LENGTH].strip() or "result"
+
+
 def unique_path(path: Path) -> Path:
     """Return ``path`` if it is free, otherwise ``<stem> 2<suffix>``, ``<stem> 3<suffix>``, ..."""
     path = Path(path)
