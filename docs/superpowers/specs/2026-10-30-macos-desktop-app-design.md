@@ -68,6 +68,9 @@ Anti-goals (the work fails if any of these happen, even if the app runs):
 3. Rebuild every tool natively in Qt, as UGENE does. Rejected: it rewrites about 13,000 lines of tested tool
    screens, and the earlier Reflex migration stalled at "partial migration candidate" for this reason.
 
+Sheets in this document mean window-modal dialogs. They are not Qt "sheet" windows: such a window never
+becomes the key window on macOS, so its fields cannot be typed into. They open as window-modal panels.
+
 ## 6. One place for every action
 
 | Action | Its only place |

@@ -34,6 +34,25 @@ def test_new_sequence_dialog_creates_item_in_selected_folder(window, library):
     assert window.item_list.model.rowCount() == 1
 
 
+def test_no_sheet_takes_the_macos_sheet_flag(window, library):
+    """A Qt sheet window never becomes the key window on macOS, so the keyboard
+    cannot reach it: measured by posting real key events, which arrive in a plain
+    dialog and never in a sheet. The dialogs stay window-modal without that flag."""
+    record = library.new_sequence(INSERTS, "EGFP", EGFP)
+    window.refresh_library()
+    opens = [window.new_project, window.new_folder, window.new_sequence]
+    opens.append(lambda: window.rename_item(record.item_id))
+    for open_sheet in opens:
+        open_sheet()
+        sheet = window.active_dialog
+        # Qt.Sheet on a dialog makes the type Drawer (Dialog | Sheet); a plain
+        # Dialog is the one that reaches the keyboard.
+        kind = sheet.windowFlags() & Qt.WindowType.WindowType_Mask
+        assert kind == Qt.WindowType.Dialog, kind
+        assert sheet.windowModality() == Qt.WindowModality.WindowModal
+        sheet.reject()
+
+
 def test_each_sheet_opens_with_the_cursor_in_its_first_field(window, library):
     from PySide6.QtTest import QTest
 

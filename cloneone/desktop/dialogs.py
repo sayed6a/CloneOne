@@ -44,7 +44,8 @@ class FormSheet(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.setWindowFlag(Qt.WindowType.Sheet, True)
+        # No Qt "Sheet" window flag: a sheet never becomes the key window on
+        # macOS, so the keyboard never reaches its fields. It stays window-modal.
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setMinimumWidth(460)
         self._on_submit = on_submit

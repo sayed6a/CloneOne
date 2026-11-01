@@ -49,7 +49,8 @@ class SaveResultSheet(QDialog):
         self.result = result
         self.record = None
         self.setWindowTitle("Save to library")
-        self.setWindowFlag(Qt.WindowType.Sheet, True)
+        # No Qt "Sheet" window flag: a sheet never becomes the key window on
+        # macOS, so the keyboard never reaches its fields. It stays window-modal.
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setMinimumWidth(560)
         suffix = Path(result.file_name).suffix
