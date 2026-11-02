@@ -6,11 +6,15 @@ route still opens its Streamlit page in the web view, until its slice.
 
 from __future__ import annotations
 
+from cloneone.desktop.tools.complement_reverse import ComplementReverseScreen
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
 from cloneone.desktop.tools.screen import ToolScreen
+from cloneone.desktop.tools.translate import TranslateScreen
 
 NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     OrfFinderScreen.route: OrfFinderScreen,
+    TranslateScreen.route: TranslateScreen,
+    ComplementReverseScreen.route: ComplementReverseScreen,
 }
 
 

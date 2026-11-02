@@ -23,6 +23,7 @@ from cloneone.services.orf_analysis import (
     candidate_by_id,
     codon_alignment_rows,
 )
+from cloneone.services.project_results import fasta_record_text
 from cloneone.services.protein_analysis import (
     calculate_protein_properties,
     protein_property_references,
@@ -270,4 +271,14 @@ def run_translation(
         analysis,
         candidate_id=candidate_id,
         half_life_context=half_life_context,
+    )
+
+
+def frame_protein_fasta(document: SequenceDocument, frame: dict) -> str:
+    """One reading frame's protein as FASTA, for the web page and the app alike."""
+    return fasta_record_text(
+        str(frame.get("protein_sequence") or ""),
+        record_name=f"{document.name}_{frame['frame']}_protein",
+        molecule_type=MoleculeType.PROTEIN,
+        description="direct six-frame translation; * denotes stop codon",
     )

@@ -17,6 +17,7 @@ from cloneone.services.sequence_io import document_from_sequence
 from cloneone.services.sequence_operations import reverse_complement_iupac
 from cloneone.services.translation import (
     methionine_to_stop_segments,
+    frame_protein_fasta,
     six_frame_translation_csv,
     six_frame_translation_result,
 )
@@ -204,15 +205,6 @@ def _send_to_protein_analysis(document: SequenceDocument, frame: dict) -> None:
     st.session_state["basic_tools_active_v2137"] = "Protein Sequence Analysis"
 
 
-def _frame_protein_fasta(document: SequenceDocument, frame: dict) -> str:
-    return fasta_record_text(
-        str(frame.get("protein_sequence") or ""),
-        record_name=f"{document.name}_{frame['frame']}_protein",
-        molecule_type=MoleculeType.PROTEIN,
-        description="direct six-frame translation; * denotes stop codon",
-    )
-
-
 def _consume_handoff() -> None:
     handoff = st.session_state.pop(ORF_HANDOFF_KEY, None)
     if not isinstance(handoff, OrfSelectionHandoff):
@@ -387,7 +379,7 @@ def render_translate_tool() -> None:
     branded_download_button(
         export_columns[1],
         "Download selected frame protein as FASTA",
-        data=_frame_protein_fasta(result_input, selected) if selected else "",
+        data=frame_protein_fasta(result_input, selected) if selected else "",
         file_name=(
             f"{result_input.name}_{selected['frame']}_protein.faa" if selected else "selected_frame.faa"
         ),
