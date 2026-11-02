@@ -88,8 +88,26 @@ def window(qtbot, library, write_genbank):
 
 
 def test_the_registry_knows_which_tools_are_native():
+    from cloneone.desktop.tools.complement_reverse import ComplementReverseScreen
+    from cloneone.desktop.tools.translate import TranslateScreen
+
     assert native_screen_for("orf-finder") is OrfFinderScreen
+    assert native_screen_for("dna-translation") is TranslateScreen
+    assert native_screen_for("reverse-complement") is ComplementReverseScreen
+    # Not converted yet: these still open their Streamlit page.
     assert native_screen_for("primer-design") is None
+    assert native_screen_for("protein-analysis") is None
+
+
+def test_each_converted_tool_opens_natively_from_the_toolbar(window):
+    w, record = window
+    for route in ("orf-finder", "dna-translation", "reverse-complement"):
+        w.open_tool(entry_for_route(route))
+        screen = w.tool_pane.native_screen()
+        assert screen is not None and screen.route == route
+        assert screen.item_id == record.item_id
+    assert StubView.created == []
+    assert w.engine.asked == 0
 
 
 def test_opening_orf_finder_shows_a_native_screen_and_no_web_view(window, qtbot):

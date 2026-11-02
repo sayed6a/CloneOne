@@ -11,7 +11,6 @@ from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.orf_analysis import OrfSelectionHandoff, genetic_code_choices
-from cloneone.services.project_results import fasta_record_text
 from cloneone.services.rna_analysis import lightweight_rna_detection
 from cloneone.services.sequence_io import document_from_sequence
 from cloneone.services.sequence_operations import reverse_complement_iupac

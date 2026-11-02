@@ -88,9 +88,9 @@ class ComplementReverseScreen(ToolScreen):
             self.add_save_button(
                 f"Save {operation.value.lower()} sequence as FASTA to library",
                 lambda row=row, operation=operation: ToolOutput(
-                    data=fasta_export(
-                        self.document.name, operation, row["output_sequence"]
-                    ).encode("utf-8"),
+                    data=fasta_export(self.document.name, operation, row["output_sequence"]).encode(
+                        "utf-8"
+                    ),
                     file_name=f"{self.document.name}_{operation.name.lower()}.fasta",
                     mime="text/plain",
                 ),
