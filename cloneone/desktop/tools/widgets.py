@@ -373,3 +373,71 @@ class RunBar(QWidget):
             self.cancelRequested.emit()
         else:
             self.runRequested.emit()
+
+
+class LineChart(QWidget):
+    """A small painted line chart, for profiles such as hydropathy along a sequence."""
+
+    def __init__(self, *, height: int = 150, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._points: list[tuple[float, float]] = []
+        self._x_label = ""
+        self._y_label = ""
+        self.setMinimumHeight(height)
+
+    def show_series(self, points: Sequence[tuple[float, float]], *, x_label="", y_label="") -> None:
+        self._points = [(float(x), float(y)) for x, y in points]
+        self._x_label = x_label
+        self._y_label = y_label
+        self.update()
+
+    def points(self) -> list[tuple[float, float]]:
+        return list(self._points)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        from PySide6.QtGui import QColor, QPainter, QPen
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor(COLOURS["window"]))
+        if len(self._points) < 2:
+            return
+        left, right, top, bottom = 46, 10, 12, 24
+        width = max(1, self.width() - left - right)
+        height = max(1, self.height() - top - bottom)
+        xs = [point[0] for point in self._points]
+        ys = [point[1] for point in self._points]
+        x_min, x_max = min(xs), max(xs)
+        y_min, y_max = min(ys), max(ys)
+        x_span = (x_max - x_min) or 1.0
+        y_span = (y_max - y_min) or 1.0
+
+        painter.setPen(QPen(QColor(COLOURS["line"]), 1))
+        painter.drawLine(left, top, left, top + height)
+        painter.drawLine(left, top + height, left + width, top + height)
+        if y_min < 0 < y_max:  # the zero line matters for hydropathy
+            zero = top + height - int((0 - y_min) / y_span * height)
+            painter.setPen(QPen(QColor(COLOURS["line_soft"]), 1))
+            painter.drawLine(left, zero, left + width, zero)
+
+        painter.setPen(QPen(QColor(COLOURS["selection"]), 1.6))
+        previous = None
+        for x_value, y_value in self._points:
+            x = left + int((x_value - x_min) / x_span * width)
+            y = top + height - int((y_value - y_min) / y_span * height)
+            if previous is not None:
+                painter.drawLine(previous[0], previous[1], x, y)
+            previous = (x, y)
+
+        painter.setPen(QPen(QColor(COLOURS["muted"]), 1))
+        font = painter.font()
+        font.setPointSizeF(9.0)
+        painter.setFont(font)
+        painter.drawText(left, top + height + 16, f"{x_min:g}")
+        painter.drawText(left + width - 30, top + height + 16, f"{x_max:g}")
+        painter.drawText(2, top + 10, f"{y_max:.2f}")
+        painter.drawText(2, top + height, f"{y_min:.2f}")
+        if self._y_label:
+            painter.drawText(left + 4, top + 10, self._y_label)
+        if self._x_label:
+            painter.drawText(left + width // 2 - 20, top + height + 16, self._x_label)

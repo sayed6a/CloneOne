@@ -144,3 +144,14 @@ def test_widgets_need_no_tool_knowledge(widget, qtbot):
     made = widget()
     qtbot.addWidget(made)
     assert isinstance(made.findChild(QLabel) or QLabel(), QLabel)
+
+
+def test_line_chart_keeps_the_series_it_is_given(qtbot):
+    from cloneone.desktop.tools.widgets import LineChart
+
+    chart = LineChart()
+    qtbot.addWidget(chart)
+    chart.show_series([(1, -0.5), (2, 0.3), (3, 1.2)], x_label="Residue", y_label="GRAVY")
+    assert chart.points() == [(1.0, -0.5), (2.0, 0.3), (3.0, 1.2)]
+    chart.resize(300, 150)
+    chart.grab()  # paints without raising, including the zero line

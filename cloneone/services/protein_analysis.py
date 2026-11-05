@@ -377,3 +377,36 @@ def protein_analysis_pdf(
         story.append(Paragraph(f"- {escape(_pdf_safe_text(value))}", styles["BodyText"]))
     document.build(story)
     return buffer.getvalue()
+
+
+def property_rows(properties: dict) -> list[dict]:
+    atomic = properties.get("atomic_composition") or {}
+    rows = [
+        {"Property": "Protein length", "Value": properties.get("protein_length_aa"), "Unit / interpretation": "aa"},
+        {"Property": "Molecular weight", "Value": properties.get("molecular_weight_kda"), "Unit / interpretation": "kDa; average isotopic masses"},
+        {"Property": "Theoretical pI", "Value": properties.get("theoretical_pi"), "Unit / interpretation": "Sequence-derived"},
+        {"Property": "Atomic formula", "Value": atomic.get("formula"), "Unit / interpretation": "Unmodified polypeptide"},
+        {"Property": "Extinction coefficient — reduced", "Value": properties.get("extinction_coefficient_reduced_molar"), "Unit / interpretation": "M^-1 cm^-1 at 280 nm"},
+        {"Property": "Extinction coefficient — disulfides", "Value": properties.get("extinction_coefficient_disulfide_molar"), "Unit / interpretation": "M^-1 cm^-1 at 280 nm"},
+        {"Property": "Estimated half-life", "Value": properties.get("estimated_half_life"), "Unit / interpretation": properties.get("half_life_context")},
+        {"Property": "Instability index", "Value": properties.get("instability_index"), "Unit / interpretation": properties.get("instability_interpretation")},
+        {"Property": "Aliphatic index", "Value": properties.get("aliphatic_index"), "Unit / interpretation": "Ikai composition formula"},
+        {"Property": "GRAVY", "Value": properties.get("gravy"), "Unit / interpretation": "Kyte–Doolittle average"},
+    ]
+    for row in rows:
+        row["Value"] = "" if row["Value"] is None else str(row["Value"])
+        interpretations=properties.get('value_interpretations',{})
+        if row['Property']=='Theoretical pI': row['Unit / interpretation']=interpretations.get('theoretical_pi','Sequence-derived')
+        if row['Property']=='GRAVY': row['Unit / interpretation']=interpretations.get('gravy','Kyte–Doolittle average')
+    return rows
+
+
+def atomic_rows(properties: dict) -> list[dict]:
+    """Present elemental counts as a table rather than a JSON widget."""
+    atomic = properties.get("atomic_composition") or {}
+    counts = atomic.get("counts") or {}
+    return [
+        {"Element": element, "Count": counts[element]}
+        for element in ("C", "H", "N", "O", "S")
+        if element in counts
+    ]
