@@ -155,3 +155,14 @@ def test_line_chart_keeps_the_series_it_is_given(qtbot):
     assert chart.points() == [(1.0, -0.5), (2.0, 0.3), (3.0, 1.2)]
     chart.resize(300, 150)
     chart.grab()  # paints without raising, including the zero line
+
+
+def test_sequence_box_is_as_tall_as_its_content(qtbot):
+    box = SequenceBox(block=10, per_line=60)
+    qtbot.addWidget(box)
+    box.set_sequence("A" * 60)
+    one_line = box.view.height()
+    box.set_sequence("A" * 300)
+    assert box.view.height() > one_line
+    box.set_sequence("A" * 60_000)  # a long sequence stops growing and scrolls
+    assert box.view.height() <= box.MAX_LINES * box.view.fontMetrics().lineSpacing() + 14

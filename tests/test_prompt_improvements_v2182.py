@@ -216,7 +216,12 @@ def test_protein_analysis_pdf_is_sequence_first_and_contains_report_sections():
 def test_protein_analysis_ui_uses_tabular_composition_and_has_no_json_widget():
     source = (ROOT / "cloneone" / "ui" / "protein_analysis.py").read_text(encoding="utf-8")
     assert "st.json(" not in source
-    assert "_atomic_rows" in source
+    # The rows moved into the service so the Mac app builds the same table.
+    assert "atomic_rows(" in source
+    from cloneone.services.protein_analysis import atomic_rows, calculate_protein_properties
+
+    rows = atomic_rows(calculate_protein_properties("MKWVTFISLLFLFSSAYSR"))
+    assert [row["Element"] for row in rows][:3] == ["C", "H", "N"]
 
 
 def test_restriction_map_png_covers_the_complete_sequence_and_sites():

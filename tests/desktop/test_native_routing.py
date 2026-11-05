@@ -94,9 +94,11 @@ def test_the_registry_knows_which_tools_are_native():
     assert native_screen_for("orf-finder") is OrfFinderScreen
     assert native_screen_for("dna-translation") is TranslateScreen
     assert native_screen_for("reverse-complement") is ComplementReverseScreen
-    # Not converted yet: these still open their Streamlit page.
+    from cloneone.desktop.tools.protein_analysis import ProteinAnalysisScreen
+
+    assert native_screen_for("protein-analysis") is ProteinAnalysisScreen
+    # Not converted yet: this still opens its Streamlit page.
     assert native_screen_for("primer-design") is None
-    assert native_screen_for("protein-analysis") is None
 
 
 def test_each_converted_tool_opens_natively_from_the_toolbar(window):

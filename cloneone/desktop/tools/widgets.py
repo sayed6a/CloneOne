@@ -165,6 +165,8 @@ class ResultTable(QWidget):
 class SequenceBox(QWidget):
     """A sequence in blocks with positions, which can be selected and copied."""
 
+    MAX_LINES = 14
+
     def __init__(self, block: int = 10, per_line: int = 60, parent: QWidget | None = None):
         super().__init__(parent)
         self._block = block
@@ -195,7 +197,13 @@ class SequenceBox(QWidget):
 
     def set_sequence(self, sequence: str) -> None:
         self._sequence = str(sequence or "")
-        self.view.setPlainText(self.display_text())
+        text = self.display_text()
+        self.view.setPlainText(text)
+        # As tall as the sequence needs, up to a height that still leaves room for
+        # the rest of the screen.
+        lines = max(1, text.count("\n") + 1)
+        line_height = self.view.fontMetrics().lineSpacing()
+        self.view.setFixedHeight(min(self.MAX_LINES, lines) * line_height + 14)
 
     def text(self) -> str:
         return self._sequence

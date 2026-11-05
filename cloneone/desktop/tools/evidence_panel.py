@@ -298,7 +298,8 @@ class EvidencePanel(QWidget):
             )
         mapping = json.loads(self.family_classes.toPlainText() or "{}")
         if not isinstance(mapping, dict):
-            raise ValueError("Rfam class mapping must be a JSON object.")
+            # The web page raises ValueError with these words; keep both the same.
+            raise ValueError("Rfam class mapping must be a JSON object.")  # noqa: TRY004
         return infernal_tblout(
             text,
             self.sequence,
