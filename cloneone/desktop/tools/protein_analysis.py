@@ -31,6 +31,16 @@ from cloneone.security import guarded_operation
 from cloneone.services.analysis_identity import fingerprint
 from cloneone.services.cds_annotations import annotated_cds, translate_annotated_cds
 from cloneone.services.expression_host_analysis import EXPRESSION_GOALS, analyze_expression_hosts
+from cloneone.services.protein_aggregation import (
+    CITATIONS as AGGREGATION_CITATIONS,
+)
+from cloneone.services.protein_aggregation import (
+    HOT_SPOT_THRESHOLD,
+    aggrescan,
+)
+from cloneone.services.protein_aggregation import (
+    LIMITATIONS as AGGREGATION_LIMITATIONS,
+)
 from cloneone.services.protein_analysis import (
     HALF_LIFE_CONTEXTS,
     atomic_rows,
@@ -40,6 +50,19 @@ from cloneone.services.protein_analysis import (
 )
 from cloneone.services.protein_dna_design import analyze_coding_dna
 from cloneone.services.protein_profiling import ORIGINS
+from cloneone.services.protein_solubility import (
+    CITATIONS as SOLUBILITY_CITATIONS,
+)
+from cloneone.services.protein_solubility import (
+    LIMITATIONS as SOLUBILITY_LIMITATIONS,
+)
+from cloneone.services.protein_solubility import (
+    SWI_CITATIONS,
+    SWI_LIMITATIONS,
+    composition_indicators,
+    solubility_weighted_index,
+    wilkinson_harrison,
+)
 from cloneone.services.sequence_io import sequence_metadata
 
 METHOD = (
@@ -419,6 +442,8 @@ class ProteinAnalysisScreen(ToolScreen):
             self.atomic_table.show_rows(atomic_rows(properties))
 
         self._notes(properties)
+        self._solubility(protein.sequence)
+        self._aggregation(protein.sequence)
         self._expression_results(profile)
 
         self.add_save_button(
@@ -455,6 +480,131 @@ class ProteinAnalysisScreen(ToolScreen):
         if not lines:
             return
         notes = QLabel("<br>".join(f"&bull; {line}" for line in lines))
+        notes.setObjectName("muted")
+        notes.setWordWrap(True)
+        notes.setTextFormat(Qt.TextFormat.RichText)
+        self.add_result_widget(notes)
+
+    def _solubility(self, sequence: str) -> None:
+        """The published composition models, with their terms and their limits."""
+        self._heading("Solubility on overexpression in E. coli")
+        try:
+            call = wilkinson_harrison(sequence)
+        except ValueError as exc:
+            note = QLabel(str(exc))
+            note.setObjectName("muted")
+            note.setWordWrap(True)
+            self.add_result_widget(note)
+            return
+        verdict = QLabel(
+            f"<b>{call.prediction}</b> &middot; canonical variable {call.canonical_variable:.2f} "
+            f"against the discriminant {call.discriminant} "
+            f"(margin {call.margin:+.2f}) &middot; revised Wilkinson\u2013Harrison model"
+        )
+        verdict.setWordWrap(True)
+        self.add_result_widget(verdict)
+        self.solubility_table = ResultTable()
+        self.add_result_widget(self.solubility_table)
+        self.solubility_table.show_rows(call.rows())
+
+        try:
+            index = solubility_weighted_index(sequence)
+        except ValueError:
+            index = None
+        if index is not None:
+            headline = QLabel(
+                f"<b>Solubility-Weighted Index {index.index:.3f}</b> &middot; probability of "
+                f"solubility {index.probability:.2f} (Bhandari et al. 2020)"
+            )
+            headline.setWordWrap(True)
+            self.add_result_widget(headline)
+            self.swi_table = ResultTable()
+            self.add_result_widget(self.swi_table)
+            self.swi_table.show_rows(index.rows())
+
+        self.indicators_table = ResultTable()
+        self.add_result_widget(
+            self._labelled(
+                "Composition measures that solubility models are built from", self.indicators_table
+            )
+        )
+        self.indicators_table.show_rows(composition_indicators(sequence))
+
+        notes = QLabel(
+            "<br>".join(
+                [f"&bull; {line}" for line in SOLUBILITY_LIMITATIONS]
+                + [f"&bull; {line}" for line in SWI_LIMITATIONS]
+                + [
+                    (
+                        "&bull; CloneOne does not reproduce Protein-Sol\u2019s own score: its "
+                        "paper gives the feature list and the fitting procedure, not the feature "
+                        "weights. Run Protein-Sol yourself and import its result as evidence to "
+                        "record it here."
+                    ),
+                    (
+                        "&bull; NetSolP (a protein language model) and SOLart (a structure-based "
+                        "model) cannot be recomputed from their papers: they need trained model "
+                        "files, and SOLart needs a 3D structure. Run them yourself and import "
+                        "their results as evidence."
+                    ),
+                    "Sources: " + " ".join(SOLUBILITY_CITATIONS + SWI_CITATIONS),
+                ]
+            )
+        )
+        notes.setObjectName("muted")
+        notes.setWordWrap(True)
+        notes.setTextFormat(Qt.TextFormat.RichText)
+        self.add_result_widget(notes)
+
+    def _aggregation(self, sequence: str) -> None:
+        """The AGGRESCAN profile: where the sequence looks aggregation-prone."""
+        self._heading("Aggregation profile (AGGRESCAN)")
+        try:
+            profile = aggrescan(sequence)
+        except ValueError as exc:
+            note = QLabel(str(exc))
+            note.setObjectName("muted")
+            note.setWordWrap(True)
+            self.add_result_widget(note)
+            return
+        headline = QLabel(
+            f"<b>{len(profile.hot_spots)} hot spot(s)</b> &middot; window {profile.window} "
+            f"residues &middot; threshold {profile.threshold} &middot; a3v sequence average "
+            f"{profile.a3v_sequence_average:.3f}"
+        )
+        headline.setWordWrap(True)
+        self.add_result_widget(headline)
+
+        self.aggregation_chart = LineChart()
+        self.add_result_widget(
+            self._labelled("Aggregation profile along the sequence (a4v)", self.aggregation_chart)
+        )
+        self.aggregation_chart.show_series(
+            [(index + 1, value) for index, value in enumerate(profile.a4v)],
+            x_label="Residue",
+            y_label="a4v",
+        )
+
+        self.hot_spot_table = ResultTable(
+            empty_text=(
+                "No aggregation hot spot was found with AGGRESCAN's rule (5 or more residues "
+                f"above {HOT_SPOT_THRESHOLD} with no proline). This is not proof that the protein "
+                "stays soluble."
+            )
+        )
+        self.add_result_widget(self.hot_spot_table)
+        self.hot_spot_table.show_rows(profile.hot_spot_rows())
+
+        self.aggregation_summary = ResultTable()
+        self.add_result_widget(self._labelled("AGGRESCAN measures", self.aggregation_summary))
+        self.aggregation_summary.show_rows(profile.summary_rows())
+
+        notes = QLabel(
+            "<br>".join(
+                [f"&bull; {line}" for line in AGGREGATION_LIMITATIONS]
+                + ["Sources: " + " ".join(AGGREGATION_CITATIONS)]
+            )
+        )
         notes.setObjectName("muted")
         notes.setWordWrap(True)
         notes.setTextFormat(Qt.TextFormat.RichText)

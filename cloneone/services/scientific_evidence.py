@@ -12,7 +12,8 @@ from cloneone.services.analysis_identity import sequence_sha256
 
 METHODS={'Infernal','tRNAscan-SE','RNA reference alignment','Transcript reference alignment',
          'SignalP','DeepTMHMM','Phobius','InterProScan','CDD','Pfam','UniProt','IUPred3',
-         'NetSurfP','Protein-Sol','AGGRESCAN3D','AlphaFold','Experimental structure','HMMER'}
+         'NetSurfP','Protein-Sol','AGGRESCAN3D','AlphaFold','Experimental structure','HMMER',
+         'NetSolP','SOLart','CamSol'}
 STATUSES={'not_run','unavailable','failed','timed_out','completed'}
 
 

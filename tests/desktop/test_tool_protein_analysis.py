@@ -131,3 +131,67 @@ def test_the_visible_sections_are_numbered_in_order(screen):
     ]
     numbers = [title.split(" ", 1)[0] for title in titles if title[0].isdigit()]
     assert numbers == [str(n) for n in range(2, 2 + len(numbers))]
+
+
+def test_the_solubility_call_is_shown_with_its_terms(screen, qtbot):
+    from cloneone.services.protein_solubility import wilkinson_harrison
+
+    _run(screen, qtbot)
+    expected = wilkinson_harrison(ALBUMIN)
+    rows = [screen.solubility_table.row_at(i) for i in range(screen.solubility_table.row_count())]
+    assert rows == expected.rows()
+    assert screen.indicators_table.row_count() == 9
+
+
+def test_both_screens_make_the_same_solubility_call(protein_item, library, qtbot):
+    from cloneone.services.protein_solubility import wilkinson_harrison
+
+    app = AppTest.from_file(str(DESKTOP_APP), default_timeout=300)
+    app.session_state["desktop_route_fixture"] = "protein-analysis"
+    app.query_params["token"] = TOKEN
+    app.query_params["item"] = protein_item.item_id
+    app.run()
+    app.button(key="run_protein_analysis_v2180").click().run()
+    assert not app.exception
+    expected = wilkinson_harrison(ALBUMIN)
+    web_text = " ".join(str(element.value) for element in app.markdown)
+    assert expected.prediction in web_text
+    assert f"{expected.canonical_variable:.2f}" in web_text
+
+    screen = ProteinAnalysisScreen(library, item_id=protein_item.item_id)
+    qtbot.addWidget(screen)
+    _run(screen, qtbot)
+    native_rows = [
+        screen.solubility_table.row_at(i) for i in range(screen.solubility_table.row_count())
+    ]
+    assert native_rows == expected.rows()
+
+
+def test_the_aggregation_profile_is_shown_with_its_hot_spots(screen, qtbot):
+    from cloneone.services.protein_aggregation import aggrescan
+
+    _run(screen, qtbot)
+    expected = aggrescan(ALBUMIN)
+    assert len(screen.aggregation_chart.points()) == len(expected.a4v)
+    rows = [screen.hot_spot_table.row_at(i) for i in range(screen.hot_spot_table.row_count())]
+    assert rows == expected.hot_spot_rows()
+    summary = [
+        screen.aggregation_summary.row_at(i)
+        for i in range(screen.aggregation_summary.row_count())
+    ]
+    assert summary == expected.summary_rows()
+
+
+def test_the_solubility_index_is_shown_with_its_probability(screen, qtbot):
+    from cloneone.services.protein_solubility import solubility_weighted_index
+
+    _run(screen, qtbot)
+    expected = solubility_weighted_index(ALBUMIN)
+    rows = [screen.swi_table.row_at(i) for i in range(screen.swi_table.row_count())]
+    assert rows == expected.rows()
+
+
+def test_netsolp_and_solart_results_can_be_imported_as_evidence():
+    from cloneone.services.scientific_evidence import METHODS
+
+    assert {"NetSolP", "SOLart", "Protein-Sol", "AGGRESCAN3D"} <= METHODS

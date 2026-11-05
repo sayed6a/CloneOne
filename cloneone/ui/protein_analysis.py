@@ -6,7 +6,21 @@ from copy import deepcopy
 import pandas as pd
 from cloneone.services.analysis_identity import fingerprint, invalidate_changed
 from cloneone.services.expression_host_analysis import analyze_expression_hosts
+from cloneone.services.protein_aggregation import (
+    CITATIONS as AGGREGATION_CITATIONS,
+    LIMITATIONS as AGGREGATION_LIMITATIONS,
+    aggrescan,
+)
 from cloneone.services.protein_dna_design import analyze_coding_dna
+from cloneone.services.protein_solubility import (
+    CITATIONS as SOLUBILITY_CITATIONS,
+    LIMITATIONS as SOLUBILITY_LIMITATIONS,
+    SWI_CITATIONS,
+    SWI_LIMITATIONS,
+    composition_indicators,
+    solubility_weighted_index,
+    wilkinson_harrison,
+)
 from cloneone.ui.protein_expression_panels import resolve_protein_input, expression_settings, render_expression_results
 from cloneone.ui.i18n import st
 from cloneone.ui.host_selection import recipient_selector
@@ -208,9 +222,90 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
         for limitation in result.get("limitations", []):
             st.markdown(f"- {limitation}")
 
+    st.markdown("### 5. Solubility on overexpression in E. coli")
+    try:
+        call = wilkinson_harrison(document.sequence)
+    except ValueError as exc:
+        st.caption(str(exc))
+    else:
+        st.write(
+            f"**{call.prediction}** · canonical variable {call.canonical_variable:.2f} against the "
+            f"discriminant {call.discriminant} (margin {call.margin:+.2f}) · revised "
+            "Wilkinson–Harrison model"
+        )
+        st.dataframe(pd.DataFrame(call.rows()), width="stretch", hide_index=True)
+        try:
+            index = solubility_weighted_index(document.sequence)
+        except ValueError:
+            index = None
+        if index is not None:
+            st.write(
+                f"**Solubility-Weighted Index {index.index:.3f}** · probability of solubility "
+                f"{index.probability:.2f} (Bhandari et al. 2020)"
+            )
+            st.dataframe(pd.DataFrame(index.rows()), width="stretch", hide_index=True)
+        with st.expander("Composition measures that solubility models are built from", expanded=False):
+            st.dataframe(
+                pd.DataFrame(composition_indicators(document.sequence)),
+                width="stretch",
+                hide_index=True,
+            )
+        with st.expander("Solubility model limitations and sources", expanded=False):
+            for line in SOLUBILITY_LIMITATIONS:
+                st.markdown(f"- {line}")
+            st.markdown(
+                "- CloneOne does not reproduce Protein-Sol's own score: its paper gives the "
+                "feature list and the fitting procedure, not the feature weights. Run Protein-Sol "
+                "yourself and import its result as evidence to record it here."
+            )
+            for line in SWI_LIMITATIONS:
+                st.markdown(f"- {line}")
+            st.markdown(
+                "- NetSolP (a protein language model) and SOLart (a structure-based model) cannot "
+                "be recomputed from their papers: they need trained model files, and SOLart needs "
+                "a 3D structure. Run them yourself and import their results as evidence."
+            )
+            for citation in SOLUBILITY_CITATIONS + SWI_CITATIONS:
+                st.markdown(f"- {citation}")
+
+    st.markdown("### 6. Aggregation profile (AGGRESCAN)")
+    try:
+        aggregation = aggrescan(document.sequence)
+    except ValueError as exc:
+        st.caption(str(exc))
+    else:
+        st.write(
+            f"**{len(aggregation.hot_spots)} hot spot(s)** · window {aggregation.window} residues · "
+            f"threshold {aggregation.threshold} · a3v sequence average "
+            f"{aggregation.a3v_sequence_average:.3f}"
+        )
+        st.line_chart(
+            pd.DataFrame(
+                {"a4v": aggregation.a4v},
+                index=pd.Index(range(1, len(aggregation.a4v) + 1), name="Residue"),
+            )
+        )
+        if aggregation.hot_spots:
+            st.dataframe(
+                pd.DataFrame(aggregation.hot_spot_rows()), width="stretch", hide_index=True
+            )
+        else:
+            st.info(
+                "No aggregation hot spot was found with AGGRESCAN's rule. This is not proof that "
+                "the protein stays soluble."
+            )
+        with st.expander("AGGRESCAN measures, limitations and sources", expanded=False):
+            st.dataframe(
+                pd.DataFrame(aggregation.summary_rows()), width="stretch", hide_index=True
+            )
+            for line in AGGREGATION_LIMITATIONS:
+                st.markdown(f"- {line}")
+            for citation in AGGREGATION_CITATIONS:
+                st.markdown(f"- {citation}")
+
     profile = st.session_state.get(PROFILE_KEY)
     if isinstance(profile, dict) and st.session_state.get(PROFILE_INPUT_ID_KEY) == document.record_id:
-        st.markdown("### 5. Protein identity, motifs and expression liabilities")
+        st.markdown("### 7. Protein identity, motifs and expression liabilities")
         st.caption(profile.get('interpretation',''))
         render_expression_results(profile,document)
         with st.expander('Additional model / database validation options',expanded=False):
