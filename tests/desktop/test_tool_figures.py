@@ -179,3 +179,15 @@ def Qt_MatchFlag():
     from PySide6.QtCore import Qt
 
     return Qt.MatchFlag.MatchExactly
+
+
+def test_the_enzyme_list_and_its_label_appear_together(qtbot, library, item):
+    screen = RestrictionSitesScreen(library, item_id=item.item_id)
+    qtbot.addWidget(screen)
+    assert not screen.enzyme_list.isVisibleTo(screen)
+    assert not screen.enzyme_row_label.isVisibleTo(screen)
+    assert "available in this preset" in screen.enzyme_caption.text()
+    screen.source_buttons["Choose enzymes"].setChecked(True)
+    assert screen.enzyme_list.isVisibleTo(screen)
+    assert screen.enzyme_row_label.isVisibleTo(screen)
+    assert len(screen.selected_enzymes()) == 8  # the web page's default

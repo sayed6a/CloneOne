@@ -96,7 +96,7 @@ class RestrictionSitesScreen(ToolScreen):
         self.enzyme_list.itemSelectionChanged.connect(self._update_ready)
         self.enzyme_caption = QLabel("")
         self.enzyme_caption.setObjectName("muted")
-        group.add_row("Enzymes", self.enzyme_list)
+        self.enzyme_row_label = group.label_for(group.add_row("Enzymes", self.enzyme_list))
         group.add_widget(self.enzyme_caption)
 
         self.linear = QRadioButton("linear")
@@ -124,6 +124,7 @@ class RestrictionSitesScreen(ToolScreen):
         available = self.available_enzymes()
         choosing = self._source() == "Choose enzymes"
         self.enzyme_list.setVisible(choosing)
+        self.enzyme_row_label.setVisible(choosing)
         self.enzyme_list.blockSignals(True)
         self.enzyme_list.clear()
         if choosing:
