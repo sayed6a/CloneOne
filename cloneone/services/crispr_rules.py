@@ -274,3 +274,8 @@ def rule_catalog_manifest() -> dict[str, Any]:
             "bulge-aware off-target search",
         ],
     }
+
+
+def effector_label(rule) -> str:
+    """How the tools name an effector rule in a chooser, web and app alike."""
+    return f"{rule.effector} · {rule.pam_iupac} · {rule.default_guide_length} nt default"

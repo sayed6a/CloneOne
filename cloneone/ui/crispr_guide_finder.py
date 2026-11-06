@@ -21,6 +21,7 @@ from cloneone.services.crispr_rules import (
     RULE_CATALOG_RELEASE,
     RULE_CATALOG_REVIEW_STATUS,
     crispr_systems,
+    effector_label,
     effector_rules,
     get_effector_rule,
 )
@@ -99,11 +100,18 @@ def _render_background_input() -> list[SequenceDocument]:
         backgrounds = list(st.session_state.get(BACKGROUND_KEY, []))
         if backgrounds:
             from cloneone.ui.sequence_input import render_input_identity, render_input_summary
-            selected=st.selectbox('Background sequence to inspect',range(len(backgrounds)),
-                format_func=lambda i:backgrounds[i].name,key='crispr_background_metadata_record')
-            backgrounds[selected]=render_input_identity(backgrounds[selected],key_prefix='crispr_background_metadata')
+
+            selected = st.selectbox(
+                "Background sequence to inspect",
+                range(len(backgrounds)),
+                format_func=lambda i: backgrounds[i].name,
+                key="crispr_background_metadata_record",
+            )
+            backgrounds[selected] = render_input_identity(
+                backgrounds[selected], key_prefix="crispr_background_metadata"
+            )
             render_input_summary(backgrounds[selected])
-            st.session_state[BACKGROUND_KEY]=backgrounds
+            st.session_state[BACKGROUND_KEY] = backgrounds
             st.success(
                 f"Loaded {len(backgrounds)} background record(s), "
                 f"{sum(document.length for document in backgrounds):,} bp total."
@@ -120,10 +128,6 @@ def _render_background_input() -> list[SequenceDocument]:
             "CloneOne does not save these files."
         )
     return backgrounds
-
-
-def _rule_label(rule) -> str:
-    return f"{rule.effector} · {rule.pam_iupac} · {rule.default_guide_length} nt default"
 
 
 def _render_rule(rule) -> None:
@@ -366,7 +370,6 @@ def _render_exports(envelope: ResultEnvelope, document: SequenceDocument) -> Non
         )
 
 
-
 def render_crispr_guide_finder_tool() -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
     title.subheader("CRISPR-Cas Guide RNA and PAM Site Finder")
@@ -416,7 +419,7 @@ def render_crispr_guide_finder_tool() -> None:
             key="crispr_guide_system_v2144",
         )
         rules = effector_rules(system)
-        rule_labels = {_rule_label(rule): rule.rule_id for rule in rules}
+        rule_labels = {effector_label(rule): rule.rule_id for rule in rules}
         rule_label = st.selectbox(
             "Native DNA-targeting effector",
             tuple(rule_labels),
