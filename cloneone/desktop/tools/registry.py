@@ -9,9 +9,11 @@ from __future__ import annotations
 from cloneone.desktop.tools.complement_reverse import ComplementReverseScreen
 from cloneone.desktop.tools.crispr_guide_finder import CrisprGuideFinderScreen
 from cloneone.desktop.tools.design_primers import DesignPrimersScreen
+from cloneone.desktop.tools.eukaryotic_cassette import EukaryoticCassetteScreen
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
 from cloneone.desktop.tools.plasmid_map import PlasmidMapScreen
 from cloneone.desktop.tools.protein_analysis import ProteinAnalysisScreen
+from cloneone.desktop.tools.protein_targeting import ProteinTargetingScreen
 from cloneone.desktop.tools.restriction_sites import RestrictionSitesScreen
 from cloneone.desktop.tools.screen import ToolScreen
 from cloneone.desktop.tools.translate import TranslateScreen
@@ -25,6 +27,8 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     PlasmidMapScreen.route: PlasmidMapScreen,
     DesignPrimersScreen.route: DesignPrimersScreen,
     CrisprGuideFinderScreen.route: CrisprGuideFinderScreen,
+    ProteinTargetingScreen.route: ProteinTargetingScreen,
+    EukaryoticCassetteScreen.route: EukaryoticCassetteScreen,
 }
 
 

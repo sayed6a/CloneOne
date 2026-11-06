@@ -19,6 +19,8 @@ from cloneone.services.eukaryotic_analysis import (
     TRANSCRIPT_ALIGNMENT_INPUT_TYPE,
     analyze_protein_targeting,
     candidate_by_id,
+    cassette_check_rows,
+    cassette_module_rows,
     document_with_annotation_text,
     eukaryotic_cassette_csv,
     eukaryotic_sequence_csv,
@@ -29,6 +31,7 @@ from cloneone.services.eukaryotic_analysis import (
     peptide_products_fasta,
     protein_fasta,
     protein_targeting_csv,
+    targeting_finding_rows,
     translate_eukaryotic_candidate,
     ucsc_browser_url,
     validate_eukaryotic_cassette,
@@ -293,20 +296,40 @@ def render_eukaryotic_sequence_tool() -> None:
                         transcript_upload, source_method="transcript evidence upload"
                     )
                     if loaded:
-                        selected_transcript=st.selectbox("Transcript record",range(len(loaded)),format_func=lambda i:loaded[i].name,key="euk_transcript_record")
-                        transcript_document=loaded[selected_transcript]
-                        transcript_document.record_id="transcript:"+fingerprint(transcript_document.sequence,transcript_document.features)[:16]
-                    else: transcript_document=None
+                        selected_transcript = st.selectbox(
+                            "Transcript record",
+                            range(len(loaded)),
+                            format_func=lambda i: loaded[i].name,
+                            key="euk_transcript_record",
+                        )
+                        transcript_document = loaded[selected_transcript]
+                        transcript_document.record_id = (
+                            "transcript:"
+                            + fingerprint(
+                                transcript_document.sequence, transcript_document.features
+                            )[:16]
+                        )
+                    else:
+                        transcript_document = None
                     if transcript_document:
-                        from cloneone.ui.sequence_input import render_input_identity, render_input_summary
-                        transcript_document=render_input_identity(transcript_document,key_prefix='euk_transcript_metadata')
+                        from cloneone.ui.sequence_input import (
+                            render_input_identity,
+                            render_input_summary,
+                        )
+
+                        transcript_document = render_input_identity(
+                            transcript_document, key_prefix="euk_transcript_metadata"
+                        )
                         render_input_summary(transcript_document)
                 except Exception as exc:  # noqa: BLE001
                     st.error(str(exc))
     elif input_type == "Annotated genomic DNA":
         with st.container(border=True):
             st.markdown("### 2a. Optional exon/transcript annotation")
-            annotation_seqid=st.text_input("Annotation contig identifier (required for multiple contigs / genePred)",key="euk_annotation_seqid")
+            annotation_seqid = st.text_input(
+                "Annotation contig identifier (required for multiple contigs / genePred)",
+                key="euk_annotation_seqid",
+            )
             annotation_upload = limited_file_uploader(
                 "Upload GFF3, GTF or BED12 annotation",
                 role="insert",
@@ -319,7 +342,8 @@ def render_eukaryotic_sequence_tool() -> None:
                     document = document_with_annotation_text(
                         document,
                         annotation_upload.getvalue().decode("utf-8", errors="replace"),
-                        filename=str(annotation_upload.name),seqid=annotation_seqid,
+                        filename=str(annotation_upload.name),
+                        seqid=annotation_seqid,
                     )
                 except Exception as exc:  # noqa: BLE001
                     st.error(str(exc))
@@ -352,8 +376,17 @@ def render_eukaryotic_sequence_tool() -> None:
         transcript_document.record_id if transcript_document else "",
         str(getattr(annotation_upload, "name", "")),
     )
-    invalidate_changed(st.session_state,'euk_analysis_signature',fingerprint(context),
-        exact=(SEQUENCE_RESULT_KEY,SEQUENCE_RESULT_CONTEXT_KEY,TRANSLATED_PROTEIN_KEY,TRANSLATED_CANDIDATE_KEY))
+    invalidate_changed(
+        st.session_state,
+        "euk_analysis_signature",
+        fingerprint(context),
+        exact=(
+            SEQUENCE_RESULT_KEY,
+            SEQUENCE_RESULT_CONTEXT_KEY,
+            TRANSLATED_PROTEIN_KEY,
+            TRANSLATED_CANDIDATE_KEY,
+        ),
+    )
     if st.button(
         "Analyze eukaryotic sequence",
         type="primary",
@@ -850,18 +883,7 @@ def render_protein_targeting_tool() -> None:
     findings = envelope.results.get("findings", [])
     if findings:
         st.dataframe(
-            pd.DataFrame(
-                [
-                    {
-                        "Finding": item["type"],
-                        "Motif/region": item["label"],
-                        "Coordinates (1-based)": f"{item['ui_start']}–{item['ui_end']}",
-                        "Interpretation": item["interpretation"],
-                        "Evidence": item["evidence"],
-                    }
-                    for item in findings
-                ]
-            ),
+            pd.DataFrame(targeting_finding_rows(envelope)),
             width="stretch",
             hide_index=True,
         )
@@ -997,19 +1019,8 @@ def render_eukaryotic_cassette_tool() -> None:
     metrics[1].metric("Identified modules", summary["identified_module_count"])
     metrics[2].metric("Missing checks", summary["missing_check_count"])
     metrics[3].metric("Status", summary["status"])
-    checks = envelope.results.get("checks", [])
     st.dataframe(
-        pd.DataFrame(
-            [
-                {
-                    "Check": item["check"],
-                    "Status": item["status"],
-                    "Interpretation": item["message"],
-                    "Evidence": item["evidence"],
-                }
-                for item in checks
-            ]
-        ),
+        pd.DataFrame(cassette_check_rows(envelope)),
         width="stretch",
         hide_index=True,
     )
@@ -1017,19 +1028,7 @@ def render_eukaryotic_cassette_tool() -> None:
     if modules:
         with st.expander("Identified coordinate-assigned modules", expanded=True):
             st.dataframe(
-                pd.DataFrame(
-                    [
-                        {
-                            "Module": item["label"],
-                            "Category": item["category"],
-                            "Coordinates (1-based)": f"{item['ui_start']}–{item['ui_end']}",
-                            "Strand": item.get("strand"),
-                            "Host hints": ", ".join(item.get("host_hints") or ()),
-                            "Evidence": item["evidence"],
-                        }
-                        for item in modules
-                    ]
-                ),
+                pd.DataFrame(cassette_module_rows(envelope)),
                 width="stretch",
                 hide_index=True,
             )

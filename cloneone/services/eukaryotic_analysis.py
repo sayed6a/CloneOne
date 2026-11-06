@@ -489,35 +489,63 @@ def _annotation_attributes(text: str) -> dict[str, list[str]]:
     return attributes
 
 
-def parse_gff_annotations(text: str, *, sequence_length: int, seqid: str = "") -> list[dict[str, Any]]:
+def parse_gff_annotations(
+    text: str, *, sequence_length: int, seqid: str = ""
+) -> list[dict[str, Any]]:
     from cloneone.services.transcript_annotations import import_transcript_annotations
-    rows=[line for line in text.splitlines() if line.strip() and not line.startswith('#')]
-    contigs={line.split('\t')[0] for line in rows}
+
+    rows = [line for line in text.splitlines() if line.strip() and not line.startswith("#")]
+    contigs = {line.split("\t")[0] for line in rows}
     if not seqid:
-        if len(contigs)!=1: raise ValueError('Choose an annotation contig identifier; a multi-contig file cannot be assigned to one record implicitly.')
-        seqid=next(iter(contigs))
-    format='GFF3' if any('=' in line.split('\t')[-1] for line in rows) else 'GTF'
-    features=import_transcript_annotations(text,format=format,sequence_id=seqid,sequence_length=sequence_length)['features']
-    groups={}
+        if len(contigs) != 1:
+            raise ValueError(
+                "Choose an annotation contig identifier; a multi-contig file cannot be assigned to one record implicitly."
+            )
+        seqid = next(iter(contigs))
+    format = "GFF3" if any("=" in line.split("\t")[-1] for line in rows) else "GTF"
+    features = import_transcript_annotations(
+        text, format=format, sequence_id=seqid, sequence_length=sequence_length
+    )["features"]
+    groups = {}
     for feature in features:
-        if feature['type']=='exon': groups.setdefault(feature['qualifiers']['transcript_id'][0],[]).append(feature)
-    for name,exons in groups.items():
-        strand=exons[0]['strand'];parts=[{'start':e['start'],'end':e['end'],'strand':strand} for e in exons]
-        features.append({'type':'transcript','feature_id':name+':transcript','label':name,'start':min(p['start'] for p in parts),
-                         'end':max(p['end'] for p in parts),'strand':strand,'parts':parts,'qualifiers':{'transcript_id':[name],'source':[format]}})
+        if feature["type"] == "exon":
+            groups.setdefault(feature["qualifiers"]["transcript_id"][0], []).append(feature)
+    for name, exons in groups.items():
+        strand = exons[0]["strand"]
+        parts = [{"start": e["start"], "end": e["end"], "strand": strand} for e in exons]
+        features.append(
+            {
+                "type": "transcript",
+                "feature_id": name + ":transcript",
+                "label": name,
+                "start": min(p["start"] for p in parts),
+                "end": max(p["end"] for p in parts),
+                "strand": strand,
+                "parts": parts,
+                "qualifiers": {"transcript_id": [name], "source": [format]},
+            }
+        )
     return features
 
 
-def parse_bed12_annotations(text: str, *, sequence_length: int, seqid: str = "") -> list[dict[str, Any]]:
+def parse_bed12_annotations(
+    text: str, *, sequence_length: int, seqid: str = ""
+) -> list[dict[str, Any]]:
     """Parse BED12 transcript blocks using native 0-based half-open coordinates."""
-    contigs={line.split('\t')[0] for line in text.splitlines() if line.strip() and not line.startswith(('#','track','browser'))}
-    if not seqid and len(contigs)>1: raise ValueError('Choose a contig identifier for a multi-contig BED12 file.')
+    contigs = {
+        line.split("\t")[0]
+        for line in text.splitlines()
+        if line.strip() and not line.startswith(("#", "track", "browser"))
+    }
+    if not seqid and len(contigs) > 1:
+        raise ValueError("Choose a contig identifier for a multi-contig BED12 file.")
     features: list[dict[str, Any]] = []
     for line_number, raw in enumerate(str(text or "").splitlines(), start=1):
         if not raw.strip() or raw.startswith(("#", "track", "browser")):
             continue
         columns = raw.split("\t")
-        if seqid and columns[0]!=seqid: continue
+        if seqid and columns[0] != seqid:
+            continue
         if len(columns) < 12:
             raise ValueError(f"BED line {line_number} is not BED12.")
         try:
@@ -530,8 +558,10 @@ def parse_bed12_annotations(text: str, *, sequence_length: int, seqid: str = "")
             raise ValueError(f"BED line {line_number} lies outside the loaded sequence.")
         if count != len(sizes) or count != len(offsets):
             raise ValueError(f"BED line {line_number} blockCount does not match block arrays.")
-        if columns[5] not in ("+","-"): raise ValueError("BED12 transcript strand is unresolved.")
-        if count<=0 or any(size<=0 for size in sizes): raise ValueError("BED12 needs positive nonempty blocks.")
+        if columns[5] not in ("+", "-"):
+            raise ValueError("BED12 transcript strand is unresolved.")
+        if count <= 0 or any(size <= 0 for size in sizes):
+            raise ValueError("BED12 needs positive nonempty blocks.")
         strand = -1 if columns[5] == "-" else 1
         parts = [
             {"start": start + offset, "end": start + offset + size, "strand": strand}
@@ -539,9 +569,10 @@ def parse_bed12_annotations(text: str, *, sequence_length: int, seqid: str = "")
         ]
         if any(part["start"] < start or part["end"] > end for part in parts):
             raise ValueError(f"BED line {line_number} has a block outside chromStart/chromEnd.")
-        ordered=sorted(parts,key=lambda part:part["start"])
-        if any(a["end"]>b["start"] for a,b in zip(ordered,ordered[1:])): raise ValueError("BED12 exon blocks overlap.")
-        parts=ordered if strand==1 else list(reversed(ordered))
+        ordered = sorted(parts, key=lambda part: part["start"])
+        if any(a["end"] > b["start"] for a, b in zip(ordered, ordered[1:])):
+            raise ValueError("BED12 exon blocks overlap.")
+        parts = ordered if strand == 1 else list(reversed(ordered))
         features.append(
             {
                 "feature_id": f"bed12-{line_number}",
@@ -571,15 +602,23 @@ def document_with_annotation_text(
         )
         annotation_format = "GFF3/GTF"
     elif suffix == "bed":
-        features = parse_bed12_annotations(annotation_text, sequence_length=document.length, seqid=seqid)
+        features = parse_bed12_annotations(
+            annotation_text, sequence_length=document.length, seqid=seqid
+        )
         annotation_format = "BED12"
-    elif suffix=='genepred':
+    elif suffix == "genepred":
         from cloneone.services.transcript_annotations import import_transcript_annotations
-        if not seqid: raise ValueError('Specify the contig identifier for genePred import.')
-        features=import_transcript_annotations(annotation_text,format='genePred',sequence_id=seqid,sequence_length=document.length)['features']
-        annotation_format='genePred'
+
+        if not seqid:
+            raise ValueError("Specify the contig identifier for genePred import.")
+        features = import_transcript_annotations(
+            annotation_text, format="genePred", sequence_id=seqid, sequence_length=document.length
+        )["features"]
+        annotation_format = "genePred"
     else:
-        raise ValueError("Annotation upload must be .gff, .gff3, .gtf, BED12 .bed or explicit .genepred.")
+        raise ValueError(
+            "Annotation upload must be .gff, .gff3, .gtf, BED12 .bed or explicit .genepred."
+        )
     if not features:
         raise ValueError("No in-range annotation features were found in the uploaded file.")
     annotated = copy.deepcopy(document)
@@ -588,9 +627,10 @@ def document_with_annotation_text(
         "filename": filename,
         "format": annotation_format,
         "feature_count": len(features),
-        "annotation_sha256":hashlib.sha256(annotation_text.encode("utf-8")).hexdigest(),"seqid":seqid,
+        "annotation_sha256": hashlib.sha256(annotation_text.encode("utf-8")).hexdigest(),
+        "seqid": seqid,
     }
-    annotated.record_id+=":"+hashlib.sha256(annotation_text.encode("utf-8")).hexdigest()[:12]
+    annotated.record_id += ":" + hashlib.sha256(annotation_text.encode("utf-8")).hexdigest()[:12]
     return annotated
 
 
@@ -601,10 +641,12 @@ def _decorate_splice_model(model: dict[str, Any]) -> dict[str, Any]:
         or "orf" in str(model.get("model_class") or "").casefold()
     )
     cumulative = 0
-    offset=int(model.get("codon_start",1))-1
-    for index,exon in enumerate(model.get("exons", [])):
+    offset = int(model.get("codon_start", 1)) - 1
+    for index, exon in enumerate(model.get("exons", [])):
         exon["region_class"] = "Coding exon" if coding else "Transcript exon; CDS/UTR not resolved"
-        exon["phase"] = (offset if index==0 else (3-(cumulative-offset)%3)%3) if coding else None
+        exon["phase"] = (
+            (offset if index == 0 else (3 - (cumulative - offset) % 3) % 3) if coding else None
+        )
         cumulative += int(exon.get("length_nt") or 0)
     for index, intron in enumerate(model.get("introns", [])):
         preceding = sum(
@@ -613,7 +655,7 @@ def _decorate_splice_model(model: dict[str, Any]) -> dict[str, Any]:
         intron["phase"] = preceding % 3 if coding else None
     model["frame_status"] = (
         "Frame-continuous length"
-        if coding and (cumulative-offset) % 3 == 0
+        if coding and (cumulative - offset) % 3 == 0
         else "Coding length not divisible by three"
         if coding
         else "Not evaluated; CDS boundaries unavailable"
@@ -637,7 +679,8 @@ def align_transcript_to_genome(
     if len(transcript) < minimum_block_nt:
         raise ValueError(f"Transcript evidence must contain at least {minimum_block_nt} nt.")
     from cloneone.services.transcript_matching import exact_blocks
-    alignments=exact_blocks(genome,transcript,minimum_block_nt)
+
+    alignments = exact_blocks(genome, transcript, minimum_block_nt)
     coverage, strand, blocks = max(alignments, key=lambda item: item[0])
     if not blocks:
         raise ValueError("No transcript/genome alignment block met the minimum exact-match length.")
@@ -690,10 +733,10 @@ def align_transcript_to_genome(
             "coordinate_scope": "Genomic coordinates; transcript blocks ordered 5′ to 3′",
             "heuristic_score": None,
             "alignment_identity": 100.0,
-            "alignment_identity_scope":"Exact matched blocks only; coverage is reported separately",
-            "complete_transcript_reconstruction":joined==transcript,
-            "unmatched_transcript_nt":len(transcript)-sum(size for _,_,size in blocks),
-            "alignment_method":"Bounded SequenceMatcher exact blocks; not a splice-aware aligner",
+            "alignment_identity_scope": "Exact matched blocks only; coverage is reported separately",
+            "complete_transcript_reconstruction": joined == transcript,
+            "unmatched_transcript_nt": len(transcript) - sum(size for _, _, size in blocks),
+            "alignment_method": "Bounded SequenceMatcher exact blocks; not a splice-aware aligner",
             "alignment_coverage": round(coverage * 100, 3),
             "transcript_name": transcript_document.name,
         }
@@ -811,8 +854,7 @@ def _splice_model_from_feature(
         "evidence": evidence,
         "feature_id": feature_id,
         "feature_type": str(feature.get("type") or "feature"),
-        "codon_start":int((_qualifier_text(feature,"codon_start") or "1")),
-
+        "codon_start": int((_qualifier_text(feature, "codon_start") or "1")),
         "strand": -1 if feature.get("strand") in {-1, "-1"} else 1,
         "exons": exons,
         "introns": introns,
@@ -1038,7 +1080,11 @@ def _annotated_cds_candidates(
         )
         output[-1].update(annotation)
         from Bio.Data import CodonTable
-        output[-1]["complete_stop"] = sequence[-3:] in CodonTable.unambiguous_dna_by_id[annotation["translation_table"]].stop_codons
+
+        output[-1]["complete_stop"] = (
+            sequence[-3:]
+            in CodonTable.unambiguous_dna_by_id[annotation["translation_table"]].stop_codons
+        )
     return output
 
 
@@ -1760,9 +1806,15 @@ def inspect_eukaryotic_sequence(
     elif effective_input_type == TRANSCRIPT_ALIGNMENT_INPUT_TYPE:
         model = align_transcript_to_genome(document, transcript_document)
         splice_models = [model]
-        candidates, truncated = _transcript_candidates(str(model["joined_sequence"]), stop_codons) if model["complete_transcript_reconstruction"] else ([],False)
+        candidates, truncated = (
+            _transcript_candidates(str(model["joined_sequence"]), stop_codons)
+            if model["complete_transcript_reconstruction"]
+            else ([], False)
+        )
         if not model["complete_transcript_reconstruction"]:
-            warnings.append("Partial exact-block alignment: unmatched transcript sequence is not deleted to invent a CDS. Import a complete splice-aware transcript model.")
+            warnings.append(
+                "Partial exact-block alignment: unmatched transcript sequence is not deleted to invent a CDS. Import a complete splice-aware transcript model."
+            )
         for index, candidate in enumerate(candidates, start=1):
             candidate.update(
                 {
@@ -2015,8 +2067,10 @@ def translate_eukaryotic_candidate(
     override_annotation: bool = False,
 ) -> SequenceDocument:
     """Translate one explicitly selected CDS candidate into a new protein document."""
-    protein, validation = translate_annotated_cds(candidate,genetic_code=genetic_code,override_annotation=override_annotation)
-    genetic_code=validation['genetic_code']
+    protein, validation = translate_annotated_cds(
+        candidate, genetic_code=genetic_code, override_annotation=override_annotation
+    )
+    genetic_code = validation["genetic_code"]
     name_token = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(candidate.get("label") or "translated_CDS"))
     name = f"{document.name}_{name_token}_protein"[:160]
     return SequenceDocument(
@@ -2041,9 +2095,10 @@ def translate_eukaryotic_candidate(
         annotations={
             "molecule_type": "protein",
             "source_candidate": str(candidate.get("candidate_id") or ""),
-            "coding_dna":validation["coding_dna"],"genetic_code":genetic_code,
-            "translation_validation":validation,
-            "source_coordinates_0b":candidate.get("source_coordinates_0b",[]),
+            "coding_dna": validation["coding_dna"],
+            "genetic_code": genetic_code,
+            "translation_validation": validation,
+            "source_coordinates_0b": candidate.get("source_coordinates_0b", []),
         },
     )
 
@@ -2294,7 +2349,6 @@ def _merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return [(start, end) for start, end in merged]
 
 
-
 def analyze_protein_targeting(
     document: SequenceDocument,
     *,
@@ -2309,24 +2363,63 @@ def analyze_protein_targeting(
         raise ValueError("Protein targeting analysis accepts protein input only.")
     if not document.is_valid:
         raise ValueError("The supplied protein did not pass input validation.")
-    from cloneone.services.protein_profiling import profile_protein_expression, basic_cluster_regions
-    shared=profile_protein_expression(document.sequence,domain="eukaryotic",origin="Unknown",host=host_profile)
-    sequence=shared["sequence"]
-    features=shared["features"]
-    findings=[]
-    def add(kind,a,b,note,evidence="Shared sequence screen"):
-        findings.append({"type":kind,"label":sequence[a:b],"start":a,"end":b,
-            "ui_start":a+1,"ui_end":b,"interpretation":note,"evidence":evidence})
+    from cloneone.services.protein_profiling import (
+        profile_protein_expression,
+        basic_cluster_regions,
+    )
+
+    shared = profile_protein_expression(
+        document.sequence, domain="eukaryotic", origin="Unknown", host=host_profile
+    )
+    sequence = shared["sequence"]
+    features = shared["features"]
+    findings = []
+
+    def add(kind, a, b, note, evidence="Shared sequence screen"):
+        findings.append(
+            {
+                "type": kind,
+                "label": sequence[a:b],
+                "start": a,
+                "end": b,
+                "ui_start": a + 1,
+                "ui_end": b,
+                "interpretation": note,
+                "evidence": evidence,
+            }
+        )
+
     for pos in features["n_glycosylation_sequons"]:
-        add("N-linked glycosylation sequon",pos-1,pos+2,"N-X-S/T motif candidate; occupancy is not predicted","Exact motif screen")
+        add(
+            "N-linked glycosylation sequon",
+            pos - 1,
+            pos + 2,
+            "N-X-S/T motif candidate; occupancy is not predicted",
+            "Exact motif screen",
+        )
     for hit in features["tm_candidates"]:
-        add("N-terminal hydrophobic region" if hit["start"]<=35 else "Hydrophobic/TM-like region",
-            hit["start"]-1,hit["end"],"Signal/anchor or membrane-segment candidate; cleavage and topology are unresolved.")
-    for a,b in basic_cluster_regions(sequence):
-        add("Basic-cluster/NLS-like motif",a,b,"Basic cluster candidate; nuclear localization is not established")
+        add(
+            "N-terminal hydrophobic region" if hit["start"] <= 35 else "Hydrophobic/TM-like region",
+            hit["start"] - 1,
+            hit["end"],
+            "Signal/anchor or membrane-segment candidate; cleavage and topology are unresolved.",
+        )
+    for a, b in basic_cluster_regions(sequence):
+        add(
+            "Basic-cluster/NLS-like motif",
+            a,
+            b,
+            "Basic cluster candidate; nuclear localization is not established",
+        )
     for hit in features["terminal_motifs"]:
-        kind="ER-retention-like motif" if "ER retrieval" in hit["name"] else "PTS1-like motif" if "PTS1" in hit["name"] else hit["name"]
-        add(kind,hit["start"]-1,hit["end"],hit["interpretation"])
+        kind = (
+            "ER-retention-like motif"
+            if "ER retrieval" in hit["name"]
+            else "PTS1-like motif"
+            if "PTS1" in hit["name"]
+            else hit["name"]
+        )
+        add(kind, hit["start"] - 1, hit["end"], hit["interpretation"])
     findings.sort(key=lambda item: (item["start"], item["end"], item["type"]))
     warnings = [
         "This tool is a transparent motif screen, not SignalP, DeepLoc or an experimental localization assay.",
@@ -2840,3 +2933,48 @@ def eukaryotic_cassette_csv(envelope: ResultEnvelope) -> str:
         ),
         rows,
     )
+
+
+def targeting_finding_rows(envelope: ResultEnvelope) -> list[dict[str, Any]]:
+    """The targeting findings as the screens show them, one row per finding."""
+
+    return [
+        {
+            "Finding": finding.get("type"),
+            "Motif/region": finding.get("label"),
+            "Coordinates (1-based)": f"{finding.get('ui_start')}–{finding.get('ui_end')}",
+            "Interpretation": finding.get("interpretation"),
+            "Evidence": finding.get("evidence"),
+        }
+        for finding in envelope.results.get("findings", [])
+    ]
+
+
+def cassette_check_rows(envelope: ResultEnvelope) -> list[dict[str, Any]]:
+    """The cassette checks as the screens show them, one row per check."""
+
+    return [
+        {
+            "Check": check.get("check"),
+            "Status": check.get("status"),
+            "Interpretation": check.get("message"),
+            "Evidence": check.get("evidence"),
+        }
+        for check in envelope.results.get("checks", [])
+    ]
+
+
+def cassette_module_rows(envelope: ResultEnvelope) -> list[dict[str, Any]]:
+    """The coordinate-assigned modules as the screens show them."""
+
+    return [
+        {
+            "Module": module.get("label"),
+            "Category": module.get("category"),
+            "Coordinates (1-based)": f"{module.get('ui_start')}–{module.get('ui_end')}",
+            "Strand": module.get("strand"),
+            "Host hints": ", ".join(module.get("host_hints") or ()),
+            "Evidence": module.get("evidence"),
+        }
+        for module in envelope.results.get("modules", [])
+    ]
