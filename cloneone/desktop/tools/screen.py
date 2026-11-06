@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from cloneone.desktop.item_reader import read_item
 from cloneone.desktop.library_store import LibraryStore
 from cloneone.desktop.theme import COLOURS
-from cloneone.desktop.tools.widgets import FormGroup, NoticeBar, RunBar
+from cloneone.desktop.tools.widgets import FlowLayout, FormGroup, NoticeBar, RunBar
 from cloneone.desktop.worker import run_in_background
 
 
@@ -120,8 +120,11 @@ class ToolScreen(QWidget):
         self._sections_layout.setSpacing(14)
         self._sections_title = QLabel("Also show")
         self._sections_title.setStyleSheet("font-size: 12px; font-weight: 700; border: 0;")
-        self._sections_layout.addWidget(self._sections_title)
-        self._sections_layout.addStretch(1)
+        self._sections_layout.addWidget(self._sections_title, 0, Qt.AlignmentFlag.AlignTop)
+        # The ticks wrap onto a second line rather than pushing the page sideways.
+        self._sections_host = QWidget()
+        self._sections_flow = FlowLayout(self._sections_host)
+        self._sections_layout.addWidget(self._sections_host, 1)
         self.sections_bar.hide()
         self._sections: dict[str, QCheckBox] = {}
 
@@ -204,7 +207,7 @@ class ToolScreen(QWidget):
         tick = QCheckBox(title)
         tick.setChecked(shown)
         tick.toggled.connect(holder.setVisible)
-        self._sections_layout.insertWidget(self._sections_layout.count() - 1, tick)
+        self._sections_flow.addWidget(tick)
         self._sections[title] = tick
         self.sections_bar.show()
         return holder
@@ -309,7 +312,8 @@ class ToolScreen(QWidget):
     def clear_results(self) -> None:
         self.result = None
         for tick in self._sections.values():
-            self._sections_layout.removeWidget(tick)
+            self._sections_flow.removeWidget(tick)
+            tick.setParent(None)
             tick.deleteLater()
         self._sections = {}
         self.sections_bar.hide()

@@ -3,7 +3,7 @@
 import threading
 
 import pytest
-from PySide6.QtWidgets import QLineEdit, QWidget
+from PySide6.QtWidgets import QLabel, QLineEdit, QWidget
 
 from cloneone.desktop.theme import COLOURS, stylesheet
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
@@ -159,3 +159,25 @@ def test_the_run_button_keeps_its_blue_fill_inside_the_page(screen, qapp):
     fill, _count = max(counts.items(), key=lambda pair: pair[1])
     assert fill == COLOURS["selection"].lower()
     assert "#toolPage" in widget.findChild(QWidget, "toolPage").styleSheet()
+
+
+def test_many_section_ticks_wrap_instead_of_widening_the_screen(screen):
+    """Seven sections must not push the page sideways.
+
+    The ticks sit in a flow layout, so they take a second line when the bar
+    runs out of width.
+    """
+
+    widget, _record = screen
+    widget.resize(700, 600)
+    widget.show()
+    for index in range(7):
+        widget.add_result_section(f"Section number {index}", QLabel(f"body {index}"))
+    widget.sections_bar.adjustSize()
+    ticks = [widget.section_tick(f"Section number {index}") for index in range(7)]
+    widest = max(tick.sizeHint().width() for tick in ticks)
+
+    assert widget._sections_host.sizeHint().width() <= widget.width()
+    assert widget.sections_bar.sizeHint().width() <= widget.width()
+    # The bar is taller than one row of ticks, which is what wrapping looks like.
+    assert widget._sections_flow.heightForWidth(widest * 3) > ticks[0].sizeHint().height()

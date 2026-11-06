@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLayout,
     QProgressBar,
     QPushButton,
     QStackedWidget,
@@ -665,3 +666,77 @@ class EditableTable(QWidget):
             widget.setCurrentIndex(index if index >= 0 else widget.currentIndex())
             return
         self.table.setItem(row, column, QTableWidgetItem(str(value)))
+
+
+class FlowLayout(QLayout):
+    """A left-to-right layout that wraps onto the next line when it runs out of width.
+
+    Qt has no such layout of its own. The "Also show" bar needs one: a tool
+    with seven sections would otherwise push the whole page sideways.
+    """
+
+    def __init__(self, parent: QWidget | None = None, spacing: int = 14):
+        super().__init__(parent)
+        self._items: list = []
+        self._spacing = spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item) -> None:  # Qt's own name
+        self._items.append(item)
+        # Qt's own layouts show a widget added to a parent that is already on
+        # screen; a custom layout has to do it itself, or only the first tick
+        # of a finished run would appear.
+        widget = item.widget()
+        parent = self.parentWidget()
+        if widget is not None and parent is not None and parent.isVisible():
+            widget.show()
+        self.invalidate()
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int):  # Qt's own name
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int):  # Qt's own name
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self):  # Qt's own name
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:  # Qt's own name
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # Qt's own name
+        return self._lay_out(QRect(0, 0, width, 0), apply=False)
+
+    def setGeometry(self, rect: QRect) -> None:  # Qt's own name
+        super().setGeometry(rect)
+        self._lay_out(rect, apply=True)
+
+    def sizeHint(self) -> QSize:  # Qt's own name
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:  # Qt's own name
+        size = QSize(0, 0)
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        return size
+
+    def _lay_out(self, rect: QRect, *, apply: bool) -> int:
+        x, y, line_height = rect.x(), rect.y(), 0
+        for item in self._items:
+            hint = item.sizeHint()
+            next_x = x + hint.width() + self._spacing
+            if next_x - self._spacing > rect.right() and line_height > 0:
+                x = rect.x()
+                y = y + line_height + self._spacing // 2
+                next_x = x + hint.width() + self._spacing
+                line_height = 0
+            if apply:
+                item.setGeometry(QRect(QPoint(x, y), hint))
+            x = next_x
+            line_height = max(line_height, hint.height())
+        return y + line_height - rect.y()
