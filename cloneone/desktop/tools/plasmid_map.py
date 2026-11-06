@@ -217,7 +217,7 @@ class PlasmidMapScreen(ToolScreen):
             self.notice.warn(warning)
 
         self.figure = SvgFigure()
-        self.add_result_widget(self.figure)
+        self.add_result_section("Sequence map", self.figure, shown=True)
         self.figure.show_svg(result["svg"])
         caption = QLabel(
             "Feature geometry is calculated from explicit intervals. Imported labels and "

@@ -149,7 +149,7 @@ class OrfFinderScreen(ToolScreen):
         self.metrics = MetricRow()
         self.add_result_widget(self.metrics)
         self.sequence_box = SequenceBox()
-        self.add_result_widget(self.sequence_box)
+        self.add_result_section("Selected ORF sequence", self.sequence_box, shown=True)
         self.translate_button = QPushButton("Send selected ORF to Translate")
         self.translate_button.setObjectName("primary")
         self.translate_button.setEnabled(False)

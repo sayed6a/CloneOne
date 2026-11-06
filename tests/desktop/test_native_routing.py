@@ -187,3 +187,31 @@ def test_choose_another_item_opens_the_picker_and_loads_the_choice(
     dialog.accept()
     assert screen.item_id == second.item_id
     assert "second" in w.tool_pane.item_label.text()
+
+
+def test_every_native_tool_opens_with_only_its_main_results(window, qtbot, library):
+    """One format across the tools: the main result is shown, the rest are ticks."""
+    from cloneone.desktop.tools.registry import native_routes
+
+    w, record = window
+    prepare = {
+        "reverse-complement": lambda s: list(s.operation_checks.values())[2].setChecked(True),
+    }
+    for route in native_routes():
+        if route == "protein-analysis":
+            continue  # needs a protein item; covered in its own tests
+        w.open_item(record.item_id)
+        w.open_tool(entry_for_route(route))
+        screen = w.tool_pane.native_screen()
+        if route in prepare:
+            prepare[route](screen)
+        if not screen.run_bar.button.isEnabled():
+            continue
+        with qtbot.waitSignal(screen.runFinished, timeout=60000):
+            screen.run_bar.button.click()
+        ticks = {title: tick.isChecked() for title, tick in screen._sections.items()}
+        if not ticks:
+            continue
+        assert any(ticks.values()), f"{route}: nothing is shown"
+        assert not all(ticks.values()) or len(ticks) == 1, f"{route}: everything is shown at once"
+        assert screen.sections_bar.isVisibleTo(screen), route

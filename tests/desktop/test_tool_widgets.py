@@ -251,3 +251,20 @@ def test_editable_table_gives_numbers_back_as_numbers(qtbot):
     assert table.rows()[0]["Start"] == 42
     table.set_cell(0, "Start", "not a number")
     assert table.rows()[0]["Start"] == 1  # the tool's own value is kept
+
+
+def test_the_running_message_stands_out_from_the_bar(qtbot):
+    from cloneone.desktop.theme import COLOURS
+
+    bar = RunBar("Run six-frame ORF analysis")
+    qtbot.addWidget(bar)
+    idle_colour = bar.status_colour()
+    bar.set_running(True, "Scanning six frames…")
+    running_colour = bar.status_colour()
+    assert running_colour != idle_colour
+    assert running_colour.lower() == COLOURS["navy"].lower()
+    assert "font-weight: 700" in bar.status_label.styleSheet()
+    # The bar itself is CloneOne's blue on a pale track, so the text is never on it.
+    assert COLOURS["selection"].lower() in bar.progress.styleSheet().lower()
+    bar.set_running(False)
+    assert bar.status_colour() == idle_colour

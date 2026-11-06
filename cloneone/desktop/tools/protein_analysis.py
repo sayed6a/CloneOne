@@ -423,6 +423,7 @@ class ProteinAnalysisScreen(ToolScreen):
         profile = result["profile"]
         protein = result["protein"]
 
+        self._section = None
         self._heading("Protein physicochemical analysis")
         status = QLabel(f"Status: {properties['status']}")
         status.setObjectName("muted")
@@ -434,11 +435,11 @@ class ProteinAnalysisScreen(ToolScreen):
         self.properties_table.show_rows(property_rows(properties))
 
         self.composition_table = ResultTable()
-        self.add_result_widget(self._labelled("Amino-acid composition", self.composition_table))
+        self.add_result_section("Amino-acid composition", self.composition_table)
         self.composition_table.show_rows(properties["amino_acid_composition"])
         if atomic_rows(properties):
             self.atomic_table = ResultTable()
-            self.add_result_widget(self._labelled("Atomic composition", self.atomic_table))
+            self.add_result_section("Atomic composition", self.atomic_table)
             self.atomic_table.show_rows(atomic_rows(properties))
 
         self._notes(properties)
@@ -446,6 +447,7 @@ class ProteinAnalysisScreen(ToolScreen):
         self._aggregation(protein.sequence)
         self._expression_results(profile)
 
+        self._section = None
         self.add_save_button(
             "Save protein sequence analysis report as PDF to library",
             lambda: ToolOutput(
@@ -454,6 +456,23 @@ class ProteinAnalysisScreen(ToolScreen):
                 mime="application/pdf",
             ),
         )
+
+    def _open_section(self, title: str, *, shown: bool = False) -> QWidget:
+        """Start a tickable part of the results; what follows goes inside it."""
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        self.add_result_section(title, body, shown=shown)
+        return body
+
+    def add_result_widget(self, widget: QWidget) -> QWidget:
+        """Inside an open section, add to it; otherwise add to the results area."""
+        section = getattr(self, "_section", None)
+        if section is not None:
+            section.layout().addWidget(widget)
+            return widget
+        return super().add_result_widget(widget)
 
     def _heading(self, text: str) -> QLabel:
         label = QLabel(text)
@@ -487,7 +506,7 @@ class ProteinAnalysisScreen(ToolScreen):
 
     def _solubility(self, sequence: str) -> None:
         """The published composition models, with their terms and their limits."""
-        self._heading("Solubility on overexpression in E. coli")
+        self._section = self._open_section("Solubility on overexpression in E. coli", shown=True)
         try:
             call = wilkinson_harrison(sequence)
         except ValueError as exc:
@@ -558,7 +577,7 @@ class ProteinAnalysisScreen(ToolScreen):
 
     def _aggregation(self, sequence: str) -> None:
         """The AGGRESCAN profile: where the sequence looks aggregation-prone."""
-        self._heading("Aggregation profile (AGGRESCAN)")
+        self._section = self._open_section("Aggregation profile (AGGRESCAN)")
         try:
             profile = aggrescan(sequence)
         except ValueError as exc:
@@ -611,7 +630,7 @@ class ProteinAnalysisScreen(ToolScreen):
         self.add_result_widget(notes)
 
     def _expression_results(self, profile: dict) -> None:
-        self._heading("Protein identity, motifs and expression liabilities")
+        self._section = self._open_section("Identity, motifs and expression liabilities")
         interpretation = QLabel(profile.get("interpretation", ""))
         interpretation.setObjectName("muted")
         interpretation.setWordWrap(True)

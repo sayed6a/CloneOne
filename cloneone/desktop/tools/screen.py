@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -106,6 +108,23 @@ class ToolScreen(QWidget):
         self.run_bar.runRequested.connect(self.start_run)
         self.run_bar.cancelRequested.connect(self.cancel_run)
 
+        # Only the main result is shown at first; the rest are ticked on when wanted.
+        self.sections_bar = QFrame()
+        self.sections_bar.setObjectName("toolSections")
+        self.sections_bar.setStyleSheet(
+            f"QFrame#toolSections {{ border: 1px solid {COLOURS['line']}; border-radius: 8px;"
+            f" background: {COLOURS['window']}; }}"
+        )
+        self._sections_layout = QHBoxLayout(self.sections_bar)
+        self._sections_layout.setContentsMargins(12, 8, 12, 8)
+        self._sections_layout.setSpacing(14)
+        self._sections_title = QLabel("Also show")
+        self._sections_title.setStyleSheet("font-size: 12px; font-weight: 700; border: 0;")
+        self._sections_layout.addWidget(self._sections_title)
+        self._sections_layout.addStretch(1)
+        self.sections_bar.hide()
+        self._sections: dict[str, QCheckBox] = {}
+
         self.results_area = QWidget()
         self._results_layout = QVBoxLayout(self.results_area)
         self._results_layout.setContentsMargins(0, 0, 0, 0)
@@ -138,6 +157,7 @@ class ToolScreen(QWidget):
         layout.addWidget(self.settings_area)
         layout.addWidget(self.run_bar)
         layout.addWidget(self.notice)
+        layout.addWidget(self.sections_bar)
         layout.addWidget(self.results_area)
         layout.addWidget(self.save_row)
         layout.addWidget(self.method_box)
@@ -159,6 +179,38 @@ class ToolScreen(QWidget):
     def add_result_widget(self, widget: QWidget) -> QWidget:
         self._results_layout.addWidget(widget)
         return widget
+
+    def add_result_section(self, title: str, widget: QWidget, *, shown: bool = False) -> QWidget:
+        """A part of the results the person can tick on, off by default.
+
+        The main result of a tool passes ``shown=True``; everything else stays
+        out of the way until it is asked for, so a screen does not open with
+        every table at once.
+        """
+        holder = QWidget()
+        layout = QVBoxLayout(holder)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        caption = QLabel(title)
+        caption.setStyleSheet("font-size: 13px; font-weight: 700;")
+        layout.addWidget(caption)
+        layout.addWidget(widget)
+        self._results_layout.addWidget(holder)
+        holder.setVisible(shown)
+
+        tick = QCheckBox(title)
+        tick.setChecked(shown)
+        tick.toggled.connect(holder.setVisible)
+        self._sections_layout.insertWidget(self._sections_layout.count() - 1, tick)
+        self._sections[title] = tick
+        self.sections_bar.show()
+        return holder
+
+    def section_tick(self, title: str) -> QCheckBox:
+        return self._sections[title]
+
+    def shown_sections(self) -> list[str]:
+        return [title for title, tick in self._sections.items() if tick.isChecked()]
 
     def add_save_button(self, label: str, build: Callable[[], ToolOutput]) -> QPushButton:
         button = QPushButton(label)
@@ -253,6 +305,11 @@ class ToolScreen(QWidget):
 
     def clear_results(self) -> None:
         self.result = None
+        for tick in self._sections.values():
+            self._sections_layout.removeWidget(tick)
+            tick.deleteLater()
+        self._sections = {}
+        self.sections_bar.hide()
         while self._results_layout.count():
             item = self._results_layout.takeAt(0)
             if item.widget() is not None:

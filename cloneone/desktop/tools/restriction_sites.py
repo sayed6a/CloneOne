@@ -204,16 +204,16 @@ class RestrictionSitesScreen(ToolScreen):
 
         rows = envelope.results["enzyme_rows"]
         self.cutters_table = ResultTable(empty_text="No selected enzyme cuts this sequence.")
-        self.add_result_widget(self._titled("Cutter enzymes", self.cutters_table))
+        self.add_result_section("Cutter enzymes", self.cutters_table, shown=True)
         self.cutters_table.show_rows(enzyme_display_rows([row for row in rows if row["count"]]))
         self.non_cutters_table = ResultTable(empty_text="Every selected enzyme cuts.")
-        self.add_result_widget(self._titled("Non-cutter enzymes", self.non_cutters_table))
+        self.add_result_section("Non-cutter enzymes", self.non_cutters_table)
         self.non_cutters_table.show_rows(
             enzyme_display_rows([row for row in rows if not row["count"]])
         )
 
         self.map_view = ImageView()
-        self.add_result_widget(self._titled("Complete sequence illustration", self.map_view))
+        self.add_result_section("Complete sequence illustration", self.map_view, shown=True)
         self.map_view.show_png(result["picture"])
 
         self._digest_section(envelope)
@@ -262,15 +262,20 @@ class RestrictionSitesScreen(ToolScreen):
         layout.addWidget(QLabel("Digest enzyme"))
         layout.addWidget(self.digest_box, 1)
         layout.addWidget(self.digest_button)
-        self.add_result_widget(self._titled("In-silico digest", row))
+        digest_body = QWidget()
+        digest_layout = QVBoxLayout(digest_body)
+        digest_layout.setContentsMargins(0, 0, 0, 0)
+        digest_layout.setSpacing(8)
+        digest_layout.addWidget(row)
+        self.add_result_section("In-silico digest", digest_body)
         self.digest_note = QLabel(
             "" if cutters else "Select at least one cutter before running an in-silico digest."
         )
         self.digest_note.setObjectName("muted")
         self.digest_note.setWordWrap(True)
-        self.add_result_widget(self.digest_note)
+        digest_layout.addWidget(self.digest_note)
         self.digest_table = ResultTable(empty_text="No digest has been run yet.")
-        self.add_result_widget(self.digest_table)
+        digest_layout.addWidget(self.digest_table)
         self.digest_box.setEnabled(bool(cutters))
         self.digest_button.setEnabled(bool(cutters))
         self.digest = None

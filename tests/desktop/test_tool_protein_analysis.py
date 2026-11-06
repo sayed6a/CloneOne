@@ -194,3 +194,37 @@ def test_netsolp_and_solart_results_can_be_imported_as_evidence():
     from cloneone.services.scientific_evidence import METHODS
 
     assert {"NetSolP", "SOLart", "Protein-Sol", "AGGRESCAN3D"} <= METHODS
+
+
+def test_the_screen_opens_with_only_its_main_results(screen, qtbot):
+    _run(screen, qtbot)
+    assert screen.shown_sections() == ["Solubility on overexpression in E. coli"]
+    for title in (
+        "Amino-acid composition",
+        "Atomic composition",
+        "Aggregation profile (AGGRESCAN)",
+        "Identity, motifs and expression liabilities",
+    ):
+        assert not screen.section_tick(title).isChecked(), title
+    # The physicochemical table is the main result and is not behind a tick.
+    assert screen.properties_table.row_count() > 0
+    assert screen.properties_table.isVisibleTo(screen)
+
+
+def test_ticking_a_section_shows_it(screen, qtbot):
+    _run(screen, qtbot)
+    tick = screen.section_tick("Aggregation profile (AGGRESCAN)")
+    body = screen.hot_spot_table.parentWidget()
+    assert not body.isVisibleTo(screen)
+    tick.setChecked(True)
+    assert body.isVisibleTo(screen)
+    assert "Aggregation profile (AGGRESCAN)" in screen.shown_sections()
+    tick.setChecked(False)
+    assert not body.isVisibleTo(screen)
+
+
+def test_running_again_starts_from_the_same_tidy_view(screen, qtbot):
+    _run(screen, qtbot)
+    screen.section_tick("Amino-acid composition").setChecked(True)
+    _run(screen, qtbot)
+    assert screen.shown_sections() == ["Solubility on overexpression in E. coli"]

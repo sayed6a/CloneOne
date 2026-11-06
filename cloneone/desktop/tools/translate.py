@@ -86,7 +86,7 @@ class TranslateScreen(ToolScreen):
         self.metrics = MetricRow()
         self.add_result_widget(self.metrics)
         self.sequence_box = SequenceBox(block=10, per_line=60)
-        self.add_result_widget(self.sequence_box)
+        self.add_result_section("Protein of the selected frame", self.sequence_box, shown=True)
         self._show_frame()
 
         self.add_save_button(

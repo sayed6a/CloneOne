@@ -349,8 +349,12 @@ class RunBar(QWidget):
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)  # the work has no measurable steps
         self.progress.setTextVisible(False)
-        self.progress.setFixedHeight(6)
+        self.progress.setFixedHeight(10)
         self.progress.setVisible(False)
+        self.progress.setStyleSheet(
+            f"QProgressBar {{ background: {COLOURS['line_soft']}; border: 0; border-radius: 5px; }}"
+            f"QProgressBar::chunk {{ background: {COLOURS['selection']}; border-radius: 5px; }}"
+        )
         self.status_label = QLabel("")
         self.status_label.setObjectName("muted")
         self.status_label.setWordWrap(True)
@@ -364,6 +368,7 @@ class RunBar(QWidget):
         layout.setSpacing(6)
         layout.addLayout(row)
         layout.addWidget(self.progress)
+        self._style_status(False)
 
     def set_running(self, running: bool, status: str = "") -> None:
         self._running = running
@@ -371,10 +376,32 @@ class RunBar(QWidget):
         self.button.setEnabled(True)
         self.progress.setVisible(running)
         self.status_label.setText(status)
+        self._style_status(running)
 
     def set_ready(self, ready: bool, reason: str = "") -> None:
         self.button.setEnabled(ready)
         self.status_label.setText(reason)
+        self._style_status(self._running)
+
+    def _style_status(self, running: bool) -> None:
+        """While a tool works, its message must stand out from the bar, not fade into it."""
+        if running:
+            self.status_label.setStyleSheet(
+                f"QLabel {{ color: {COLOURS['navy']}; font-size: 12px; font-weight: 700; }}"
+            )
+        else:
+            self.status_label.setStyleSheet(
+                f"QLabel {{ color: {COLOURS['muted']}; font-size: 12px; font-weight: 400; }}"
+            )
+
+    def status_colour(self) -> str:
+        """The colour the message is drawn in now, for tests and for contrast checks."""
+        from PySide6.QtGui import QColor
+
+        for part in self.status_label.styleSheet().split(";"):
+            if "color:" in part and "background" not in part:
+                return QColor(part.split("color:")[1].strip()).name()
+        return QColor(self.status_label.palette().windowText().color()).name()
 
     def _on_click(self) -> None:
         if self._running:
