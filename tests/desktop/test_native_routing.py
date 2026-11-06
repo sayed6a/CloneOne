@@ -208,10 +208,10 @@ def test_every_native_tool_opens_with_only_its_main_results(window, qtbot, libra
         screen = w.tool_pane.native_screen()
         if route in prepare:
             prepare[route](screen)
-        if not screen.run_bar.button.isEnabled():
-            continue
-        with qtbot.waitSignal(screen.runFinished, timeout=60000):
-            screen.run_bar.button.click()
+        if screen.run_bar.button.isEnabled():
+            with qtbot.waitSignal(screen.runFinished, timeout=60000):
+                screen.run_bar.button.click()
+        # A reading screen, such as a guide, has no Run: it is already showing.
         ticks = {title: tick.isChecked() for title, tick in screen._sections.items()}
         if not ticks:
             continue

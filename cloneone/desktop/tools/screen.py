@@ -58,6 +58,9 @@ class ToolScreen(QWidget):
     description = ""
     run_label = "Run"
     method_text = ""
+    # A reading screen, such as a Scientific Guide, works on no library item and
+    # calculates nothing: it hides the sequence row and the Run button.
+    needs_item = True
 
     def __init__(self, store: LibraryStore, item_id: str | None = None, parent=None):
         super().__init__(parent)
@@ -169,6 +172,12 @@ class ToolScreen(QWidget):
         layout.addWidget(self.method_box)
         layout.addStretch(1)
 
+        if not self.needs_item:
+            self.input_group.hide()
+            self.run_bar.hide()
+            # Disabled too, so nothing can start a calculation that does not exist.
+            self.run_bar.set_ready(False, "")
+
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
@@ -236,6 +245,10 @@ class ToolScreen(QWidget):
     def set_item(self, item_id: str | None) -> None:
         """Load the library item this tool works on, and say what is wrong if it cannot."""
         self.item_id = item_id
+        if not self.needs_item:
+            # A reading screen takes no item: remembering the id keeps the tool
+            # pane from reloading the screen each time the selection changes.
+            return
         self.document = None
         self.clear_results()
         self.notice.clear()

@@ -245,3 +245,99 @@ def articles_markdown(articles: Iterable[GuideArticle]) -> str:
         lines.extend(f"- [{reference.citation}]({reference.url}) — {reference.supports}" for reference in article.references)
         lines.extend(("", f"> {article.warning}", ""))
     return "\n".join(lines).rstrip() + "\n"
+
+
+# -- how a guide page presents an article ----------------------------------
+#
+# These helpers hold no Streamlit and no Qt: the web page and the Mac screen
+# both call them, so the two cannot drift in wording or in order.
+
+GUIDE_PAGE_DESCRIPTIONS: dict[str, str] = {
+    CLONING: "Select one established cloning strategy and read its junction constraints, validation needs and evidence.",
+    INTEGRATION: "Select one genome-integration strategy and review organism context, failure modes and validation requirements.",
+    CRISPR: "Select one CRISPR-Cas system and review its targeting rules, experimental context and limitations.",
+}
+GUIDE_PAGE_NOTICE = (
+    "Educational and planning reference only. Choose a strategy manually, consult the cited sources "
+    "and use an organism- and institution-approved protocol before experimental work."
+)
+GUIDE_SUPPORT_NOTE = (
+    "This guide does not launch a tool, transfer data or create an experimental design."
+)
+GUIDE_READ_ONLY_NOTE = (
+    "The guide is read-only: no comparison, search, ranking, save, download, "
+    "AI hand-off or tool-launch action is provided."
+)
+GUIDE_EDUCATIONAL_STATUS = "Educational reference only"
+GUIDE_PARTIAL_STATUS = "Partially supported by validated calculations"
+_RENAMED_TOOLS = {
+    "Restriction Mapper": "Find Restriction Sites & Map",
+    "Plasmid Mapper": "Illustrate Plasmid/Vector/Multiple CDS",
+    "Design Plasmid": "Design and Generate Plasmid/Vector",
+}
+
+
+def guide_support_tools(article: GuideArticle) -> tuple[str, ...]:
+    """The article's compatible tools under the names CloneOne uses today."""
+
+    return tuple(_RENAMED_TOOLS.get(tool, tool) for tool in article.compatible_tools)
+
+
+def guide_support_status(article: GuideArticle) -> tuple[str, str]:
+    """The "CloneOne support" status line and the instructions under it."""
+
+    tools = guide_support_tools(article)
+    if not tools:
+        return (
+            GUIDE_EDUCATIONAL_STATUS,
+            "CloneOne currently explains this strategy but does not implement a validated calculation for it.",
+        )
+    return (
+        GUIDE_PARTIAL_STATUS,
+        "Within CloneOne, the relevant calculations are located under Tools → Basic Tools: "
+        + ", ".join(tools)
+        + ". Select settings manually and review the evidence and limitations shown with each result.",
+    )
+
+
+def guide_catalog_caption(guide_type: str) -> str:
+    """The one-line catalog note: release, how many strategies, review status."""
+
+    manifest = guide_catalog_manifest()
+    return (
+        f"Catalog {GUIDE_CATALOG_RELEASE} · {manifest['guide_counts'][guide_type]} strategies · "
+        f"{GUIDE_CATALOG_REVIEW_STATUS}"
+    )
+
+
+def guide_fact_rows(article: GuideArticle) -> list[dict[str, str]]:
+    """The article's key facts as display rows."""
+
+    return [{"Fact": name, "Detail": value} for name, value in article.facts]
+
+
+def guide_list_sections(article: GuideArticle) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """The article's bullet-list sections, in the order a guide page shows them."""
+
+    return (
+        ("Components", article.components),
+        ("Workflow overview", article.workflow),
+        ("Use cases", article.use_cases),
+        ("Advantages", article.advantages),
+        ("Limitations", article.limitations),
+        ("Validation", article.validation),
+    )
+
+
+def guide_reference_rows(article: GuideArticle) -> list[dict[str, str]]:
+    """The article's citations as display rows, each with its link."""
+
+    return [
+        {
+            "Citation": reference.citation,
+            "Supports": reference.supports,
+            "Source role": reference.source_role,
+            "URL": reference.url,
+        }
+        for reference in article.references
+    ]

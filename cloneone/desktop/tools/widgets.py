@@ -7,6 +7,7 @@ labels and metrics, so the tool screens stay about the science.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from html import escape
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtWidgets import (
@@ -740,3 +741,52 @@ class FlowLayout(QLayout):
             x = next_x
             line_height = max(line_height, hint.height())
         return y + line_height - rect.y()
+
+
+class BulletList(QLabel):
+    """A bulleted list, as the guide pages write ``- value`` in markdown.
+
+    Qt's rich text gives each bullet a hanging indent, so a long line wraps
+    under its own text instead of under the bullet.
+    """
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__("", parent)
+        self._items: list[str] = []
+        self.setWordWrap(True)
+        self.setTextFormat(Qt.TextFormat.RichText)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.setOpenExternalLinks(True)
+
+    def show_items(self, values: Sequence[str]) -> None:
+        self._items = [str(value) for value in values]
+        points = "".join(f"<li>{escape(value)}</li>" for value in self._items)
+        self.setText(f"<ul style='margin: 0 0 0 14px; -qt-list-indent: 1;'>{points}</ul>")
+
+    def items(self) -> list[str]:
+        return list(self._items)
+
+
+class ReadingBlock(QLabel):
+    """A paragraph of a reading screen: plain text, or a line of simple rich text."""
+
+    def __init__(
+        self,
+        text: str = "",
+        *,
+        rich: bool = False,
+        muted: bool = False,
+        weight: int = 400,
+        size: int = 12,
+        parent: QWidget | None = None,
+    ):
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+        if muted:
+            self.setObjectName("muted")
+        self.setTextFormat(Qt.TextFormat.RichText if rich else Qt.TextFormat.PlainText)
+        if rich:
+            self.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+            self.setOpenExternalLinks(True)
+        if not muted:
+            self.setStyleSheet(f"font-size: {int(size)}px; font-weight: {int(weight)};")

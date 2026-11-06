@@ -101,8 +101,12 @@ class ToolPane(QWidget):
         self.entry = entry
         self.item_id = item_id
         self.title_label.setText(entry.label)
-        self.item_label.setText(item_name)
-        self.item_label.setVisible(bool(item_name))
+        # A reading screen, such as a Scientific Guide, works on no library
+        # item: naming the selected sequence under its title would mislead.
+        screen_class = native_screen_for(entry.route)
+        reads_only = screen_class is not None and not screen_class.needs_item
+        self.item_label.setText("" if reads_only else item_name)
+        self.item_label.setVisible(bool(item_name) and not reads_only)
         if self._open_native(entry, item_id):
             return
         if self.engine is None:
