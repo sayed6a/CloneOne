@@ -1654,3 +1654,26 @@ def build_primer_workbook(envelope: ResultEnvelope, document: SequenceDocument) 
         ]
         _write_table_sheet(workbook, "Methods", method_rows, header, cell)
     return output.getvalue()
+
+
+def terminal_screen_rows(screen_rows: list[dict]) -> list[dict]:
+    """The terminal restriction-site pre-screen as the tools show it."""
+    return [
+        {
+            "Primer end": row["terminal"],
+            "Enzyme": row["enzyme"],
+            "Recognition site": row["recognition_site"],
+            "Target sites": row["target_count"],
+            "Target positions (1-based)": ", ".join(
+                str(value) for value in row["target_positions_1b"]
+            )
+            or "None",
+            "Whole-input sites": row["whole_sequence_count"],
+            "Whole-input positions (1-based)": ", ".join(
+                str(value) for value in row["whole_sequence_positions_1b"]
+            )
+            or "None",
+            "Status": row["status"],
+        }
+        for row in screen_rows
+    ]

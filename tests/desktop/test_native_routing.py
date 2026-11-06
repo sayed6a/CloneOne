@@ -97,8 +97,11 @@ def test_the_registry_knows_which_tools_are_native():
     from cloneone.desktop.tools.protein_analysis import ProteinAnalysisScreen
 
     assert native_screen_for("protein-analysis") is ProteinAnalysisScreen
-    # Not converted yet: this still opens its Streamlit page.
-    assert native_screen_for("primer-design") is None
+    from cloneone.desktop.tools.design_primers import DesignPrimersScreen
+
+    assert native_screen_for("primer-design") is DesignPrimersScreen
+    # Whatever is left unconverted still opens its Streamlit page.
+    assert native_screen_for(_a_web_route()) is None
 
 
 def test_each_converted_tool_opens_natively_from_the_toolbar(window):
@@ -127,7 +130,7 @@ def test_a_tool_that_is_not_converted_still_uses_the_web_view(window, qtbot):
     w, _record = window
     w.engine.ready = True
     w.engine.is_running = lambda: True
-    w.open_tool(entry_for_route("primer-design"))
+    w.open_tool(entry_for_route(_a_web_route()))
     qtbot.waitUntil(lambda: bool(StubView.created), timeout=3000)
     assert w.tool_pane.native_screen() is None
 
@@ -215,3 +218,16 @@ def test_every_native_tool_opens_with_only_its_main_results(window, qtbot, libra
         assert any(ticks.values()), f"{route}: nothing is shown"
         assert not all(ticks.values()) or len(ticks) == 1, f"{route}: everything is shown at once"
         assert screen.sections_bar.isVisibleTo(screen), route
+
+
+def _a_web_route() -> str:
+    """A tool that still opens its Streamlit page, whichever is left unconverted."""
+    from cloneone.desktop.tool_catalog import TOOL_GROUPS
+    from cloneone.desktop.tools.registry import native_screen_for
+
+    return next(
+        entry.route
+        for group in TOOL_GROUPS
+        for entry in group.entries
+        if native_screen_for(entry.route) is None
+    )

@@ -7,6 +7,7 @@ route still opens its Streamlit page in the web view, until its slice.
 from __future__ import annotations
 
 from cloneone.desktop.tools.complement_reverse import ComplementReverseScreen
+from cloneone.desktop.tools.design_primers import DesignPrimersScreen
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
 from cloneone.desktop.tools.plasmid_map import PlasmidMapScreen
 from cloneone.desktop.tools.protein_analysis import ProteinAnalysisScreen
@@ -21,6 +22,7 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     ProteinAnalysisScreen.route: ProteinAnalysisScreen,
     RestrictionSitesScreen.route: RestrictionSitesScreen,
     PlasmidMapScreen.route: PlasmidMapScreen,
+    DesignPrimersScreen.route: DesignPrimersScreen,
 }
 
 

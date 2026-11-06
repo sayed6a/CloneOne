@@ -157,11 +157,18 @@ def test_download_safety_net_writes_pending(pane, library, tmp_path):
 
 
 def test_opening_tool_replaces_inspector_and_close_restores_it(qtbot, window):
+    """Whichever kind of tool opens, it takes the inspector's place and gives it back."""
     w, insert = window
-    w.toolbar_actions["primers"].trigger()
+    w.toolbar_actions["primers"].trigger()  # a native screen
     assert w.side_panel.currentWidget() is w.tool_pane
     assert w.tool_pane.item_label.text() == "EGFP CDS"
-    qtbot.waitUntil(lambda: bool(StubView.created and StubView.created[0].urls), timeout=3000)
+    assert w.tool_pane.native_screen() is not None
+    w.tool_pane.close_button.click()
+    assert w.side_panel.currentWidget() is w.inspector
+
+    w.open_tool(entry_for_route(_a_web_route()))  # a Streamlit page
+    assert w.side_panel.currentWidget() is w.tool_pane
+    qtbot.waitUntil(lambda: bool(StubView.created and StubView.created[0].urls), timeout=5000)
     assert StubView.created[0].urls[0].endswith(f"item={insert.item_id}")
     w.tool_pane.close_button.click()
     assert w.side_panel.currentWidget() is w.inspector
@@ -315,3 +322,16 @@ def test_save_sheet_cleans_a_name_a_file_cannot_have(qtbot, library):
     (saved,) = [item for item in library.index.all_items() if item.kind == "attachment"]
     assert saved.name == "ref-NC_000913.3-c2003606-2002110_orf_candidates"
     assert saved.rel_path.endswith(".csv")
+
+
+def _a_web_route() -> str:
+    """A tool that still opens its Streamlit page, whichever is left unconverted."""
+    from cloneone.desktop.tool_catalog import TOOL_GROUPS
+    from cloneone.desktop.tools.registry import native_screen_for
+
+    return next(
+        entry.route
+        for group in TOOL_GROUPS
+        for entry in group.entries
+        if native_screen_for(entry.route) is None
+    )

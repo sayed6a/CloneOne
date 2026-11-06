@@ -24,6 +24,7 @@ from cloneone.services.primer_design import (
     primer_csv,
     primer_rows,
     screen_terminal_restriction_sites,
+    terminal_screen_rows,
     validate_target_region,
 )
 from cloneone.services.sequence_io import parse_uploaded_sequences
@@ -511,29 +512,7 @@ def render_design_primers_tool() -> None:
                     st.error(str(exc))
                 if screen_rows:
                     st.dataframe(
-                        pd.DataFrame(
-                            [
-                                {
-                                    "Primer end": row["terminal"],
-                                    "Enzyme": row["enzyme"],
-                                    "Recognition site": row["recognition_site"],
-                                    "Target sites": row["target_count"],
-                                    "Target positions (1-based)": ", ".join(
-                                        str(value)
-                                        for value in row["target_positions_1b"]
-                                    )
-                                    or "None",
-                                    "Whole-input sites": row["whole_sequence_count"],
-                                    "Whole-input positions (1-based)": ", ".join(
-                                        str(value)
-                                        for value in row["whole_sequence_positions_1b"]
-                                    )
-                                    or "None",
-                                    "Status": row["status"],
-                                }
-                                for row in screen_rows
-                            ]
-                        ),
+                        pd.DataFrame(terminal_screen_rows(screen_rows)),
                         width="stretch",
                         hide_index=True,
                     )
