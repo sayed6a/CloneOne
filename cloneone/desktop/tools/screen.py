@@ -148,7 +148,10 @@ class ToolScreen(QWidget):
         self._settings_layout.setSpacing(12)
 
         page = QWidget()
-        page.setStyleSheet(f"background: {COLOURS['panel']};")
+        # The selector matters: a bare "background:" would cascade into every child, and the
+        # primary Run button would lose its blue fill while keeping its white text.
+        page.setObjectName("toolPage")
+        page.setStyleSheet(f"QWidget#toolPage {{ background: {COLOURS['panel']}; }}")
         layout = QVBoxLayout(page)
         layout.setContentsMargins(16, 14, 16, 16)
         layout.setSpacing(12)

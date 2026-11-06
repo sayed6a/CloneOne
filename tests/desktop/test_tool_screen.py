@@ -3,8 +3,9 @@
 import threading
 
 import pytest
-from PySide6.QtWidgets import QLineEdit
+from PySide6.QtWidgets import QLineEdit, QWidget
 
+from cloneone.desktop.theme import COLOURS, stylesheet
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 
 EGFP = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
@@ -132,3 +133,29 @@ def test_an_unreadable_item_is_reported_not_run(qtbot, library):
 def test_the_method_section_carries_the_tools_own_words(screen):
     widget, _record = screen
     assert widget.method_box.text() == "Counting is exact; it proves nothing about expression."
+
+
+def test_the_run_button_keeps_its_blue_fill_inside_the_page(screen, qapp):
+    """White Run-button text on a near-white fill is unreadable.
+
+    The page carries its own background. If that rule were written without a
+    selector, Qt would cascade it into every child widget, and the primary
+    button would keep its white text on the page's pale background.
+    """
+
+    widget, _record = screen
+    before = qapp.styleSheet()
+    qapp.setStyleSheet(stylesheet())
+    try:
+        widget.show()
+        image = widget.run_bar.button.grab().toImage()
+    finally:
+        qapp.setStyleSheet(before)
+    counts: dict[str, int] = {}
+    for y in range(2, image.height() - 2):
+        for x in range(2, image.width() - 2):
+            name = image.pixelColor(x, y).name()
+            counts[name] = counts.get(name, 0) + 1
+    fill, _count = max(counts.items(), key=lambda pair: pair[1])
+    assert fill == COLOURS["selection"].lower()
+    assert "#toolPage" in widget.findChild(QWidget, "toolPage").styleSheet()
