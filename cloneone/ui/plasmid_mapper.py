@@ -8,6 +8,8 @@ from cloneone.core.contracts import MoleculeType
 from cloneone.deployment import clear_keys
 from cloneone.services.export_branding import branded_download_button, safe_export_stem
 from cloneone.services.plasmid_mapping import (
+    edits_from_editor_rows,
+    feature_editor_rows,
     CATEGORY_COLORS,
     FEATURE_CATEGORIES,
     add_user_feature,
@@ -51,40 +53,6 @@ def _reset_tool() -> None:
             HANDOFF_KEY,
         ),
     )
-
-
-def _editor_rows(features: list[dict]) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "feature_id": feature["feature_id"],
-                "Name": feature["label"],
-                "Type": feature["type"],
-                "Category": feature["category"],
-                "Start (1-based)": int(feature["start"]) + 1,
-                "End (1-based inclusive)": int(feature["end"]),
-                "Direction": int(feature.get("strand") or 0),
-                "Color": feature["color"],
-                "Compound": bool(feature.get("is_compound")),
-            }
-            for feature in features
-        ]
-    )
-
-
-def _edits_from_editor(table: pd.DataFrame) -> list[dict]:
-    return [
-        {
-            "feature_id": row["feature_id"],
-            "label": row["Name"],
-            "category": row["Category"],
-            "start_0b": int(row["Start (1-based)"]) - 1,
-            "end_0b": int(row["End (1-based inclusive)"]),
-            "strand": int(row["Direction"]) or None,
-            "color": row["Color"],
-        }
-        for _, row in table.iterrows()
-    ]
 
 
 def render_plasmid_mapper_tool() -> None:
@@ -208,7 +176,7 @@ def render_plasmid_mapper_tool() -> None:
     st.markdown("### 3. Feature editor")
     if features:
         edited_table = st.data_editor(
-            _editor_rows(features),
+            pd.DataFrame(feature_editor_rows(features)),
             width="stretch",
             hide_index=True,
             disabled=("feature_id", "Type", "Compound"),
@@ -226,7 +194,7 @@ def render_plasmid_mapper_tool() -> None:
             try:
                 features, warnings = apply_feature_edits(
                     features,
-                    _edits_from_editor(edited_table),
+                    edits_from_editor_rows(edited_table.to_dict('records')),
                     sequence_length=document.length,
                 )
                 st.session_state[FEATURES_KEY] = features

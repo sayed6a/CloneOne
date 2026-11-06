@@ -402,7 +402,7 @@ class LineChart(QWidget):
     def points(self) -> list[tuple[float, float]]:
         return list(self._points)
 
-    def paintEvent(self, _event) -> None:  # noqa: N802
+    def paintEvent(self, _event) -> None:
         from PySide6.QtGui import QColor, QPainter, QPen
 
         painter = QPainter(self)
@@ -449,3 +449,192 @@ class LineChart(QWidget):
             painter.drawText(left + 4, top + 10, self._y_label)
         if self._x_label:
             painter.drawText(left + width // 2 - 20, top + height + 16, self._x_label)
+
+
+class ImageView(QWidget):
+    """A picture a tool produced (PNG bytes), with zoom and fit-to-width."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QScrollArea, QSlider
+
+        self._data = b""
+        self._zoom = 1.0
+        self.label = QLabel("")
+        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setWidget(self.label)
+        self.scroll.setMinimumHeight(260)
+        self.zoom_slider = QSlider(Qt.Orientation.Horizontal)
+        self.zoom_slider.setRange(50, 200)  # per cent, as the web page's zoom
+        self.zoom_slider.setValue(100)
+        self.zoom_slider.valueChanged.connect(self._on_zoom)
+        self.zoom_label = QLabel("Zoom 100%")
+        self.zoom_label.setObjectName("muted")
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.zoom_label)
+        row.addWidget(self.zoom_slider, 1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        layout.addWidget(self.scroll, 1)
+        layout.addLayout(row)
+
+    def show_png(self, data: bytes) -> None:
+        self._data = bytes(data or b"")
+        self._redraw()
+
+    def data(self) -> bytes:
+        return self._data
+
+    def zoom(self) -> float:
+        return self._zoom
+
+    def _on_zoom(self, value: int) -> None:
+        self._zoom = value / 100
+        self.zoom_label.setText(f"Zoom {value}%")
+        self._redraw()
+
+    def _redraw(self) -> None:
+        from PySide6.QtGui import QPixmap
+
+        if not self._data:
+            self.label.setPixmap(QPixmap())
+            return
+        pixmap = QPixmap()
+        pixmap.loadFromData(self._data)
+        if pixmap.isNull():
+            self.label.setText("This picture could not be read.")
+            return
+        width = max(200, int(self.scroll.viewport().width() * self._zoom) or 800)
+        self.label.setPixmap(
+            pixmap.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)
+        )
+
+
+class SvgFigure(QWidget):
+    """A figure a tool produced as SVG text, scaled to the width available."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        from PySide6.QtSvgWidgets import QSvgWidget
+
+        self._svg = ""
+        self.view = QSvgWidget()
+        self.view.setMinimumHeight(260)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.view)
+
+    def show_svg(self, svg: str) -> None:
+        self._svg = str(svg or "")
+        self.view.load(self._svg.encode("utf-8"))
+
+    def svg(self) -> str:
+        return self._svg
+
+
+class EditableTable(QWidget):
+    """A table of rows the person may change, with choices where the tool has them."""
+
+    def __init__(
+        self,
+        *,
+        editable: Sequence[str] = (),
+        choices: dict[str, Sequence] | None = None,
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QTableWidget
+
+        self._editable = set(editable)
+        self._choices = {name: list(values) for name, values in (choices or {}).items()}
+        self._columns: list[str] = []
+        self._originals: list[dict] = []
+        self.table = QTableWidget()
+        self.table.verticalHeader().hide()
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setMinimumHeight(180)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.table)
+
+    def show_rows(self, rows: Sequence[dict]) -> None:
+        from PySide6.QtWidgets import QComboBox, QTableWidgetItem
+
+        rows = [dict(row) for row in rows]
+        self._columns = list(rows[0]) if rows else []
+        self._originals = rows
+        self.table.clear()
+        self.table.setRowCount(len(rows))
+        self.table.setColumnCount(len(self._columns))
+        self.table.setHorizontalHeaderLabels(self._columns)
+        for row_index, row in enumerate(rows):
+            for column_index, name in enumerate(self._columns):
+                value = row[name]
+                if name in self._choices:
+                    box = QComboBox()
+                    for choice in self._choices[name]:
+                        box.addItem(str(choice), choice)
+                    index = box.findData(value)
+                    if index < 0:
+                        box.addItem(str(value), value)
+                        index = box.count() - 1
+                    box.setCurrentIndex(index)
+                    self.table.setCellWidget(row_index, column_index, box)
+                    continue
+                item = QTableWidgetItem("" if value is None else str(value))
+                if name not in self._editable:
+                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.table.setItem(row_index, column_index, item)
+        self.table.resizeColumnsToContents()
+
+    def rows(self) -> list[dict]:
+        """The rows as they stand now, with the person's changes in them."""
+        from PySide6.QtWidgets import QComboBox
+
+        rows = []
+        for row_index in range(self.table.rowCount()):
+            row = {}
+            for column_index, name in enumerate(self._columns):
+                widget = self.table.cellWidget(row_index, column_index)
+                if isinstance(widget, QComboBox):
+                    row[name] = widget.currentData()
+                    continue
+                item = self.table.item(row_index, column_index)
+                text = item.text() if item is not None else ""
+                row[name] = self._restore_type(row_index, name, text)
+            rows.append(row)
+        return rows
+
+    def _restore_type(self, row: int, name: str, text: str):
+        """Give a cell back the kind of value the tool put in it."""
+        if row >= len(self._originals):
+            return text
+        original = self._originals[row].get(name)
+        if isinstance(original, bool):
+            return text.strip().casefold() in {"true", "yes", "1"}
+        for kind in (int, float):
+            if isinstance(original, kind):
+                try:
+                    return kind(text)
+                except ValueError:
+                    return original
+        return text
+
+    def row_count(self) -> int:
+        return self.table.rowCount()
+
+    def set_cell(self, row: int, column_name: str, value) -> None:
+        """Change one cell, as typing in it would."""
+        from PySide6.QtWidgets import QComboBox, QTableWidgetItem
+
+        column = self._columns.index(column_name)
+        widget = self.table.cellWidget(row, column)
+        if isinstance(widget, QComboBox):
+            index = widget.findData(value)
+            widget.setCurrentIndex(index if index >= 0 else widget.currentIndex())
+            return
+        self.table.setItem(row, column, QTableWidgetItem(str(value)))

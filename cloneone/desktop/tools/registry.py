@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from cloneone.desktop.tools.complement_reverse import ComplementReverseScreen
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
+from cloneone.desktop.tools.plasmid_map import PlasmidMapScreen
 from cloneone.desktop.tools.protein_analysis import ProteinAnalysisScreen
+from cloneone.desktop.tools.restriction_sites import RestrictionSitesScreen
 from cloneone.desktop.tools.screen import ToolScreen
 from cloneone.desktop.tools.translate import TranslateScreen
 
@@ -17,6 +19,8 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     TranslateScreen.route: TranslateScreen,
     ComplementReverseScreen.route: ComplementReverseScreen,
     ProteinAnalysisScreen.route: ProteinAnalysisScreen,
+    RestrictionSitesScreen.route: RestrictionSitesScreen,
+    PlasmidMapScreen.route: PlasmidMapScreen,
 }
 
 

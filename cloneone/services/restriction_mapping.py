@@ -988,3 +988,55 @@ def restriction_map_png(
     output = io.BytesIO()
     image.save(output, format="PNG", dpi=(output_dpi, output_dpi), optimize=True)
     return output.getvalue()
+
+
+def enzyme_display_rows(rows: list[dict]) -> list[dict]:
+    """The enzyme table as the tools show it, web and app alike."""
+    return [
+        {
+            "Enzyme": row["enzyme"],
+            "Recognition site": row["recognition_site"],
+            "Cut pattern": row["cut_pattern"],
+            "Count": row["count"],
+            "Class": row["cutting_class"],
+            "Cut boundaries": ", ".join(row["cut_boundary_labels"]) or "none",
+            "End": row["end_type"],
+            "Overhang": row["overhang"],
+            "Commercial": row["commercial"],
+            "Methylation/activity caution": (
+                row["methylation_warning"] + " " + row["activity_warning"]
+            ),
+            "Reference": row["reference_url"],
+        }
+        for row in rows
+    ]
+
+
+def fragment_display_rows(fragments: list[dict]) -> list[dict]:
+    """The digest fragment table as the tools show it."""
+    return [
+        {
+            "Fragment": fragment["fragment_id"],
+            "Coordinates (1-based)": fragment["display_interval"],
+            "Length (bp)": fragment["length"],
+            "Wraps origin": fragment["wraps_origin"],
+            "Left terminal": fragment["left_terminal"]["label"],
+            "Right terminal": fragment["right_terminal"]["label"],
+            "Sequence": fragment["sequence"],
+        }
+        for fragment in fragments
+    ]
+
+
+def available_enzymes(end_type: str | None = None, *, popular_only: bool = True) -> tuple[str, ...]:
+    """The enzyme names a tool offers: the popular preset or the whole registry.
+
+    ``end_type`` is the registry's own class ("blunt", "5' overhang",
+    "3' overhang", "unknown"); None keeps every class.
+    """
+    names = POPULAR_ENZYMES if popular_only else tuple(ENZYMES)
+    if end_type is None:
+        return tuple(names)
+    return tuple(
+        name for name in names if str(ENZYMES[name].get("end_type", "")).lower() == end_type
+    )

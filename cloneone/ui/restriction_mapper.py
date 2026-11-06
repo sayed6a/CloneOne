@@ -10,7 +10,9 @@ from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.restriction_mapping import (
-    POPULAR_ENZYMES,
+    available_enzymes,
+    enzyme_display_rows,
+    fragment_display_rows,
     digest_sequence,
     enzyme_rows_csv,
     fragment_rows_csv,
@@ -22,7 +24,6 @@ from cloneone.ui.sequence_input import (
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
 )
-from enzyme_data import ENZYMES
 
 RESULT_KEY = "restriction_mapper_result_v2141"
 DIGEST_KEY = "restriction_mapper_digest_v2141"
@@ -40,49 +41,9 @@ def _reset_tool() -> None:
     )
 
 
-def _enzyme_table(rows: list[dict]) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "Enzyme": row["enzyme"],
-                "Recognition site": row["recognition_site"],
-                "Cut pattern": row["cut_pattern"],
-                "Count": row["count"],
-                "Class": row["cutting_class"],
-                "Cut boundaries": ", ".join(row["cut_boundary_labels"]) or "none",
-                "End": row["end_type"],
-                "Overhang": row["overhang"],
-                "Commercial": row["commercial"],
-                "Methylation/activity caution": (
-                    row["methylation_warning"] + " " + row["activity_warning"]
-                ),
-                "Reference": row["reference_url"],
-            }
-            for row in rows
-        ]
-    )
-
-
-def _fragment_table(fragments: list[dict]) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "Fragment": fragment["fragment_id"],
-                "Coordinates (1-based)": fragment["display_interval"],
-                "Length (bp)": fragment["length"],
-                "Wraps origin": fragment["wraps_origin"],
-                "Left terminal": fragment["left_terminal"]["label"],
-                "Right terminal": fragment["right_terminal"]["label"],
-                "Sequence": fragment["sequence"],
-            }
-            for fragment in fragments
-        ]
-    )
-
-
 def _fragment_table_html(fragments: list[dict]) -> str:
     """Render digest sequences in a wrapping table instead of a clipped grid."""
-    table = _fragment_table(fragments).to_html(index=False, escape=True, classes="cloneone-fragments")
+    table = pd.DataFrame(fragment_display_rows(fragments)).to_html(index=False, escape=True, classes="cloneone-fragments")
     return (
         "<style>"
         ".cloneone-fragments { width:100%; border-collapse:collapse; }"
@@ -104,13 +65,6 @@ def _end_type_filter(label: str) -> str | None:
         "3′ overhangs": "3' overhang",
         "Registry unknown": "unknown",
     }[label]
-
-
-def _available_enzymes(end_type: str | None, source: str) -> tuple[str, ...]:
-    names = POPULAR_ENZYMES if source == "Popular commercial enzymes" else tuple(ENZYMES)
-    if end_type is None:
-        return tuple(names)
-    return tuple(name for name in names if str(ENZYMES[name].get("end_type", "")).lower() == end_type)
 
 
 def render_restriction_mapper_tool() -> None:
@@ -156,7 +110,10 @@ def render_restriction_mapper_tool() -> None:
             horizontal=True,
             key="restriction_mapper_enzyme_source_v2141",
         )
-        available = _available_enzymes(_end_type_filter(end_type), source)
+        available = available_enzymes(
+            _end_type_filter(end_type),
+            popular_only=source == "Popular commercial enzymes",
+        )
         if source == "Choose enzymes":
             selected = st.multiselect(
                 "Select commercial enzymes",
@@ -216,10 +173,10 @@ def render_restriction_mapper_tool() -> None:
     cutter_column, non_cutter_column = st.columns(2, gap="large")
     with cutter_column:
         st.markdown("#### Cutter enzymes")
-        st.dataframe(_enzyme_table(cutters_rows), width="stretch", hide_index=True)
+        st.dataframe(pd.DataFrame(enzyme_display_rows(cutters_rows)), width="stretch", hide_index=True)
     with non_cutter_column:
         st.markdown("#### Non-cutter enzymes")
-        st.dataframe(_enzyme_table(non_cutter_rows), width="stretch", hide_index=True)
+        st.dataframe(pd.DataFrame(enzyme_display_rows(non_cutter_rows)), width="stretch", hide_index=True)
 
     cutters = [row["enzyme"] for row in cutters_rows]
     map_image = restriction_map_png(

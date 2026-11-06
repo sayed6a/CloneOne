@@ -176,8 +176,7 @@ def test_the_aggregation_profile_is_shown_with_its_hot_spots(screen, qtbot):
     rows = [screen.hot_spot_table.row_at(i) for i in range(screen.hot_spot_table.row_count())]
     assert rows == expected.hot_spot_rows()
     summary = [
-        screen.aggregation_summary.row_at(i)
-        for i in range(screen.aggregation_summary.row_count())
+        screen.aggregation_summary.row_at(i) for i in range(screen.aggregation_summary.row_count())
     ]
     assert summary == expected.summary_rows()
 

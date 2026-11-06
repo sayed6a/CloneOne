@@ -679,3 +679,37 @@ def map_png(
 
 def envelope_json(envelope: ResultEnvelope) -> str:
     return json.dumps(envelope.to_dict(), indent=2, sort_keys=True) + "\n"
+
+
+def feature_editor_rows(features: list[dict]) -> list[dict]:
+    """The feature table as the tools show it for editing, web and app alike."""
+    return [
+        {
+            "feature_id": feature["feature_id"],
+            "Name": feature["label"],
+            "Type": feature["type"],
+            "Category": feature["category"],
+            "Start (1-based)": int(feature["start"]) + 1,
+            "End (1-based inclusive)": int(feature["end"]),
+            "Direction": int(feature.get("strand") or 0),
+            "Color": feature["color"],
+            "Compound": bool(feature.get("is_compound")),
+        }
+        for feature in features
+    ]
+
+
+def edits_from_editor_rows(rows: list[dict]) -> list[dict]:
+    """Turn edited table rows back into the edits apply_feature_edits expects."""
+    return [
+        {
+            "feature_id": row["feature_id"],
+            "label": row["Name"],
+            "category": row["Category"],
+            "start_0b": int(row["Start (1-based)"]) - 1,
+            "end_0b": int(row["End (1-based inclusive)"]),
+            "strand": int(row["Direction"]) or None,
+            "color": row["Color"],
+        }
+        for row in rows
+    ]

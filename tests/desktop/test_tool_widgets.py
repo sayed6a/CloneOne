@@ -166,3 +166,89 @@ def test_sequence_box_is_as_tall_as_its_content(qtbot):
     assert box.view.height() > one_line
     box.set_sequence("A" * 60_000)  # a long sequence stops growing and scrolls
     assert box.view.height() <= box.MAX_LINES * box.view.fontMetrics().lineSpacing() + 14
+
+
+def test_image_view_shows_a_png_and_zooms(qtbot):
+    from PySide6.QtGui import QPixmap
+
+    from cloneone.desktop.tools.widgets import ImageView
+
+    from PySide6.QtCore import QBuffer, QByteArray
+
+    pixmap = QPixmap(120, 60)
+    pixmap.fill()
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+    pixmap.save(buffer, "PNG")
+
+    view = ImageView()
+    qtbot.addWidget(view)
+    view.resize(400, 300)
+    view.show_png(bytes(data))
+    assert view.data() == bytes(data)
+    assert not view.label.pixmap().isNull()
+    before = view.label.pixmap().width()
+    view.zoom_slider.setValue(200)
+    assert view.zoom() == 2.0
+    assert view.label.pixmap().width() > before
+    assert view.zoom_label.text() == "Zoom 200%"
+
+
+def test_svg_figure_keeps_the_svg_it_is_given(qtbot):
+    from cloneone.desktop.tools.widgets import SvgFigure
+
+    figure = SvgFigure()
+    qtbot.addWidget(figure)
+    svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>"
+    figure.show_svg(svg)
+    assert figure.svg() == svg
+    assert figure.view.renderer().isValid()
+
+
+def test_editable_table_returns_the_rows_with_the_changes(qtbot):
+    from cloneone.desktop.tools.widgets import EditableTable
+
+    table = EditableTable(editable=("Name", "Start"), choices={"Direction": (-1, 0, 1)})
+    qtbot.addWidget(table)
+    table.show_rows(
+        [
+            {"feature_id": "f1", "Name": "KanR", "Start": 1, "Direction": 1},
+            {"feature_id": "f2", "Name": "ori", "Start": 900, "Direction": -1},
+        ]
+    )
+    assert table.row_count() == 2
+    assert table.rows()[0]["Name"] == "KanR"
+    assert table.rows()[1]["Direction"] == -1
+    table.set_cell(0, "Name", "KanR CDS")
+    table.set_cell(0, "Direction", -1)
+    assert table.rows()[0]["Name"] == "KanR CDS"
+    assert table.rows()[0]["Direction"] == -1
+
+
+def test_editable_table_locks_the_columns_the_tool_owns(qtbot):
+    from PySide6.QtCore import Qt as QtCore
+
+    from cloneone.desktop.tools.widgets import EditableTable
+
+    table = EditableTable(editable=("Name",))
+    qtbot.addWidget(table)
+    table.show_rows([{"feature_id": "f1", "Name": "KanR"}])
+    locked = table.table.item(0, 0)
+    editable = table.table.item(0, 1)
+    assert not locked.flags() & QtCore.ItemFlag.ItemIsEditable
+    assert editable.flags() & QtCore.ItemFlag.ItemIsEditable
+
+
+def test_editable_table_gives_numbers_back_as_numbers(qtbot):
+    from cloneone.desktop.tools.widgets import EditableTable
+
+    table = EditableTable(editable=("Start", "Name"))
+    qtbot.addWidget(table)
+    table.show_rows([{"Name": "KanR", "Start": 1, "Length": 2.5, "Compound": False}])
+    row = table.rows()[0]
+    assert row == {"Name": "KanR", "Start": 1, "Length": 2.5, "Compound": False}
+    table.set_cell(0, "Start", 42)
+    assert table.rows()[0]["Start"] == 42
+    table.set_cell(0, "Start", "not a number")
+    assert table.rows()[0]["Start"] == 1  # the tool's own value is kept
