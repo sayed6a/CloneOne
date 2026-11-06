@@ -191,3 +191,56 @@ def test_the_enzyme_list_and_its_label_appear_together(qtbot, library, item):
     assert screen.enzyme_list.isVisibleTo(screen)
     assert screen.enzyme_row_label.isVisibleTo(screen)
     assert len(screen.selected_enzymes()) == 8  # the web page's default
+
+
+# -- parity with the Streamlit pages ----------------------------------------
+
+
+def _web(route: str, item_id: str) -> AppTest:
+    app = AppTest.from_file(str(DESKTOP_APP), default_timeout=300)
+    app.session_state["desktop_route_fixture"] = route
+    app.query_params["token"] = TOKEN
+    app.query_params["item"] = item_id
+    app.run()
+    assert not app.exception
+    return app
+
+
+def test_both_restriction_screens_find_the_same_sites(qtbot, library, item):
+    web = _web("restriction-sites", item.item_id)
+    web.button(key="run_restriction_mapper_v2141").click().run()
+    assert not web.exception
+    web_envelope = web.session_state["restriction_mapper_result_v2141"]
+
+    screen = RestrictionSitesScreen(library, item_id=item.item_id)
+    qtbot.addWidget(screen)
+    _run(screen, qtbot)
+    native_rows = screen.result["envelope"].results["enzyme_rows"]
+    assert native_rows == web_envelope.results["enzyme_rows"]
+    assert screen.result["envelope"].results["counts"] == web_envelope.results["counts"]
+
+    saved = []
+    screen.resultProduced.connect(lambda output, ids: saved.append(output))
+    screen.save_button("Save enzyme site table as CSV to library").click()
+    assert saved[0].data.decode() == enzyme_rows_csv(web_envelope.results["enzyme_rows"])
+
+
+def test_both_plasmid_screens_draw_the_same_map(qtbot, library, item):
+    from cloneone.services.plasmid_mapping import map_svg
+
+    web = _web("plasmid-map", item.item_id)
+    web_features = web.session_state["plasmid_mapper_features_v2141"]
+
+    screen = PlasmidMapScreen(library, item_id=item.item_id)
+    qtbot.addWidget(screen)
+    _run(screen, qtbot)
+    assert screen.features == web_features
+    assert screen.figure.svg() == map_svg(
+        screen.document, screen.result["drawn"], topology="circular", title="pTest"
+    )
+    saved = []
+    screen.resultProduced.connect(lambda output, ids: saved.append(output))
+    screen.save_button("Save annotated plasmid map as GenBank to library").click()
+    assert saved[0].data.decode() == genbank_export(
+        screen.document, web_features, name="pTest", topology="circular"
+    )

@@ -169,11 +169,10 @@ def test_sequence_box_is_as_tall_as_its_content(qtbot):
 
 
 def test_image_view_shows_a_png_and_zooms(qtbot):
+    from PySide6.QtCore import QBuffer, QByteArray
     from PySide6.QtGui import QPixmap
 
     from cloneone.desktop.tools.widgets import ImageView
-
-    from PySide6.QtCore import QBuffer, QByteArray
 
     pixmap = QPixmap(120, 60)
     pixmap.fill()
