@@ -12,6 +12,13 @@ from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
 from cloneone.services.eukaryotic_analysis import (
     ANNOTATED_PROTEIN_INPUT_TYPE,
+    annotation_rows,
+    architecture_rows,
+    cds_candidate_rows,
+    peptide_product_rows,
+    polyadenylation_rows,
+    processing_rows,
+    splice_model_rows,
     ANNOTATION_UPLOAD_EXTENSIONS,
     EUKARYOTIC_EXPRESSION_MODES,
     EUKARYOTIC_HOST_PROFILES,
@@ -130,105 +137,19 @@ def _sequence_reset() -> None:
 
 
 def _candidate_table(candidates: list[dict[str, Any]]) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "Candidate": item.get("label"),
-                "Class": item.get("candidate_class"),
-                "Coordinates (1-based)": f"{item.get('ui_start')}–{item.get('ui_end')}",
-                "Coordinate scope": item.get("coordinate_scope"),
-                "Strand": "+" if item.get("strand") == 1 else "−",
-                "Exons": len(item.get("exons") or []),
-                "Introns": len(item.get("introns") or []),
-                "Length (nt)": item.get("length_nt"),
-                "ATG start": item.get("complete_start"),
-                "Terminal stop": item.get("complete_stop"),
-                "Length divisible by 3": item.get("in_frame_length"),
-                "Kozak core": item.get("kozak_class"),
-                "Context": item.get("kozak_context"),
-                "Kozak scope": item.get("kozak_scope"),
-                "Evidence": item.get("evidence"),
-            }
-            for item in candidates
-        ]
-    )
+    return pd.DataFrame(cds_candidate_rows(candidates))
 
 
 def _architecture_table(models: list[dict[str, Any]]) -> pd.DataFrame:
-    rows: list[dict[str, Any]] = []
-    for model in models:
-        for exon in model.get("exons", []):
-            rows.append(
-                {
-                    "Model": model.get("label"),
-                    "Class": model.get("model_class"),
-                    "Component": "Exon",
-                    "Number": exon.get("ordinal"),
-                    "Coordinates (1-based)": f"{exon.get('ui_start')}–{exon.get('ui_end')}",
-                    "Strand": "+" if exon.get("strand") == 1 else "−",
-                    "Length (nt)": exon.get("length_nt"),
-                    "Region": exon.get("region_class"),
-                    "Phase": exon.get("phase"),
-                    "Junction": "",
-                    "Evidence": exon.get("evidence"),
-                }
-            )
-        for intron in model.get("introns", []):
-            rows.append(
-                {
-                    "Model": model.get("label"),
-                    "Class": model.get("model_class"),
-                    "Component": "Intron",
-                    "Number": intron.get("ordinal"),
-                    "Coordinates (1-based)": (f"{intron.get('ui_start')}–{intron.get('ui_end')}"),
-                    "Strand": "+" if intron.get("strand") == 1 else "−",
-                    "Length (nt)": intron.get("length_nt"),
-                    "Region": "Intron",
-                    "Phase": intron.get("phase"),
-                    "Junction": (
-                        f"{intron.get('donor', '')}-{intron.get('acceptor', '')} · "
-                        f"{intron.get('splice_class', '')}"
-                    ),
-                    "Evidence": intron.get("evidence"),
-                }
-            )
-    return pd.DataFrame(rows)
+    return pd.DataFrame(architecture_rows(models))
 
 
 def _processing_table(rows: list[dict[str, Any]]) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "Feature": item.get("feature"),
-                "Type": item.get("category"),
-                "Coordinates (1-based)": (
-                    f"{item.get('ui_start')}–{item.get('ui_end')} {item.get('coordinate_unit')}"
-                ),
-                "Imported detail": item.get("details"),
-                "Sequence impact": item.get("impact"),
-                "Evidence": item.get("evidence"),
-            }
-            for item in rows
-        ]
-    )
+    return pd.DataFrame(processing_rows(rows))
 
 
 def _peptide_product_table(products: list[dict[str, Any]]) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "Peptide/product": item.get("name"),
-                "Type": item.get("product_type"),
-                "Coordinates (1-based)": (
-                    f"{item.get('ui_start')}–{item.get('ui_end')} {item.get('coordinate_unit')}"
-                ),
-                "Length (aa)": item.get("length_aa"),
-                "Interpretation": item.get("impact"),
-                "Evidence": item.get("evidence"),
-            }
-            for item in products
-        ]
-    )
+    return pd.DataFrame(peptide_product_rows(products))
 
 
 def render_eukaryotic_sequence_tool() -> None:
@@ -443,18 +364,7 @@ def render_eukaryotic_sequence_tool() -> None:
     if annotations:
         with st.expander("Coordinate-assigned imported annotations", expanded=True):
             st.dataframe(
-                pd.DataFrame(
-                    [
-                        {
-                            "Feature": item["feature"],
-                            "Type": item["type"],
-                            "Coordinates (1-based)": f"{item['ui_start']}–{item['ui_end']}",
-                            "Strand": item.get("strand"),
-                            "Evidence": item["evidence"],
-                        }
-                        for item in annotations
-                    ]
-                ),
+                pd.DataFrame(annotation_rows(envelope)),
                 width="stretch",
                 hide_index=True,
             )
@@ -465,21 +375,7 @@ def render_eukaryotic_sequence_tool() -> None:
             "Each row belongs to one transcript/CDS model. Imported models and raw-sequence "
             "hypotheses are identified separately in the Evidence column."
         )
-        overview = pd.DataFrame(
-            [
-                {
-                    "Model": model.get("label"),
-                    "Class": model.get("model_class"),
-                    "Strand": "+" if model.get("strand") == 1 else "−",
-                    "Exons": len(model.get("exons") or []),
-                    "Introns": len(model.get("introns") or []),
-                    "Joined length (nt)": model.get("joined_length_nt"),
-                    "Heuristic rank score (not probability)": model.get("heuristic_score"),
-                    "Evidence": model.get("evidence"),
-                }
-                for model in splice_models
-            ]
-        )
+        overview = pd.DataFrame(splice_model_rows(splice_models))
         st.dataframe(overview, width="stretch", hide_index=True)
         with st.expander("Complete exon and intron coordinate list", expanded=True):
             st.dataframe(
@@ -540,17 +436,7 @@ def render_eukaryotic_sequence_tool() -> None:
         with st.expander("Polyadenylation motif candidates", expanded=False):
             st.caption("These are exact short-motif matches, not confirmed RNA-processing sites.")
             st.dataframe(
-                pd.DataFrame(
-                    [
-                        {
-                            "Motif": item["motif"],
-                            "Coordinates (1-based)": f"{item['ui_start']}–{item['ui_end']}",
-                            "Strand": "+" if item["strand"] == 1 else "−",
-                            "Evidence": item["evidence"],
-                        }
-                        for item in motifs
-                    ]
-                ),
+                pd.DataFrame(polyadenylation_rows(envelope)),
                 width="stretch",
                 hide_index=True,
             )

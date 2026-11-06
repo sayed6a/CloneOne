@@ -2978,3 +2978,154 @@ def cassette_module_rows(envelope: ResultEnvelope) -> list[dict[str, Any]]:
         }
         for module in envelope.results.get("modules", [])
     ]
+
+
+def annotation_rows(envelope: ResultEnvelope) -> list[dict[str, Any]]:
+    """Coordinate-assigned imported annotations, as the screens show them."""
+
+    return [
+        {
+            "Feature": item.get("feature"),
+            "Type": item.get("type"),
+            "Coordinates (1-based)": f"{item.get('ui_start')}–{item.get('ui_end')}",
+            "Strand": item.get("strand"),
+            "Evidence": item.get("evidence"),
+        }
+        for item in envelope.results.get("annotations", [])
+    ]
+
+
+def splice_model_rows(models: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row per transcript/CDS model."""
+
+    return [
+        {
+            "Model": model.get("label"),
+            "Class": model.get("model_class"),
+            "Strand": "+" if model.get("strand") == 1 else "−",
+            "Exons": len(model.get("exons") or []),
+            "Introns": len(model.get("introns") or []),
+            "Joined length (nt)": model.get("joined_length_nt"),
+            "Heuristic rank score (not probability)": model.get("heuristic_score"),
+            "Evidence": model.get("evidence"),
+        }
+        for model in models
+    ]
+
+
+def architecture_rows(models: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every exon and intron of the given models, in model order."""
+
+    rows: list[dict[str, Any]] = []
+    for model in models:
+        for exon in model.get("exons", []):
+            rows.append(
+                {
+                    "Model": model.get("label"),
+                    "Class": model.get("model_class"),
+                    "Component": "Exon",
+                    "Number": exon.get("ordinal"),
+                    "Coordinates (1-based)": f"{exon.get('ui_start')}–{exon.get('ui_end')}",
+                    "Strand": "+" if exon.get("strand") == 1 else "−",
+                    "Length (nt)": exon.get("length_nt"),
+                    "Region": exon.get("region_class"),
+                    "Phase": exon.get("phase"),
+                    "Junction": "",
+                    "Evidence": exon.get("evidence"),
+                }
+            )
+        for intron in model.get("introns", []):
+            rows.append(
+                {
+                    "Model": model.get("label"),
+                    "Class": model.get("model_class"),
+                    "Component": "Intron",
+                    "Number": intron.get("ordinal"),
+                    "Coordinates (1-based)": f"{intron.get('ui_start')}–{intron.get('ui_end')}",
+                    "Strand": "+" if intron.get("strand") == 1 else "−",
+                    "Length (nt)": intron.get("length_nt"),
+                    "Region": "Intron",
+                    "Phase": intron.get("phase"),
+                    "Junction": (
+                        f"{intron.get('donor', '')}-{intron.get('acceptor', '')} · "
+                        f"{intron.get('splice_class', '')}"
+                    ),
+                    "Evidence": intron.get("evidence"),
+                }
+            )
+    return rows
+
+
+def cds_candidate_rows(candidates: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The joined CDS/ORF candidates, as the screens show them."""
+
+    return [
+        {
+            "Candidate": item.get("label"),
+            "Class": item.get("candidate_class"),
+            "Coordinates (1-based)": f"{item.get('ui_start')}–{item.get('ui_end')}",
+            "Coordinate scope": item.get("coordinate_scope"),
+            "Strand": "+" if item.get("strand") == 1 else "−",
+            "Exons": len(item.get("exons") or []),
+            "Introns": len(item.get("introns") or []),
+            "Length (nt)": item.get("length_nt"),
+            "ATG start": item.get("complete_start"),
+            "Terminal stop": item.get("complete_stop"),
+            "Length divisible by 3": item.get("in_frame_length"),
+            "Kozak core": item.get("kozak_class"),
+            "Context": item.get("kozak_context"),
+            "Kozak scope": item.get("kozak_scope"),
+            "Evidence": item.get("evidence"),
+        }
+        for item in candidates
+    ]
+
+
+def processing_rows(annotations: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Imported protein processing and PTM annotations."""
+
+    return [
+        {
+            "Feature": item.get("feature"),
+            "Type": item.get("category"),
+            "Coordinates (1-based)": (
+                f"{item.get('ui_start')}–{item.get('ui_end')} {item.get('coordinate_unit')}"
+            ),
+            "Imported detail": item.get("details"),
+            "Sequence impact": item.get("impact"),
+            "Evidence": item.get("evidence"),
+        }
+        for item in annotations
+    ]
+
+
+def peptide_product_rows(products: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The final peptide/product list, as the screens show it."""
+
+    return [
+        {
+            "Peptide/product": item.get("name"),
+            "Type": item.get("product_type"),
+            "Coordinates (1-based)": (
+                f"{item.get('ui_start')}–{item.get('ui_end')} {item.get('coordinate_unit')}"
+            ),
+            "Length (aa)": item.get("length_aa"),
+            "Interpretation": item.get("impact"),
+            "Evidence": item.get("evidence"),
+        }
+        for item in products
+    ]
+
+
+def polyadenylation_rows(envelope: ResultEnvelope) -> list[dict[str, Any]]:
+    """Exact short-motif matches, not confirmed RNA-processing sites."""
+
+    return [
+        {
+            "Motif": item.get("motif"),
+            "Coordinates (1-based)": f"{item.get('ui_start')}–{item.get('ui_end')}",
+            "Strand": "+" if item.get("strand") == 1 else "−",
+            "Evidence": item.get("evidence"),
+        }
+        for item in envelope.results.get("polyadenylation_candidates", [])
+    ]
