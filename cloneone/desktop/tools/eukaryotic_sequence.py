@@ -27,6 +27,7 @@ from cloneone.desktop.tools.widgets import (
     MetricRow,
     ResultTable,
     SequenceBox,
+    plain_button,
 )
 from cloneone.security import guarded_operation
 from cloneone.services.eukaryotic_analysis import (
@@ -184,7 +185,7 @@ class EukaryoticSequenceScreen(ToolScreen):
         row = QHBoxLayout(holder)
         row.setContentsMargins(0, 0, 0, 0)
         for label, slot in buttons:
-            button = QPushButton(label)
+            button = plain_button(label)
             button.clicked.connect(slot)
             row.addWidget(button)
         row.addStretch(1)

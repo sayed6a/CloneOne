@@ -351,6 +351,20 @@ class MainWindow(QMainWindow):
         from cloneone.desktop.tool_catalog import entry_for_route
 
         self.open_tool(entry_for_route(route))
+        document = payload.get("document") if isinstance(payload, dict) else None
+        if document is None:
+            return
+        # A drafted construct has no library item yet, so it travels itself.
+        screen = self.tool_pane.native_screen()
+        if screen is None or screen.route != route:
+            return
+        screen.set_document(
+            document,
+            label=str(payload.get("label") or ""),
+            input_ids=payload.get("input_ids") or [],
+        )
+        self.tool_pane.item_label.setText(screen.item_label.text())
+        self.tool_pane.item_label.setVisible(True)
 
     def close_tool(self) -> None:
         self._set_full_width(False)

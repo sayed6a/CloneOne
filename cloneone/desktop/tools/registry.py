@@ -17,6 +17,7 @@ from cloneone.desktop.tools.guides import (
     GenomeIntegrationGuideScreen,
 )
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
+from cloneone.desktop.tools.plasmid_design import PlasmidDesignScreen
 from cloneone.desktop.tools.plasmid_map import PlasmidMapScreen
 from cloneone.desktop.tools.protein_analysis import ProteinAnalysisScreen
 from cloneone.desktop.tools.protein_targeting import ProteinTargetingScreen
@@ -39,6 +40,7 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     CloningStrategyGuideScreen.route: CloningStrategyGuideScreen,
     GenomeIntegrationGuideScreen.route: GenomeIntegrationGuideScreen,
     CrisprSystemGuideScreen.route: CrisprSystemGuideScreen,
+    PlasmidDesignScreen.route: PlasmidDesignScreen,
 }
 
 

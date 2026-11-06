@@ -61,6 +61,9 @@ class ToolScreen(QWidget):
     # A reading screen, such as a Scientific Guide, works on no library item and
     # calculates nothing: it hides the sequence row and the Run button.
     needs_item = True
+    # What the input group is called. A tool whose item is not simply "the
+    # sequence" — a backbone, a construct — says so here.
+    input_title = "1  Sequence"
 
     def __init__(self, store: LibraryStore, item_id: str | None = None, parent=None):
         super().__init__(parent)
@@ -96,7 +99,7 @@ class ToolScreen(QWidget):
         self.item_label.setWordWrap(True)
         self.change_item_button = QPushButton("Choose another…")
         self.change_item_button.clicked.connect(self.itemChangeRequested.emit)
-        input_group = FormGroup("1  Sequence")
+        input_group = FormGroup(self.input_title)
         input_row = QWidget()
         row_layout = QHBoxLayout(input_row)
         row_layout.setContentsMargins(0, 0, 0, 0)
@@ -245,6 +248,7 @@ class ToolScreen(QWidget):
     def set_item(self, item_id: str | None) -> None:
         """Load the library item this tool works on, and say what is wrong if it cannot."""
         self.item_id = item_id
+        self._handed_ids = []
         if not self.needs_item:
             # A reading screen takes no item: remembering the id keeps the tool
             # pane from reloading the screen each time the selection changes.
@@ -266,6 +270,30 @@ class ToolScreen(QWidget):
         self.document = content.documents[0]
         self.on_item_loaded(self.document)
 
+    def set_document(self, document, *, label: str = "", input_ids=()) -> None:
+        """Work on a sequence that is not in the library, such as another tool's draft.
+
+        A hand-off carries the draft itself, because a design or a generated
+        construct has no library item until the person saves it. ``input_ids``
+        are the library items it came from, so a result saved here is still
+        linked to them.
+        """
+
+        self.item_id = None
+        self._handed_ids = [str(item_id) for item_id in input_ids if item_id]
+        self.document = None
+        self.clear_results()
+        self.notice.clear()
+        if document is None:
+            self.item_label.setText("No item chosen.")
+            self.run_bar.set_ready(False, "Choose a sequence from the library first.")
+            return
+        self.item_label.setText(
+            label or f"{document.name} · not saved yet · {document.length:,} bp"
+        )
+        self.document = document
+        self.on_item_loaded(document)
+
     @staticmethod
     def _item_description(record) -> str:
         parts = [record.name, record.type_label]
@@ -278,7 +306,10 @@ class ToolScreen(QWidget):
         self.run_bar.set_ready(True, "")
 
     def input_ids(self) -> list[str]:
-        return [self.item_id] if self.item_id else []
+        if self.item_id:
+            return [self.item_id]
+        # A handed-over draft keeps the library items it was made from.
+        return list(getattr(self, "_handed_ids", []))
 
     # -- running -----------------------------------------------------------
 

@@ -181,3 +181,14 @@ def test_many_section_ticks_wrap_instead_of_widening_the_screen(screen):
     assert widget.sections_bar.sizeHint().width() <= widget.width()
     # The bar is taller than one row of ticks, which is what wrapping looks like.
     assert widget._sections_flow.heightForWidth(widest * 3) > ticks[0].sizeHint().height()
+
+
+def test_a_button_keeps_the_ampersand_in_a_tool_name(qapp):
+    """Qt reads "&" as a keyboard mnemonic; a tool's name must survive it."""
+
+    from cloneone.desktop.tools.widgets import plain_button
+
+    button = plain_button("Find Restriction Sites & Map")
+    assert button.text() == "Find Restriction Sites && Map"
+    # Qt strips the marker again when it draws the label.
+    assert "&" not in button.text().replace("&&", "")

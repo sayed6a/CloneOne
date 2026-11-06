@@ -790,3 +790,57 @@ class ReadingBlock(QLabel):
             self.setOpenExternalLinks(True)
         if not muted:
             self.setStyleSheet(f"font-size: {int(size)}px; font-weight: {int(weight)};")
+
+
+class Disclosure(QWidget):
+    """A titled section that starts closed, as a web page's expander does."""
+
+    def __init__(self, title: str, *, parent: QWidget | None = None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QToolButton
+
+        self.button = QToolButton()
+        self.button.setText(title)
+        self.button.setCheckable(True)
+        self.button.setChecked(False)
+        self.button.setArrowType(Qt.ArrowType.RightArrow)
+        self.button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.button.setStyleSheet("QToolButton { border: 0; font-size: 12px; font-weight: 700; }")
+        self.button.toggled.connect(self._on_toggled)
+
+        self.body = QWidget()
+        self._body_layout = QVBoxLayout(self.body)
+        self._body_layout.setContentsMargins(14, 2, 0, 2)
+        self._body_layout.setSpacing(6)
+        self.body.hide()
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        layout.addWidget(self.button)
+        layout.addWidget(self.body)
+
+    def add_widget(self, widget: QWidget) -> QWidget:
+        self._body_layout.addWidget(widget)
+        return widget
+
+    def is_open(self) -> bool:
+        return self.button.isChecked()
+
+    def set_open(self, opened: bool) -> None:
+        self.button.setChecked(bool(opened))
+
+    def _on_toggled(self, opened: bool) -> None:
+        self.body.setVisible(opened)
+        self.button.setArrowType(Qt.ArrowType.DownArrow if opened else Qt.ArrowType.RightArrow)
+
+
+def plain_button(label: str) -> QPushButton:
+    """A push button whose text is shown exactly as written.
+
+    Qt reads "&" in a button's text as a keyboard mnemonic, so a tool named
+    "Find Restriction Sites & Map" would otherwise lose its ampersand and
+    gain an underlined letter.
+    """
+
+    return QPushButton(str(label).replace("&", "&&"))

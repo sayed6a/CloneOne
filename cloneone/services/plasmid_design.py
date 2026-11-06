@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
@@ -1244,3 +1245,184 @@ def design_json(design: PlasmidDesign) -> str:
     payload = design.envelope.to_dict()
     payload["sequence_document"] = design.document.to_dict()
     return json.dumps(payload, indent=2, sort_keys=True) + "\n"
+
+
+# -- the choices and tables a design page shows ----------------------------
+#
+# No Streamlit and no Qt here: the web page and the Mac screen both call
+# these, so the wording, the columns and the gate cannot drift.
+
+DESIGN_MODES = ("Guided default", "Manual assembly")
+DESIGN_PURPOSES = (
+    "Protein expression",
+    "DNA propagation",
+    "Reporter expression",
+    "Genome editing/delivery",
+    "Custom research construct",
+)
+TOPOLOGY_LABELS = ("Circular plasmid", "Linear DNA construct")
+ASSEMBLY_METHODS = (
+    "Restriction / MCS",
+    "Gibson Assembly",
+    "Golden Gate",
+    "Other explicit assembly",
+)
+PROMOTER_SYSTEMS = ("Host-compatible constitutive", "T7", "Other inducible", "User-defined")
+CARGO_MODES = ("GOI coding sequence", "Multiple cloning site")
+ORIENTATION_LABELS = ("Annotated orientation", "Reverse-complement")
+
+
+def preferred_vector_type(purpose: str, vector_options: Sequence[str]) -> str:
+    """The vector type a purpose opens on, as the design page preselects it."""
+
+    if purpose in {"Protein expression", "Reporter expression"} and "Expression plasmid" in vector_options:
+        return "Expression plasmid"
+    return vector_options[0]
+
+
+def source_manifest_rows(
+    documents: Sequence[SequenceDocument], names: Mapping[str, str] | None = None
+) -> list[dict[str, Any]]:
+    """One row per supplied record: what was read, not what it means."""
+
+    names = dict(names or {})
+    return [
+        {
+            "Source name": names.get(document.record_id, document.name),
+            "Source file": document.source.filename or "pasted/in-memory",
+            "Length (bp)": document.length,
+            "Topology": document.topology,
+            "Imported annotations": len(document.features),
+            "Provenance": document.source.method,
+        }
+        for document in documents
+    ]
+
+
+def source_manifest(
+    documents: Sequence[SequenceDocument], names: Mapping[str, str] | None = None
+) -> list[dict[str, Any]]:
+    """The audit record of the supplied files, carried into the design context."""
+
+    names = dict(names or {})
+    return [
+        {
+            "record_id": document.record_id,
+            "name": names.get(document.record_id, document.name),
+            "filename": document.source.filename,
+            "length": document.length,
+            "topology": document.topology,
+            "annotation_count": len(document.features),
+            "provenance": document.source.method,
+        }
+        for document in documents
+    ]
+
+
+def module_strand_label(module: Mapping[str, Any]) -> str:
+    strand = module.get("strand")
+    if strand == 1:
+        return "+"
+    if strand == -1:
+        return "−"
+    return "unspecified"
+
+
+def module_choice_label(module: Mapping[str, Any]) -> str:
+    """How a detected module is named in the chooser."""
+
+    return (
+        f"{module['source_name']} · {module['category']} · {module['label']} · "
+        f"{module['ui_start']}–{module['ui_end']} · {module['confidence']}"
+    )
+
+
+def detected_module_rows(modules: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The detected-module table, with its evidence and its cautions."""
+
+    return [
+        {
+            "Source": module["source_name"],
+            "Module": module["label"],
+            "Category": module["category"],
+            "Coordinates (1-based)": f"{module['ui_start']}–{module['ui_end']}",
+            "Source file": module["source_filename"] or "pasted/in-memory",
+            "Strand": module_strand_label(module),
+            "Evidence": module["evidence"],
+            "Confidence": module["confidence"],
+            "Host hints": ", ".join(module["host_hints"]),
+            "Reference ID": module.get("reference_id", ""),
+            "Module caution": module.get("warning", ""),
+        }
+        for module in modules
+    ]
+
+
+def design_issue_rows(design: PlasmidDesign) -> list[dict[str, Any]]:
+    """The deterministic validation findings as display rows."""
+
+    return [
+        {
+            "Severity": issue.severity.value,
+            "Code": issue.code,
+            "Finding": issue.message,
+            "Component": issue.component_id,
+        }
+        for issue in design.issues
+    ]
+
+
+def design_metrics(design: PlasmidDesign) -> list[tuple[str, str]]:
+    """The four numbers shown above a finished design."""
+
+    results = design.envelope.results
+    return [
+        ("Backbone", f"{int(results['backbone_length']):,} bp"),
+        ("Inserted", f"{int(results['inserted_length']):,} bp"),
+        ("Total", f"{design.document.length:,} bp"),
+        ("Status", str(results["status"])),
+    ]
+
+
+def module_host_role(module: Mapping[str, Any], *, propagation_host: str, expression_host: str) -> str:
+    """Which host an imported module is meant for: propagation or final."""
+
+    if module["category"] in HOST_ROLE_COMPONENT_CATEGORIES:
+        return propagation_host
+    return expression_host
+
+
+def missing_design_requirements(
+    backbone: SequenceDocument,
+    components: Sequence[DesignComponent],
+    *,
+    vector_type: str,
+    propagation_host: str,
+    expression_host: str,
+) -> list[str]:
+    """The mandatory modules an assembly is still missing.
+
+    This is the gate a design page applies before it offers to assemble, so
+    the person is told what is missing instead of meeting a failed run.
+    """
+
+    categories = [str(feature.get("category") or "") for feature in backbone.features] + [
+        str(component.category) for component in components
+    ]
+    missing: list[str] = []
+    if vector_type == "Expression plasmid":
+        for category, label in (
+            ("origin", "origin"),
+            ("marker", "selection marker"),
+            ("promoter", "promoter"),
+            ("MCS/assembly", "MCS/acceptor region"),
+            ("terminator", "terminator/polyA"),
+        ):
+            present = category in categories or (category == "terminator" and "polyA" in categories)
+            if not present:
+                missing.append(label)
+        if not any(category in categories for category in ("linker", "DNA spacer")):
+            missing.append("assembly linker/DNA spacer")
+    if propagation_host != expression_host and categories.count("origin") < 2:
+        missing.append("a compatible origin for each selected host")
+    return missing

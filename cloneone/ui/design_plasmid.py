@@ -13,8 +13,15 @@ from cloneone.security import guarded_operation
 from cloneone.services.export_branding import branded_download_button, safe_export_stem
 from cloneone.services.sequence_io import parse_single_nucleotide_input
 from cloneone.services.plasmid_design import (
+    ASSEMBLY_METHODS,
+    CARGO_MODES,
+    DESIGN_MODES,
+    DESIGN_PURPOSES,
     HOST_CATEGORIES,
+    ORIENTATION_LABELS,
     PART_CATEGORIES,
+    PROMOTER_SYSTEMS,
+    TOPOLOGY_LABELS,
     PlasmidDesign,
     assemble_plasmid,
     compatible_vector_types,
@@ -22,10 +29,19 @@ from cloneone.services.plasmid_design import (
     component_supports_host,
     custom_component,
     design_fasta,
+    design_issue_rows,
     design_json,
+    design_metrics,
     detect_plasmid_modules,
+    detected_module_rows,
     intended_component_host,
+    missing_design_requirements,
+    module_choice_label,
+    module_host_role,
     normalized_plasmid_features,
+    preferred_vector_type,
+    source_manifest,
+    source_manifest_rows,
 )
 from cloneone.services.plasmid_mapping import (
     feature_table_csv,
@@ -83,17 +99,7 @@ def _render_issues(design: PlasmidDesign) -> None:
         )
         return
     st.dataframe(
-        pd.DataFrame(
-            [
-                {
-                    "Severity": issue.severity.value,
-                    "Code": issue.code,
-                    "Finding": issue.message,
-                    "Component": issue.component_id,
-                }
-                for issue in design.issues
-            ]
-        ),
+        pd.DataFrame(design_issue_rows(design)),
         width="stretch",
         hide_index=True,
     )
@@ -149,19 +155,7 @@ def _render_detected_modules(
         names[source.record_id] = name.strip() or source.name
 
     st.dataframe(
-        pd.DataFrame(
-            [
-                {
-                    "Source name": names.get(source.record_id, source.name),
-                    "Source file": source.source.filename or "pasted/in-memory",
-                    "Length (bp)": source.length,
-                    "Topology": source.topology,
-                    "Imported annotations": len(source.features),
-                    "Provenance": source.source.method,
-                }
-                for source in source_documents
-            ]
-        ),
+        pd.DataFrame(source_manifest_rows(source_documents, names)),
         width="stretch",
         hide_index=True,
     )
@@ -182,27 +176,10 @@ def _render_detected_modules(
         return normalized, [], {
             "detected_modules": [],
             "detected_module_count": 0,
-            "source_manifest": [
-                {
-                    "record_id": source.record_id,
-                    "name": names.get(source.record_id, source.name),
-                    "filename": source.source.filename,
-                    "length": source.length,
-                    "topology": source.topology,
-                    "annotation_count": len(source.features),
-                    "provenance": source.source.method,
-                }
-                for source in source_documents
-            ],
+            "source_manifest": source_manifest(source_documents, names),
         }
 
-    labels = {
-        module["module_id"]: (
-            f"{module['source_name']} · {module['category']} · {module['label']} · "
-            f"{module['ui_start']}–{module['ui_end']} · {module['confidence']}"
-        )
-        for module in modules
-    }
+    labels = {module["module_id"]: module_choice_label(module) for module in modules}
     module_by_id = {module["module_id"]: module for module in modules}
     valid_ids = tuple(labels)
     previous = [
@@ -217,28 +194,7 @@ def _render_detected_modules(
         help="Modules already present in the selected backbone are used for validation; modules from another supplied file are inserted in the selected order.",
     )
     st.dataframe(
-        pd.DataFrame(
-            [
-                {
-                    "Source": module["source_name"],
-                    "Module": module["label"],
-                    "Category": module["category"],
-                    "Coordinates (1-based)": f"{module['ui_start']}–{module['ui_end']}",
-                    "Source file": module["source_filename"] or "pasted/in-memory",
-                    "Strand": (
-                        "+" if module.get("strand") == 1
-                        else "−" if module.get("strand") == -1
-                        else "unspecified"
-                    ),
-                    "Evidence": module["evidence"],
-                    "Confidence": module["confidence"],
-                    "Host hints": ", ".join(module["host_hints"]),
-                    "Reference ID": module.get("reference_id", ""),
-                    "Module caution": module.get("warning", ""),
-                }
-                for module in modules
-            ]
-        ),
+        pd.DataFrame(detected_module_rows(modules)),
         width="stretch",
         hide_index=True,
     )
@@ -258,7 +214,7 @@ def _render_detected_modules(
             )
             orientation_label = controls[1].selectbox(
                 "Assembly orientation",
-                ("Annotated orientation", "Reverse-complement"),
+                ORIENTATION_LABELS,
                 key=f"design_plasmid_module_orientation_{order}_v2182",
             )
             controls[2].metric("Length", f"{module['length']:,} bp")
@@ -277,10 +233,8 @@ def _render_detected_modules(
         # as an explicit component below.
         if module["source_record_id"] == backbone.record_id:
             continue
-        host = (
-            propagation_host
-            if module["category"] in {"origin", "marker", "copy-number control"}
-            else expression_host
+        host = module_host_role(
+            module, propagation_host=propagation_host, expression_host=expression_host
         )
         try:
             source_document = next(
@@ -304,18 +258,7 @@ def _render_detected_modules(
     return normalized, components, {
         "detected_modules": [selected_modules.get(module_id, module_by_id[module_id]) for module_id in selected_ids],
         "detected_module_count": len(selected_ids),
-        "source_manifest": [
-            {
-                "record_id": source.record_id,
-                "name": names.get(source.record_id, source.name),
-                "filename": source.source.filename,
-                "length": source.length,
-                "topology": source.topology,
-                "annotation_count": len(source.features),
-                "provenance": source.source.method,
-            }
-            for source in source_documents
-        ],
+        "source_manifest": source_manifest(source_documents, names),
     }
 
 
@@ -332,10 +275,8 @@ def _render_outputs(design: PlasmidDesign) -> None:
         unsafe_allow_html=True,
     )
     summary = st.columns(4)
-    summary[0].metric("Backbone", f"{design.envelope.results['backbone_length']:,} bp")
-    summary[1].metric("Inserted", f"{design.envelope.results['inserted_length']:,} bp")
-    summary[2].metric("Total", f"{design.document.length:,} bp")
-    summary[3].metric("Status", design.envelope.results["status"])
+    for column, (label, value) in zip(summary, design_metrics(design), strict=False):
+        column.metric(label, value)
     if design.has_errors:
         st.error(
             "This design is blocked by validation errors. Draft exports remain available for review, "
@@ -601,7 +542,7 @@ def _guided_components(
     st.markdown("#### GOI expression cassette")
     promoter_system = st.selectbox(
         "Promoter system",
-        ("Host-compatible constitutive", "T7", "Other inducible", "User-defined"),
+        PROMOTER_SYSTEMS,
         key="design_plasmid_promoter_system_v2160",
     )
     context["promoter_system"] = promoter_system
@@ -632,7 +573,7 @@ def _guided_components(
 
     cargo_mode = st.radio(
         "Cargo region",
-        ("GOI coding sequence", "Multiple cloning site"),
+        CARGO_MODES,
         horizontal=True,
         key="design_plasmid_cargo_mode_v2160",
     )
@@ -865,39 +806,6 @@ def _manual_components(host: str) -> tuple[list, bool]:
     return components, valid
 
 
-def _missing_design_requirements(
-    backbone: SequenceDocument,
-    components: list,
-    *,
-    vector_type: str,
-    propagation_host: str,
-    expression_host: str,
-) -> list[str]:
-    """Provide an early UI gate for mandatory modules before assembly."""
-    categories = [
-        str(feature.get("category") or "") for feature in backbone.features
-    ] + [str(component.category) for component in components]
-    missing: list[str] = []
-    if vector_type == "Expression plasmid":
-        for category, label in (
-            ("origin", "origin"),
-            ("marker", "selection marker"),
-            ("promoter", "promoter"),
-            ("MCS/assembly", "MCS/acceptor region"),
-            ("terminator", "terminator/polyA"),
-        ):
-            present = category in categories or (
-                category == "terminator" and "polyA" in categories
-            )
-            if not present:
-                missing.append(label)
-        if not any(category in categories for category in ("linker", "DNA spacer")):
-            missing.append("assembly linker/DNA spacer")
-    if propagation_host != expression_host and categories.count("origin") < 2:
-        missing.append("a compatible origin for each selected host")
-    return missing
-
-
 def render_design_plasmid_tool() -> None:
     title, reset = st.columns([4.5, 1.2], vertical_alignment="center")
     title.subheader("Design and Generate Plasmid/Vector")
@@ -916,7 +824,7 @@ def render_design_plasmid_tool() -> None:
     )
     mode = st.radio(
         "Design mode",
-        ("Guided default", "Manual assembly"),
+        DESIGN_MODES,
         horizontal=True,
         key="design_plasmid_mode_v2160",
     )
@@ -925,13 +833,7 @@ def render_design_plasmid_tool() -> None:
         st.markdown("### 1. Purpose, hosts and topology")
         purpose = st.selectbox(
             "Design purpose",
-            (
-                "Protein expression",
-                "DNA propagation",
-                "Reporter expression",
-                "Genome editing/delivery",
-                "Custom research construct",
-            ),
+            DESIGN_PURPOSES,
             key="design_plasmid_purpose_v2160",
         )
         columns = st.columns(3)
@@ -943,16 +845,11 @@ def render_design_plasmid_tool() -> None:
         )
         topology_label = columns[2].selectbox(
             "Final topology",
-            ("Circular plasmid", "Linear DNA construct"),
+            TOPOLOGY_LABELS,
             key="design_plasmid_topology_v2160",
         )
         vector_options = compatible_vector_types(expression_host)
-        preferred_type = (
-            "Expression plasmid"
-            if purpose in {"Protein expression", "Reporter expression"}
-            and "Expression plasmid" in vector_options
-            else vector_options[0]
-        )
+        preferred_type = preferred_vector_type(purpose, vector_options)
         vector_type = st.selectbox(
             "Compatible vector type",
             vector_options,
@@ -1015,7 +912,7 @@ def render_design_plasmid_tool() -> None:
         )
         assembly_method = st.selectbox(
             "Assembly method",
-            ("Restriction / MCS", "Gibson Assembly", "Golden Gate", "Other explicit assembly"),
+            ASSEMBLY_METHODS,
             key="design_plasmid_assembly_method_v2160",
         )
         context = {
@@ -1065,7 +962,7 @@ def render_design_plasmid_tool() -> None:
         else:
             manual_components, valid = _manual_components(expression_host)
             components = [*imported_components, *manual_components]
-            missing = _missing_design_requirements(
+            missing = missing_design_requirements(
                 normalized_backbone,
                 components,
                 vector_type=vector_type,
