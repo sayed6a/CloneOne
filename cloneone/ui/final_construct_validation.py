@@ -10,7 +10,17 @@ from Bio.Data import CodonTable
 from cloneone.ui.i18n import st
 from cloneone.services.cds_annotations import qualifier_values
 from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES
-from cloneone.services.construct_validation import rna_review_details
+from cloneone.services.construct_validation import (
+    CHANGED_ANNOTATION_WARNING,
+    EXPORT_NOTE,
+    UNRESOLVED_WARNING,
+    goi_validation_rows,
+    review_candidate_features,
+    review_feature_rows,
+    review_feature_types,
+    rna_review_details,
+    wrapped_sequence,
+)
 from enzyme_data import ENZYMES
 from final_review_tools import (
     FRAME_LABELS, apply_review_sequence, final_sequence_exports, goi_validation,
@@ -48,7 +58,7 @@ def switch_review_context(kind):
 
 
 def _wrapped(sequence):
-    return '\n'.join(sequence[i:i+60] for i in range(0,len(sequence),60))
+    return wrapped_sequence(sequence)
 
 
 def initialize_review_state(construct, *, circular=None):
@@ -125,15 +135,7 @@ def _topology_changed():
 
 
 def _feature_rows(features):
-    rows=[]
-    for f in features:
-        parts=f.get('parts') or [f]
-        location='; '.join(f"{p['start']+1}–{p['end']}" for p in parts) if f.get('review_status')!='unmapped' else 'Unmapped — review required'
-        rows.append({'Name':f.get('label',''),'Type':f.get('type',''),'Coordinates (1-based)':location,
-            'Strand':{1:'+',-1:'-'}.get(f.get('strand'),'Unknown'),
-            'Status':f.get('review_status','mapped'),'Qualifiers':json.dumps(f.get('qualifiers') or {},ensure_ascii=False),
-            'Review note':f.get('review_note','')})
-    return rows
+    return review_feature_rows(features)
 
 
 def _select_dna_region(start, end, token):
@@ -180,7 +182,7 @@ def render_final_construct_validation(*, continue_callback=None):
     if not (cr.metadata or {}).get('review_initialized'):initialize_review_state(cr,circular=st.session_state.get('review_circular_v29'))
     cr=st.session_state['review_construct_v29']
     rna=(cr.metadata or {}).get('review_kind')=='rna'
-    candidates=[f for f in cr.features if (str(f.get('type','')).lower() in RNA_FEATURE_TYPES or f.get('feature_id')=='rna-cassette-rna_gene')] if rna else [f for f in cr.features if f.get('cloneone_goi') or str(f.get('type','')).lower()=='cds']
+    candidates=review_candidate_features(cr,rna=rna)
     by_id={f['review_id']:f for f in candidates}
     preferred=[f['review_id'] for f in candidates if f.get('cloneone_goi')]
     default=preferred[0] if len(preferred)==1 else (candidates[0]['review_id'] if len(candidates)==1 else None)
@@ -268,10 +270,7 @@ def render_final_construct_validation(*, continue_callback=None):
             if 'protein' not in check:st.warning(check.get('reason','GOI coordinates are unresolved.'))
             else:
                 if check.get('reason'):st.warning(check['reason'])
-                st.dataframe(pd.DataFrame([{'GOI':check['name'],'Coding start (1-based)':check['start_1b'],'Coding end (1-based)':check['end_1b'],
-                    'Strand':check['strand'],'GOI frame':check['frame'],'Selected frame matches':check['selected_frame_matches'],
-                    'CDS length divisible by 3':check['in_frame_length'],'Valid start':check['valid_start'],'Terminal stop':check['terminal_stop'],
-                    'Internal stop residues':', '.join(map(str,check['internal_stops_1b'])) or 'None','CDS integrity':check['status']}]),hide_index=True,width='stretch')
+                st.dataframe(pd.DataFrame(goi_validation_rows(check)),hide_index=True,width='stretch')
                 st.code(_wrapped(check['protein']),language=None)
                 st.caption('Source protein comparison: '+check['translation_check'])
                 st.caption(f"GOI CDS translation uses code {check['translation_table']} and codon_start {check['codon_start']}. The whole-vector view translates the selected frame; CDS initiation is interpreted separately.")
@@ -302,10 +301,10 @@ def render_final_construct_validation(*, continue_callback=None):
         if others:st.dataframe(pd.DataFrame(_feature_rows(others)),hide_index=True,width='stretch')
         unresolved=cr.metadata.get('review_unmapped_features',[])
         if unresolved:
-            st.warning('Some annotations cannot be safely mapped. Their source metadata is retained below; they are excluded from map coordinates.')
+            st.warning(UNRESOLVED_WARNING)
             st.dataframe(pd.DataFrame(_feature_rows(unresolved)),hide_index=True,width='stretch')
         changed=[f for f in cr.features if f.get('review_status')=='sequence_changed' or f.get('review_qualifier_warning')]
-        if changed:st.warning('DNA changed within an annotation. Coordinates were recalculated, but its biological meaning and any source translation require review.')
+        if changed:st.warning(CHANGED_ANNOTATION_WARNING)
         if cr.metadata.get('cloning_metadata_warnings'):
             for warning in cr.metadata['cloning_metadata_warnings']:st.warning(warning)
         with st.expander('Add a missing feature',expanded=False):
@@ -314,7 +313,7 @@ def render_final_construct_validation(*, continue_callback=None):
                     st.session_state[key]=min(max(1,int(st.session_state[key])),len(cr.sequence))
             with st.form('review_final_add_feature'):
                 label=st.text_input('Feature / gene name',key='review_ann_label_v29')
-                kind=st.selectbox('Feature type',(['ncRNA','rRNA','tRNA','misc_RNA','tmRNA'] if rna else ['CDS'])+['misc_feature','promoter','terminator','rep_origin','primer_bind','regulatory'],key='review_ann_type_v29')
+                kind=st.selectbox('Feature type',review_feature_types(rna=rna),key='review_ann_type_v29')
                 start=st.number_input('Start (1-based)',1,len(cr.sequence),value=1,key='review_ann_start_v29')
                 end=st.number_input('End (inclusive)',1,len(cr.sequence),value=len(cr.sequence),key='review_ann_end_v29')
                 strand=st.selectbox('Direction',[1,-1],format_func=lambda s:'Forward (+)' if s==1 else 'Reverse (−)',key='review_final_add_strand')
@@ -355,4 +354,4 @@ def render_final_construct_validation(*, continue_callback=None):
             d2.download_button('GenBank (.gb)',outputs['genbank'],file_name=filename+'.gb',mime='text/plain',key='review_final_gb_v29')
             d3.download_button('Illustration (.tiff)',art['tiff'] if art else b'',file_name=filename+'_'+topology+'.tiff',mime='image/tiff',disabled=art is None,key='review_final_tiff')
             if continue_callback:st.button('Continue → Suggested Cloning Primers',key='review_to_suggested_primers_v2150',on_click=continue_callback)
-        st.caption('The preview is decoded from the downloadable TIFF. Only FASTA, GenBank and TIFF are exported here. Sequence review is not experimental validation.')
+        st.caption(EXPORT_NOTE)

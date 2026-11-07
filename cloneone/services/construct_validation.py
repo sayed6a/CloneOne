@@ -202,3 +202,110 @@ def annotated_genbank(name, sequence, features, *, topology='circular', provenan
         q=deepcopy(f.get('qualifiers') or {});q.setdefault('label',[str(f.get('label') or f.get('type') or 'feature')])
         record.features.append(SeqFeature(location,type=str(f.get('type') or 'misc_feature'),qualifiers=q))
     output=io.StringIO();SeqIO.write(record,output,'genbank');return output.getvalue()
+
+
+# -- how a final-review page presents a construct -------------------------
+#
+# No Streamlit and no Qt: the web panel and the Mac panel both call these.
+
+FEATURE_TYPES_RNA = ("ncRNA", "rRNA", "tRNA", "misc_RNA", "tmRNA")
+FEATURE_TYPES_CDS = ("CDS",)
+FEATURE_TYPES_SHARED = (
+    "misc_feature",
+    "promoter",
+    "terminator",
+    "rep_origin",
+    "primer_bind",
+    "regulatory",
+)
+UNMAPPED_LOCATION = "Unmapped — review required"
+CHANGED_ANNOTATION_WARNING = (
+    "DNA changed within an annotation. Coordinates were recalculated, but its biological meaning "
+    "and any source translation require review."
+)
+UNRESOLVED_WARNING = (
+    "Some annotations cannot be safely mapped. Their source metadata is retained below; they are "
+    "excluded from map coordinates."
+)
+EXPORT_NOTE = (
+    "The preview is decoded from the downloadable TIFF. Only FASTA, GenBank and TIFF are exported "
+    "here. Sequence review is not experimental validation."
+)
+
+
+def wrapped_sequence(sequence: str, width: int = 60) -> str:
+    """The construct as the editor first shows it: 60 bases to a line."""
+
+    sequence = str(sequence or "")
+    return "\n".join(sequence[index : index + width] for index in range(0, len(sequence), width))
+
+
+def review_feature_rows(features) -> list[dict[str, str]]:
+    """One row per annotation, with its coordinates, status and review note."""
+
+    import json
+
+    rows = []
+    for feature in features:
+        parts = feature.get("parts") or [feature]
+        if feature.get("review_status") == "unmapped":
+            location = UNMAPPED_LOCATION
+        else:
+            location = "; ".join(f"{part['start'] + 1}–{part['end']}" for part in parts)
+        rows.append(
+            {
+                "Name": feature.get("label", ""),
+                "Type": feature.get("type", ""),
+                "Coordinates (1-based)": location,
+                "Strand": {1: "+", -1: "-"}.get(feature.get("strand"), "Unknown"),
+                "Status": feature.get("review_status", "mapped"),
+                "Qualifiers": json.dumps(feature.get("qualifiers") or {}, ensure_ascii=False),
+                "Review note": feature.get("review_note", ""),
+            }
+        )
+    return rows
+
+
+def review_candidate_features(construct, *, rna: bool) -> list[dict]:
+    """The annotations this review can validate: the RNA features, or the CDSs."""
+
+    from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES
+
+    if rna:
+        return [
+            feature
+            for feature in construct.features
+            if str(feature.get("type", "")).lower() in RNA_FEATURE_TYPES
+            or feature.get("feature_id") == "rna-cassette-rna_gene"
+        ]
+    return [
+        feature
+        for feature in construct.features
+        if feature.get("cloneone_goi") or str(feature.get("type", "")).lower() == "cds"
+    ]
+
+
+def review_feature_types(*, rna: bool) -> tuple[str, ...]:
+    """The feature types a missing annotation may be added as."""
+
+    return (FEATURE_TYPES_RNA if rna else FEATURE_TYPES_CDS) + FEATURE_TYPES_SHARED
+
+
+def goi_validation_rows(check: dict) -> list[dict[str, object]]:
+    """The GOI/junction validation summary as one display row."""
+
+    return [
+        {
+            "GOI": check["name"],
+            "Coding start (1-based)": check["start_1b"],
+            "Coding end (1-based)": check["end_1b"],
+            "Strand": check["strand"],
+            "GOI frame": check["frame"],
+            "Selected frame matches": check["selected_frame_matches"],
+            "CDS length divisible by 3": check["in_frame_length"],
+            "Valid start": check["valid_start"],
+            "Terminal stop": check["terminal_stop"],
+            "Internal stop residues": ", ".join(map(str, check["internal_stops_1b"])) or "None",
+            "CDS integrity": check["status"],
+        }
+    ]

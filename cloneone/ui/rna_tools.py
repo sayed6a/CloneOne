@@ -12,7 +12,6 @@ from __future__ import annotations
 from copy import deepcopy
 import pandas as pd
 from cloneone.services.analysis_identity import fingerprint, invalidate_changed
-from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES
 from cloneone.services.construct_validation import finalize_construct
 from cloneone.services.scientific_evidence import evidence_rna_features
 from cloneone.ui.evidence_controls import evidence_input, folding_controls
@@ -35,7 +34,6 @@ from primer_tools import (
     optimize_terminal_annealing_primers,
     suggest_ladder,
 )
-from restriction_tools import recognition_hits
 from sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS, reverse_complement
 from visualization import final_map_artifacts
 
@@ -48,14 +46,31 @@ from cloneone.ui.host_selection import recipient_selector
 from cloneone.services.expression_hosts import resolve_host
 from cloneone.services.project_results import fasta_record_text
 from cloneone.services.rna_expression import (
+    PARTIAL_BOUNDARY_WARNING,
+    RNA_CLONING_METHODS,
+    RNA_COMPARTMENTS,
+    RNA_DIGEST_MODES,
     RNA_INPUT_ORIENTATIONS,
     RNA_OBJECTIVES,
     RNA_OPTIMIZATION_MODES,
+    RNA_SEQUENCE_SCOPES,
+    RNA_STOP_OPTIONS,
+    RNA_TERMINATOR_MODES,
+    VECTOR_EVIDENCE_NOTE,
     RNAExpressionRequest,
     assemble_rna_expression_cassette,
     plan_rna_expression,
     resolve_rna_expression_sequence,
-    annotate_rna_cassette, rna_cassette_provenance,
+    restriction_message,
+    restriction_plan_rows,
+    name_rna_construct_features,
+    rna_construct_metadata,
+    rna_feature_choices,
+    rna_feature_label,
+    rna_primer_rows,
+    vector_architecture_rows,
+    vector_fragment_rows,
+    annotate_rna_cassette,
 )
 from cloneone.services.sequence_io import parse_uploaded_sequences, parse_pasted_sequences, parse_single_nucleotide_input
 from cloneone.ui.sequence_input import INPUT_DOCS_KEY, INPUT_SOURCE_KEY, render_shared_sequence_input, render_input_identity, render_input_summary, render_legacy_identity_summary
@@ -90,39 +105,17 @@ def _save_construct(result, cassette):
         st.session_state['rna_clone_result_v131']=result
         st.error(result.message)
         return
-    metadata=dict(result.metadata or {})
-    rows=deepcopy(st.session_state.get('rna_clone_primers_v131',[]))
-    for key,label in [('vector_forward_primer','Vector inverse forward'),('vector_reverse_primer','Vector inverse reverse')]:
-        if metadata.get(key): rows.append({'Primer':label,'Sequence 5′→3′':metadata[key]})
-    for key,label in [('payload_preparation','RNA cassette'),('vector_preparation','Vector')]:
-        part=metadata.get(key,{})
-        for direction in ('forward','reverse'):
-            if part.get(direction+'_primer'): rows.append({'Primer':label+' '+direction,'Sequence 5′→3′':part[direction+'_primer']})
+    rows=rna_primer_rows(result.metadata or {},deepcopy(st.session_state.get('rna_clone_primers_v131',[])))
     st.session_state['rna_clone_primers_v131']=rows
     vector=st.session_state.get('rna_clone_vector_v131')
     plan=st.session_state.get('rna_expression_plan_v130')
     restriction=st.session_state.get('rna_clone_restriction_plan_v131',{}) if st.session_state.get('rna_clone_method_v131')=='Restriction cloning' else {}
-    enzymes=list(dict.fromkeys(x for x in (restriction.get('left'),restriction.get('right'),metadata.get('enzyme')) if x))
-    context=dict(cassette=dict(name=cassette.name,sequence=cassette.sequence,features=deepcopy(cassette.features),annotations=deepcopy(cassette.annotations)),
-        settings=deepcopy(plan.settings if plan else cassette.annotations.get('expression_settings',{})),
-        compatibility=plan.results.get('compatibility','') if plan else 'Legacy RNA context requires review',
-        warnings=list(plan.warnings) if plan else [],primers=rows,enzymes=enzymes,
-        restriction_plan=deepcopy(restriction))
-    metadata.update(review_kind='rna',review_source='RNA Expression Cloning',
-        rna_review_context=context,upstream_fingerprint=st.session_state.get('rna_clone_dependency_signature'),
-        goi_source_metadata=rna_cassette_provenance(cassette),goi_name=cassette.name,
-        source_annotations=deepcopy(vector.annotations) if vector else {},
-        source_description=vector.description if vector else '',source_dbxrefs=list(vector.dbxrefs) if vector else [])
-    result.metadata=metadata
-    # Replace only the engines' unqualified placeholder when the mapped RNA supplies its identity.
-    gene=next((f for f in result.features if f.get('feature_id')=='rna-cassette-rna_gene'),None)
-    result.features=[f for f in result.features if not (gene and f.get('label')=='insert' and not f.get('qualifiers')
-        and f.get('start')==gene.get('start') and f.get('end')==gene.get('end'))]
-    for f in result.features:
-        if f.get('label')=='insert' and not f.get('qualifiers'):f['label']=cassette.name+' cassette'
+    result.metadata=rna_construct_metadata(result,cassette,vector=vector,plan=plan,primer_rows=rows,
+        restriction_plan=restriction,upstream_fingerprint=st.session_state.get('rna_clone_dependency_signature'))
+    name_rna_construct_features(result,cassette)
     st.session_state['rna_clone_result_v131']=result
     st.session_state.pop('rna_final_use_upload',None)
-    st.session_state['rna_workflow_final_source']=fingerprint(result.sequence,result.features,metadata)
+    st.session_state['rna_workflow_final_source']=fingerprint(result.sequence,result.features,result.metadata)
     _open_rna_final()
     st.rerun()
 
@@ -198,28 +191,6 @@ def _component_field(component: dict, key_prefix: str) -> str:
         return text
 
 
-def _vector_architecture_rows(vector: SequenceDocument) -> list[dict[str, object]]:
-    rows: list[dict[str, object]] = []
-    keywords = (
-        "promoter", "mcs", "multiple cloning", "terminator", "polyaden",
-        "t7", "u6", "h1", "7sk", "rrn", "pol i", "pol iii",
-    )
-    for feature in vector.features or []:
-        label = str(feature.get("label") or feature.get("type") or "feature")
-        text = f"{feature.get('type', '')} {label}".casefold()
-        if any(term in text for term in keywords):
-            rows.append(
-                {
-                    "Feature": label,
-                    "Type": feature.get("type", ""),
-                    "Start": int(feature.get("start", 0)) + 1,
-                    "End": int(feature.get("end", 0)),
-                    "Strand": feature.get("strand", 0),
-                }
-            )
-    return rows
-
-
 def _render_rna_vector_input() -> SequenceDocument | None:
     st.markdown("### Expression vector")
     source = st.radio(
@@ -282,22 +253,11 @@ def _render_rna_vector_input() -> SequenceDocument | None:
         vector = render_input_identity(vector,key_prefix="rna_vector_metadata",editable_name=source != "Paste vector DNA")
         render_input_summary(vector,rna_context=True)
         st.markdown("#### Predicted promoter and terminator")
-        rows=_vector_architecture_rows(vector)
-        for row in rows: row['Evidence']='Imported annotation; activity unverified'
         plan=st.session_state.get('rna_expression_plan_v130')
-        for item in (plan.results.get('vector_requirements',[]) if plan else []):
-            rows.append({'Feature':item['name'],'Type':item['role'],'Start':'—','End':'—','Strand':'—',
-                'Evidence':'RNA-class requirement; sequence location unverified'})
+        rows=vector_architecture_rows(vector,plan.results.get('vector_requirements',[]) if plan else [])
         if rows: st.dataframe(pd.DataFrame(rows),width='stretch',hide_index=True)
-        st.caption("Available evidence is imported vector annotation and RNA-class requirements. No de novo promoter/terminator model or functional activity is inferred.")
+        st.caption(VECTOR_EVIDENCE_NOTE)
     return vector
-
-
-def _restriction_message(message: str) -> str:
-    if "requires a compatible assembly workflow" in message:
-        head = message.split(" requires", 1)[0]
-        return f"{head}: use Type IIS / assembly cloning or choose a conventional restriction enzyme."
-    return message
 
 
 def _render_restriction_cloning(vector: SequenceDocument, cassette: SequenceDocument) -> None:
@@ -308,7 +268,7 @@ def _render_restriction_cloning(vector: SequenceDocument, cassette: SequenceDocu
         for key in RNA_CLONE_RESULTS:st.session_state.pop(key,None)
         return
     names=tuple(conventional_site_addition_names())
-    mode_label=st.radio('Restriction-cloning mode',('Double digest — directional','Single digest — non-directional'),
+    mode_label=st.radio('Restriction-cloning mode',RNA_DIGEST_MODES,
         horizontal=True,key='rna_clone_restriction_mode_v131')
     digest_mode='double' if mode_label.startswith('Double') else 'single'
     st.markdown('#### Restriction site selection')
@@ -324,18 +284,10 @@ def _render_restriction_cloning(vector: SequenceDocument, cassette: SequenceDocu
     check=_cached('rna_restriction_check_cache',fingerprint(vector_seq,insert,left,right,digest_mode,circular),
         lambda:validate_restriction_plan(vector_seq,insert,left,right,digest_mode,circular))
     st.session_state['rna_clone_restriction_plan_v131']={'mode':digest_mode,'left':left,'right':right,'valid':check.valid}
-    rows=[]
-    for enzyme in selected:
-        hits=recognition_hits(vector_seq,enzyme,circular)
-        rows.append({'Enzyme':enzyme,'Recognition sequence':ENZYMES[enzyme]['site'],
-            'Vector recognition positions (1-based)':', '.join(str(h['start']+1) for h in hits) or 'None',
-            'Vector cut boundaries (top/bottom)':'; '.join(f"{c['top']}/{c['bottom']}" for h in hits for c in h['cuts']),
-            'Mode':digest_mode,'Vector sites (required 1)':check.vector_counts.get(enzyme,0),
-            'Internal cassette sites (required 0)':check.insert_counts.get(enzyme,0),
-            'Strategy compatible':check.valid})
+    rows=restriction_plan_rows(vector_seq,selected,check,mode=digest_mode,circular=circular)
     st.dataframe(pd.DataFrame(rows),width='stretch',hide_index=True)
-    for error in check.errors: st.error(_restriction_message(error))
-    for warning in check.warnings: st.warning(_restriction_message(warning))
+    for error in check.errors: st.error(restriction_message(error))
+    for warning in check.warnings: st.warning(restriction_message(warning))
     if not check.valid:return
     if len(insert)<18:
         st.info('Terminal PCR primer design requires at least 18 nt; supply a longer precursor or processing context.')
@@ -359,8 +311,8 @@ def _render_restriction_cloning(vector: SequenceDocument, cassette: SequenceDocu
     st.caption(f'{cassette.name} · {len(prepared):,} bp · {digest_mode} restriction · '+', '.join(selected))
     st.code(prepared,language=None,wrap_lines=True)
     _fasta_download(prepared,cassette.name+'_prepared','rna_prepared_fasta')
-    for error in prepared_check.errors:st.error(_restriction_message(error))
-    for warning in prepared_check.warnings:st.warning(_restriction_message(warning))
+    for error in prepared_check.errors:st.error(restriction_message(error))
+    for warning in prepared_check.warnings:st.warning(restriction_message(warning))
     st.caption('Prepared recognition-site counts: '+', '.join(f'{enzyme}: {prepared_check.prepared_counts.get(enzyme,0)}' for enzyme in selected))
     if not prepared_check.valid:return
     st.markdown('### 6. Digest')
@@ -378,14 +330,13 @@ def _render_restriction_cloning(vector: SequenceDocument, cassette: SequenceDocu
     invalidate_changed(st.session_state,'rna_clone_fragment_signature',fingerprint(selected_fragment),
         exact=('rna_clone_result_v131','rna_workflow_final_source','rna_workflow_rough_map'))
     st.session_state['rna_clone_selected_vector_fragment_v131']=selected_fragment
-    st.dataframe([{'Fragment':f['id'],'Length (bp)':f['length'],'Left end':f['start_enzyme'],'Right end':f['end_enzyme'],
-        'Recommended':f['recommended']} for f in digest.vector_fragments],hide_index=True,width='stretch')
+    st.dataframe(vector_fragment_rows(digest),hide_index=True,width='stretch')
     st.iframe(restriction_digest_svg(digest,selected_fragment,'digest'),height=260)
     fragment=next(f for f in digest.vector_fragments if f['id']==selected_fragment)
     _fasta_download(fragment['sequence'],vector.name+'_digested_'+str(selected_fragment),'rna_digest_vector_fasta','Download vector-fragment FASTA')
     _fasta_download(digest.digested_insert,cassette.name+'_digested','rna_digest_insert_fasta','Download digested RNA-cassette FASTA')
     ok,messages=selected_fragment_ligation_check(digest,selected_fragment)
-    for message in messages:st.error(_restriction_message(message))
+    for message in messages:st.error(restriction_message(message))
     if not ok:return
     st.markdown('### 7. Ligation and clone')
     if st.button('Ligate and create final RNA construct',type='primary',key='rna_clone_ligate_v131'):
@@ -422,7 +373,7 @@ def _render_hidden_cloning_strategy(cassette: SequenceDocument) -> None:
 
     method = st.selectbox(
         "Cloning method",
-        ("Restriction cloning", "Gibson Assembly", "Golden Gate", "Homology / recombination"),
+        RNA_CLONING_METHODS,
         key="rna_clone_method_v131",
     )
     vector_seq = vector.sequence.replace("U", "T")
@@ -560,8 +511,8 @@ def _render_rna_cloning_inputs() -> None:
     imported=evidence_input(document.sequence,document.molecule_type.value,"rna_evidence","Infernal",
         allow_template_download=False,persist_import=True)
     available_features=list(document.features)+evidence_rna_features(imported or {})
-    candidates=[i for i,f in enumerate(available_features) if str(f.get('type','')).casefold() in RNA_FEATURE_TYPES]
-    mode=st.selectbox('RNA sequence scope',('Whole record is my RNA insert','Extract an annotated RNA feature'),
+    candidates=rna_feature_choices(available_features)
+    mode=st.selectbox('RNA sequence scope',RNA_SEQUENCE_SCOPES,
                       index=1 if candidates else 0,key='rna_expression_scope')
     feature_index=None
     if mode.startswith('Extract'):
@@ -570,7 +521,7 @@ def _render_rna_cloning_inputs() -> None:
             for key in ('rna_expression_plan_v130','rna_expression_cassette_v130',*RNA_CLONE_RESULTS): st.session_state.pop(key,None)
             return
         feature_index=st.selectbox('RNA feature',candidates,
-            format_func=lambda i:f"{available_features[i].get('label') or available_features[i].get('type')} · {int(available_features[i]['start'])+1}–{available_features[i]['end']}",key='rna_expression_feature')
+            format_func=lambda i:rna_feature_label(available_features[i]),key='rna_expression_feature')
     orientation = st.selectbox('How is the supplied sequence oriented?',RNA_INPUT_ORIENTATIONS,
         index=3 if feature_index is not None else 0,key='rna_expression_orientation_v130')
     flank5=flank3=0
@@ -587,7 +538,7 @@ def _render_rna_cloning_inputs() -> None:
         for key in ('rna_expression_plan_v130','rna_expression_cassette_v130',*RNA_CLONE_RESULTS): st.session_state.pop(key,None)
         st.error(str(exc));return
     st.caption(resolved['basis'])
-    if resolved['partial']: st.warning('Partial or fuzzy RNA boundaries are retained; mature-product identity needs review.')
+    if resolved['partial']: st.warning(PARTIAL_BOUNDARY_WARNING)
 
 
     classified_document=deepcopy(document)
@@ -599,7 +550,7 @@ def _render_rna_cloning_inputs() -> None:
     suggested_class=detected['rna_class']
     if rna_class!=suggested_class or subtype!=detected['subtype']:
         st.caption('Selected RNA category is recorded separately from annotation/model evidence.')
-    compartment=st.selectbox('Intended RNA compartment',('Native / unspecified','Cytosolic / nuclear','Mitochondrial','Other / unsupported'),key='rna_expression_compartment')
+    compartment=st.selectbox('Intended RNA compartment',RNA_COMPARTMENTS,key='rna_expression_compartment')
     # Resolve old names through the shared catalogue once, before widget creation.
     host_key='rna_expression_host_v130'
     old=st.session_state.get(host_key,'E. coli K-12')
@@ -667,14 +618,10 @@ def _render_rna_cloning_inputs() -> None:
     opt1, opt2 = st.columns(2)
     terminator_mode = opt1.selectbox(
         "Transcription terminator / 3′ boundary",
-        (
-            "Use vector termination architecture (recommended)",
-            "Add native terminator / 3′ context to the RNA cassette",
-            "Add custom transcription terminator to the RNA cassette",
-        ),
+        RNA_TERMINATOR_MODES,
         key="rna_expression_terminator_mode_v131",
     )
-    stop_option=opt2.selectbox('Terminal stop codon',('Not applicable (noncoding RNA)',),
+    stop_option=opt2.selectbox('Terminal stop codon',RNA_STOP_OPTIONS,
         key='rna_expression_stop_option_v131',help='A stop codon is not a transcription terminator. Translate a defined CDS in the CDS workflow.')
     if terminator_mode != "Use vector termination architecture (recommended)":
         component_sequences["terminator"] = st.text_area(

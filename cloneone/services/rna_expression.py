@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
@@ -571,3 +572,295 @@ def rna_cassette_provenance(cassette):
             intended_rna_sha256=sequence_sha256(transcript),
         )
     return output
+
+
+# -- the choices and tables an RNA cloning page shows ----------------------
+#
+# No Streamlit and no Qt: the web page and the Mac screen both call these,
+# so the two cannot drift in wording, in columns or in order.
+
+RNA_SEQUENCE_SCOPES = ("Whole record is my RNA insert", "Extract an annotated RNA feature")
+RNA_COMPARTMENTS = (
+    "Native / unspecified",
+    "Cytosolic / nuclear",
+    "Mitochondrial",
+    "Other / unsupported",
+)
+RNA_TERMINATOR_MODES = (
+    "Use vector termination architecture (recommended)",
+    "Add native terminator / 3′ context to the RNA cassette",
+    "Add custom transcription terminator to the RNA cassette",
+)
+RNA_STOP_OPTIONS = ("Not applicable (noncoding RNA)",)
+RNA_CLONING_METHODS = (
+    "Restriction cloning",
+    "Gibson Assembly",
+    "Golden Gate",
+    "Homology / recombination",
+)
+RNA_DIGEST_MODES = ("Double digest — directional", "Single digest — non-directional")
+VECTOR_ARCHITECTURE_KEYWORDS = (
+    "promoter",
+    "mcs",
+    "multiple cloning",
+    "terminator",
+    "polyaden",
+    "t7",
+    "u6",
+    "h1",
+    "7sk",
+    "rrn",
+    "pol i",
+    "pol iii",
+)
+IMPORTED_ANNOTATION_EVIDENCE = "Imported annotation; activity unverified"
+RNA_REQUIREMENT_EVIDENCE = "RNA-class requirement; sequence location unverified"
+PARTIAL_BOUNDARY_WARNING = (
+    "Partial or fuzzy RNA boundaries are retained; mature-product identity needs review."
+)
+VECTOR_EVIDENCE_NOTE = (
+    "Available evidence is imported vector annotation and RNA-class requirements. No de novo "
+    "promoter/terminator model or functional activity is inferred."
+)
+
+
+def rna_feature_choices(features: Sequence[Mapping[str, Any]]) -> list[int]:
+    """Which supplied features are RNA features that can be extracted."""
+
+    return [
+        index
+        for index, feature in enumerate(features)
+        if str(feature.get("type", "")).casefold() in RNA_FEATURE_TYPES
+    ]
+
+
+def rna_feature_label(feature: Mapping[str, Any]) -> str:
+    """How an extractable RNA feature is named in the chooser."""
+
+    name = feature.get("label") or feature.get("type")
+    return f"{name} · {int(feature['start']) + 1}–{feature['end']}"
+
+
+def vector_architecture_rows(
+    vector: SequenceDocument, requirements: Sequence[Mapping[str, Any]] = ()
+) -> list[dict[str, Any]]:
+    """The vector's imported promoter/terminator annotations, plus what the RNA class needs."""
+
+    rows: list[dict[str, Any]] = []
+    for feature in vector.features or []:
+        label = str(feature.get("label") or feature.get("type") or "feature")
+        text = f"{feature.get('type', '')} {label}".casefold()
+        if any(term in text for term in VECTOR_ARCHITECTURE_KEYWORDS):
+            rows.append(
+                {
+                    "Feature": label,
+                    "Type": feature.get("type", ""),
+                    "Start": int(feature.get("start", 0)) + 1,
+                    "End": int(feature.get("end", 0)),
+                    "Strand": feature.get("strand", 0),
+                    "Evidence": IMPORTED_ANNOTATION_EVIDENCE,
+                }
+            )
+    for item in requirements:
+        rows.append(
+            {
+                "Feature": item["name"],
+                "Type": item["role"],
+                "Start": "—",
+                "End": "—",
+                "Strand": "—",
+                "Evidence": RNA_REQUIREMENT_EVIDENCE,
+            }
+        )
+    return rows
+
+
+def restriction_plan_rows(
+    vector_sequence: str,
+    enzymes: Sequence[str],
+    check: Any,
+    *,
+    mode: str,
+    circular: bool,
+) -> list[dict[str, Any]]:
+    """What each chosen enzyme does to this vector and this cassette."""
+
+    from enzyme_data import ENZYMES
+    from restriction_tools import recognition_hits
+
+    rows: list[dict[str, Any]] = []
+    for enzyme in enzymes:
+        hits = recognition_hits(vector_sequence, enzyme, circular)
+        rows.append(
+            {
+                "Enzyme": enzyme,
+                "Recognition sequence": ENZYMES[enzyme]["site"],
+                "Vector recognition positions (1-based)": ", ".join(
+                    str(hit["start"] + 1) for hit in hits
+                )
+                or "None",
+                "Vector cut boundaries (top/bottom)": "; ".join(
+                    f"{cut['top']}/{cut['bottom']}" for hit in hits for cut in hit["cuts"]
+                ),
+                "Mode": mode,
+                "Vector sites (required 1)": check.vector_counts.get(enzyme, 0),
+                "Internal cassette sites (required 0)": check.insert_counts.get(enzyme, 0),
+                "Strategy compatible": check.valid,
+            }
+        )
+    return rows
+
+
+def vector_fragment_rows(digest: Any) -> list[dict[str, Any]]:
+    """The vector fragments a digest produced, with the recommended one marked."""
+
+    return [
+        {
+            "Fragment": fragment["id"],
+            "Length (bp)": fragment["length"],
+            "Left end": fragment["start_enzyme"],
+            "Right end": fragment["end_enzyme"],
+            "Recommended": fragment["recommended"],
+        }
+        for fragment in digest.vector_fragments
+    ]
+
+
+def restriction_message(message: str) -> str:
+    """The plan engine's message, pointed at the choice the person can change."""
+
+    if "requires a compatible assembly workflow" in message:
+        head = message.split(" requires", 1)[0]
+        return (
+            f"{head}: use Type IIS / assembly cloning or choose a conventional restriction enzyme."
+        )
+    return message
+
+
+# -- finishing an RNA construct -------------------------------------------
+
+
+def rna_primer_rows(
+    metadata: Mapping[str, Any], existing: Sequence[Mapping[str, Any]] = ()
+) -> list[dict[str, str]]:
+    """Every primer a cloning run produced, in the order the pages list them."""
+
+    rows = [dict(row) for row in existing]
+    for key, label in (
+        ("vector_forward_primer", "Vector inverse forward"),
+        ("vector_reverse_primer", "Vector inverse reverse"),
+    ):
+        if metadata.get(key):
+            rows.append({"Primer": label, "Sequence 5′→3′": metadata[key]})
+    for key, label in (("payload_preparation", "RNA cassette"), ("vector_preparation", "Vector")):
+        part = metadata.get(key) or {}
+        for direction in ("forward", "reverse"):
+            if part.get(direction + "_primer"):
+                rows.append(
+                    {
+                        "Primer": f"{label} {direction}",
+                        "Sequence 5′→3′": part[direction + "_primer"],
+                    }
+                )
+    return rows
+
+
+def rna_review_context(
+    cassette: SequenceDocument,
+    *,
+    plan: ResultEnvelope | None,
+    primer_rows: Sequence[Mapping[str, Any]],
+    enzymes: Sequence[str],
+    restriction_plan: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """What the final-validation stage needs to know about this RNA construct."""
+
+    return {
+        "cassette": {
+            "name": cassette.name,
+            "sequence": cassette.sequence,
+            "features": deepcopy(cassette.features),
+            "annotations": deepcopy(cassette.annotations),
+        },
+        "settings": deepcopy(
+            plan.settings if plan else cassette.annotations.get("expression_settings", {})
+        ),
+        "compatibility": (
+            plan.results.get("compatibility", "") if plan else "Legacy RNA context requires review"
+        ),
+        "warnings": list(plan.warnings) if plan else [],
+        "primers": [dict(row) for row in primer_rows],
+        "enzymes": list(enzymes),
+        "restriction_plan": deepcopy(dict(restriction_plan or {})),
+    }
+
+
+def name_rna_construct_features(result: Any, cassette: SequenceDocument) -> None:
+    """Give the engines' unnamed insert the RNA cassette's own identity.
+
+    The assembly engines label the inserted payload "insert". Where the mapped
+    RNA already supplies its identity over the same interval, the placeholder
+    is dropped; otherwise it takes the cassette's name.
+    """
+
+    gene = next(
+        (f for f in result.features if f.get("feature_id") == "rna-cassette-rna_gene"), None
+    )
+    result.features = [
+        feature
+        for feature in result.features
+        if not (
+            gene
+            and feature.get("label") == "insert"
+            and not feature.get("qualifiers")
+            and feature.get("start") == gene.get("start")
+            and feature.get("end") == gene.get("end")
+        )
+    ]
+    for feature in result.features:
+        if feature.get("label") == "insert" and not feature.get("qualifiers"):
+            feature["label"] = cassette.name + " cassette"
+
+
+def rna_construct_metadata(
+    result: Any,
+    cassette: SequenceDocument,
+    *,
+    vector: SequenceDocument | None,
+    plan: ResultEnvelope | None,
+    primer_rows: Sequence[Mapping[str, Any]],
+    restriction_plan: Mapping[str, Any] | None = None,
+    upstream_fingerprint: str = "",
+) -> dict[str, Any]:
+    """The finished construct's metadata, as both pages record it."""
+
+    metadata = dict(result.metadata or {})
+    enzymes = list(
+        dict.fromkeys(
+            name
+            for name in (
+                (restriction_plan or {}).get("left"),
+                (restriction_plan or {}).get("right"),
+                metadata.get("enzyme"),
+            )
+            if name
+        )
+    )
+    metadata.update(
+        review_kind="rna",
+        review_source="RNA Expression Cloning",
+        rna_review_context=rna_review_context(
+            cassette,
+            plan=plan,
+            primer_rows=primer_rows,
+            enzymes=enzymes,
+            restriction_plan=restriction_plan,
+        ),
+        upstream_fingerprint=upstream_fingerprint,
+        goi_source_metadata=rna_cassette_provenance(cassette),
+        goi_name=cassette.name,
+        source_annotations=deepcopy(vector.annotations) if vector else {},
+        source_description=vector.description if vector else "",
+        source_dbxrefs=list(vector.dbxrefs) if vector else [],
+    )
+    return metadata
