@@ -20,7 +20,29 @@ from cloneone.ai.requests import DATA_LEVELS
 from cloneone.deployment import clear_all_session_data, clear_keys as clear_session_keys
 from cloneone.legal import ADMIN_EMAIL, CONTACT_EMAIL, PRIVACY_EMAIL, SUPPORT_EMAIL
 from cloneone.services.export_branding import branded_download_button
-from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
+from cloneone.services.expression import (
+    ATG_ALREADY_PRESENT,
+    CODON_STRATEGY_LABELS,
+    C_TAG_STOP_WARNING,
+    DEFAULT_AVOID_SITES,
+    FINAL_STOP_CHOICES,
+    N_TAG_START_NOTE,
+    OPTIMIZATION_METHOD_NOTE,
+    POOR_FIT_NOTE,
+    PROTEIN_CHANGED_ERROR,
+    REPORT_NOTE,
+    RNA_IN_CDS_WARNING,
+    START_CODON_ACTIONS,
+    STRONG_OPTIMIZATION_WARNING,
+    ExpressionDesignRequest,
+    buffer_guidance_rows,
+    codon_strategy_for,
+    expression_risk_rows,
+    optimization_metric_rows,
+    protein_property_metrics,
+    run_expression_design,
+    start_codon_note,
+)
 from cloneone.services.rna_analysis import guardrail_document_from_record, lightweight_rna_detection
 from cloneone.services.sequence_io import parse_single_nucleotide_input, sequence_metadata
 from cloneone.ui.basic_style import render_basic_tools_css
@@ -979,7 +1001,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
             st.markdown("### Start / Stop codons")
             start_choice=_mouse_choice(
                 "Start-codon action",
-                ["Keep original","ATG as start"],
+                list(START_CODON_ACTIONS),
                 "start_codon_v22",
                 default="Keep original",
                 columns=1,
@@ -994,9 +1016,9 @@ elif active_workflow_tab==TAB_EXPRESSION:
             )
             st.caption(f"Current first codon: {current_start}")
             if expr_input and current_start=="ATG":
-                st.success("GOI already begins with ATG. Selecting ATG as start will not add a second ATG.")
+                st.success(ATG_ALREADY_PRESENT)
             elif expr_input and current_start!="ATG":
-                st.warning(f"The GOI starts with {current_start}, not ATG. Choose ATG as start only when that is intended for the expression construct.")
+                st.warning(start_codon_note(expr_input))
             if expr_input:
                 st.caption("Terminal stop detected." if native_stop_present else "No terminal stop codon detected.")
 
@@ -1015,28 +1037,16 @@ elif active_workflow_tab==TAB_EXPRESSION:
                 "Adapt the early coding region for the expression host",
                 value=False, help="Optional synonymous early-CDS design. It does not add a signal peptide or validate a secretion leader.",
                 key="five_prime_enabled_v22")
-            codon_labels=[
-                "Keep original codons",
-                "Change poor-fit codons only",
-                "Balanced optimization",
-                "Strong optimization",
-            ]
-            codon_map={
-                "Keep original codons":"No codon changes",
-                "Change poor-fit codons only":"Replace disfavored codons only",
-                "Balanced optimization":"Balanced optimization",
-                "Strong optimization":"Strong optimization",
-            }
             codon_label=_mouse_choice(
                 "Codon strategy",
-                codon_labels,
+                list(CODON_STRATEGY_LABELS),
                 "codon_strategy_v22",
                 default="Balanced optimization",
                 columns=1,
             )
-            rare_mode=codon_map[codon_label]
+            rare_mode=codon_strategy_for(codon_label)
             if codon_label=="Strong optimization":
-                st.warning("Strong optimization makes the largest synonymous change set and should be chosen deliberately rather than used as the default.")
+                st.warning(STRONG_OPTIMIZATION_WARNING)
             gc_lo,gc_hi=st.slider("Target GC range (%)",20,80,(40,65),key="gc_v22")
             with st.expander("Documented codon-frequency table (optional)"):
                 frequency_text=st.text_area("Host codon-frequency JSON",key="expr_frequency_table",
@@ -1050,9 +1060,9 @@ elif active_workflow_tab==TAB_EXPRESSION:
             n_selected=t1c.multiselect("N-terminal",n_opts,key="n_components_v22")
             c_selected=t2c.multiselect("C-terminal",c_opts,key="c_components_v22")
             if n_selected:
-                st.caption("For an N-terminal fusion, the translation start belongs to the complete fusion and the GOI's original start is not duplicated internally.")
+                st.caption(N_TAG_START_NOTE)
             if c_selected and native_stop_present and not remove_terminal_stop:
-                st.warning("A C-terminal tag/fusion requires removal of the GOI terminal stop codon before translation can continue into the tag.")
+                st.warning(C_TAG_STOP_WARNING)
 
             all_selected=list(dict.fromkeys(n_selected+c_selected))
             if all_selected:
@@ -1072,7 +1082,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
 
             final_stop=_mouse_choice(
                 "Stop codon at the end of the final construct",
-                ["Host preferred","TAA","TAG","TGA","No stop codon"],
+                list(FINAL_STOP_CHOICES),
                 "final_stop_v22",
                 default="Host preferred",
                 columns=3,
@@ -1084,10 +1094,10 @@ elif active_workflow_tab==TAB_EXPRESSION:
             avoid_sites=st.multiselect(
                 "Restriction sites to avoid",
                 list(RESTRICTION_SITES.keys()),
-                default=["NcoI","NdeI","EcoRI","BamHI","XhoI","NheI","HindIII","BsaI","BsmBI"],
+                default=list(DEFAULT_AVOID_SITES),
                 key="avoid_v22",
             )
-            st.caption("'Poor-fit' uses CloneOne's host-preference heuristic; it is not a formal rare-codon frequency database.")
+            st.caption(POOR_FIT_NOTE)
 
     # ------------------------------ SEQUENCE WORKSPACE ------------------------------
     with st.container(border=True):
@@ -1172,10 +1182,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
         rna_guard_document=_rna_guardrail_document(expr_input,_expr_record) if expr_input else None
         rna_guard=lightweight_rna_detection(rna_guard_document) if rna_guard_document else None
         if rna_guard and rna_guard.get("is_rna_like"):
-            st.warning(
-                "RNA sequence or RNA-gene evidence was detected. GOI Optimization is the CDS expression workflow and will not optimize functional RNA. "
-                "Use RNA Expression Cloning for rRNA, tRNA, snRNA, snoRNA and other RNA-expression designs."
-            )
+            st.warning(RNA_IN_CDS_WARNING)
             st.caption(
                 f"RNA evidence: {rna_guard.get('rna_class') or 'RNA'} — {rna_guard.get('subtype') or 'unresolved'} · "
                 f"{rna_guard.get('confidence')}"
@@ -1295,7 +1302,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
         for w in design.warnings + list(opt.warnings or []):
             st.warning(w)
         if not opt.protein_unchanged:
-            st.error("The final codon-optimization step changed the designed protein sequence. Do not use this sequence.")
+            st.error(PROTEIN_CHANGED_ERROR)
 
         out_seq,out_profile=st.columns([1.35,1],gap="large")
         with out_seq:
@@ -1312,15 +1319,13 @@ elif active_workflow_tab==TAB_EXPRESSION:
         with out_profile:
             with st.container(border=True):
                 st.markdown("### Protein expression profile")
-                props=assess["properties"]
+                metrics=protein_property_metrics(assess)
                 p1,p2=st.columns(2)
-                p1.metric("Protein length",f'{props.get("length_aa",0)} aa')
-                p2.metric("Molecular weight",f'{props.get("molecular_weight_kDa",0):.2f} kDa')
+                p1.metric(*metrics[0]); p2.metric(*metrics[1])
                 p3,p4=st.columns(2)
-                p3.metric("Theoretical pI",f'{props.get("theoretical_pI",0):.2f}')
-                p4.metric("GRAVY",f'{props.get("gravy",0):.3f}')
+                p3.metric(*metrics[2]); p4.metric(*metrics[3])
                 st.dataframe(
-                    pd.DataFrame(assess["risks"],columns=["Check","Level","Interpretation"]),
+                    pd.DataFrame(expression_risk_rows(assess)),
                     width="stretch",hide_index=True,
                 )
                 for row in assess.get('recipient_analysis',[]):
@@ -1340,7 +1345,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
             if details=="buffer":
                 st.caption("Sequence-based starting guidance only; optimize experimentally for the actual protein and purification method.")
                 if buffers:
-                    st.dataframe(pd.DataFrame(buffers,columns=["Parameter","Starting suggestion","Rationale"]),width="stretch",hide_index=True)
+                    st.dataframe(pd.DataFrame(buffer_guidance_rows(buffers)),width="stretch",hide_index=True)
                 else:
                     st.info("No buffer guidance available for this sequence.")
             elif details=="changes":
@@ -1349,14 +1354,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
                 else:
                     st.info("No sequence modifications were recorded.")
             else:
-                st.write({
-                    "Designed CDS before optimization (bp)":len(design.preoptimization_cds),
-                    "Final CDS (bp)":len(opt.optimized),
-                    "GC before optimization (%)":round(opt.original_gc,2),
-                    "GC final (%)":round(opt.optimized_gc,2),
-                    "Codons changed":f"{opt.changed_codons}/{opt.total_codons}",
-                    "Protein preserved during codon optimization":bool(opt.protein_unchanged),
-                })
+                st.dataframe(pd.DataFrame(optimization_metric_rows(design,opt)),width="stretch",hide_index=True)
 
         project_name=st.session_state.get("project_name","My cloning project")
         package=build_expression_package(
@@ -1390,13 +1388,10 @@ elif active_workflow_tab==TAB_EXPRESSION:
             "save_optimized_goi",
             header=f"{str(goi_name or 'goi')}_optimized_goi",
         )
-        st.caption("The report contains DNA FASTA, protein FASTA, PDF, modification log, JSON summary and optional purification guidance.")
+        st.caption(REPORT_NOTE)
         st.markdown("### Method and References")
         with st.expander("Optimization method and limitations", expanded=False):
-            st.markdown(
-                "Codon changes and expression assessments are deterministic, sequence-derived design aids. "
-                "They do not establish expression, folding, toxicity, regulatory suitability or experimental success."
-            )
+            st.markdown(OPTIMIZATION_METHOD_NOTE)
 
 elif active_workflow_tab==TAB_INPUTS:
     reset_b,head_b=st.columns([1,5])

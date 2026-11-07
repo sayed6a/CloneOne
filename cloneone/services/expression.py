@@ -175,3 +175,156 @@ def _constraint_optimization(pre, req, recipient, frequencies):
         warnings,[x for x in before if x not in after],after,changes)
     opt.preference_available=False
     return opt
+
+
+# -- how a GOI optimization page presents its settings and results --------
+#
+# No Streamlit and no Qt: the workbench page and the Mac screen both call
+# these, so the choices, the wording and the tables cannot drift.
+
+START_CODON_ACTIONS = ("Keep original", "ATG as start")
+CODON_STRATEGY_LABELS = (
+    "Keep original codons",
+    "Change poor-fit codons only",
+    "Balanced optimization",
+    "Strong optimization",
+)
+CODON_STRATEGIES = {
+    "Keep original codons": "No codon changes",
+    "Change poor-fit codons only": "Replace disfavored codons only",
+    "Balanced optimization": "Balanced optimization",
+    "Strong optimization": "Strong optimization",
+}
+FINAL_STOP_CHOICES = ("Host preferred", "TAA", "TAG", "TGA", "No stop codon")
+DEFAULT_AVOID_SITES = (
+    "NcoI",
+    "NdeI",
+    "EcoRI",
+    "BamHI",
+    "XhoI",
+    "NheI",
+    "HindIII",
+    "BsaI",
+    "BsmBI",
+)
+STRONG_OPTIMIZATION_WARNING = (
+    "Strong optimization makes the largest synonymous change set and should be chosen "
+    "deliberately rather than used as the default."
+)
+C_TAG_STOP_WARNING = (
+    "A C-terminal tag/fusion requires removal of the GOI terminal stop codon before translation "
+    "can continue into the tag."
+)
+N_TAG_START_NOTE = (
+    "For an N-terminal fusion, the translation start belongs to the complete fusion and the GOI's "
+    "original start is not duplicated internally."
+)
+ATG_ALREADY_PRESENT = (
+    "GOI already begins with ATG. Selecting ATG as start will not add a second ATG."
+)
+PROTEIN_CHANGED_ERROR = (
+    "The final codon-optimization step changed the designed protein sequence. Do not use this "
+    "sequence."
+)
+POOR_FIT_NOTE = (
+    "'Poor-fit' uses CloneOne's host-preference heuristic; it is not a formal rare-codon "
+    "frequency database."
+)
+RNA_IN_CDS_WARNING = (
+    "RNA sequence or RNA-gene evidence was detected. GOI Optimization is the CDS expression "
+    "workflow and will not optimize functional RNA. Use RNA Expression Cloning for rRNA, tRNA, "
+    "snRNA, snoRNA and other RNA-expression designs."
+)
+OPTIMIZATION_METHOD_NOTE = (
+    "Codon changes and expression assessments are deterministic, sequence-derived design aids. "
+    "They do not establish expression, folding, toxicity, regulatory suitability or experimental "
+    "success."
+)
+REPORT_NOTE = (
+    "The report contains DNA FASTA, protein FASTA, PDF, modification log, JSON summary and "
+    "optional purification guidance."
+)
+
+
+def codon_strategy_for(label: str) -> str:
+    """The strategy name the design engine expects, from the label a page shows."""
+
+    return CODON_STRATEGIES[label]
+
+
+def cds_is_usable(sequence: str) -> bool:
+    """True for an unambiguous A/C/G/T coding sequence whose length is a multiple of three."""
+
+    sequence = str(sequence or "")
+    return bool(sequence) and len(sequence) % 3 == 0 and all(base in "ACGT" for base in sequence)
+
+
+def has_terminal_stop(sequence: str) -> bool:
+    return str(sequence or "").endswith(("TAA", "TAG", "TGA"))
+
+
+def first_codon(sequence: str) -> str:
+    sequence = str(sequence or "")
+    return sequence[:3] if len(sequence) >= 3 else "—"
+
+
+def start_codon_note(sequence: str) -> str:
+    """What to say about the GOI's own first codon."""
+
+    if not sequence:
+        return ""
+    codon = first_codon(sequence)
+    if codon == "ATG":
+        return ATG_ALREADY_PRESENT
+    return (
+        f"The GOI starts with {codon}, not ATG. Choose ATG as start only when that is intended "
+        "for the expression construct."
+    )
+
+
+def protein_property_metrics(assessment: dict) -> list[tuple[str, str]]:
+    """The four protein numbers shown beside an optimized GOI."""
+
+    properties = assessment["properties"]
+    return [
+        ("Protein length", f"{properties.get('length_aa', 0)} aa"),
+        ("Molecular weight", f"{properties.get('molecular_weight_kDa', 0):.2f} kDa"),
+        ("Theoretical pI", f"{properties.get('theoretical_pI', 0):.2f}"),
+        ("GRAVY", f"{properties.get('gravy', 0):.3f}"),
+    ]
+
+
+def expression_risk_rows(assessment: dict) -> list[dict[str, str]]:
+    return [
+        {"Check": check, "Level": level, "Interpretation": interpretation}
+        for check, level, interpretation in assessment["risks"]
+    ]
+
+
+def buffer_guidance_rows(guidance) -> list[dict[str, str]]:
+    return [
+        {"Parameter": parameter, "Starting suggestion": suggestion, "Rationale": rationale}
+        for parameter, suggestion, rationale in guidance or []
+    ]
+
+
+def optimization_metric_rows(design, optimization) -> list[dict[str, object]]:
+    """The before-and-after numbers of one optimization run."""
+
+    return [
+        {
+            "Measure": "Designed CDS before optimization (bp)",
+            "Value": len(design.preoptimization_cds),
+        },
+        {"Measure": "Final CDS (bp)", "Value": len(optimization.optimized)},
+        {"Measure": "GC before optimization (%)", "Value": round(optimization.original_gc, 2)},
+        {"Measure": "GC final (%)", "Value": round(optimization.optimized_gc, 2)},
+        {
+            "Measure": "Codons changed",
+            "Value": f"{optimization.changed_codons}/{optimization.total_codons}",
+        },
+        {
+            "Measure": "Protein preserved during codon optimization",
+            "Value": bool(optimization.protein_unchanged),
+        },
+    ]

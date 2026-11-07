@@ -31,8 +31,11 @@ def test_v210_optimize_goi_matches_card_based_frontend_structure():
         "Send optimized GOI → GOI Cloning Tool",
     ]:
         assert text in source
-    assert "GOI already begins with ATG. Selecting ATG as start will not add a second ATG." in source
-    assert "Strong optimization makes the largest synonymous change set" in source
+    # These two messages now live in the shared expression service, so the
+    # workbench page and CloneOne for Mac's GOI screen cannot drift apart.
+    shared=(Path(__file__).resolve().parents[1]/"cloneone"/"services"/"expression.py").read_text()
+    assert "GOI already begins with ATG. Selecting ATG as start will not add a second ATG." in shared
+    assert "Strong optimization makes the largest synonymous change set" in shared
 
 
 def test_final_review_uses_shared_panel_and_separate_primer_page():
