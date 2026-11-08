@@ -4,11 +4,15 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 from cloneone.learning import COURSE_TRACKS
-from cloneone.services.primer_design import design_detection_primers, validate_target_region
-from cloneone.ui.suggested_cloning_primers import (
-    _amplicon_fasta,
-    _full_report,
-    _make_document,
+
+# These three moved into the shared service so CloneOne for Mac's primer
+# stage produces the same files as the page.
+from cloneone.services.primer_design import (
+    amplicon_fasta,
+    construct_document,
+    design_detection_primers,
+    primer_report_markdown,
+    validate_target_region,
 )
 from final_review_tools import construct_from_record
 
@@ -143,7 +147,7 @@ def test_suggested_primers_reuses_shared_service_and_builds_complete_exports():
             "features": [{"type": "CDS", "start": 100, "end": 500, "strand": 1, "label": "GOI"}],
         }
     )
-    document = _make_document(
+    document = construct_document(
         construct,
         name="Final cloned construct",
         topology="circular",
@@ -152,10 +156,10 @@ def test_suggested_primers_reuses_shared_service_and_builds_complete_exports():
     region = validate_target_region(document, 101, 500)
     envelope = design_detection_primers(document, region)
     assert len(envelope.results["primers"]) == 2
-    amplicons = _amplicon_fasta(envelope)
+    amplicons = amplicon_fasta(envelope)
     assert ">DET_amplicon" in amplicons
     assert envelope.results["amplicons"][0]["sequence"] in amplicons
-    report = _full_report(envelope, document, cloning_method="Gibson Assembly")
+    report = primer_report_markdown(envelope, document, cloning_method="Gibson Assembly")
     for required in (
         "Complete sequence 5′→3′",
         "Annealing sequence 5′→3′",

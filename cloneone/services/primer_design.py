@@ -1677,3 +1677,158 @@ def terminal_screen_rows(screen_rows: list[dict]) -> list[dict]:
         }
         for row in screen_rows
     ]
+
+
+# -- the Suggested Cloning Primers stage ----------------------------------
+#
+# No Streamlit and no Qt: the workbench page and CloneOne for Mac both call
+# these, so the exported files and the wording cannot drift.
+
+PRIMER_PURPOSES = (
+    "Detection primers",
+    "Sanger sequencing primers",
+    "Restriction cloning primers",
+)
+PRIMER_STAGE_NOTE = (
+    "Sequence and annotations remain in this session only. In-silico result—experimental "
+    "validation is recommended."
+)
+TRANSFERRED_PRIMER_NOTE = (
+    "These rows preserve upstream workflow provenance. Use the shared design controls below for "
+    "Primer3 thermodynamics, amplicon sequence and standardized exports."
+)
+NO_CONSTRUCT = (
+    "Complete Final Construct Validation first, or return there and load a construct directly."
+)
+CONSTRUCT_CHANGED = "The final construct changed. Design the suggested primers again."
+
+
+def safe_primer_name(value: str) -> str:
+    """A file-safe stem for the primer exports."""
+
+    return (
+        "".join(
+            character if character.isalnum() or character in "-_" else "_" for character in value
+        )
+        or "final_construct"
+    )
+
+
+def construct_document(construct, *, name: str, topology: str, cloning_method: str):
+    """The validated construct as a document the primer services can design on."""
+
+    import hashlib
+
+    from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
+
+    sequence = str(construct.sequence).upper()
+    return SequenceDocument(
+        name=name,
+        sequence=sequence,
+        molecule_type=MoleculeType.DNA,
+        topology=topology,
+        source=SourceProvenance(
+            method="Final Construct Validation handoff",
+            format=str((construct.metadata or {}).get("source_format", "CloneOne construct")),
+            sha256=hashlib.sha256(sequence.encode("ascii")).hexdigest(),
+            size_bytes=len(sequence),
+            metadata={
+                "cloning_method": cloning_method,
+                "workflow_provenance": dict(construct.metadata or {}),
+            },
+        ),
+        features=[dict(feature) for feature in (construct.features or [])],
+        annotations={"cloning_method": cloning_method},
+    )
+
+
+def design_primers_for_purpose(document, region, purpose: str, settings: dict):
+    """Run the primer design the chosen purpose asks for."""
+
+    if purpose == "Detection primers":
+        return design_detection_primers(document, region, **settings)
+    if purpose == "Sanger sequencing primers":
+        return design_sequencing_primers(document, region, workflow="Sanger sequencing", **settings)
+    return design_cloning_primers(document, region, **settings)
+
+
+def default_primer_target(construct, length: int) -> tuple[int, int]:
+    """The region a primer design opens on: the cloning junctions when they are known."""
+
+    left = getattr(construct, "left_junction", None)
+    right = getattr(construct, "right_junction", None)
+    if left is not None and right is not None:
+        start, end = int(left) + 1, int(right)
+        if end - start + 1 >= 50:
+            return start, end
+    return 1, length
+
+
+def amplicon_fasta(envelope) -> str:
+    """Every amplicon the design produced, as FASTA."""
+
+    lines: list[str] = []
+    for index, amplicon in enumerate(envelope.results.get("amplicons", []), start=1):
+        name = str(amplicon.get("name") or f"amplicon_{index}").replace(" ", "_")
+        size = amplicon.get("size_bp", len(amplicon.get("sequence", "")))
+        lines.extend(
+            [
+                f">{name} size_bp={size} coordinates={amplicon.get('coordinates_1b', '')}",
+                str(amplicon.get("sequence", "")),
+            ]
+        )
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
+def primer_report_markdown(envelope, document, *, cloning_method: str) -> str:
+    """The full written report for one primer design."""
+
+    lines = [
+        f"# Suggested Cloning Primers — {document.name}",
+        "",
+        f"- Final construct length: {document.length:,} bp",
+        f"- Topology: {document.topology}",
+        f"- Source: {document.source.method}",
+        f"- Cloning workflow: {cloning_method or 'not recorded'}",
+        f"- Primer mode: {envelope.settings.get('mode', envelope.tool_id)}",
+        "",
+        "## Primers",
+        "",
+    ]
+    for primer, row in zip(
+        envelope.results.get("primers", []), primer_rows(envelope), strict=True
+    ):
+        lines.extend(
+            [
+                f"### {row['Primer name']} ({row['Orientation']})",
+                f"- Complete sequence 5′→3′: `{primer['full_sequence']}`",
+                f"- Annealing sequence 5′→3′: `{primer['annealing_sequence']}`",
+                f"- Binding coordinates: {row['Target coordinates']}",
+                f"- Tm: {row['Tm (°C)']} °C; GC: {row['GC (%)']}%",
+                "- Hairpin / homodimer / heterodimer Tm: "
+                f"{row['Hairpin Tm (°C)']} / {row['Homodimer Tm (°C)']} / "
+                f"{row['Heterodimer Tm (°C)']} °C",
+                f"- Amplicon: {row['Amplicon size']} bp",
+                f"- Added components: {row['Tails / added components'] or 'none'}",
+                f"- Warnings: {row['Warnings'] or 'no automatic warning'}",
+                "",
+            ]
+        )
+    lines.extend(["## Methods and limitations", ""])
+    for evidence in envelope.evidence:
+        lines.append(
+            f"- **{evidence.kind.value}:** {evidence.statement} {evidence.limitations}".strip()
+        )
+    for warning in envelope.warnings:
+        lines.append(f"- Warning: {warning}")
+    lines.extend(["", "## References", ""])
+    for reference in envelope.references:
+        lines.append(f"- [{reference.title}]({reference.url})")
+    lines.extend(
+        [
+            "",
+            "In-silico result—experimental validation is required. Local calculations do not "
+            "replace a current database search or wet-lab specificity testing.",
+        ]
+    )
+    return "\n".join(lines) + "\n"

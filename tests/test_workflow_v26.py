@@ -48,6 +48,10 @@ def test_workflow_has_cds_and_rna_cloning_then_post_application_groups_and_separ
         assert label not in source[source.index('WORKFLOW_TABS='):source.index('# Mouse-first interaction styling')]
     assert 'TAB_CLONING=' not in source
     assert 'render_suggested_cloning_primers(' in source
-    assert 'design_detection_primers' in (root/"cloneone"/"ui"/"suggested_cloning_primers.py").read_text(encoding="utf-8")
+    # The page dispatches through the shared primer service, which CloneOne for
+    # Mac's primer stage calls too, so the two produce the same files.
+    primers=(root/"cloneone"/"ui"/"suggested_cloning_primers.py").read_text(encoding="utf-8")
+    assert 'design_primers_for_purpose' in primers
+    assert 'design_detection_primers' in (root/"cloneone"/"services"/"primer_design.py").read_text(encoding="utf-8")
     assert 'C-For optional frame bases' not in source
     assert 'C-Rev optional frame bases' not in source

@@ -2,22 +2,26 @@
 
 from __future__ import annotations
 
-import hashlib
-
 import pandas as pd
 from cloneone.ui.i18n import st
 
-from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument, SourceProvenance
+from cloneone.core.contracts import ResultEnvelope, SequenceDocument
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.primer_design import (
+    CONSTRUCT_CHANGED,
+    NO_CONSTRUCT,
+    PRIMER_PURPOSES,
+    TRANSFERRED_PRIMER_NOTE,
+    amplicon_fasta,
     build_primer_workbook,
-    design_cloning_primers,
-    design_detection_primers,
-    design_sequencing_primers,
+    construct_document,
+    default_primer_target,
+    design_primers_for_purpose,
     envelope_json,
     primer_csv,
     primer_fasta,
-    primer_rows,
+    primer_report_markdown,
+    safe_primer_name,
     validate_target_region,
 )
 from cloneone.ui.design_primers import render_primer_result_details, render_primer_specificity
@@ -27,111 +31,6 @@ from visualization import plasmid_raster, plasmid_svg
 
 RESULT_KEY = "suggested_cloning_primer_result_v2150"
 INPUT_KEY = "suggested_cloning_primer_input_v2150"
-
-
-def _safe_name(value: str) -> str:
-    return "".join(character if character.isalnum() or character in "-_" else "_" for character in value) or "final_construct"
-
-
-def _amplicon_fasta(envelope: ResultEnvelope) -> str:
-    lines: list[str] = []
-    for index, amplicon in enumerate(envelope.results.get("amplicons", []), start=1):
-        name = str(amplicon.get("name") or f"amplicon_{index}").replace(" ", "_")
-        lines.extend(
-            [
-                f">{name} size_bp={amplicon.get('size_bp', len(amplicon.get('sequence', '')))} coordinates={amplicon.get('coordinates_1b', '')}",
-                str(amplicon.get("sequence", "")),
-            ]
-        )
-    return "\n".join(lines) + ("\n" if lines else "")
-
-
-def _full_report(
-    envelope: ResultEnvelope,
-    document: SequenceDocument,
-    *,
-    cloning_method: str,
-) -> str:
-    lines = [
-        f"# Suggested Cloning Primers — {document.name}",
-        "",
-        f"- Final construct length: {document.length:,} bp",
-        f"- Topology: {document.topology}",
-        f"- Source: {document.source.method}",
-        f"- Cloning workflow: {cloning_method or 'not recorded'}",
-        f"- Primer mode: {envelope.settings.get('mode', envelope.tool_id)}",
-        "",
-        "## Primers",
-        "",
-    ]
-    for primer, row in zip(
-        envelope.results.get("primers", []), primer_rows(envelope), strict=True
-    ):
-        lines.extend(
-            [
-                f"### {row['Primer name']} ({row['Orientation']})",
-                f"- Complete sequence 5′→3′: `{primer['full_sequence']}`",
-                f"- Annealing sequence 5′→3′: `{primer['annealing_sequence']}`",
-                f"- Binding coordinates: {row['Target coordinates']}",
-                f"- Tm: {row['Tm (°C)']} °C; GC: {row['GC (%)']}%",
-                f"- Hairpin / homodimer / heterodimer Tm: {row['Hairpin Tm (°C)']} / {row['Homodimer Tm (°C)']} / {row['Heterodimer Tm (°C)']} °C",
-                f"- Amplicon: {row['Amplicon size']} bp",
-                f"- Added components: {row['Tails / added components'] or 'none'}",
-                f"- Warnings: {row['Warnings'] or 'no automatic warning'}",
-                "",
-            ]
-        )
-    lines.extend(["## Methods and limitations", ""])
-    for evidence in envelope.evidence:
-        lines.append(f"- **{evidence.kind.value}:** {evidence.statement} {evidence.limitations}".strip())
-    for warning in envelope.warnings:
-        lines.append(f"- Warning: {warning}")
-    lines.extend(["", "## References", ""])
-    for reference in envelope.references:
-        lines.append(f"- [{reference.title}]({reference.url})")
-    lines.extend(
-        [
-            "",
-            "In-silico result—experimental validation is required. Local calculations do not replace a current database search or wet-lab specificity testing.",
-        ]
-    )
-    return "\n".join(lines) + "\n"
-
-
-def _make_document(
-    construct,
-    *,
-    name: str,
-    topology: str,
-    cloning_method: str,
-) -> SequenceDocument:
-    sequence = str(construct.sequence).upper()
-    return SequenceDocument(
-        name=name,
-        sequence=sequence,
-        molecule_type=MoleculeType.DNA,
-        topology=topology,
-        source=SourceProvenance(
-            method="Final Construct Validation handoff",
-            format=str((construct.metadata or {}).get("source_format", "CloneOne construct")),
-            sha256=hashlib.sha256(sequence.encode("ascii")).hexdigest(),
-            size_bytes=len(sequence),
-            metadata={
-                "cloning_method": cloning_method,
-                "workflow_provenance": dict(construct.metadata or {}),
-            },
-        ),
-        features=[dict(feature) for feature in (construct.features or [])],
-        annotations={"cloning_method": cloning_method},
-    )
-
-
-def _run_design(document: SequenceDocument, region, mode: str, settings: dict) -> ResultEnvelope:
-    if mode == "Detection primers":
-        return design_detection_primers(document, region, **settings)
-    if mode == "Sanger sequencing primers":
-        return design_sequencing_primers(document, region, workflow="Sanger sequencing", **settings)
-    return design_cloning_primers(document, region, **settings)
 
 
 def render_suggested_cloning_primers(
@@ -145,12 +44,10 @@ def render_suggested_cloning_primers(
     """Render detailed primers and exports for the validated final construct."""
     st.subheader("Suggested Cloning Primers")
     if construct is None or not getattr(construct, "sequence", ""):
-        st.info(
-            "Complete Final Construct Validation first, or return there and load a construct directly."
-        )
+        st.info(NO_CONSTRUCT)
         return
 
-    document = _make_document(
+    document = construct_document(
         construct,
         name=name or "Final cloned construct",
         topology=topology,
@@ -171,20 +68,9 @@ def render_suggested_cloning_primers(
     if transferred_primer_rows:
         st.markdown("### Primers transferred from GOI Cloning Tool")
         st.dataframe(pd.DataFrame(transferred_primer_rows), width="stretch", hide_index=True)
-        st.caption(
-            "These rows preserve upstream workflow provenance. Use the shared design controls below "
-            "for Primer3 thermodynamics, amplicon sequence and standardized exports."
-        )
+        st.caption(TRANSFERRED_PRIMER_NOTE)
 
-    default_start = 1
-    default_end = document.length
-    left_junction = getattr(construct, "left_junction", None)
-    right_junction = getattr(construct, "right_junction", None)
-    if left_junction is not None and right_junction is not None:
-        proposed_start = int(left_junction) + 1
-        proposed_end = int(right_junction)
-        if proposed_end - proposed_start + 1 >= 50:
-            default_start, default_end = proposed_start, proposed_end
+    default_start, default_end = default_primer_target(construct, document.length)
 
     st.markdown("### Primer design target")
     target_columns = st.columns(2)
@@ -214,7 +100,7 @@ def render_suggested_cloning_primers(
 
     mode = st.selectbox(
         "Primer purpose",
-        ("Detection primers", "Sanger sequencing primers", "Restriction cloning primers"),
+        PRIMER_PURPOSES,
         key="suggested_primers_mode_v2150",
     )
     settings: dict = {}
@@ -256,7 +142,7 @@ def render_suggested_cloning_primers(
         key="suggested_primers_run_v2150",
     ):
         try:
-            envelope = _run_design(document, region, mode, settings)
+            envelope = design_primers_for_purpose(document, region, mode, settings)
             st.session_state[RESULT_KEY] = envelope
             st.session_state[INPUT_KEY] = document
         except Exception as exc:  # noqa: BLE001 - scientific validation is user-facing.
@@ -267,7 +153,7 @@ def render_suggested_cloning_primers(
     if not isinstance(envelope, ResultEnvelope) or not isinstance(result_input, SequenceDocument):
         return
     if result_input.sequence != document.sequence or result_input.name != document.name:
-        st.warning("The final construct changed. Design the suggested primers again.")
+        st.warning(CONSTRUCT_CHANGED)
         return
 
     for warning in envelope.warnings:
@@ -276,9 +162,9 @@ def render_suggested_cloning_primers(
     render_primer_specificity(envelope)
 
     st.markdown("### Export Output")
-    safe_name = _safe_name(document.name)
+    safe_name = safe_primer_name(document.name)
     primer_table = primer_csv(envelope, document)
-    amplicon_fasta = _amplicon_fasta(envelope)
+    amplicons = amplicon_fasta(envelope)
     construct_fasta = f">{safe_name} topology={document.topology} length={document.length}\n{document.sequence}\n"
     genbank = make_genbank(document.sequence, safe_name, document.topology, document.features)
     workbook = build_primer_workbook(envelope, document)
@@ -299,12 +185,12 @@ def render_suggested_cloning_primers(
         dpi=300,
         fmt="PNG",
     )
-    report = _full_report(envelope, document, cloning_method=cloning_method)
+    report = primer_report_markdown(envelope, document, cloning_method=cloning_method)
 
     rows = (
         ("Download primer table as CSV", primer_table, f"{safe_name}_primers.csv", "text/csv"),
         ("Download primers as FASTA", primer_fasta(envelope), f"{safe_name}_primers.fasta", "text/plain"),
-        ("Download amplicons as FASTA", amplicon_fasta, f"{safe_name}_amplicons.fasta", "text/plain"),
+        ("Download amplicons as FASTA", amplicons, f"{safe_name}_amplicons.fasta", "text/plain"),
         ("Download final construct as FASTA", construct_fasta, f"{safe_name}.fasta", "text/plain"),
         ("Download annotated construct as GenBank", genbank, f"{safe_name}.gb", "text/plain"),
         ("Download design audit as JSON", envelope_json(envelope), f"{safe_name}_primer_design.json", "application/json"),
@@ -324,7 +210,7 @@ def render_suggested_cloning_primers(
                 mime,
                 tool="Suggested Cloning Primers",
                 width="stretch",
-                key=f"suggested_download_{_safe_name(label).lower()}_v2150",
+                key=f"suggested_download_{safe_primer_name(label).lower()}_v2150",
             )
 
     st.markdown("### Map preview")

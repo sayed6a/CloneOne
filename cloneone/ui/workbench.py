@@ -16,7 +16,7 @@ from cloneone.services.construct_validation import finalize_construct
 from cloneone.core.contracts import SequenceDocument
 from cloneone.ai import BIOLOGICAL_MODELS, GENERAL_REVIEWERS, ReviewRequestError, build_review_request
 from cloneone.ai.registry import labels as ai_option_labels
-from cloneone.ai.requests import DATA_LEVELS
+from cloneone.ai.requests import DATA_LEVELS, REVIEW_TASKS
 from cloneone.deployment import clear_all_session_data, clear_keys as clear_session_keys
 from cloneone.legal import ADMIN_EMAIL, CONTACT_EMAIL, PRIVACY_EMAIL, SUPPORT_EMAIL
 from cloneone.services.export_branding import branded_download_button
@@ -2890,16 +2890,7 @@ elif active_workflow_tab==TAB_AI_REVIEW:
     with st.form("ai_review_request_v2134"):
         tasks=st.multiselect(
             "Review tasks",
-            [
-                "Genomic sequence assessment",
-                "Protein sequence assessment",
-                "Cloning-strategy review",
-                "Codon-optimization review",
-                "Mutation-effect assessment",
-                "Construct annotation review",
-                "Alignment interpretation",
-                "Scientific explanation or report",
-            ],
+            list(REVIEW_TASKS),
             default=[],
             placeholder="Select one or more tasks",
         )

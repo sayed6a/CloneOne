@@ -21,6 +21,19 @@ DATA_LEVELS = (
     "Full sequence",
 )
 
+# The review tasks a person may ask for. Both the web page and CloneOne for
+# Mac offer this list, so neither can drift from the other.
+REVIEW_TASKS = (
+    "Genomic sequence assessment",
+    "Protein sequence assessment",
+    "Cloning-strategy review",
+    "Codon-optimization review",
+    "Mutation-effect assessment",
+    "Construct annotation review",
+    "Alignment interpretation",
+    "Scientific explanation or report",
+)
+
 
 def _selected(values: Iterable[str] | None) -> list[str]:
     return [str(value).strip() for value in (values or []) if str(value).strip()]

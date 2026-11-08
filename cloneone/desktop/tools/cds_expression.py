@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.cds_cloning import CdsCloningPanel
+from cloneone.desktop.tools.cds_primers import AiReviewPanel, SuggestedPrimersPanel
 from cloneone.desktop.tools.construct_review import ConstructReviewPanel
 from cloneone.desktop.tools.host_selector import HostSelector
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
@@ -103,6 +104,8 @@ class CdsExpressionScreen(ToolScreen):
         self.construct = None
         self.review_panel = None
         self.cloning_panel = None
+        self.primers_panel = None
+        self.ai_panel = None
         super().__init__(store, item_id=item_id, parent=parent)
 
     # -- settings ----------------------------------------------------------
@@ -464,6 +467,8 @@ class CdsExpressionScreen(ToolScreen):
     def show_results(self, result) -> None:
         self.construct = None
         self.review_panel = None
+        self.primers_panel = None
+        self.ai_panel = None
         design = result.design
         optimization = result.optimization
         assessment = result.assessment
@@ -538,6 +543,29 @@ class CdsExpressionScreen(ToolScreen):
             self.add_result_section("Final Construct Validation", self.review_panel, shown=True)
         self.review_panel.load(
             construct, circular=(construct.metadata or {}).get("topology") == "circular"
+        )
+        self._build_last_stages(construct)
+
+    def _build_last_stages(self, construct) -> None:
+        """Stages four and five: suggested primers, then the optional AI review."""
+
+        if self.primers_panel is None:
+            self.primers_panel = SuggestedPrimersPanel()
+            self.primers_panel.saveRequested.connect(
+                lambda output: self.resultProduced.emit(output, self.input_ids())
+            )
+            self.add_result_section("Suggested Cloning Primers", self.primers_panel, shown=False)
+            self.ai_panel = AiReviewPanel()
+            self.ai_panel.saveRequested.connect(
+                lambda output: self.resultProduced.emit(output, self.input_ids())
+            )
+            self.add_result_section("AI Review", self.ai_panel, shown=False)
+        self.primers_panel.load(
+            construct,
+            name=str((construct.metadata or {}).get("goi_name") or self.goi_name()),
+            topology=str((construct.metadata or {}).get("topology") or "circular"),
+            cloning_method=self.cloning_panel.method(),
+            rows=self.cloning_panel.primer_rows,
         )
 
     def _build_saves(self, result) -> None:

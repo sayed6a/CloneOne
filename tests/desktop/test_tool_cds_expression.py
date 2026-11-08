@@ -405,3 +405,138 @@ def test_the_cloned_construct_opens_in_the_validation_stage(screen, qtbot, vecto
     # A CDS review translates: the reading frame and genetic code are offered.
     assert review.frame_box.isVisibleTo(review)
     assert review.code_box.isVisibleTo(review)
+
+
+# -- the primer and AI review stages --------------------------------------
+
+
+def _full_workflow(screen, qtbot, vector_document):
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.action_button.click()
+    panel.digest_button.click()
+    panel.ligate_button.click()
+    return panel
+
+
+def test_the_primer_stage_opens_on_the_validated_construct(screen, qtbot, vector_document):
+    from cloneone.services.primer_design import PRIMER_PURPOSES, default_primer_target
+
+    panel = _full_workflow(screen, qtbot, vector_document)
+    primers = screen.primers_panel
+    assert primers is not None
+    assert primers.document.sequence == panel.construct.sequence
+    purposes = [primers.purpose_box.itemText(i) for i in range(primers.purpose_box.count())]
+    assert purposes == list(PRIMER_PURPOSES)
+    start, end = default_primer_target(panel.construct, primers.document.length)
+    assert (primers.start_spin.value(), primers.end_spin.value()) == (start, end)
+    # The cloning primers travel with the construct.
+    assert primers.transferred_table.row_count() == len(panel.primer_rows)
+    assert primers.design_button.isEnabled()
+
+
+def test_the_primer_settings_follow_the_purpose(screen, qtbot, vector_document):
+    _full_workflow(screen, qtbot, vector_document)
+    primers = screen.primers_panel
+    assert primers.tm_spin.isVisibleTo(primers)
+    assert not primers.upstream_spin.isVisibleTo(primers)
+    primers.purpose_box.setCurrentIndex(primers.purpose_box.findData("Sanger sequencing primers"))
+    assert primers.upstream_spin.isVisibleTo(primers)
+    assert primers.settings() == {"upstream_context": 200, "downstream_context": 200}
+    primers.purpose_box.setCurrentIndex(primers.purpose_box.findData("Restriction cloning primers"))
+    assert primers.forward_enzyme.isVisibleTo(primers)
+    assert primers.settings()["forward_enzyme"] == "EcoRI"
+
+
+def test_the_designed_primers_are_the_services_primers(screen, qtbot, vector_document):
+    from cloneone.services.primer_design import design_primers_for_purpose, primer_rows
+
+    _full_workflow(screen, qtbot, vector_document)
+    primers = screen.primers_panel
+    primers.design_button.click()
+    expected = design_primers_for_purpose(
+        primers.document, primers.region(), primers.purpose(), primers.settings()
+    )
+    assert [
+        primers.primer_table.row_at(i) for i in range(primers.primer_table.row_count())
+    ] == primer_rows(expected, primers.document)
+    assert primers.primer_table.row_count() > 0
+
+
+def test_the_primer_stage_offers_the_same_ten_files(screen, qtbot, vector_document):
+    _full_workflow(screen, qtbot, vector_document)
+    primers = screen.primers_panel
+    primers.design_button.click()
+    labels = [label for label, _data, _name, _mime in primers.exports()]
+    assert labels == [
+        "primer table as CSV",
+        "primers as FASTA",
+        "amplicons as FASTA",
+        "final construct as FASTA",
+        "annotated construct as GenBank",
+        "design audit as JSON",
+        "primer design workbook as XLSX",
+        "map as SVG",
+        "map as PNG",
+        "full report as Markdown",
+    ]
+    saved = []
+    screen.resultProduced.connect(lambda output, ids: saved.append(output))
+    primers.export_buttons["primer table as CSV"].click()
+    from cloneone.services.primer_design import primer_csv
+
+    assert saved[-1].data.decode() == primer_csv(primers.envelope, primers.document)
+    primers.export_buttons["primer design workbook as XLSX"].click()
+    assert saved[-1].data[:2] == b"PK"
+    primers.export_buttons["map as PNG"].click()
+    assert saved[-1].data[:4] == b"\x89PNG"
+
+
+def test_an_impossible_primer_target_is_refused(screen, qtbot, vector_document):
+    _full_workflow(screen, qtbot, vector_document)
+    primers = screen.primers_panel
+    primers.start_spin.setValue(primers.document.length)
+    primers.end_spin.setValue(1)
+    assert not primers.design_button.isEnabled()
+    assert primers.notice.level() == "error"
+
+
+def test_ai_review_refuses_an_empty_request_and_sends_nothing(screen, qtbot, vector_document):
+    from cloneone.ai.requests import DATA_LEVELS, REVIEW_TASKS
+
+    _full_workflow(screen, qtbot, vector_document)
+    ai = screen.ai_panel
+    assert ai.task_list.count() == len(REVIEW_TASKS)
+    assert ai.level_box.count() == len(DATA_LEVELS) + 1  # plus "Select what may be included"
+    ai.preview_button.click()
+    assert ai.preview is None
+    assert ai.preview_notice.level() == "error"
+
+    ai.task_list.item(0).setSelected(True)
+    ai.reviewer_list.item(0).setSelected(True)
+    ai.model_fields["OpenAI"].setText("a-model-id")
+    ai.level_box.setCurrentIndex(1)
+    ai.set_content("ATGC")
+    ai.consent_check.setChecked(True)
+    ai.preview_button.click()
+    assert ai.preview is not None
+    # The preview is a preview: the panel says it has not been sent.
+    assert "has not been sent" in ai.preview_notice.text()
+    saved = []
+    screen.resultProduced.connect(lambda output, ids: saved.append(output))
+    ai.save_button.click()
+    assert saved[-1].file_name.endswith(".json")
+    assert saved[-1].mime == "application/json"
+
+
+def test_every_stage_is_on_the_screen_once_the_workflow_is_run(screen, qtbot, vector_document):
+    """The five stages, with only the main result of each opened."""
+
+    _full_workflow(screen, qtbot, vector_document)
+    for title in (
+        "Final coding sequence",
+        "Final Construct Validation",
+        "Suggested Cloning Primers",
+        "AI Review",
+    ):
+        assert title in screen._sections
+    assert screen.shown_sections() == ["Final coding sequence", "Final Construct Validation"]
