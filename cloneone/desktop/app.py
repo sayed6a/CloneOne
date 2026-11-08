@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import secrets
 import sqlite3
 import sys
 from dataclasses import replace
@@ -39,26 +38,6 @@ def collect_garbage_on_main_thread(parent):
     timer.start()
     return timer
 
-
-def start_engine(root: Path):
-    """Start CloneOne's tool engine now, so the first tool opens quickly."""
-    from cloneone.desktop.engine import EngineConfig, EngineProcess
-    from cloneone.desktop.paths import logs_dir
-
-    engine = EngineProcess(
-        EngineConfig(
-            library_root=root,
-            token=secrets.token_urlsafe(32),
-            log_path=logs_dir() / "engine.log",
-            python=sys.executable,
-            frozen=bool(getattr(sys, "frozen", False)),
-        )
-    )
-    try:
-        engine.start()
-    except OSError:
-        return None
-    return engine
 
 
 def describe_problem(root: Path, exc: BaseException) -> str:
@@ -170,14 +149,6 @@ def ask_about_library(root: Path, reason: str):
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if args[:1] == ["--engine"]:
-        # Inside CloneOne.app the same executable also runs the tool engine.
-        from cloneone.desktop import engine_entry
-
-        return engine_entry.run_engine(args[1:])
-
-    # The web engine must be loaded before the application object exists.
-    from PySide6 import QtWebEngineWidgets  # noqa: F401
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
@@ -199,13 +170,9 @@ def main(argv: list[str] | None = None) -> int:
     if opened is None:
         return 0
     lock, state, store, settings = opened
-    root = store.root
 
-    engine = start_engine(root)
-    window = MainWindow(store, lock_state=state, engine=engine)
+    window = MainWindow(store, lock_state=state)
     window.show()
-    if engine is not None:
-        app.aboutToQuit.connect(engine.stop)
     if not store.read_only and should_offer_old_projects(settings, Path.home()):
         window.offer_old_projects(find_old_projects(Path.home()), settings)
     heartbeat = QTimer(window)

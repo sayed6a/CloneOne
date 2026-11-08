@@ -356,7 +356,7 @@ def test_the_hand_off_opens_the_other_tool_on_the_design_itself(qtbot, library, 
     from cloneone.desktop.main_window import MainWindow
     from cloneone.desktop.tool_catalog import entry_for_route
 
-    window = MainWindow(library, lock_state=LockState(False, ""), engine=None)
+    window = MainWindow(library, lock_state=LockState(False, ""))
     qtbot.addWidget(window)
     window._quit_confirmed = True  # qtbot closes it; no quit confirmation is wanted
     window.open_item(backbone_item.item_id)

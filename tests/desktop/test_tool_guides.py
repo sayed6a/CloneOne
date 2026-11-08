@@ -229,7 +229,7 @@ def test_a_guide_does_not_name_the_selected_sequence(qtbot, library, write_genba
     write_genbank(library.root / folder / "insert.gb", "ATGC" * 50)
     library.scan()
     record = library.index.by_path(f"{folder}/insert.gb")
-    window = MainWindow(library, lock_state=LockState(False, ""), engine=None)
+    window = MainWindow(library, lock_state=LockState(False, ""))
     qtbot.addWidget(window)
     window.open_item(record.item_id)
 

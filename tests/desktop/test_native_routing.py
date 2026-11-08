@@ -1,7 +1,6 @@
 """A converted tool opens natively; the rest still open through the engine."""
 
 import pytest
-from PySide6.QtWidgets import QLabel
 
 from cloneone import desktop_bridge as bridge
 from cloneone.desktop.lock import LockState
@@ -25,47 +24,6 @@ KANR = (
 INSERTS = "P/Inserts"
 
 
-class RefusingEngine:
-    """An engine that fails if a native tool ever asks it to do anything."""
-
-    ready = False
-    port = None
-
-    def __init__(self):
-        self.asked = 0
-
-    def is_running(self):
-        return False
-
-    def ensure_running(self):
-        self.asked += 1
-        raise AssertionError("a native tool must not start the engine")
-
-    def wait_ready(self, timeout=60.0):
-        self.asked += 1
-        raise AssertionError("a native tool must not wait for the engine")
-
-    def url_for(self, route, item_id=None):
-        return f"http://127.0.0.1:1/{route}"
-
-
-class StubView(QLabel):
-    created = []
-
-    def __init__(self):
-        super().__init__("web view")
-        self.urls = []
-        StubView.created.append(self)
-
-    def load(self, url):
-        self.urls.append(url.toString())
-
-
-@pytest.fixture(autouse=True)
-def _reset_views():
-    StubView.created = []
-
-
 @pytest.fixture
 def window(qtbot, library, write_genbank):
     project = library.create_project("P")
@@ -73,12 +31,7 @@ def window(qtbot, library, write_genbank):
     write_genbank(library.root / INSERTS / "KanR.gb", KANR)
     library.scan()
     record = library.index.by_path(f"{INSERTS}/KanR.gb")
-    w = MainWindow(
-        library,
-        lock_state=LockState(False, ""),
-        engine=RefusingEngine(),
-        view_factory=StubView,
-    )
+    w = MainWindow(library, lock_state=LockState(False, ""))
     qtbot.addWidget(w)
     w.show()
     w.open_item(record.item_id)
@@ -119,8 +72,6 @@ def test_each_converted_tool_opens_natively_from_the_toolbar(window):
         screen = w.tool_pane.native_screen()
         assert screen is not None and screen.route == route
         assert screen.item_id == record.item_id
-    assert StubView.created == []
-    assert w.engine.asked == 0
 
 
 def test_opening_orf_finder_shows_a_native_screen_and_no_web_view(window, qtbot):
@@ -129,22 +80,19 @@ def test_opening_orf_finder_shows_a_native_screen_and_no_web_view(window, qtbot)
     screen = w.tool_pane.native_screen()
     assert isinstance(screen, OrfFinderScreen)
     assert screen.item_id == record.item_id
-    assert StubView.created == []
-    assert w.engine.asked == 0
     assert w.tool_pane.title_label.text() == "ORF Finder"
 
 
-def test_no_tool_opens_a_web_view_any_more(window, qtbot):
-    """With every tool converted, the engine is never asked for a page."""
+def test_every_tool_opens_natively(window, qtbot):
+    """Every tool is a Mac screen; the window has no engine and no web view."""
 
     w, _record = window
-    w.engine.ready = True
-    w.engine.is_running = lambda: True
+    assert not hasattr(w, "engine")
+    assert not hasattr(w.tool_pane, "engine")
     for group in TOOL_GROUPS:
         for entry in group.entries:
             w.open_tool(entry)
             assert w.tool_pane.native_screen() is not None, entry.route
-    assert StubView.created == []
 
 
 def test_changing_the_selected_item_hands_it_to_the_open_native_screen(

@@ -63,15 +63,11 @@ class MainWindow(QMainWindow):
     toolRequested = Signal(object)
     settingsRequested = Signal()
 
-    def __init__(
-        self, store: LibraryStore, *, lock_state: LockState, engine=None, view_factory=None
-    ):
-        self._view_factory = view_factory
+    def __init__(self, store: LibraryStore, *, lock_state: LockState):
         self._quit_confirmed = False
         super().__init__()
         self.store = store
         self.lock_state = lock_state
-        self.engine = engine
         self.toolbar_actions: dict[str, QAction] = {}
         self._current_key: str | None = None
         self._current_title = ""
@@ -211,12 +207,7 @@ class MainWindow(QMainWindow):
         self.side_panel.setMinimumWidth(260)
         self.inspector = Inspector(self.store)
         self.side_panel.addWidget(self.inspector)
-        self.tool_pane = ToolPane(
-            self.engine,
-            library_root=self.store.root,
-            view_factory=self._view_factory,
-            store=self.store,
-        )
+        self.tool_pane = ToolPane(library_root=self.store.root, store=self.store)
         self.side_panel.addWidget(self.tool_pane)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(self.sidebar)

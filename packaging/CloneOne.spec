@@ -7,7 +7,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -16,24 +16,34 @@ version = re.search(
     r'__version__\s*=\s*"([^"]+)"', (ROOT / "cloneone" / "__init__.py").read_text(encoding="utf-8")
 ).group(1)
 
-# Streamlit runs these two files by path, so they are bundled as plain files too.
-datas = [
-    (str(ROOT / "cloneone/ui/application.py"), "cloneone/ui"),
-    (str(ROOT / "cloneone/ui/workbench.py"), "cloneone/ui"),
-]
-datas += collect_data_files("cloneone")
-datas += collect_data_files("streamlit")
-datas += copy_metadata("streamlit")
-for package in ("Bio", "sgffp", "primer3", "reportlab", "pypdf", "xlsxwriter", "altair", "pydeck"):
+# Every tool is a native Qt screen, so the app ships no web server and no
+# browser: Streamlit, its data files and QtWebEngine stay out of the bundle.
+datas = collect_data_files("cloneone")
+for package in ("Bio", "sgffp", "primer3", "reportlab", "pypdf", "xlsxwriter"):
     try:
         datas += collect_data_files(package)
     except Exception:  # an optional package that is not installed
         pass
 
-hiddenimports = [
-    *collect_submodules("cloneone"),
-    *collect_submodules("streamlit"),
-    *root_modules,
+hiddenimports = [*collect_submodules("cloneone"), *root_modules]
+
+# The web application stays in the repository; it is simply not shipped here.
+EXCLUDED = [
+    "tkinter",
+    "pytest",
+    "pytestqt",
+    "PyInstaller",
+    "streamlit",
+    "altair",
+    "pydeck",
+    "cloneone.ui",
+    "admin_app",
+    "PySide6.QtWebEngineCore",
+    "PySide6.QtWebEngineWidgets",
+    "PySide6.QtWebEngineQuick",
+    "PySide6.QtWebChannel",
+    "PySide6.QtQuick",
+    "PySide6.QtQml",
 ]
 
 a = Analysis(
@@ -41,7 +51,7 @@ a = Analysis(
     pathex=[str(ROOT)],
     datas=datas,
     hiddenimports=hiddenimports,
-    excludes=["tkinter", "pytest", "pytestqt", "PyInstaller"],
+    excludes=EXCLUDED,
     noarchive=False,
 )
 pyz = PYZ(a.pure)

@@ -1,12 +1,9 @@
 """The tool pane, Unsaved results, the Save sheet and quitting with unsaved results."""
 
-from types import SimpleNamespace
-
 import pytest
-from PySide6.QtWidgets import QLabel, QMessageBox
+from PySide6.QtWidgets import QMessageBox
 
 from cloneone import desktop_bridge as bridge
-from cloneone.desktop.engine import EngineError
 from cloneone.desktop.lock import LockState
 from cloneone.desktop.main_window import MainWindow
 from cloneone.desktop.tool_catalog import entry_for_route
@@ -17,54 +14,9 @@ INSERTS = "GFP expression in E. coli/Inserts"
 PRIMERS = "GFP expression in E. coli/Primers"
 
 
-class StubEngine:
-    def __init__(self, error=None):
-        self.error = error
-        self.ready = error is None
-        self.port = 8601
-        self.config = SimpleNamespace(token="t", log_path="/logs/engine.log")
-        self.restarts = 0
-
-    def is_running(self):
-        return self.error is None
-
-    def ensure_running(self):
-        if self.error:
-            raise self.error
-
-    def wait_ready(self, timeout=60.0):
-        if self.error:
-            raise self.error
-
-    def restart(self, timeout=60.0):
-        self.restarts += 1
-        self.error = None
-        self.ready = True
-
-    def url_for(self, route, item_id=None):
-        return f"http://127.0.0.1:8601/{route}?token=t" + (f"&item={item_id}" if item_id else "")
-
-
-class StubView(QLabel):
-    created = []
-
-    def __init__(self):
-        super().__init__("tool")
-        self.urls = []
-        StubView.created.append(self)
-
-    def load(self, url):
-        self.urls.append(url.toString())
-
-
-@pytest.fixture(autouse=True)
-def _reset_views():
-    StubView.created = []
-
-
 @pytest.fixture
 def pane(qtbot, library):
-    widget = ToolPane(StubEngine(), library_root=library.root, view_factory=StubView)
+    widget = ToolPane(library_root=library.root, store=library)
     qtbot.addWidget(widget)
     return widget
 
@@ -75,9 +27,7 @@ def window(qtbot, library):
     library.create_folder(project, "Inserts")
     library.create_folder(project, "Primers")
     insert = library.new_sequence(INSERTS, "EGFP CDS", EGFP)
-    w = MainWindow(
-        library, lock_state=LockState(False, ""), engine=StubEngine(), view_factory=StubView
-    )
+    w = MainWindow(library, lock_state=LockState(False, ""))
     qtbot.addWidget(w)
     w.show()
     w.open_item(insert.item_id)
@@ -88,72 +38,31 @@ def window(qtbot, library):
     w.close()
 
 
-def test_tool_pane_loads_tool_with_item(qtbot, pane):
-    pane.open_tool(entry_for_route("primer-design"), "item42")
-    qtbot.waitUntil(lambda: bool(StubView.created and StubView.created[0].urls), timeout=3000)
-    assert StubView.created[0].urls == ["http://127.0.0.1:8601/primer-design?token=t&item=item42"]
+def test_tool_pane_opens_a_native_screen(pane):
+    """Every tool is a Mac screen; the pane starts nothing and loads no page."""
+
+    pane.open_tool(entry_for_route("primer-design"), None)
+    assert pane.native_screen() is not None
     assert pane.title_label.text() == "Design Primers"
+    assert not hasattr(pane, "engine")
 
 
-def test_returning_to_a_tool_keeps_its_view(qtbot, pane):
+def test_returning_to_a_tool_keeps_its_screen(pane):
     primers = entry_for_route("primer-design")
-    pane.open_tool(primers, "a")
-    pane.open_tool(entry_for_route("orf-finder"), "a")
-    pane.open_tool(primers, "a")
-    qtbot.waitUntil(lambda: pane.current_view() is StubView.created[0], timeout=3000)
-    assert len(StubView.created[0].urls) == 1
+    pane.open_tool(primers, None)
+    first = pane.native_screen()
+    pane.open_tool(entry_for_route("orf-finder"), None)
+    pane.open_tool(primers, None)
+    assert pane.native_screen() is first
 
 
-def test_only_the_last_two_tool_views_stay_alive(qtbot, pane):
-    for route in ("primer-design", "orf-finder", "restriction-sites"):
-        pane.open_tool(entry_for_route(route), None)
-    qtbot.waitUntil(lambda: len(StubView.created) == 3, timeout=3000)
-    assert pane.live_routes() == ["orf-finder", "restriction-sites"]
-
-
-def test_tool_pane_shows_error_state_with_log_path(qtbot, library):
-    engine = StubEngine(
-        EngineError("CloneOne's tool engine stopped again. Details are in /logs/engine.log.")
-    )
-    widget = ToolPane(engine, library_root=library.root, view_factory=StubView)
+def test_a_pane_without_a_library_says_so(qtbot, library):
+    widget = ToolPane(library_root=library.root, store=None)
     qtbot.addWidget(widget)
     widget.show()
     widget.open_tool(entry_for_route("primer-design"), None)
-    qtbot.waitUntil(lambda: widget.error_label.isVisible(), timeout=3000)
-    assert "/logs/engine.log" in widget.error_label.text()
-    assert widget.retry_button.isVisible()
-    widget.retry_button.click()
-    qtbot.waitUntil(lambda: bool(StubView.created and StubView.created[0].urls), timeout=3000)
-    assert engine.restarts == 1
-
-
-def test_an_engine_that_stops_after_a_tool_loaded_is_reported(qtbot, pane):
-    pane.show()
-    pane.open_tool(entry_for_route("primer-design"), None)
-    qtbot.waitUntil(lambda: pane.current_view() is not None, timeout=3000)
-    pane.engine.error = EngineError("stopped")  # the engine process has gone
-    qtbot.waitUntil(lambda: pane.error_label.isVisible(), timeout=5000)
-    assert "stopped" in pane.error_label.text()
-    assert "/logs/engine.log" in pane.error_label.text()
-    assert pane.retry_button.isVisible()
-    assert pane.live_routes() == []
-    pane.retry_button.click()
-    qtbot.waitUntil(lambda: pane.current_view() is not None, timeout=3000)
-    assert pane.engine.restarts == 1
-    assert len(StubView.created) == 2
-
-
-def test_download_safety_net_writes_pending(pane, library, tmp_path):
-    pane.open_tool(entry_for_route("primer-design"), "item42")
-    downloaded = tmp_path / "map.png"
-    downloaded.write_bytes(b"\x89PNG")
-    pane.store_download(downloaded, "image/png")
-    (result,) = bridge.list_pending(library.root)
-    assert (result.file_name, result.tool_title, result.input_ids) == (
-        "map.png",
-        "Design Primers",
-        ("item42",),
-    )
+    assert widget.native_screen() is None
+    assert "not available in this window" in widget.error_label.text()
 
 
 def test_opening_tool_replaces_inspector_and_close_restores_it(qtbot, window):
@@ -170,7 +79,6 @@ def test_opening_tool_replaces_inspector_and_close_restores_it(qtbot, window):
     w.open_tool(entry_for_route("sequenced-construct-validation"))
     assert w.side_panel.currentWidget() is w.tool_pane
     assert w.tool_pane.native_screen() is not None
-    assert StubView.created == []
     assert w.tool_pane.item_label.text() == insert.name
     w.tool_pane.close_button.click()
     assert w.side_panel.currentWidget() is w.inspector
