@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.core.contracts import MoleculeType
+from cloneone.desktop.tools.cds_cloning import CdsCloningPanel
+from cloneone.desktop.tools.construct_review import ConstructReviewPanel
 from cloneone.desktop.tools.host_selector import HostSelector
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import (
@@ -98,6 +100,9 @@ class CdsExpressionScreen(ToolScreen):
         self.rna_guard: dict | None = None
         self.guardrail_note = ""
         self.preflight: dict | None = None
+        self.construct = None
+        self.review_panel = None
+        self.cloning_panel = None
         super().__init__(store, item_id=item_id, parent=parent)
 
     # -- settings ----------------------------------------------------------
@@ -457,6 +462,8 @@ class CdsExpressionScreen(ToolScreen):
     # -- the optimized GOI -------------------------------------------------
 
     def show_results(self, result) -> None:
+        self.construct = None
+        self.review_panel = None
         design = result.design
         optimization = result.optimization
         assessment = result.assessment
@@ -503,7 +510,35 @@ class CdsExpressionScreen(ToolScreen):
         self.optimization_table.show_rows(optimization_metric_rows(design, optimization))
 
         self._build_saves(result)
+        self._build_cloning(result)
         self.method_box.setText(METHOD + f"<br><br>{REPORT_NOTE}")
+
+    def _build_cloning(self, result) -> None:
+        """Stage 2: the optimized GOI goes straight into the cloning stage."""
+
+        self.cloning_panel = CdsCloningPanel(self.store)
+        self.cloning_panel.saveRequested.connect(
+            lambda output: self.resultProduced.emit(output, self.input_ids())
+        )
+        self.cloning_panel.constructReady.connect(self._on_construct)
+        self.add_result_widget(self.cloning_panel)
+        self.cloning_panel.set_optimized_goi(
+            result.optimization.optimized, self.goi_name() or "goi"
+        )
+
+    def _on_construct(self, construct) -> None:
+        """Stage 3: the cloned construct opens in Final Construct Validation."""
+
+        self.construct = construct
+        if self.review_panel is None:
+            self.review_panel = ConstructReviewPanel(rna=False)
+            self.review_panel.saveRequested.connect(
+                lambda output: self.resultProduced.emit(output, self.input_ids())
+            )
+            self.add_result_section("Final Construct Validation", self.review_panel, shown=True)
+        self.review_panel.load(
+            construct, circular=(construct.metadata or {}).get("topology") == "circular"
+        )
 
     def _build_saves(self, result) -> None:
         name = self.goi_name() or "goi"

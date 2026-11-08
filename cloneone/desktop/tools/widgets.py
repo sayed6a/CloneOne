@@ -544,22 +544,53 @@ class ImageView(QWidget):
 
 
 class SvgFigure(QWidget):
-    """A figure a tool produced as SVG text, scaled to the width available."""
+    """A figure a tool produced as SVG text, scaled to the width available.
+
+    Some figures arrive wrapped in the HTML a web page embeds them with. The
+    drawing is taken out of the wrapper; a wrapper that carries only a message
+    is shown as that message, not as an empty frame.
+    """
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         from PySide6.QtSvgWidgets import QSvgWidget
+        from PySide6.QtWidgets import QStackedWidget
 
         self._svg = ""
         self.view = QSvgWidget()
         self.view.setMinimumHeight(260)
+        self.message = QLabel("")
+        self.message.setObjectName("muted")
+        self.message.setWordWrap(True)
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self.view)
+        self.stack.addWidget(self.message)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.view)
+        layout.addWidget(self.stack)
+
+    @staticmethod
+    def drawing(markup: str) -> str:
+        """The <svg> element inside this markup, or "" when there is none."""
+
+        text = str(markup or "")
+        start = text.find("<svg")
+        end = text.rfind("</svg>")
+        if start < 0 or end < 0:
+            return ""
+        return text[start : end + len("</svg>")]
 
     def show_svg(self, svg: str) -> None:
         self._svg = str(svg or "")
-        self.view.load(self._svg.encode("utf-8"))
+        drawing = self.drawing(self._svg)
+        if drawing:
+            self.view.load(drawing.encode("utf-8"))
+            self.stack.setCurrentWidget(self.view)
+            return
+        import re
+
+        self.message.setText(re.sub(r"<[^>]+>", " ", self._svg).strip())
+        self.stack.setCurrentWidget(self.message)
 
     def svg(self) -> str:
         return self._svg

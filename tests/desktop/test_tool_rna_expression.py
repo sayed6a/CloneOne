@@ -481,3 +481,12 @@ def test_both_screens_plan_and_assemble_the_same_cassette(library, gene_item, qt
         cassette.annotations["intended_rna_transcript"]
         == web_cassette.annotations["intended_rna_transcript"]
     )
+
+
+def test_the_digest_figure_survives_its_html_wrapper(screen, qtbot, vector_document):
+    """The engines wrap a drawing in HTML; the figure must still show the drawing."""
+
+    panel = _clone(screen, qtbot, vector_document)
+    assert panel.digest_figure.svg().startswith("<div")
+    assert panel.digest_figure.drawing(panel.digest_figure.svg()).startswith("<svg")
+    assert panel.digest_figure.stack.currentWidget() is panel.digest_figure.view

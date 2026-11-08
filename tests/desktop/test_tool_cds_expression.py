@@ -20,6 +20,7 @@ from cloneone.services.expression import (
     run_expression_design,
 )
 from cloneone.services.expression_preflight import inspect_expression_input
+from cloning_workflow_tools import validate_restriction_plan
 from expression_architecture import DONOR_GROUPS
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -235,3 +236,172 @@ def test_both_screens_optimize_the_same_gene(library, goi_item, qtbot):
     assert optimization_metric_rows(
         screen.result.design, screen.result.optimization
     ) == optimization_metric_rows(web_design, web_opt)
+
+
+# -- the GOI Cloning stage -------------------------------------------------
+
+VECTOR = ("AGCT" * 60) + "CCATGG" + ("TTAG" * 60) + "CTCGAG" + ("GACT" * 80)
+
+
+@pytest.fixture
+def vector_document(library, goi_item, write_genbank):
+    write_genbank(
+        library.root / "P/GOI/vector.gb",
+        VECTOR,
+        topology="circular",
+        features=(("rep_origin", 10, 60, 1, "ColE1 ori"),),
+    )
+    library.scan()
+    from cloneone.desktop.item_reader import read_item
+
+    record = library.index.by_path("P/GOI/vector.gb")
+    return record, read_item(library.root / record.rel_path).documents[0]
+
+
+def _cloning(screen, qtbot, vector_document):
+    _run(screen, qtbot)
+    record, document = vector_document
+    panel = screen.cloning_panel
+    panel.set_vector(document, record.item_id, record.name)
+    return panel
+
+
+def test_the_cloning_stage_takes_the_optimized_goi(screen, qtbot):
+    _run(screen, qtbot)
+    panel = screen.cloning_panel
+    assert panel.raw_insert() == screen.result.optimization.optimized
+    assert panel.insert_name() == "KanR"
+    assert "Optimized GOI" in panel.insert_label.text()
+    assert not panel.action_button.isEnabled()
+    assert "valid vector and GOI" in panel.notice.text()
+
+
+def test_the_cloning_methods_are_the_services_methods(screen, qtbot):
+    from cloneone.services.cloning_tables import CLONING_METHODS
+
+    _run(screen, qtbot)
+    panel = screen.cloning_panel
+    methods = [panel.method_box.itemText(i) for i in range(panel.method_box.count())]
+    assert methods == list(CLONING_METHODS)
+
+
+def test_both_sequences_are_summarised(screen, qtbot, vector_document):
+    from cloneone.services.cloning_tables import insert_input_summary, vector_input_summary
+
+    panel = _cloning(screen, qtbot, vector_document)
+    rows = [panel.summary_table.row_at(i) for i in range(panel.summary_table.row_count())]
+    assert rows[0] == vector_input_summary(
+        panel.vector_sequence(), name="vector", circular=True, annotations=1
+    )
+    assert rows[1] == insert_input_summary(
+        panel.insert_sequence(), name="KanR", boundary=panel.boundary(), annotations=0
+    )
+    assert rows[1]["5′ codon"] == "ATG"
+    assert rows[1]["Frame"] == "In frame"
+
+
+def test_restriction_cloning_verifies_the_sites_first(screen, qtbot, vector_document):
+    from cloneone.services.cloning_tables import enzyme_choice_rows, first_verification_rows
+
+    panel = _cloning(screen, qtbot, vector_document)
+    assert [
+        panel.enzyme_table.row_at(i) for i in range(panel.enzyme_table.row_count())
+    ] == enzyme_choice_rows(panel.enzymes())
+    check = validate_restriction_plan(
+        panel.vector_sequence(),
+        panel.insert_sequence(),
+        panel.plan()["left"],
+        panel.plan()["right"],
+        panel.plan()["mode"],
+        True,
+    )
+    assert [
+        panel.first_table.row_at(i) for i in range(panel.first_table.row_count())
+    ] == first_verification_rows(check, panel.enzymes())
+    assert panel.action_button.isEnabled()
+    assert "First verification passed" in panel.notice.text()
+
+
+def test_restriction_cloning_reaches_a_cloned_vector(screen, qtbot, vector_document):
+    from cloneone.services.cloning_tables import digest_fragment_rows, second_verification_rows
+
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.action_button.click()
+    assert panel.prepared_check.valid
+    assert [
+        panel.second_table.row_at(i) for i in range(panel.second_table.row_count())
+    ] == second_verification_rows(panel.prepared_check, panel.enzymes(), mode=panel.digest_mode())
+    assert [row["Primer"] for row in panel.primer_rows] == ["C-For", "C-Rev"]
+    panel.digest_button.click()
+    assert panel.digest.success
+    assert [
+        panel.fragment_table.row_at(i) for i in range(panel.fragment_table.row_count())
+    ] == digest_fragment_rows(panel.digest)
+    panel.ligate_button.click()
+    assert panel.construct is not None and panel.construct.success
+    # The engines wrap their drawings in the HTML a web page embeds them with.
+    assert panel.circle_figure.drawing(panel.circle_figure.svg()).startswith("<svg")
+    assert panel.digest_figure.drawing(panel.digest_figure.svg()).startswith("<svg")
+
+
+def test_a_linear_vector_cannot_be_ligated(screen, qtbot, vector_document):
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.circular_check.setChecked(False)
+    assert not panel.action_button.isEnabled()
+    assert "circular vector" in panel.notice.text()
+
+
+def test_gibson_offers_both_ways_of_opening_the_vector(screen, qtbot, vector_document):
+    from cloneone.services.cloning_tables import GIBSON_LINEARIZATION
+
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.method_box.setCurrentIndex(panel.method_box.findData("Gibson Assembly"))
+    assert panel.overlap_spin.isVisibleTo(panel)
+    assert not panel.left_box.isVisibleTo(panel)
+    panel.linearization_box.setCurrentIndex(
+        panel.linearization_box.findData(GIBSON_LINEARIZATION[1])
+    )
+    assert panel.linearize_enzyme_box.isVisibleTo(panel)
+    # NcoI cuts this vector exactly once, so the opening position is unambiguous.
+    panel.linearize_enzyme_box.setCurrentIndex(panel.linearize_enzyme_box.findData("NcoI"))
+    assert panel.action_button.isEnabled()
+    assert "Unique NcoI site found" in panel.notice.text()
+    panel.action_button.click()
+    assert panel.construct is not None and panel.construct.success
+
+
+def test_golden_gate_refuses_an_internal_type_iis_site(screen, qtbot, vector_document):
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.method_box.setCurrentIndex(panel.method_box.findData("Golden Gate"))
+    assert panel.type_iis_box.isVisibleTo(panel)
+    panel.left_overhang.setText("AAT")  # three bases is not a fusion overhang
+    assert not panel.action_button.isEnabled()
+    assert panel.notice.level() == "error"
+
+
+def test_homology_recombination_joins_the_supplied_arms(screen, qtbot):
+    _run(screen, qtbot)
+    panel = screen.cloning_panel
+    panel.method_box.setCurrentIndex(panel.method_box.findData("Homology / recombination"))
+    assert panel.left_arm.isVisibleTo(panel)
+    assert not panel.action_button.isEnabled()
+    panel.left_arm.box.setPlainText("ACGT" * 30)
+    panel.right_arm.box.setPlainText("TGCA" * 30)
+    assert panel.action_button.isEnabled()
+    panel.action_button.click()
+    assert panel.recombination_design.success
+    assert panel.primer_rows
+
+
+def test_the_cloned_construct_opens_in_the_validation_stage(screen, qtbot, vector_document):
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.action_button.click()
+    panel.digest_button.click()
+    panel.ligate_button.click()
+    review = screen.review_panel
+    assert review is not None and not review.rna
+    assert review.construct.sequence == panel.construct.sequence
+    assert review.ready()
+    # A CDS review translates: the reading frame and genetic code are offered.
+    assert review.frame_box.isVisibleTo(review)
+    assert review.code_box.isVisibleTo(review)
