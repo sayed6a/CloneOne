@@ -120,6 +120,13 @@ from ab1_tools import parse_ab1_bytes, quality_summary, suggested_trim, trace_wi
 from project_tools import build_project_package
 from mutation_tools import consequences_from_comparison, consequences_to_rows, consequence_summary, mutation_visual_html
 from cloneone.ui.host_selection import recipient_selector
+from cloneone.services.cloning_tables import (
+    CLONING_METHOD_NOTE, CLONING_METHODS, DIGEST_MODE_LABELS, DIGEST_VIEW_NOTE,
+    FIRST_VERIFICATION_PASSED, GIBSON_LINEARIZATION, GOLDEN_GATE_NOTE, INCOMPATIBLE_FRAGMENT,
+    LADDER_NOTE, NEXT_STEP_NOTE, RECOMBINATION_NOTE, SCAN_NOTE, SECOND_VERIFICATION_PASSED,
+    SOE_OVERLAP_HELP, digest_fragment_rows, enzyme_choice_rows, first_verification_rows,
+    ladder_rows, recombination_fragment_rows, second_verification_rows, vector_input_summary,
+)
 from cloneone.services.expression_preflight import inspect_expression_input
 from expression_tools import HOSTS, PREFERRED, optimize_cds, optimize_disfavored_cds, expression_assessment, buffer_guidance, RESTRICTION_SITES
 from expression_architecture import DONOR_GROUPS, EXPRESSION_HOSTS, COMPONENT_LIBRARY, donor_expression_transition, component_options_for_host, resolve_component, design_expression_construct
@@ -1400,7 +1407,7 @@ elif active_workflow_tab==TAB_INPUTS:
 
     method=_mouse_choice(
         "",
-        ["Restriction cloning","Gibson Assembly","Golden Gate","Homology / recombination"],
+        list(CLONING_METHODS),
         "cloning_method_v27",
         default="Restriction cloning",
         columns=4,
@@ -1409,7 +1416,7 @@ elif active_workflow_tab==TAB_INPUTS:
 
     # Homology/recombination is intentionally independent of plasmid input.
     if method=="Homology / recombination":
-        st.info("Homology/recombination starts from a linear targeting construct rather than requiring a plasmid/vector at the beginning. Homology-arm length and PCR-fragment overlap length are separate design variables.")
+        st.info(RECOMBINATION_NOTE)
         recomb_section=_section_nav(
             [
                 ("construct","Targeting construct"),
@@ -1455,7 +1462,7 @@ elif active_workflow_tab==TAB_INPUTS:
             overlap_len=st.slider(
                 "Adjacent-fragment overlap/tail length for SOE-PCR primer design",
                 12,30,18,key="soe_overlap_v27",
-                help="This controls the PCR overlap tail only. It is not the biological recombination homology-arm length.",
+                help=SOE_OVERLAP_HELP,
             )
 
             if st.button("Create joined targeting construct",type="primary",key="create_recomb_construct_v27"):
@@ -1468,10 +1475,7 @@ elif active_workflow_tab==TAB_INPUTS:
             if design:
                 if design.success:
                     st.success(f"Joined targeting construct created: {len(design.construct):,} bp")
-                    st.dataframe(pd.DataFrame([
-                        {"Fragment":f["name"],"Start":f["start"]+1,"End":f["end"],"Length (bp)":f["length"]}
-                        for f in design.fragments
-                    ]),width="stretch",hide_index=True)
+                    st.dataframe(pd.DataFrame(recombination_fragment_rows(design)),width="stretch",hide_index=True)
                     st.text_area("Joined targeting construct sequence",design.construct,height=180,disabled=True,key="joined_recomb_view_v27")
                     _cloning_download(st,
                         "Download joined construct FASTA",
@@ -1572,17 +1576,8 @@ elif active_workflow_tab==TAB_INPUTS:
                 source_vector_record=vector_record or st.session_state.get("vector_source_record_v293") or {}
                 vector_features=source_vector_record.get("features",[]) or vector_features
                 vector_name=str(source_vector_record.get("name") or "vector")
-                vector_summary={
-                    "Input":"Vector",
-                    "Name":vector_name,
-                    "Length (bp)":len(vector),
-                    "GC (%)":round(gc_percent(vector),1),
-                    "Topology":"Circular" if circular else "Linear",
-                    "5′ codon":"—",
-                    "3′ stop":"—",
-                    "Frame":"—",
-                    "Annotations":len(vector_features),
-                }
+                vector_summary=vector_input_summary(vector,name=vector_name,circular=circular,
+                    annotations=len(vector_features))
 
         with c2:
             st.markdown("### Insert / GOI")
@@ -1710,7 +1705,7 @@ elif active_workflow_tab==TAB_INPUTS:
             with body_col:
                 if restriction_step==steps[0]:
                     st.markdown("### Strategy & restriction sites")
-                    digest_mode_label=_mouse_choice("Restriction-cloning mode",["Double enzyme — directional","Single enzyme — non-directional"],"restriction_mode_v28",default="Double enzyme — directional",columns=2)
+                    digest_mode_label=_mouse_choice("Restriction-cloning mode",list(DIGEST_MODE_LABELS),"restriction_mode_v28",default=DIGEST_MODE_LABELS[0],columns=2)
                     digest_mode="double" if digest_mode_label.startswith("Double") else "single"
                     names=conventional_site_addition_names()
                     st.caption(f"CloneOne scans against {len(ENZYMES):,} commercially listed enzymes from the installed Biopython/REBASE registry. {len(names):,} enzymes currently meet CloneOne's automatic conventional terminal-site-addition rules; other commercial cutters remain visible in the detection tables.")
@@ -1723,28 +1718,15 @@ elif active_workflow_tab==TAB_INPUTS:
                         right=left
 
                     selected=list(dict.fromkeys([left,right]))
-                    selected_rows=[]
-                    for e in selected:
-                        meta=ENZYMES[e]
-                        selected_rows.append({
-                            "Enzyme":e,"Recognition site":meta["site"],"Cut":meta["elucidate"],
-                            "End type":meta["end_type"],"Overhang":meta["overhang"] or ("blunt" if meta["end_type"]=="blunt" else "sequence-dependent"),
-                        })
-                    st.dataframe(pd.DataFrame(selected_rows),width="stretch",hide_index=True)
+                    st.dataframe(pd.DataFrame(enzyme_choice_rows(selected)),width="stretch",hide_index=True)
 
                     check=validate_restriction_plan(vector,insert,left,right,digest_mode,circular)
                     st.markdown("#### First verification — original vector and GOI")
-                    st.dataframe(pd.DataFrame([
-                        {"Molecule":"Vector","Enzyme":e,"Site":ENZYMES[e]["site"],"Count":check.vector_counts.get(e,0),"Required":"exactly 1"}
-                        for e in selected
-                    ]+[
-                        {"Molecule":"Original GOI","Enzyme":e,"Site":ENZYMES[e]["site"],"Count":check.insert_counts.get(e,0),"Required":"0 internal sites"}
-                        for e in selected
-                    ]),width="stretch",hide_index=True)
+                    st.dataframe(pd.DataFrame(first_verification_rows(check,selected)),width="stretch",hide_index=True)
                     for msg in check.errors: st.error(msg)
                     for msg in check.warnings: st.warning(msg)
                     if check.valid:
-                        st.success("First verification passed. The selected vector sites are unique and the original GOI has no internal copies of the selected sites.")
+                        st.success(FIRST_VERIFICATION_PASSED)
 
                     with st.expander("All commercially detected restriction sites in the vector and original GOI"):
                         vs=commercial_site_scan(vector,circular)
@@ -1756,7 +1738,7 @@ elif active_workflow_tab==TAB_INPUTS:
                         with icol:
                             st.markdown(f"**Original GOI — {len(ins)} enzyme(s) detected**")
                             st.dataframe(pd.DataFrame(ins),width="stretch",hide_index=True,height=330)
-                        st.caption("Detection includes commercially listed enzymes with degenerate recognition sequences and enzymes that cut outside their recognition site. Those may be detectable here even when they are not eligible for automatic conventional primer-tail construction.")
+                        st.caption(SCAN_NOTE)
 
                     plan_sig=hashlib.sha256((vector+"|"+insert+"|"+digest_mode+"|"+left+"|"+right+"|"+str(circular)).encode()).hexdigest()
                     if st.session_state.get("restriction_plan_sig_v28") not in (None,plan_sig):
@@ -1774,16 +1756,15 @@ elif active_workflow_tab==TAB_INPUTS:
                     else:
                         left=plan["left"];right=plan["right"];digest_mode=plan["mode"]
                         st.markdown("### Add restriction sites to create a new GOI amplification product")
-                        st.caption("CloneOne adds recommended non-editable ladder/clamp bases plus the selected recognition sites. The ladders support end-proximal digestion and are outside the final restriction-cut GOI fragment.")
+                        st.caption(LADDER_NOTE)
                         f_ann,r_ann=optimize_terminal_annealing_primers(insert,target_tm=60.0)
                         other_f=[] if digest_mode=="single" else [ENZYMES[right]["site"]]
                         other_r=[] if digest_mode=="single" else [ENZYMES[left]["site"]]
                         l1=suggest_ladder(ENZYMES[left]["site"],other_f,"",f_ann)
                         l2=suggest_ladder(ENZYMES[right]["site"],other_r,"",r_ann)
-                        st.dataframe(pd.DataFrame([
-                            {"Primer":"C-For","Recommended ladder":l1,"Restriction enzyme":left,"Site":ENZYMES[left]["site"],"GOI annealing region":f_ann},
-                            {"Primer":"C-Rev","Recommended ladder":l2,"Restriction enzyme":right,"Site":ENZYMES[right]["site"],"GOI annealing region":r_ann},
-                        ]),width="stretch",hide_index=True)
+                        st.dataframe(pd.DataFrame(ladder_rows(left=left,right=right,left_ladder=l1,
+                            right_ladder=l2,forward_annealing=f_ann,reverse_annealing=r_ann)),
+                            width="stretch",hide_index=True)
                         if st.button("Add selected restriction site(s) to insert",type="primary",key="prepare_insert_sites_v28"):
                             prepared=prepare_insert_with_restriction_sites(insert,left,right,digest_mode,l1,reverse_complement(l2))
                             st.session_state["prepared_insert_v28"]=prepared
@@ -1814,17 +1795,11 @@ elif active_workflow_tab==TAB_INPUTS:
                         if second:
                             st.markdown("#### Second verification — vector vs new prepared GOI")
                             selected=list(dict.fromkeys([plan["left"],plan["right"]]))
-                            st.dataframe(pd.DataFrame([
-                                {"Molecule":"Vector","Enzyme":e,"Count":second.vector_counts.get(e,0),"Required":"exactly 1"}
-                                for e in selected
-                            ]+[
-                                {"Molecule":"Prepared GOI","Enzyme":e,"Count":second.prepared_counts.get(e,0),"Required":"2 terminal copies" if plan["mode"]=="single" else "exactly 1 terminal site"}
-                                for e in selected
-                            ]),width="stretch",hide_index=True)
+                            st.dataframe(pd.DataFrame(second_verification_rows(second,selected,mode=plan["mode"])),width="stretch",hide_index=True)
                             for msg in second.errors: st.error(msg)
                             for msg in second.warnings: st.warning(msg)
                             if second.valid:
-                                st.success("Second verification passed. Vector and prepared GOI carry the expected matching restriction sites and can proceed to digestion.")
+                                st.success(SECOND_VERIFICATION_PASSED)
                             with st.expander("All commercially detected restriction sites in the new prepared GOI"):
                                 prepared_scan=commercial_site_scan(prepared,False)
                                 st.dataframe(pd.DataFrame(prepared_scan),width="stretch",hide_index=True,height=320)
@@ -1863,16 +1838,7 @@ elif active_workflow_tab==TAB_INPUTS:
                                 st.error(digest.message)
                             else:
                                 st.success(digest.message)
-                                rows=[]
-                                for frag in digest.vector_fragments:
-                                    rows.append({
-                                        "Fragment":frag["id"],"Length (bp)":frag["length"],
-                                        "Start end":frag["start_enzyme"],"End end":frag["end_enzyme"],
-                                        "Origin evidence":"Yes" if frag["ori_hits"] else "No",
-                                        "Retained source features":", ".join(frag["feature_labels"][:6]) or "—",
-                                        "Recommendation":"Recommended" if frag["recommended"] else "Alternative",
-                                    })
-                                st.dataframe(pd.DataFrame(rows),width="stretch",hide_index=True)
+                                st.dataframe(pd.DataFrame(digest_fragment_rows(digest)),width="stretch",hide_index=True)
                                 ids=[f["id"] for f in digest.vector_fragments]
                                 recommended=digest.recommended_fragment_id
                                 if st.session_state.get("selected_vector_fragment_v28") not in ids:
@@ -1900,7 +1866,7 @@ elif active_workflow_tab==TAB_INPUTS:
                                 ok,msgs=selected_fragment_ligation_check(digest,selected)
                                 for msg in msgs: st.error(msg)
                                 st.iframe(restriction_digest_svg(digest,selected,"digest"),height=260)
-                                st.caption("Blue = selected vector fragment; green = digested GOI. The vector is displayed in ligation orientation, so each matching enzyme/end is vertically aligned with the same-colored GOI end.")
+                                st.caption(DIGEST_VIEW_NOTE)
                                 with st.expander("View all digested fragment sequences"):
                                     for frag in digest.vector_fragments:
                                         st.markdown(f"**Vector {frag['id']} — {frag['length']:,} bp**")
@@ -1925,7 +1891,7 @@ elif active_workflow_tab==TAB_INPUTS:
                             if ok:
                                 st.button("Confirm digest & continue → Ligation & clone",type="primary",width="stretch",on_click=_confirm_digest_for_ligation,args=(steps[3],),key="restriction_step3_next_v281")
                             else:
-                                st.error("The selected vector fragment does not have compatible ends for the prepared GOI; choose another fragment above.")
+                                st.error(INCOMPATIBLE_FRAGMENT)
 
                 else:
                     handoff=st.session_state.get("restriction_ligation_input_v281") or {}
@@ -1980,13 +1946,13 @@ elif active_workflow_tab==TAB_INPUTS:
                             "save_restriction_clone",
                             header=f"{str(st.session_state.get('insert_name_v293') or project)}_cloned_vector",
                         )
-                        st.success("Recommended next step: review and annotate the rough ligated construct in Final Construct Validation.")
+                        st.success(NEXT_STEP_NOTE)
                         st.button("Recommended → Final Construct Validation",type="primary",width="stretch",on_click=_send_current_clone_to_final_review,key="restriction_to_final_v28")
 
         elif method=="Gibson Assembly":
             st.markdown("## Gibson Assembly")
             st.info("Gibson Assembly is overlap-based and does not intrinsically require restriction sites. A restriction enzyme is only one optional way to linearize a circular vector.")
-            linearization=_mouse_choice("Vector linearization",["PCR / sequence-defined opening","Restriction-enzyme linearization"],"gibson_linearization_v27",default="PCR / sequence-defined opening",columns=2)
+            linearization=_mouse_choice("Vector linearization",list(GIBSON_LINEARIZATION),"gibson_linearization_v27",default=GIBSON_LINEARIZATION[0],columns=2)
             pos=None
             gibson_ready=True
             if linearization.startswith("PCR"):
@@ -2027,7 +1993,7 @@ elif active_workflow_tab==TAB_INPUTS:
             enz=st.selectbox("Type IIS enzyme",list(TYPE_IIS),key="gg_enzyme_v27")
             vector_sites=internal_sites(vector,enz)
             insert_sites=internal_sites(insert,enz)
-            st.caption('This model prepares the vector by inverse PCR with Type IIS adapters. Overhang bases are added at the two payload boundaries.')
+            st.caption(GOLDEN_GATE_NOTE)
             if vector_sites:
                 st.error(f'The vector has {len(vector_sites)} internal {enz} sites; select another enzyme or explicitly redesign its DNA.')
             if insert_sites:
@@ -2061,11 +2027,7 @@ elif active_workflow_tab==TAB_INPUTS:
 
     st.markdown("### Method and References")
     with st.expander("Cloning method and limitations", expanded=False):
-        st.markdown(
-            "Restriction, Gibson, Golden Gate and homology models are calculated from the supplied sequences "
-            "and explicitly selected settings. They are planning aids; verify junctions, orientation, "
-            "enzyme conditions and construct identity experimentally."
-        )
+        st.markdown(CLONING_METHOD_NOTE)
 
 elif active_workflow_tab==RNA_FINAL_TAB:
     render_rna_final_construct_validation()

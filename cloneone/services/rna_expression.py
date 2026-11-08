@@ -26,6 +26,7 @@ from cloneone.services.expression_hosts import host_choices, resolve_host
 from cloneone.services.project_results import fasta_record_text
 from cloneone.services.sequence_operations import normalize_iupac_dna
 from cloneone.services.analysis_identity import sequence_sha256
+from cloneone.services.cloning_tables import restriction_message as _restriction_message
 
 RNA_OBJECTIVES = (
     "Produce RNA transcript",
@@ -726,15 +727,8 @@ def vector_fragment_rows(digest: Any) -> list[dict[str, Any]]:
     ]
 
 
-def restriction_message(message: str) -> str:
-    """The plan engine's message, pointed at the choice the person can change."""
-
-    if "requires a compatible assembly workflow" in message:
-        head = message.split(" requires", 1)[0]
-        return (
-            f"{head}: use Type IIS / assembly cloning or choose a conventional restriction enzyme."
-        )
-    return message
+# One definition for both cloning stages.
+restriction_message = _restriction_message
 
 
 # -- finishing an RNA construct -------------------------------------------
