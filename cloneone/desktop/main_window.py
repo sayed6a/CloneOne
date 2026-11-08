@@ -107,6 +107,20 @@ class MainWindow(QMainWindow):
             if len(group.entries) > 1:
                 menu = QMenu(group.label, self)
                 for entry in group.entries:
+                    if entry.methods:
+                        # A cloning tool opens on the strategy the person picks.
+                        submenu = menu.addMenu(entry.label)
+                        opener = submenu.addAction(f"Open {entry.label}")
+                        opener.triggered.connect(
+                            lambda _checked=False, e=entry: self.toolRequested.emit(e)
+                        )
+                        submenu.addSeparator()
+                        for method in entry.methods:
+                            choice = submenu.addAction(method)
+                            choice.triggered.connect(
+                                lambda _checked=False, e=entry, m=method: self.open_tool(e, m)
+                            )
+                        continue
                     item = menu.addAction(entry.label)
                     item.triggered.connect(
                         lambda _checked=False, e=entry: self.toolRequested.emit(e)
@@ -318,7 +332,7 @@ class MainWindow(QMainWindow):
 
     # -- tools -------------------------------------------------------------
 
-    def open_tool(self, entry) -> None:
+    def open_tool(self, entry, method: str = "") -> None:
         """Open a tool in place of the inspector, starting with the selected item."""
         item_id, item_name = None, ""
         record = self.store.index.get(self.viewer.current_item_id or "")
@@ -332,6 +346,9 @@ class MainWindow(QMainWindow):
             self.splitter.setSizes([sidebar, max(300, center + side - wanted), wanted])
         self.side_panel.setCurrentWidget(self.tool_pane)
         self.tool_pane.open_tool(entry, item_id, item_name)
+        screen = self.tool_pane.native_screen()
+        if method and screen is not None and hasattr(screen, "set_cloning_method"):
+            screen.set_cloning_method(method)
 
     def _on_native_result(self) -> None:
         """A native tool produced a file: offer the Save sheet at once."""
@@ -402,6 +419,24 @@ class MainWindow(QMainWindow):
         self.viewer_area.setCurrentWidget(self.viewer)
         self.viewer.show_item(item_id)
         self.inspector.show_item(item_id)
+        self._hand_item_to_open_tool(item_id)
+
+    def _hand_item_to_open_tool(self, item_id: str) -> None:
+        """An open tool follows the library selection, instead of showing a stale item."""
+
+        if self.side_panel.currentWidget() is not self.tool_pane:
+            return
+        screen = self.tool_pane.native_screen()
+        if screen is None or not getattr(screen, "needs_item", True):
+            return
+        record = self.store.index.get(item_id)
+        if record is None or record.status != "ok" or record.kind == "attachment":
+            return
+        if screen.item_id == item_id:
+            return
+        screen.set_item(item_id)
+        self.tool_pane.item_label.setText(record.name)
+        self.tool_pane.item_label.setVisible(True)
 
     def open_item(self, item_id: str) -> None:
         """Go to an item's folder, select it and show it."""

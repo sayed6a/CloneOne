@@ -97,8 +97,19 @@ class RnaExpressionScreen(ToolScreen):
         self.construct = None
         self.handoff_button = None
         self.review_panel = None
+        self.preferred_method = ""
         self.available_features: list = []
         super().__init__(store, item_id=item_id, parent=parent)
+
+    def set_cloning_method(self, method: str) -> None:
+        """Open the cloning stage on this strategy, now or when it appears."""
+
+        self.preferred_method = str(method or "")
+        panel = getattr(self, "cloning_panel", None)
+        if panel is not None:
+            index = panel.method_box.findData(self.preferred_method)
+            if index >= 0:
+                panel.method_box.setCurrentIndex(index)
 
     # -- settings ----------------------------------------------------------
 
@@ -616,6 +627,8 @@ class RnaExpressionScreen(ToolScreen):
         if "Save RNA cassette as FASTA to library" in self._save_buttons:
             self.cassette_box.set_sequence(self.cassette.sequence)
             self.cloning_panel.set_cassette(self.cassette, self.result)
+        if self.preferred_method:
+            self.set_cloning_method(self.preferred_method)
             return
         self.cassette_box = SequenceBox()
         self.add_result_section("Prepared RNA cassette", self.cassette_box, shown=True)
@@ -635,6 +648,8 @@ class RnaExpressionScreen(ToolScreen):
         self.cloning_panel.constructReady.connect(self._on_construct)
         self.add_result_widget(self.cloning_panel)
         self.cloning_panel.set_cassette(self.cassette, self.result)
+        if self.preferred_method:
+            self.set_cloning_method(self.preferred_method)
 
     def _on_construct(self, construct) -> None:
         """The ligated construct goes straight into its validation stage."""

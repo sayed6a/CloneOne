@@ -94,12 +94,39 @@ class MapView(QWidget):
             self._paint_linear(painter)
         painter.end()
 
+    @staticmethod
+    def _circular_extent(features, metrics) -> tuple[float, float, float, float]:
+        """The drawing's real bounds, labels and leader lines included.
+
+        The ring is a fixed size, but the labels around it are as wide as the
+        feature names, so a map scaled to the ring alone has its labels cut
+        off in a narrow pane.
+        """
+
+        edge = RING + HEAD + 18
+        left, right, top, bottom = -edge, edge, -edge, edge
+        for feature in features:
+            width = metrics.horizontalAdvance(feature.span.label)
+            start = feature.label_x if feature.anchor == "start" else feature.label_x - width
+            left = min(left, start, feature.leader[0], feature.leader[2])
+            right = max(right, start + width, feature.leader[0], feature.leader[2])
+            top = min(top, feature.label_y - 12, feature.leader[1], feature.leader[3])
+            bottom = max(bottom, feature.label_y + 4, feature.leader[1], feature.leader[3])
+        return right - left, bottom - top, (left + right) / 2, (top + bottom) / 2
+
     def _paint_circular(self, painter: QPainter) -> None:
         document = self._document
         length = len(document.sequence)
-        scale = min(self.width() / 520.0, self.height() / 360.0)
+        label_font = QFont()
+        label_font.setPixelSize(12)
+        features = circular_layout(self._spans, length)
+        content_w, content_h, centre_x, centre_y = self._circular_extent(
+            features, QFontMetricsF(label_font)
+        )
+        scale = min(self.width() / content_w, self.height() / content_h)
         painter.translate(self.width() / 2, self.height() / 2)
         painter.scale(scale, scale)
+        painter.translate(-centre_x, -centre_y)
         painter.setPen(QPen(QColor(COLOURS["ring"]), 2))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawEllipse(QPointF(0, 0), RING, RING)
@@ -109,7 +136,6 @@ class MapView(QWidget):
         small.setPixelSize(10)
         painter.setFont(small)
         painter.drawText(QPointF(5, -RING - 18), "1")
-        features = circular_layout(self._spans, length)
         painter.setPen(QPen(QColor(COLOURS["leader"]), 1))
         for feature in features:
             painter.drawLine(QPointF(*feature.leader[:2]), QPointF(*feature.leader[2:]))
@@ -122,8 +148,6 @@ class MapView(QWidget):
                     feature.span.strand < 0 and index == 0
                 )
                 painter.drawPolygon(_band(a0, a1, feature.span.strand, head_here))
-        label_font = QFont()
-        label_font.setPixelSize(12)
         painter.setFont(label_font)
         metrics = QFontMetricsF(label_font)
         painter.setPen(QColor(COLOURS["ink"]))

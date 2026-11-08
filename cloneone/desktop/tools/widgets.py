@@ -31,6 +31,8 @@ from PySide6.QtWidgets import (
 from cloneone.desktop.theme import COLOURS
 
 SORT_ROLE = Qt.ItemDataRole.UserRole + 11
+# A single figure never takes more than this much of a tool page.
+MAX_FIGURE_HEIGHT = 820
 _NOTICE_COLOURS = {
     "info": ("#EAF1F9", "#0E4A85"),
     "warning": (COLOURS["banner"], COLOURS["banner_ink"]),
@@ -496,7 +498,9 @@ class ImageView(QWidget):
         self.scroll.setWidget(self.label)
         self.scroll.setMinimumHeight(260)
         self.zoom_slider = QSlider(Qt.Orientation.Horizontal)
-        self.zoom_slider.setRange(50, 200)  # per cent, as the web page's zoom
+        # A tall figure, such as a circular map with many labels, needs to be
+        # taken below 100% before the whole of it is on screen.
+        self.zoom_slider.setRange(25, 200)  # per cent
         self.zoom_slider.setValue(100)
         self.zoom_slider.valueChanged.connect(self._on_zoom)
         self.zoom_label = QLabel("Zoom 100%")
@@ -526,6 +530,13 @@ class ImageView(QWidget):
         self.zoom_label.setText(f"Zoom {value}%")
         self._redraw()
 
+    def resizeEvent(self, event) -> None:  # Qt's own name
+        super().resizeEvent(event)
+        # The picture follows the pane's width instead of keeping the width
+        # it was first drawn at.
+        if self._data:
+            self._redraw()
+
     def _redraw(self) -> None:
         from PySide6.QtGui import QPixmap
 
@@ -537,10 +548,12 @@ class ImageView(QWidget):
         if pixmap.isNull():
             self.label.setText("This picture could not be read.")
             return
-        width = max(200, int(self.scroll.viewport().width() * self._zoom) or 800)
-        self.label.setPixmap(
-            pixmap.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)
-        )
+        width = max(120, int(self.scroll.viewport().width() * self._zoom) or 800)
+        scaled = pixmap.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)
+        self.label.setPixmap(scaled)
+        # Give the picture the height it needs, so the whole figure is on the
+        # page instead of a letterboxed strip of it.
+        self.scroll.setMinimumHeight(min(MAX_FIGURE_HEIGHT, max(260, scaled.height() + 8)))
 
 
 class SvgFigure(QWidget):
@@ -558,7 +571,7 @@ class SvgFigure(QWidget):
 
         self._svg = ""
         self.view = QSvgWidget()
-        self.view.setMinimumHeight(260)
+        self.view.setMinimumHeight(120)
         self.message = QLabel("")
         self.message.setObjectName("muted")
         self.message.setWordWrap(True)
@@ -586,11 +599,30 @@ class SvgFigure(QWidget):
         if drawing:
             self.view.load(drawing.encode("utf-8"))
             self.stack.setCurrentWidget(self.view)
+            self._fit()
             return
         import re
 
         self.message.setText(re.sub(r"<[^>]+>", " ", self._svg).strip())
         self.stack.setCurrentWidget(self.message)
+
+    def _fit(self) -> None:
+        """Give the drawing the height its own proportions ask for.
+
+        A QSvgWidget stretches its drawing to whatever size it is given, so
+        the height is set from the width and the figure's own aspect ratio.
+        """
+
+        size = self.view.renderer().defaultSize()
+        if size.width() <= 0 or size.height() <= 0:
+            return
+        width = max(1, self.view.width())
+        self.view.setFixedHeight(max(120, round(width * size.height() / size.width())))
+
+    def resizeEvent(self, event) -> None:  # Qt's own name
+        super().resizeEvent(event)
+        if self._svg:
+            self._fit()
 
     def svg(self) -> str:
         return self._svg

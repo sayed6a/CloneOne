@@ -19,12 +19,34 @@ def test_group_labels_in_toolbar_order():
 
 
 def test_catalogue_lists_each_tool_once():
-    routes = [entry.route for group in TOOL_GROUPS for entry in group.entries]
-    labels = [entry.label for group in TOOL_GROUPS for entry in group.entries]
+    """Eighteen tools, each under its own name; an alias is a second way in."""
+
+    entries = [entry for group in TOOL_GROUPS for entry in group.entries]
+    routes = [entry.route for entry in entries if not entry.alias]
+    labels = [entry.label for entry in entries]
     assert len(routes) == len(set(routes)) == 18
     assert len(labels) == len(set(labels))
     assert "codon-optimization" not in routes
     assert "rna-final-construct-validation" not in routes
+
+
+def test_goi_optimization_opens_the_cds_tool_from_the_sequence_group():
+    """Its first stage is GOI optimization, so the Sequence group offers it."""
+
+    sequence = next(group for group in TOOL_GROUPS if group.key == "sequence")
+    alias = next(entry for entry in sequence.entries if entry.key == "goi_optimization")
+    assert alias.alias and alias.route == "cds-expression-cloning"
+    # Results still record the tool under its own name.
+    assert entry_for_route("cds-expression-cloning").label == "CDS Expression Cloning"
+
+
+def test_both_expression_tools_list_their_cloning_strategies():
+    from cloneone.desktop.tool_catalog import CLONING_METHODS
+
+    cloning = next(group for group in TOOL_GROUPS if group.key == "cloning")
+    assert [entry.methods for entry in cloning.entries] == [CLONING_METHODS, CLONING_METHODS]
+    assert "Restriction cloning" in CLONING_METHODS
+    assert "Golden Gate" in CLONING_METHODS
 
 
 def test_routes_exist_on_the_web_or_are_desktop_only():

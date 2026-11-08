@@ -106,7 +106,18 @@ class CdsExpressionScreen(ToolScreen):
         self.cloning_panel = None
         self.primers_panel = None
         self.ai_panel = None
+        self.preferred_method = ""
         super().__init__(store, item_id=item_id, parent=parent)
+
+    def set_cloning_method(self, method: str) -> None:
+        """Open the cloning stage on this strategy, now or when it appears."""
+
+        self.preferred_method = str(method or "")
+        panel = self.cloning_panel
+        if panel is not None:
+            index = panel.method_box.findData(self.preferred_method)
+            if index >= 0:
+                panel.method_box.setCurrentIndex(index)
 
     # -- settings ----------------------------------------------------------
 
@@ -530,6 +541,8 @@ class CdsExpressionScreen(ToolScreen):
         self.cloning_panel.set_optimized_goi(
             result.optimization.optimized, self.goi_name() or "goi"
         )
+        if self.preferred_method:
+            self.set_cloning_method(self.preferred_method)
 
     def _on_construct(self, construct) -> None:
         """Stage 3: the cloned construct opens in Final Construct Validation."""

@@ -192,3 +192,49 @@ def test_a_button_keeps_the_ampersand_in_a_tool_name(qapp):
     assert button.text() == "Find Restriction Sites && Map"
     # Qt strips the marker again when it draws the label.
     assert "&" not in button.text().replace("&&", "")
+
+
+def test_a_figure_keeps_its_own_proportions(qapp):
+    """A QSvgWidget stretches its drawing; the figure must not let it."""
+
+    from cloneone.desktop.tools.widgets import SvgFigure
+
+    figure = SvgFigure()
+    figure.resize(400, 400)
+    figure.show_svg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">'
+        '<rect width="200" height="100" fill="#145DA0"/></svg>'
+    )
+    # 2:1 artwork in a 400 px-wide figure asks for half that in height.
+    assert figure.view.height() == round(figure.view.width() / 2)
+    figure.resize(600, 400)
+    assert figure.view.height() == round(figure.view.width() / 2)
+
+
+def test_a_picture_follows_the_width_it_is_given(qapp):
+    """The drawn picture is rescaled when the pane changes width."""
+
+    from PySide6.QtCore import QBuffer, QByteArray
+    from PySide6.QtGui import QColor, QPixmap
+
+    from cloneone.desktop.tools.widgets import ImageView
+
+    source = QPixmap(40, 20)
+    source.fill(QColor("#145DA0"))
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+    source.save(buffer, "PNG")
+    buffer.close()
+
+    view = ImageView()
+    view.resize(400, 300)
+    view.show()
+    qapp.processEvents()
+    view.show_png(bytes(data))
+    first = view.label.pixmap().width()
+    assert first > 0
+    view.resize(760, 300)
+    qapp.processEvents()
+    assert view.label.pixmap().width() > first
+    view.close()

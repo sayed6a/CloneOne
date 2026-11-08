@@ -17,6 +17,22 @@ class ToolEntry:
     label: str
     route: str
     handler: str
+    # A cloning tool lists its strategies, so the toolbar can open the tool
+    # straight on the one the person means.
+    methods: tuple[str, ...] = ()
+    # A second way into a tool that already appears in another group. The
+    # tool keeps its own name wherever its results are recorded.
+    alias: bool = False
+
+
+# The strategies both expression-cloning tools offer, in the order they list
+# them. Choosing one here opens the tool with that strategy already selected.
+CLONING_METHODS = (
+    "Restriction cloning",
+    "Gibson Assembly",
+    "Golden Gate",
+    "Homology / recombination",
+)
 
 
 @dataclass(frozen=True)
@@ -44,6 +60,15 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
                 "Protein Sequence Analysis",
                 "protein-analysis",
                 "protein_analysis",
+            ),
+            # The same screen as CDS Expression Cloning, opened at its first
+            # stage: designing and codon-optimizing a coding sequence.
+            ToolEntry(
+                "goi_optimization",
+                "GOI Optimization",
+                "cds-expression-cloning",
+                "workbench:cds",
+                alias=True,
             ),
         ),
     ),
@@ -91,12 +116,14 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
                 "CDS Expression Cloning",
                 "cds-expression-cloning",
                 "workbench:cds",
+                methods=CLONING_METHODS,
             ),
             ToolEntry(
                 "rna_expression_cloning",
                 "RNA Expression Cloning",
                 "rna-expression-cloning",
                 "rna_expression_cloning",
+                methods=CLONING_METHODS,
             ),
         ),
     ),
@@ -184,8 +211,10 @@ DESKTOP_ONLY_ROUTES = (
 
 
 def entry_for_route(route: str) -> ToolEntry:
+    """The tool a route belongs to, under its own name rather than an alias."""
+
     for group in TOOL_GROUPS:
         for entry in group.entries:
-            if entry.route == route:
+            if entry.route == route and not entry.alias:
                 return entry
     raise KeyError(f"No desktop tool uses the route {route!r}.")

@@ -178,3 +178,41 @@ def test_every_native_tool_opens_with_only_its_main_results(window, qtbot, libra
         assert any(ticks.values()), f"{route}: nothing is shown"
         assert not all(ticks.values()) or len(ticks) == 1, f"{route}: everything is shown at once"
         assert screen.sections_bar.isVisibleTo(screen), route
+
+
+def test_an_open_tool_follows_the_library_selection(window, library, write_genbank):
+    """Selecting another item hands it to the tool instead of leaving a stale one."""
+
+    w, record = window
+    w.open_tool(entry_for_route("plasmid-map"))
+    screen = w.tool_pane.native_screen()
+    assert screen.item_id == record.item_id
+
+    write_genbank(library.root / INSERTS / "other.gb", KANR[:300])
+    library.scan()
+    other = library.index.by_path(f"{INSERTS}/other.gb")
+    w.show_item(other.item_id)
+    assert screen.item_id == other.item_id
+    assert w.tool_pane.item_label.text() == other.name
+
+
+def test_a_reading_screen_ignores_the_library_selection(window, library, write_genbank):
+    """A guide works on no item, so a new selection must not disturb it."""
+
+    w, _record = window
+    w.open_tool(entry_for_route("guide-cloning-strategy"))
+    screen = w.tool_pane.native_screen()
+    shown = screen.article.article_id
+    write_genbank(library.root / INSERTS / "another.gb", KANR[:300])
+    library.scan()
+    other = library.index.by_path(f"{INSERTS}/another.gb")
+    w.show_item(other.item_id)
+    assert screen.article.article_id == shown
+    assert not w.tool_pane.item_label.isVisibleTo(w.tool_pane)
+
+
+def test_a_cloning_strategy_chosen_in_the_menu_reaches_the_screen(window):
+    w, _record = window
+    w.open_tool(entry_for_route("cds-expression-cloning"), "Golden Gate")
+    screen = w.tool_pane.native_screen()
+    assert screen.preferred_method == "Golden Gate"
