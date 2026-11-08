@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QLabel
 from cloneone import desktop_bridge as bridge
 from cloneone.desktop.lock import LockState
 from cloneone.desktop.main_window import MainWindow
-from cloneone.desktop.tool_catalog import entry_for_route
+from cloneone.desktop.tool_catalog import TOOL_GROUPS, entry_for_route
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
 from cloneone.desktop.tools.registry import native_screen_for
 
@@ -100,8 +100,16 @@ def test_the_registry_knows_which_tools_are_native():
     from cloneone.desktop.tools.design_primers import DesignPrimersScreen
 
     assert native_screen_for("primer-design") is DesignPrimersScreen
-    # Whatever is left unconverted still opens its Streamlit page.
-    assert native_screen_for(_a_web_route()) is None
+    # Every tool in the toolbar is converted; none is left on the engine.
+    from cloneone.desktop.tool_catalog import TOOL_GROUPS
+
+    unconverted = [
+        entry.route
+        for group in TOOL_GROUPS
+        for entry in group.entries
+        if native_screen_for(entry.route) is None
+    ]
+    assert unconverted == []
 
 
 def test_each_converted_tool_opens_natively_from_the_toolbar(window):
@@ -126,13 +134,17 @@ def test_opening_orf_finder_shows_a_native_screen_and_no_web_view(window, qtbot)
     assert w.tool_pane.title_label.text() == "ORF Finder"
 
 
-def test_a_tool_that_is_not_converted_still_uses_the_web_view(window, qtbot):
+def test_no_tool_opens_a_web_view_any_more(window, qtbot):
+    """With every tool converted, the engine is never asked for a page."""
+
     w, _record = window
     w.engine.ready = True
     w.engine.is_running = lambda: True
-    w.open_tool(entry_for_route(_a_web_route()))
-    qtbot.waitUntil(lambda: bool(StubView.created), timeout=3000)
-    assert w.tool_pane.native_screen() is None
+    for group in TOOL_GROUPS:
+        for entry in group.entries:
+            w.open_tool(entry)
+            assert w.tool_pane.native_screen() is not None, entry.route
+    assert StubView.created == []
 
 
 def test_changing_the_selected_item_hands_it_to_the_open_native_screen(
@@ -218,16 +230,3 @@ def test_every_native_tool_opens_with_only_its_main_results(window, qtbot, libra
         assert any(ticks.values()), f"{route}: nothing is shown"
         assert not all(ticks.values()) or len(ticks) == 1, f"{route}: everything is shown at once"
         assert screen.sections_bar.isVisibleTo(screen), route
-
-
-def _a_web_route() -> str:
-    """A tool that still opens its Streamlit page, whichever is left unconverted."""
-    from cloneone.desktop.tool_catalog import TOOL_GROUPS
-    from cloneone.desktop.tools.registry import native_screen_for
-
-    return next(
-        entry.route
-        for group in TOOL_GROUPS
-        for entry in group.entries
-        if native_screen_for(entry.route) is None
-    )

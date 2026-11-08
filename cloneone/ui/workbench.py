@@ -128,6 +128,13 @@ from cloneone.services.cloning_tables import (
     ladder_rows, recombination_fragment_rows, second_verification_rows, vector_input_summary,
 )
 from cloneone.services.expression_preflight import inspect_expression_input
+from cloneone.services.verification_tables import (
+    ASSEMBLY_DIFFERS, ASSEMBLY_PASS, BOTH_ORIENTATIONS, NO_CODING_DIFFERENCE,
+    NO_CONFLICT, NO_GOI_ANNOTATION, PACKAGE_NOTE, VALIDATION_METHOD_NOTE, VERIFICATION_MODES,
+    WHOLE_PLASMID_NOTE, ab1_quality_metrics, fastq_note, alignment_preparation_rows, clone_summary_rows,
+    conflict_rows, coverage_metrics, read_alignment_rows, read_assignment_rows,
+    reference_component_rows, variant_rows,
+)
 from expression_tools import HOSTS, PREFERRED, optimize_cds, optimize_disfavored_cds, expression_assessment, buffer_guidance, RESTRICTION_SITES
 from expression_architecture import DONOR_GROUPS, EXPRESSION_HOSTS, COMPONENT_LIBRARY, donor_expression_transition, component_options_for_host, resolve_component, design_expression_construct
 from expression_report import build_expression_package
@@ -2191,7 +2198,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 )
                 chosen_feature=candidates[int(cidx)]
             else:
-                st.warning("No CDS/gene feature metadata was found. The whole vector can still be compared, but backbone-versus-GOI confirmation needs a GOI annotation.")
+                st.warning(NO_GOI_ANNOTATION)
             if st.button("Use this vector as confirmation reference",type="primary",width="stretch",key="use_confirmation_reference_v211"):
                 loaded=construct_from_record(reference_record)
                 if loaded.success:
@@ -2208,13 +2215,13 @@ elif active_workflow_tab==TAB_VERIFICATION:
     else:
         mode=_mouse_choice(
             "Verification mode",
-            ["Multiple Sanger FASTA reads","AB1 chromatograms","Whole-plasmid sequencing / assembly","Raw FASTQ (advanced)"],
+            list(VERIFICATION_MODES),
             "verification_mode_v210",default="Multiple Sanger FASTA reads",columns=4
         )
 
         if mode=="Multiple Sanger FASTA reads":
             st.subheader("Multiple Sanger reads -> one reference")
-            st.caption("Reads are automatically tested in forward and reverse-complement orientations.")
+            st.caption(BOTH_ORIENTATIONS)
 
             with st.expander("Sanger preprocessing and calling settings", expanded=True):
                 c1,c2,c3,c4 = st.columns(4)
@@ -2267,7 +2274,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
 
                 if raw_reads:
                     st.markdown("#### Read-to-clone assignment")
-                    assignment_df=pd.DataFrame(raw_reads)[["Read","Clone","Original length","Trimmed length"]]
+                    assignment_df=pd.DataFrame(read_assignment_rows(raw_reads))
                     edited=st.data_editor(
                         assignment_df,
                         width="stretch",
@@ -2330,49 +2337,20 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     height=min(760,100+28*len(alns)),
                 )
 
-                rows=[]
                 override=st.session_state.get("clone_override",{})
-                for a in alns:
-                    rows.append({
-                        "Read":a.name,
-                        "Clone":override.get(a.name,infer_clone_group(a.name)),
-                        "Orientation":a.orientation,
-                        "Reference start":a.ref_start+1,
-                        "Reference end":a.ref_end,
-                        "Aligned bases":a.aligned_length,
-                        "Identity %":round(a.identity,3),
-                        "Mismatches":a.mismatches,
-                        "Gaps":a.gaps,
-                    })
-                read_df=pd.DataFrame(rows)
+                read_df=pd.DataFrame(read_alignment_rows(alns,override))
                 st.dataframe(read_df,width="stretch",hide_index=True)
 
                 if depth:
                     st.markdown("### Combined coverage")
                     st.iframe(coverage_svg(depth),height=190)
-                    ds=pd.Series(depth)
-                    covered=(ds>0).mean()*100
-                    a,b,c,d=st.columns(4)
-                    a.metric("Reference covered",f"{covered:.1f}%")
-                    b.metric("Mean read depth",f"{ds.mean():.2f}x")
-                    c.metric("Max depth",f"{ds.max()}x")
-                    d.metric("Reads",len(alns))
+                    columns=st.columns(4)
+                    for column,(label,value) in zip(columns,coverage_metrics(depth,len(alns)),strict=False):
+                        column.metric(label,value)
 
             if clone_results:
                 st.markdown("### Clone-level verification")
-                summary_rows=[]
-                for r in clone_results:
-                    summary_rows.append({
-                        "Clone":r["Clone"],
-                        "Reads":r["Reads"],
-                        "Mean identity %":round(r["Mean identity %"],2),
-                        "Insert coverage %":round(r["Insert coverage %"],1),
-                        "5' junction coverage %":round(r["5' junction coverage %"],1),
-                        "3' junction coverage %":round(r["3' junction coverage %"],1),
-                        "Confirmed changes":r["Confirmed changes"],
-                        "Conflicts":r["Conflicts"],
-                        "Result":r["Result"],
-                    })
+                summary_rows=clone_summary_rows(clone_results)
                 summary_df=pd.DataFrame(summary_rows)
                 st.dataframe(summary_df,width="stretch",hide_index=True)
 
@@ -2420,24 +2398,15 @@ elif active_workflow_tab==TAB_VERIFICATION:
                             st.iframe(mutation_visual_html(consequences[mi]),height=330)
                             st.write("Consequence summary:",consequence_summary(consequences))
                         else:
-                            st.success("No coding-sequence differences detected in the selected CDS.")
+                            st.success(NO_CODING_DIFFERENCE)
 
                 conflicts=result.get("_conflicts",[])
                 if conflicts:
                     st.markdown("#### Consensus / conflict positions")
-                    conflict_df=pd.DataFrame([{
-                        "Position":x["position"],
-                        "Reference":x["reference"],
-                        "Consensus":x["consensus"],
-                        "Support":x["support"],
-                        "Depth":x["depth"],
-                        "Fraction":round(x["fraction"],3),
-                        "Status":x["status"],
-                        "Supporting reads":", ".join(x["supporting_reads"][:5]),
-                    } for x in conflicts])
+                    conflict_df=pd.DataFrame(conflict_rows(conflicts))
                     st.dataframe(conflict_df,width="stretch",hide_index=True)
                 else:
-                    st.success("No consensus differences or read conflicts detected for this clone.")
+                    st.success(NO_CONFLICT)
 
                 st.markdown("### Export Output")
                 notes=st.text_area(
@@ -2502,7 +2471,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     "application/zip",
                     width="stretch"
                 )
-                st.caption("The package is generated automatically and contains the PDF report, CSV summary, project JSON, and expected-construct FASTA.")
+                st.caption(PACKAGE_NOTE)
 
 
                 st.markdown("### Individual read inspector")
@@ -2559,11 +2528,9 @@ elif active_workflow_tab==TAB_VERIFICATION:
                     qs=quality_summary(rec.qualities)
                     suggested_left,suggested_right=suggested_trim(rec.qualities,min_q=20,window=10)
 
-                    a,b,c,d=st.columns(4)
-                    a.metric("Base calls",len(rec.sequence))
-                    b.metric("Mean Q",f'{qs["mean_q"]:.1f}')
-                    c.metric("Q20 bases",f'{100*qs["q20_fraction"]:.1f}%')
-                    d.metric("Q30 bases",f'{100*qs["q30_fraction"]:.1f}%')
+                    columns=st.columns(4)
+                    for column,(label,value) in zip(columns,ab1_quality_metrics(rec,qs),strict=False):
+                        column.metric(label,value)
 
                     st.markdown("#### Quality profile")
                     st.iframe(quality_track_html(rec.qualities),height=190)
@@ -2692,7 +2659,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
 
         elif mode=="Whole-plasmid sequencing / assembly":
             st.subheader("Whole-plasmid sequencing / assembly confirmation")
-            st.caption("The annotated final cloned vector is used as the expected reference. CloneOne anchors the sequenced assembly to the vector backbone first, evaluates the GOI separately, and then confirms the complete construct.")
+            st.caption(WHOLE_PLASMID_NOTE)
 
             ref_meta=dict(getattr(cr,"metadata",{}) or {})
             ref_name=str(ref_meta.get("source_name") or ref_meta.get("source_filename") or st.session_state.get("project_name") or "Final_cloned_vector").strip()
@@ -2701,16 +2668,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 expected, getattr(cr,"features",[]) or [], ref_meta,
                 getattr(cr,"left_junction",None), getattr(cr,"right_junction",None),
             )
-            ref_rows=[
-                {"Reference component":"Vector backbone","Source":"Final cloned annotated vector","Status":"Identified as sequence outside the GOI region" if regions.has_goi else "Whole reference used; GOI coordinates unavailable"},
-            ]
-            if regions.has_goi:
-                ref_rows.append({
-                    "Reference component":regions.goi_name,
-                    "Source":regions.source,
-                    "Status":f"{int(regions.goi_start)+1:,}–{int(regions.goi_end):,} bp",
-                })
-            st.dataframe(pd.DataFrame(ref_rows),width="stretch",hide_index=True)
+            st.dataframe(pd.DataFrame(reference_component_rows(regions)),width="stretch",hide_index=True)
 
             st.markdown("### Sequenced vector input")
             assembly_upload_open=bool(st.session_state.get("assembly_upload_open_v2123",False))
@@ -2804,27 +2762,19 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 metadata=confirmation["metadata"]
                 exact=result.substitutions==0 and result.insertions==0 and result.deletions==0
                 if exact:
-                    st.success("PASS — the sequenced vector matches the expected final cloned vector.")
+                    st.success(ASSEMBLY_PASS)
                 else:
-                    st.warning("Differences were detected between the sequenced vector and expected construct.")
+                    st.warning(ASSEMBLY_DIFFERS)
 
                 st.markdown("### Backbone → GOI → whole-vector confirmation")
                 summary_rows=comparison_region_summary(result,regions)
                 st.dataframe(pd.DataFrame(summary_rows),width="stretch",hide_index=True)
-                prep=pd.DataFrame([
-                    {"Alignment preparation":"Reference source","Result":"Final cloned annotated vector"},
-                    {"Alignment preparation":"Sequenced orientation","Result":metadata.get("orientation","")},
-                    {"Alignment preparation":"Circular coordinate rotation","Result":f"{int(metadata.get('circular_rotation_bp',0)):,} bp"},
-                    {"Alignment preparation":"Backbone anchors matched","Result":int(metadata.get("backbone_anchor_matches",0))},
-                ])
+                prep=pd.DataFrame(alignment_preparation_rows(metadata))
                 st.dataframe(prep,width="stretch",hide_index=True)
 
                 if result.variants:
                     with st.expander("Sequence differences",expanded=False):
-                        st.dataframe(pd.DataFrame([
-                            {"Type":v.type,"Reference position":v.ref_pos_1based,"Reference":v.ref,"Sequenced":v.alt}
-                            for v in result.variants[:1000]
-                        ]),width="stretch",hide_index=True)
+                        st.dataframe(pd.DataFrame(variant_rows(result.variants)),width="stretch",hide_index=True)
 
                 st.markdown("### Visual comparison")
                 dpi_choice=_mouse_choice("Export resolution",["300 dpi","600 dpi"],"assembly_dpi_v211",default="300 dpi",columns=2)
@@ -2862,17 +2812,11 @@ elif active_workflow_tab==TAB_VERIFICATION:
 
         else:
             st.subheader("Raw FASTQ — advanced")
-            st.info(
-                f"Raw FASTQ processing is intentionally secondary in CloneOne {__version__}. "
-                "The recommended routine cloning workflow is Sanger FASTA alignment or direct whole-plasmid assembly comparison."
-            )
+            st.info(fastq_note(__version__))
 
     st.markdown("### Method and References")
     with st.expander("Sequencing validation method and limitations", expanded=False):
-        st.markdown(
-            "Reads are trimmed, oriented and compared against the supplied reference using deterministic local "
-            "alignment and coverage calculations. Thresholds and calls require review against the original data."
-        )
+        st.markdown(VALIDATION_METHOD_NOTE)
 
 elif active_workflow_tab==TAB_AI_REVIEW:
     st.subheader("AI Review")
