@@ -29,22 +29,20 @@ from cloneone.desktop.tools.screen import ToolOutput
 from cloneone.desktop.tools.widgets import (
     Disclosure,
     FormGroup,
+    ImageView,
     NoticeBar,
     ResultTable,
     SequenceBox,
-    SvgFigure,
 )
 from cloneone.services.cloning_tables import (
     CLONING_METHODS,
     DIGEST_MODE_LABELS,
-    DIGEST_VIEW_NOTE,
     FIRST_VERIFICATION_PASSED,
     GIBSON_LINEARIZATION,
     GIBSON_NOTE,
     GOLDEN_GATE_NOTE,
     INCOMPATIBLE_FRAGMENT,
     LADDER_NOTE,
-    LIGATION_VIEW_NOTE,
     NEXT_STEP_NOTE,
     RECOMBINATION_NOTE,
     SCAN_NOTE,
@@ -75,8 +73,6 @@ from cloning_workflow_tools import (
     digest_restriction_plan,
     ligate_selected_restriction_fragment,
     prepare_insert_with_restriction_sites,
-    restriction_digest_svg,
-    restriction_rough_circle_svg,
     selected_fragment_ligation_check,
     validate_restriction_plan,
     verify_prepared_restriction_plan,
@@ -103,6 +99,7 @@ class CdsCloningPanel(QWidget):
 
     constructReady = Signal(object)
     saveRequested = Signal(object)
+    mapReady = Signal(object)
 
     def __init__(self, store, parent: QWidget | None = None):
         super().__init__(parent)
@@ -120,6 +117,8 @@ class CdsCloningPanel(QWidget):
         self.frame_bases = ""
         self.frame_check = None
         self.frame_route = ""
+        self.map_artifacts = None
+        self._map_saved: set[str] = set()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -639,6 +638,8 @@ class CdsCloningPanel(QWidget):
         layout.addWidget(self.results_area)
 
     def _clear_downstream(self) -> None:
+        self.map_artifacts = None
+        self._map_saved = set()
         self.frame_bases = ""
         self.frame_check = None
         self.prepared = ""
@@ -930,12 +931,26 @@ class CdsCloningPanel(QWidget):
             self.fragment_box.setCurrentIndex(index)
         self.fragment_box.currentIndexChanged.connect(lambda _index: self._show_fragment())
         group.add_row("Vector fragment used for ligation", self.fragment_box)
-        self.digest_figure = SvgFigure()
-        group.add_widget(self.digest_figure)
-        caption = QLabel(DIGEST_VIEW_NOTE)
-        caption.setObjectName("muted")
-        caption.setWordWrap(True)
-        group.add_widget(caption)
+        self.backbone_box = SequenceBox()
+        group.add_row("Digested vector fragment", self.backbone_box)
+        self.insert_box = SequenceBox()
+        group.add_row("Digested GOI", self.insert_box)
+        self.insert_box.set_sequence(self.digest.digested_insert)
+        # Both digested sequences, as the fragment choice stands when saved.
+        save = QPushButton("Save digested sequences as FASTA to library")
+        save.clicked.connect(
+            lambda: self.saveRequested.emit(
+                ToolOutput(
+                    data=self.digested_fasta().encode("utf-8"),
+                    file_name=safe_export_stem(
+                        f"{self.insert_name()}_digested", fallback="digested"
+                    )
+                    + ".fasta",
+                    mime="text/plain",
+                )
+            )
+        )
+        group.add_widget(save)
         self.fragment_notice = NoticeBar()
         group.add_widget(self.fragment_notice)
         self.ligate_button = QPushButton("Ligate this fragment instead")
@@ -946,10 +961,20 @@ class CdsCloningPanel(QWidget):
     def selected_fragment(self) -> str:
         return str(self.fragment_box.currentData())
 
+    def digested_fasta(self) -> str:
+        """The digested vector fragment now chosen, and the digested GOI."""
+
+        name = self.insert_name() or "cloned"
+        return (
+            f">{name}_digested_vector_{self.selected_fragment()}\n"
+            f"{self.backbone_box.text()}\n"
+            f">{name}_digested_GOI\n{self.digest.digested_insert}\n"
+        )
+
     def _show_fragment(self) -> None:
         fragment_id = self.selected_fragment()
-        self.digest_figure.show_svg(restriction_digest_svg(self.digest, fragment_id, "digest"))
         chosen = next(f for f in self.digest.vector_fragments if f["id"] == fragment_id)
+        self.backbone_box.set_sequence(chosen["sequence"])
         ok, messages = selected_fragment_ligation_check(self.digest, fragment_id)
         self.fragment_notice.clear()
         if messages:
@@ -962,28 +987,70 @@ class CdsCloningPanel(QWidget):
 
     def _ligate(self) -> None:
         result = ligate_selected_restriction_fragment(self.digest, self.selected_fragment())
-        group = self._add_group("10  Rough cloned vector")
+        group = self._add_group("10  Cloned vector")
         notice = NoticeBar()
         group.add_widget(notice)
         if not result.success:
             notice.fail(result.message)
             return
-        notice.inform(f"Rough circular ligation generated: {len(result.sequence):,} bp")
-        self.ligation_figure = SvgFigure()
-        group.add_widget(self.ligation_figure)
-        self.ligation_figure.show_svg(
-            restriction_digest_svg(self.digest, self.selected_fragment(), "ligation")
+        notice.inform(f"Ligated construct: {len(result.sequence):,} bp")
+        self._finish(result, group, step=11)
+
+    # -- the final map ------------------------------------------------------
+
+    def _build_map_step(self, step: int = 0) -> None:
+        """The last thing the cloning stage draws: the construct's own map."""
+
+        group = self._add_group(f"{step}  Final construct map" if step else "Final construct map")
+        self.map_button = QPushButton("Generate final map")
+        self.map_button.setObjectName("primary")
+        self.map_button.clicked.connect(self._generate_map)
+        group.add_widget(self.map_button)
+        self.map_view = ImageView()
+        self.map_view.hide()
+        group.add_widget(self.map_view)
+        self.map_caption = QLabel("")
+        self.map_caption.setObjectName("muted")
+        self.map_caption.setWordWrap(True)
+        self.map_caption.hide()
+        group.add_widget(self.map_caption)
+        self.map_group = group
+
+    def map_name(self) -> str:
+        return f"{self.insert_name() or 'cloned'}_construct"
+
+    def _generate_map(self) -> None:
+        from visualization import final_map_artifacts
+
+        topology = str((self.construct.metadata or {}).get("topology") or "circular")
+        self.map_artifacts = final_map_artifacts(
+            len(self.construct.sequence),
+            self.construct.features,
+            self.map_name(),
+            topology=topology,
+            dpi=300,
         )
-        self.circle_figure = SvgFigure()
-        group.add_widget(self.circle_figure)
-        self.circle_figure.show_svg(
-            restriction_rough_circle_svg(self.digest, self.selected_fragment())
+        self.map_view.show_png(self.map_artifacts["preview_png"])
+        self.map_view.show()
+        self.map_caption.setText(
+            f"{self.map_name()} · {len(self.construct.sequence):,} bp · {topology} · 300 dpi"
         )
-        caption = QLabel(LIGATION_VIEW_NOTE)
-        caption.setObjectName("muted")
-        caption.setWordWrap(True)
-        group.add_widget(caption)
-        self._finish(result, group)
+        self.map_caption.show()
+        self.map_button.setText("Regenerate final map")
+        if "map" not in self._map_saved:
+            self._map_saved.add("map")
+            button = QPushButton("Save final map as TIFF to library")
+            button.clicked.connect(
+                lambda: self.saveRequested.emit(
+                    ToolOutput(
+                        data=self.map_artifacts["tiff"],
+                        file_name=safe_export_stem(self.map_name(), fallback="construct") + ".tiff",
+                        mime="image/tiff",
+                    )
+                )
+            )
+            self.map_group.add_widget(button)
+        self.mapReady.emit(self.map_artifacts)
 
     # -- the assembly engines ----------------------------------------------
 
@@ -1016,7 +1083,7 @@ class CdsCloningPanel(QWidget):
             },
         ]
         group = self._add_group("8  Gibson assembly model")
-        self._finish(result, group)
+        self._finish(result, group, step=9)
 
     def _run_golden_gate(self) -> None:
         enzyme = str(self.type_iis_box.currentData())
@@ -1039,7 +1106,7 @@ class CdsCloningPanel(QWidget):
             for direction in ("forward", "reverse")
         ]
         group = self._add_group("8  Golden Gate construct model")
-        self._finish(result, group)
+        self._finish(result, group, step=9)
 
     def _run_recombination(self) -> None:
         payload = self.insert_sequence() if self.payload_check.isChecked() else ""
@@ -1085,7 +1152,7 @@ class CdsCloningPanel(QWidget):
 
     # -- the finished construct --------------------------------------------
 
-    def _finish(self, result, group: FormGroup) -> None:
+    def _finish(self, result, group: FormGroup, *, step: int = 0) -> None:
         if not result.success:
             notice = NoticeBar()
             group.add_widget(notice)
@@ -1112,6 +1179,7 @@ class CdsCloningPanel(QWidget):
         caption.setWordWrap(True)
         group.add_widget(caption)
         self.constructReady.emit(result)
+        self._build_map_step(step)
 
 
 class SequenceEntry(QWidget):

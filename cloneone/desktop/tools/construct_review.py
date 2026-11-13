@@ -5,8 +5,11 @@ edit and remaps the annotations, ``cloneone.services.construct_validation``
 reports the RNA checks, and ``visualization`` draws the map. The panel holds
 the review state in its own widgets, so nothing is carried between tools.
 
-It serves the RNA workflow today and the CDS workflow when that is converted:
-``rna=True`` switches the RNA checks on and the translation view off.
+It serves both cloning workflows. ``rna=True`` switches the RNA checks on, the
+translation off, and keeps the RNA workflow's own annotation editor and final
+map. The CDS workflow reads its construct in one movable, zoomable window —
+bases above the amino acids they code for, opened on the inserted gene — and
+takes its map from the cloning stage that drew it.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.desktop.tools.screen import ToolOutput
+from cloneone.desktop.tools.sequence_track import MARGIN, SequenceTrackView
 from cloneone.desktop.tools.widgets import (
     FormGroup,
     ImageView,
@@ -95,6 +99,14 @@ EDITOR_HELP = (
     "Complete DNA; insert, delete or replace bases. Whitespace is ignored. Initial wrapping: 60 "
     "bases per line. No bases are changed by choosing a restriction site."
 )
+TRACK_HELP = (
+    f"The window opens on the inserted gene with {MARGIN} bases either side. Drag it to turn "
+    "through the construct, scroll to move along it, Ctrl+scroll or the zoom slider to go from "
+    "whole construct to single bases. Click a base to put the cursor there; typing a base inserts "
+    "it and Backspace or Delete removes one. Bases and the amino acids they code for are read "
+    "together, so a junction can be read directly. No base is changed by choosing a restriction "
+    "site."
+)
 RNA_TRANSCRIPT_NOTE = (
     "RNA is extracted from current DNA and its mapped feature. Primary-transcript boundaries and "
     "mature processing remain separate checks."
@@ -117,20 +129,41 @@ class ConstructReviewPanel(QWidget):
         self.translation_snapshot = ""
         self.six_frames: dict = {}
         self.map_artifacts: dict | None = None
+        self.frame_anchor: int | None = None
+        # The RNA workflow reads its DNA in a text editor and draws its own final
+        # map; the CDS workflow reads it in the track view and takes the map from
+        # the cloning stage. Whatever a workflow does not use stays None.
+        self.editor: QPlainTextEdit | None = None
+        self.track: SequenceTrackView | None = None
+        self.goi_name_field: QLineEdit | None = None
+        self.dpi_box: QComboBox | None = None
+        self.map_button: QPushButton | None = None
+        self.map_view: ImageView | None = None
+        self.map_caption: QLabel | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
         self._build_annotation_group(layout)
-        self._build_features_group(layout)
+        if self.rna:
+            self._build_features_group(layout)
         self._build_map_group(layout)
 
     # -- loading a construct ----------------------------------------------
 
-    def load(self, construct, *, circular: bool | None = None) -> None:
-        """Take a finished construct in for review."""
+    def load(
+        self, construct, *, circular: bool | None = None, frame_anchor: int | None = None
+    ) -> None:
+        """Take a finished construct in for review.
+
+        ``frame_anchor`` is a base whose frame the construct is read in — what
+        the cloning stage's reading-frame check found driving translation. The
+        view then shows the amino acids the ribosome would read rather than the
+        annotation's own frame.
+        """
 
         prepared = prepare_review_construct(construct)
+        self.frame_anchor = None if frame_anchor is None else int(frame_anchor)
         if circular is not None:
             prepared.metadata["topology"] = "circular" if circular else "linear"
         self.construct = prepared
@@ -138,9 +171,7 @@ class ConstructReviewPanel(QWidget):
         self.history = []
         self.editor_error = ""
         self.map_artifacts = None
-        self.editor.blockSignals(True)
-        self.editor.setPlainText(wrapped_sequence(prepared.sequence))
-        self.editor.blockSignals(False)
+        self._show_sequence(prepared, reopen=True)
         self.topology_box.blockSignals(True)
         self.topology_box.setCurrentIndex(
             0 if prepared.metadata.get("topology") == "circular" else 1
@@ -222,12 +253,18 @@ class ConstructReviewPanel(QWidget):
         self.site_box.currentIndexChanged.connect(lambda _index: self.refresh())
         group.add_row("Recognition site to highlight", self.site_box)
 
-        self.editor = QPlainTextEdit()
-        self.editor.setFont(QFont("Menlo", 12))
-        self.editor.setMinimumHeight(220)
-        self.editor.setToolTip(EDITOR_HELP)
-        self.editor.textChanged.connect(self._on_editor_changed)
-        group.add_row("Construct DNA (editable)", self.editor)
+        if self.rna:
+            self.editor = QPlainTextEdit()
+            self.editor.setFont(QFont("Menlo", 12))
+            self.editor.setMinimumHeight(220)
+            self.editor.setToolTip(EDITOR_HELP)
+            self.editor.textChanged.connect(self._on_editor_changed)
+            group.add_row("Construct DNA (editable)", self.editor)
+        else:
+            self.track = SequenceTrackView()
+            self.track.setToolTip(TRACK_HELP)
+            self.track.sequenceEdited.connect(lambda _sequence: self._on_editor_changed())
+            group.add_widget(self.track)
         self.editor_caption = QLabel("")
         self.editor_caption.setObjectName("muted")
         self.editor_caption.setWordWrap(True)
@@ -290,7 +327,60 @@ class ConstructReviewPanel(QWidget):
             table.setProperty("caption_widget", caption)
         self.findings_notice = NoticeBar()
         group.add_widget(self.findings_notice)
+        if not self.rna:
+            # Without the annotation editor, the construct's own annotations and
+            # anything an edit unsettled are still reported here.
+            self._build_feature_report(group)
         self.annotation_group = group
+
+    def _editor_text(self) -> str:
+        """The DNA as the person has it now, from whichever view holds it."""
+
+        if self.editor is not None:
+            return self.editor.toPlainText()
+        return self.track.sequence() if self.track is not None else ""
+
+    def _focus_region(self, construct) -> tuple[int, int, int]:
+        """The gene to open on, and the frame its first base sets."""
+
+        goi = self.selected_goi() if self.construct is construct else None
+        if goi is None:
+            goi = next((f for f in construct.features if f.get("cloneone_goi")), None)
+        if goi is None:
+            start, end = 0, min(len(construct.sequence), 2 * MARGIN)
+        else:
+            start = max(0, int(goi.get("start") or 0))
+            end = max(start, int(goi.get("end") or start))
+        anchor = start if self.frame_anchor is None else self.frame_anchor
+        return start, end, anchor % 3
+
+    def _show_sequence(self, construct, *, reopen: bool) -> None:
+        """Put this DNA in the view. ``reopen`` returns it to the gene."""
+
+        if self.editor is not None:
+            self.editor.blockSignals(True)
+            self.editor.setPlainText(wrapped_sequence(construct.sequence))
+            self.editor.blockSignals(False)
+            return
+        if self.track is None:
+            return
+        start, end, anchor = self._focus_region(construct)
+        if reopen:
+            self.track.blockSignals(True)
+            self.track.show_construct(
+                construct.sequence,
+                construct.features,
+                focus_start=start,
+                focus_end=end,
+                frame_anchor=anchor,
+            )
+            self.track.blockSignals(False)
+            return
+        if self.track.sequence() != construct.sequence.upper():
+            self.track.replace_sequence(construct.sequence)
+        self.track.update_annotations(
+            construct.features, focus_start=start, focus_end=end, frame_anchor=anchor
+        )
 
     def _on_editor_changed(self) -> None:
         self.stale = True
@@ -308,7 +398,7 @@ class ConstructReviewPanel(QWidget):
         """Apply the edited DNA, remapping the annotations. False if it cannot be read."""
 
         try:
-            updated = apply_review_sequence(self.construct, self.editor.toPlainText())
+            updated = apply_review_sequence(self.construct, self._editor_text())
         except ValueError as exc:
             self.editor_error = str(exc)
             self.editor_notice.fail(self.editor_error)
@@ -339,9 +429,7 @@ class ConstructReviewPanel(QWidget):
         self.construct = deepcopy(self.original) if original else self.history.pop()
         if original:
             self.history = []
-        self.editor.blockSignals(True)
-        self.editor.setPlainText(wrapped_sequence(self.construct.sequence))
-        self.editor.blockSignals(False)
+        self._show_sequence(self.construct, reopen=True)
         self.editor_error = ""
         self.editor_notice.clear()
         self._fill_candidates()
@@ -397,8 +485,10 @@ class ConstructReviewPanel(QWidget):
         if self.construct is None:
             return
         self.editor_caption.setText(
-            f"Current construct: {len(self.construct.sequence):,} bp. " + EDITOR_HELP
+            f"Current construct: {len(self.construct.sequence):,} bp. "
+            + (EDITOR_HELP if self.rna else TRACK_HELP)
         )
+        self._show_sequence(self.construct, reopen=False)
         self._show_site()
         if self.rna:
             self._show_rna_review()
@@ -504,6 +594,19 @@ class ConstructReviewPanel(QWidget):
 
     # -- the annotations ---------------------------------------------------
 
+    def _build_feature_report(self, group) -> None:
+        """The construct's other annotations, and anything an edit unsettled."""
+
+        caption = QLabel("Annotations on the construct")
+        caption.setStyleSheet("font-size: 12px; font-weight: 700; border: 0;")
+        group.add_widget(caption)
+        self.features_table = ResultTable(empty_text="This construct carries no other annotation.")
+        group.add_widget(self.features_table)
+        self.unresolved_table = ResultTable(empty_text="")
+        group.add_widget(self.unresolved_table)
+        self.features_notice = NoticeBar()
+        group.add_widget(self.features_notice)
+
     def _build_features_group(self, layout) -> None:
         group = FormGroup("Add Features")
         layout.addWidget(group)
@@ -517,12 +620,7 @@ class ConstructReviewPanel(QWidget):
         self.goi_name_field = QLineEdit()
         self.goi_name_field.editingFinished.connect(self._rename_goi)
         group.add_row("Selected annotation name", self.goi_name_field)
-        self.features_table = ResultTable(empty_text="This construct carries no other annotation.")
-        group.add_widget(self.features_table)
-        self.unresolved_table = ResultTable(empty_text="")
-        group.add_widget(self.unresolved_table)
-        self.features_notice = NoticeBar()
-        group.add_widget(self.features_notice)
+        self._build_feature_report(group)
 
         self.new_label = QLineEdit()
         group.add_row("Feature / gene name", self.new_label)
@@ -546,8 +644,9 @@ class ConstructReviewPanel(QWidget):
 
     def _show_features(self) -> None:
         goi = self.selected_goi()
-        self.goi_name_field.setText(str(goi.get("label", "")) if goi else "")
-        self.goi_name_field.setEnabled(goi is not None)
+        if self.goi_name_field is not None:
+            self.goi_name_field.setText(str(goi.get("label", "")) if goi else "")
+            self.goi_name_field.setEnabled(goi is not None)
         others = [
             feature
             for feature in self.construct.features
@@ -570,6 +669,8 @@ class ConstructReviewPanel(QWidget):
         self.features_notice.clear()
         if messages:
             self.features_notice.warn("\n".join(messages))
+        if self.goi_name_field is None:  # no annotation editor to bound
+            return
         length = len(self.construct.sequence)
         self.new_start.setRange(1, max(1, length))
         self.new_end.setRange(1, max(1, length))
@@ -630,7 +731,9 @@ class ConstructReviewPanel(QWidget):
     # -- the map and the exports -------------------------------------------
 
     def _build_map_group(self, layout) -> None:
-        group = FormGroup("Final Construct Map & Illustration")
+        group = FormGroup(
+            "Final Construct Map & Illustration" if self.rna else "Export final construct"
+        )
         layout.addWidget(group)
         self.name_field = QLineEdit("Final cloned construct")
         group.add_row("Construct name", self.name_field)
@@ -638,41 +741,45 @@ class ConstructReviewPanel(QWidget):
         self.topology_box.addItem("Circular", "circular")
         self.topology_box.addItem("Linear", "linear")
         self.topology_box.currentIndexChanged.connect(lambda _index: self._topology_changed())
-        group.add_row("Map topology", self.topology_box)
-        self.dpi_box = QComboBox()
-        for dpi in (600, 300):
-            self.dpi_box.addItem(f"{dpi} dpi", dpi)
-        self.dpi_row = group.add_row("Illustration resolution", self.dpi_box)
-        self.dpi_label = group.label_for(self.dpi_box)
-        for widget in (self.dpi_row, self.dpi_label):
-            widget.setVisible(not self.rna)
+        group.add_row("Map topology" if self.rna else "Topology", self.topology_box)
+        if self.rna:
+            self.dpi_box = QComboBox()
+            for dpi in (600, 300):
+                self.dpi_box.addItem(f"{dpi} dpi", dpi)
+            self.dpi_row = group.add_row("Illustration resolution", self.dpi_box)
+            self.dpi_label = group.label_for(self.dpi_box)
+            for widget in (self.dpi_row, self.dpi_label):
+                widget.setVisible(False)
 
         self.ack_check = QCheckBox(ACK_RNA if self.rna else ACK_CDS)
         self.ack_check.toggled.connect(lambda _on: self._update_ready())
         group.add_widget(self.ack_check)
         self.ready_notice = NoticeBar()
         group.add_widget(self.ready_notice)
-        self.map_button = QPushButton("Generate final map")
-        self.map_button.setObjectName("primary")
-        self.map_button.clicked.connect(self._generate_map)
-        group.add_widget(self.map_button)
-        self.map_view = ImageView()
-        self.map_view.hide()
-        group.add_widget(self.map_view)
-        self.map_caption = QLabel("")
-        self.map_caption.setObjectName("muted")
-        self.map_caption.hide()
-        group.add_widget(self.map_caption)
+        if self.rna:
+            self.map_button = QPushButton("Generate final map")
+            self.map_button.setObjectName("primary")
+            self.map_button.clicked.connect(self._generate_map)
+            group.add_widget(self.map_button)
+            self.map_view = ImageView()
+            self.map_view.hide()
+            group.add_widget(self.map_view)
+            self.map_caption = QLabel("")
+            self.map_caption.setObjectName("muted")
+            self.map_caption.hide()
+            group.add_widget(self.map_caption)
 
         row = QWidget()
         buttons = QHBoxLayout(row)
         buttons.setContentsMargins(0, 0, 0, 0)
         self.export_buttons = {}
-        for label, kind in (
+        # The CDS map is drawn and saved in the cloning stage, so this stage
+        # exports the reviewed sequence only.
+        exports = (
             ("Save updated sequence (.fasta) to library", "fasta"),
             ("Save GenBank (.gb) to library", "genbank"),
-            ("Save illustration (.tiff) to library", "tiff"),
-        ):
+        ) + ((("Save illustration (.tiff) to library", "tiff"),) if self.rna else ())
+        for label, kind in exports:
             button = QPushButton(label)
             button.clicked.connect(lambda _checked=False, which=kind: self._export(which))
             buttons.addWidget(button)
@@ -692,15 +799,18 @@ class ConstructReviewPanel(QWidget):
         updated.metadata["topology"] = str(self.topology_box.currentData())
         self.construct = updated
         self.map_artifacts = None
-        self.map_view.hide()
-        self.map_caption.hide()
+        if self.map_view is not None:
+            self.map_view.hide()
+        if self.map_caption is not None:
+            self.map_caption.hide()
         self.refresh()
 
     def _update_ready(self) -> None:
         ready = self.ready()
         acknowledged = ready and self.ack_check.isChecked()
         self.ack_check.setEnabled(ready)
-        self.map_button.setEnabled(acknowledged)
+        if self.map_button is not None:
+            self.map_button.setEnabled(acknowledged)
         for kind, button in self.export_buttons.items():
             button.setEnabled(acknowledged and (kind != "tiff" or self.map_artifacts is not None))
         self.ready_notice.clear()
@@ -714,7 +824,7 @@ class ConstructReviewPanel(QWidget):
         from visualization import final_map_artifacts
 
         topology = str(self.topology_box.currentData())
-        dpi = 600 if self.rna else int(self.dpi_box.currentData())
+        dpi = 600 if self.rna or self.dpi_box is None else int(self.dpi_box.currentData())
         sites = [
             {
                 "enzyme": hit["enzyme"],

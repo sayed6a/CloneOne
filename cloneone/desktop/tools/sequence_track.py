@@ -1,0 +1,513 @@
+"""One window on a construct: its bases, its translation and its annotations.
+
+The view opens on the inserted gene with a margin of sequence either side, and
+the whole construct can be turned through from there. Bases and the amino
+acids they code for sit one above the other, so a junction can be read
+directly: the codon that spans it, the residue it gives, and the annotation it
+falls in.
+
+It is editable. A base typed here changes the construct, and the panel holding
+the view remaps the annotations and recalculates the checks.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QScrollBar,
+    QSizePolicy,
+    QSlider,
+    QVBoxLayout,
+    QWidget,
+)
+
+from cloneone.desktop.theme import COLOURS
+
+# How much sequence is shown either side of the gene when the view opens.
+MARGIN = 100
+BASE_COLOURS = {
+    "A": "#2E7D32",
+    "C": "#1565C0",
+    "G": "#EF6C00",
+    "T": "#C62828",
+    "U": "#C62828",
+}
+STOP_COLOUR = "#C62828"
+FEATURE_ROW = 26.0
+RULER_ROW = 18.0
+BASE_ROW = 26.0
+AMINO_ROW = 24.0
+SIDE = 10.0
+MIN_BASE_WIDTH = 1.4
+MAX_BASE_WIDTH = 22.0
+LETTER_WIDTH = 7.0  # below this, bases are drawn as coloured blocks
+
+
+class SequenceTrackView(QWidget):
+    """A movable, zoomable window on a construct, with its translation."""
+
+    sequenceEdited = Signal(str)
+    caretMoved = Signal(int)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._sequence = ""
+        self._features: list[dict] = []
+        self._frame_anchor = 0
+        self._focus = (0, 0)
+        self._offset = 0
+        self._caret = 0
+        self._base_width = 12.0
+        self._needs_fit = True  # the first real width is what the zoom is fitted to
+        self._fit_width = 0
+        self._drag_from: tuple[float, int] | None = None
+
+        self.band = _TrackBand(self)
+        self.band.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.scrollbar = QScrollBar(Qt.Orientation.Horizontal)
+        self.scrollbar.valueChanged.connect(self._on_scroll)
+        self.zoom = QSlider(Qt.Orientation.Horizontal)
+        self.zoom.setRange(int(MIN_BASE_WIDTH * 10), int(MAX_BASE_WIDTH * 10))
+        self.zoom.setValue(int(self._base_width * 10))
+        self.zoom.valueChanged.connect(self._on_zoom)
+        self.position_label = QLabel("")
+        self.position_label.setObjectName("muted")
+
+        controls = QWidget()
+        row = QHBoxLayout(controls)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        row.addWidget(self.position_label, 1)
+        zoom_caption = QLabel("Zoom")
+        zoom_caption.setObjectName("muted")
+        row.addWidget(zoom_caption)
+        row.addWidget(self.zoom, 1)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        layout.addWidget(self.band, 1)
+        layout.addWidget(self.scrollbar)
+        layout.addWidget(controls)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+    # -- what is shown -----------------------------------------------------
+
+    def show_construct(
+        self,
+        sequence: str,
+        features: Sequence[Mapping[str, object]] = (),
+        *,
+        focus_start: int | None = None,
+        focus_end: int | None = None,
+        frame_anchor: int | None = None,
+    ) -> None:
+        """Open on the gene, with ``MARGIN`` bases of context either side."""
+
+        self._sequence = str(sequence or "").upper()
+        self._features = [dict(feature) for feature in features]
+        length = len(self._sequence)
+        start = 0 if focus_start is None else max(0, min(int(focus_start), length))
+        end = length if focus_end is None else max(start, min(int(focus_end), length))
+        self._focus = (start, end)
+        self._frame_anchor = int(frame_anchor if frame_anchor is not None else start) % 3
+        self._caret = start
+        self._offset = max(0, start - MARGIN)
+        self._fit_to_focus()
+        # The view is opened before Qt lays it out, so this fit may be to a
+        # width that is not the real one. The first width that differs replaces
+        # it; after that the zoom is the person's.
+        self._needs_fit = True
+        self._sync()
+
+    def _fit_to_focus(self) -> None:
+        """Choose a zoom that shows the gene's start and its margin at once."""
+
+        wanted = min(len(self._sequence), 2 * MARGIN + 60) or 1
+        self._fit_width = self.band.width()
+        width = max(1, self.band.width() - 2 * SIDE)
+        self._base_width = max(MIN_BASE_WIDTH, min(MAX_BASE_WIDTH, width / wanted))
+        self.zoom.blockSignals(True)
+        self.zoom.setValue(int(self._base_width * 10))
+        self.zoom.blockSignals(False)
+
+    def sequence(self) -> str:
+        return self._sequence
+
+    def caret(self) -> int:
+        return self._caret
+
+    def visible_bases(self) -> int:
+        width = max(1, self.band.width() - 2 * SIDE)
+        return max(1, int(width / max(self._base_width, 0.1)))
+
+    def first_visible_base(self) -> int:
+        return self._offset
+
+    def set_offset(self, offset: int) -> None:
+        last = max(0, len(self._sequence) - self.visible_bases())
+        self._offset = max(0, min(int(offset), last))
+        self._sync()
+
+    def translation_at(self, index: int) -> str:
+        """The amino acid of the codon that contains this base, or ''."""
+
+        start = index - ((index - self._frame_anchor) % 3)
+        codon = self._sequence[start : start + 3]
+        if len(codon) < 3:
+            return ""
+        return _translate_codon(codon)
+
+    # -- moving and zooming ------------------------------------------------
+
+    def _on_scroll(self, value: int) -> None:
+        self._offset = int(value)
+        self.band.update()
+        self._describe()
+
+    def _on_zoom(self, value: int) -> None:
+        centre = self._offset + self.visible_bases() // 2
+        self._base_width = value / 10
+        self._offset = max(0, centre - self.visible_bases() // 2)
+        self._sync()
+
+    def _sync(self) -> None:
+        visible = self.visible_bases()
+        last = max(0, len(self._sequence) - visible)
+        self.scrollbar.blockSignals(True)
+        self.scrollbar.setRange(0, last)
+        self.scrollbar.setPageStep(max(1, visible))
+        self.scrollbar.setValue(min(self._offset, last))
+        self.scrollbar.blockSignals(False)
+        self._offset = min(self._offset, last)
+        self.band.update()
+        self._describe()
+
+    def _describe(self) -> None:
+        start, end = self._focus
+        shown = f"{self._offset + 1:,}–{min(len(self._sequence), self._offset + self.visible_bases()):,}"
+        residue = self.translation_at(self._caret)
+        self.position_label.setText(
+            f"Showing {shown} of {len(self._sequence):,} bp · cursor at base {self._caret + 1:,}"
+            + (f" ({residue})" if residue else "")
+            + (f" · gene {start + 1:,}–{end:,}" if end > start else "")
+        )
+
+    def resizeEvent(self, event) -> None:  # Qt's own name
+        super().resizeEvent(event)
+        if not self._fit_if_needed():
+            self._sync()
+
+    def _fit_if_needed(self) -> bool:
+        """Fit the zoom to the band's first real width.
+
+        A construct is opened before Qt has laid the view out, so the width the
+        fit wants is not known yet. The first width that is a real one settles
+        it; what the person zooms to afterwards is theirs.
+        """
+
+        if not self._needs_fit or self.band.width() == self._fit_width:
+            return False
+        self._needs_fit = False
+        self._fit_to_focus()
+        self._offset = max(0, self._focus[0] - MARGIN)
+        self._sync()
+        return True
+
+    # -- the caret and editing --------------------------------------------
+
+    def base_at(self, x: float) -> int:
+        index = self._offset + int((x - SIDE) / max(self._base_width, 0.1))
+        return max(0, min(index, max(0, len(self._sequence) - 1)))
+
+    def set_caret(self, index: int) -> None:
+        self._caret = max(0, min(int(index), len(self._sequence)))
+        self._reveal(self._caret)
+        self.band.update()
+        self._describe()
+        self.caretMoved.emit(self._caret)
+
+    def _reveal(self, index: int) -> None:
+        visible = self.visible_bases()
+        if index < self._offset:
+            self.set_offset(index - visible // 4)
+        elif index >= self._offset + visible:
+            self.set_offset(index - visible + visible // 4)
+
+    def update_annotations(
+        self,
+        features: Sequence[Mapping[str, object]] = (),
+        *,
+        focus_start: int | None = None,
+        focus_end: int | None = None,
+        frame_anchor: int | None = None,
+    ) -> None:
+        """Take remapped annotations without moving, rezooming or re-centring."""
+
+        self._features = [dict(feature) for feature in features]
+        length = len(self._sequence)
+        if focus_start is not None:
+            start = max(0, min(int(focus_start), length))
+            end = start if focus_end is None else max(start, min(int(focus_end), length))
+            self._focus = (start, end)
+        if frame_anchor is not None:
+            self._frame_anchor = int(frame_anchor) % 3
+        self.band.update()
+        self._describe()
+
+    def replace_sequence(self, sequence: str) -> None:
+        """Take an edited sequence from outside without moving the view."""
+
+        self._sequence = str(sequence or "").upper()
+        self._caret = min(self._caret, len(self._sequence))
+        self._sync()
+
+    def _edit(self, sequence: str, caret: int) -> None:
+        self._sequence = sequence
+        self._caret = max(0, min(caret, len(sequence)))
+        self._sync()
+        self.sequenceEdited.emit(self._sequence)
+
+
+class _TrackBand(QWidget):
+    """The painted band: ruler, annotations, bases and amino acids."""
+
+    def __init__(self, view: SequenceTrackView):
+        super().__init__(view)
+        self.view = view
+        # The band is as tall as what it paints: ruler, two annotation lanes,
+        # the bases and the amino acids. It takes all the width it is given.
+        self.setFixedHeight(int(RULER_ROW + FEATURE_ROW * 2 + BASE_ROW + AMINO_ROW + 16))
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setCursor(Qt.CursorShape.IBeamCursor)
+
+    # -- painting ----------------------------------------------------------
+
+    def resizeEvent(self, event) -> None:  # Qt's own name
+        super().resizeEvent(event)
+        self.view._fit_if_needed()
+
+    def paintEvent(self, _event) -> None:  # Qt's own name
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor(COLOURS["window"]))
+        view = self.view
+        if not view.sequence():
+            painter.end()
+            return
+        width = view._base_width
+        first = view._offset
+        count = view.visible_bases() + 1
+        last = min(len(view.sequence()), first + count)
+
+        self._paint_focus(painter, first, last, width)
+        self._paint_ruler(painter, first, last, width)
+        rows = self._paint_features(painter, first, last, width)
+        self._paint_bases(painter, first, last, width, rows)
+        self._paint_translation(painter, first, last, width, rows)
+        self._paint_caret(painter, first, last, width, rows)
+        painter.end()
+
+    def _x(self, index: int, first: int, width: float) -> float:
+        return SIDE + (index - first) * width
+
+    def _paint_focus(self, painter: QPainter, first: int, last: int, width: float) -> None:
+        start, end = self.view._focus
+        if end <= start:
+            return
+        left = self._x(max(start, first), first, width)
+        right = self._x(min(end, last), first, width)
+        if right <= left:
+            return
+        painter.fillRect(
+            QRectF(left, 0, right - left, self.height()), QColor(COLOURS["selection_soft"])
+        )
+
+    def _paint_ruler(self, painter: QPainter, first: int, last: int, width: float) -> None:
+        font = QFont()
+        font.setPixelSize(10)
+        painter.setFont(font)
+        painter.setPen(QPen(QColor(COLOURS["muted"]), 1))
+        # A label every 10, 20, 50… bases: whatever keeps them ~60 px apart.
+        step = max(10, math.ceil(60 / max(width, 0.1) / 10) * 10)
+        for index in range(first - first % step, last, step):
+            if index < first:
+                continue
+            x = self._x(index, first, width)
+            painter.drawLine(x, RULER_ROW - 4, x, RULER_ROW)
+            painter.drawText(QRectF(x + 2, 0, 70, RULER_ROW - 4), 0, f"{index + 1:,}")
+
+    def _paint_features(
+        self, painter: QPainter, first: int, last: int, width: float
+    ) -> dict[str, float]:
+        """Annotation bars, each on its own lane, and where the rows below start."""
+
+        font = QFont()
+        font.setPixelSize(10)
+        painter.setFont(font)
+        metrics = QFontMetricsF(font)
+        lanes: list[int] = []
+        top = RULER_ROW + 2
+        for feature in self.view._features:
+            start = int(feature.get("start", 0) or 0)
+            end = int(feature.get("end", 0) or 0)
+            if end <= first or start >= last:
+                continue
+            lane = 0
+            while lane < len(lanes) and lanes[lane] > start:
+                lane += 1
+            if lane == len(lanes):
+                lanes.append(end)
+            else:
+                lanes[lane] = end
+            if lane > 1:  # two lanes are shown; the rest stay in the table
+                continue
+            left = self._x(max(start, first), first, width)
+            right = self._x(min(end, last), first, width)
+            y = top + lane * FEATURE_ROW
+            colour = QColor(COLOURS["selection"])
+            colour.setAlpha(150)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(colour)
+            painter.drawRoundedRect(QRectF(left, y, max(2.0, right - left), 13), 3, 3)
+            label = str(feature.get("label") or feature.get("type") or "")
+            if label and right - left > metrics.horizontalAdvance(label) + 8:
+                painter.setPen(QColor("#FFFFFF"))
+                painter.drawText(
+                    QRectF(left + 4, y, right - left - 8, 13),
+                    int(Qt.AlignmentFlag.AlignVCenter),
+                    label,
+                )
+        used = min(2, max(1, len(lanes)))
+        base_top = top + used * FEATURE_ROW + 4
+        return {"bases": base_top, "amino": base_top + BASE_ROW}
+
+    def _paint_bases(
+        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
+    ) -> None:
+        sequence = self.view.sequence()
+        top = rows["bases"]
+        letters = width >= LETTER_WIDTH
+        font = QFont("Menlo")
+        font.setPixelSize(max(9, min(16, int(width * 1.1))))
+        painter.setFont(font)
+        for index in range(first, last):
+            base = sequence[index]
+            colour = QColor(BASE_COLOURS.get(base, COLOURS["ink2"]))
+            x = self._x(index, first, width)
+            if letters:
+                painter.setPen(colour)
+                painter.drawText(
+                    QRectF(x, top, width, BASE_ROW - 4),
+                    int(Qt.AlignmentFlag.AlignCenter),
+                    base,
+                )
+            else:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(colour)
+                painter.drawRect(QRectF(x, top + 4, max(1.0, width - 0.5), BASE_ROW - 12))
+
+    def _paint_translation(
+        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
+    ) -> None:
+        view = self.view
+        sequence = view.sequence()
+        top = rows["amino"]
+        anchor = view._frame_anchor
+        font = QFont("Menlo")
+        font.setPixelSize(max(9, min(15, int(width * 1.6))))
+        painter.setFont(font)
+        start = first - ((first - anchor) % 3)
+        for index in range(start, last, 3):
+            if index < 0 or index + 3 > len(sequence):
+                continue
+            residue = _translate_codon(sequence[index : index + 3])
+            if not residue:
+                continue
+            x = self._x(index, first, width)
+            box = QRectF(x, top, width * 3, AMINO_ROW - 4)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(COLOURS["line_soft"]))
+            painter.drawRect(QRectF(x + 0.5, top + 2, max(1.0, width * 3 - 1), AMINO_ROW - 8))
+            if width * 3 < 9:
+                continue
+            painter.setPen(QColor(STOP_COLOUR if residue == "*" else COLOURS["ink"]))
+            painter.drawText(box, int(Qt.AlignmentFlag.AlignCenter), residue)
+
+    def _paint_caret(
+        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
+    ) -> None:
+        caret = self.view.caret()
+        if not first <= caret <= last:
+            return
+        x = self._x(caret, first, width)
+        painter.setPen(QPen(QColor(COLOURS["navy"]), 2))
+        painter.drawLine(x, rows["bases"] - 2, x, rows["amino"] + AMINO_ROW - 6)
+
+    # -- moving and editing ------------------------------------------------
+
+    def mousePressEvent(self, event) -> None:  # Qt's own name
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
+        self.view.set_caret(self.view.base_at(event.position().x()))
+        self.view._drag_from = (event.position().x(), self.view._offset)
+
+    def mouseMoveEvent(self, event) -> None:  # Qt's own name
+        start = self.view._drag_from
+        if start is None:
+            return
+        moved = (start[0] - event.position().x()) / max(self.view._base_width, 0.1)
+        self.view.set_offset(int(start[1] + moved))
+
+    def mouseReleaseEvent(self, _event) -> None:  # Qt's own name
+        self.view._drag_from = None
+
+    def wheelEvent(self, event) -> None:  # Qt's own name
+        steps = event.angleDelta().y() / 120
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.view.zoom.setValue(int(self.view.zoom.value() + steps * 10))
+            return
+        self.view.set_offset(self.view._offset - int(steps * 10))
+
+    def keyPressEvent(self, event) -> None:  # Qt's own name
+        view = self.view
+        sequence = view.sequence()
+        caret = view.caret()
+        key = event.key()
+        if key == Qt.Key.Key_Left:
+            view.set_caret(caret - 1)
+        elif key == Qt.Key.Key_Right:
+            view.set_caret(caret + 1)
+        elif key == Qt.Key.Key_Home:
+            view.set_caret(0)
+        elif key == Qt.Key.Key_End:
+            view.set_caret(len(sequence))
+        elif key == Qt.Key.Key_Backspace and caret > 0:
+            view._edit(sequence[: caret - 1] + sequence[caret:], caret - 1)
+        elif key == Qt.Key.Key_Delete and caret < len(sequence):
+            view._edit(sequence[:caret] + sequence[caret + 1 :], caret)
+        else:
+            text = event.text().upper()
+            if text and all(base in "ACGTUNRYSWKMBDHV" for base in text):
+                view._edit(sequence[:caret] + text + sequence[caret:], caret + len(text))
+            else:
+                super().keyPressEvent(event)
+
+
+def _translate_codon(codon: str) -> str:
+    """One residue for one codon, through Biopython's standard table."""
+
+    from Bio.Data import CodonTable
+
+    codon = codon.upper().replace("U", "T")
+    if len(codon) != 3:
+        return ""
+    table = CodonTable.unambiguous_dna_by_id[1]
+    if codon in table.stop_codons:
+        return "*"
+    return table.forward_table.get(codon, "")

@@ -1,9 +1,11 @@
 """CDS Expression Cloning as a native screen.
 
 The gene arrives ready: either an item from the library or the sequence GOI
-Optimization hands over. From there the screen is the cloning workflow —
-join the gene to a vector, check the junction's reading frame, validate the
-construct, design its primers, and optionally prepare an AI review request.
+Optimization hands over. From there the screen is the cloning workflow — join
+the gene to a vector, check the junction's reading frame, read the digested and
+ligated sequences, draw the construct's map, design its primers, and optionally
+prepare an AI review request. Validation comes last, where the finished
+construct can be read base by base against its translation.
 
 Designing and codon-optimizing the gene is GOI Optimization's work, in the
 Sequence group, so that it does not sit in the way of cloning one that is
@@ -101,9 +103,14 @@ class CdsExpressionScreen(ToolScreen):
     # -- the construct, then its primers and the optional review -----------
 
     def _on_construct(self, construct) -> None:
-        """A finished construct opens in Final Construct Validation."""
+        """A finished construct goes to its primers first, then to validation.
+
+        Validation is the last step: the primers are designed from the construct
+        the cloning stage produced, and the construct is then read in full.
+        """
 
         self.construct = construct
+        self._build_last_stages(construct)
         if self.review_panel is None:
             self.review_panel = ConstructReviewPanel(rna=False)
             self.review_panel.saveRequested.connect(
@@ -111,12 +118,36 @@ class CdsExpressionScreen(ToolScreen):
             )
             self.add_result_section("Final Construct Validation", self.review_panel, shown=True)
         self.review_panel.load(
-            construct, circular=(construct.metadata or {}).get("topology") == "circular"
+            construct,
+            circular=(construct.metadata or {}).get("topology") == "circular",
+            frame_anchor=self._reading_anchor(),
         )
-        self._build_last_stages(construct)
+
+    def _reading_anchor(self) -> int | None:
+        """The base whose frame the finished construct is read in, if known.
+
+        It comes from the junction's reading-frame check: the element driving
+        translation into the gene, or, where there is none, the gene's own first
+        base. The view translates the plus strand, so a cassette read on the
+        minus strand keeps the annotation's own frame.
+        """
+
+        check = self.frame_check()
+        if check is not None and check.strand != 1:
+            return None
+        if check is not None and check.driver_start_1b:
+            return int(check.driver_start_1b) - 1
+        # No upstream coding element: the gene's own first base sets the frame,
+        # so its codons are read as codons wherever the junction placed it.
+        gene = self.document.sequence if self.document else ""
+        if gene and self.construct is not None:
+            found = self.construct.sequence.upper().find(gene[:30].upper())
+            if found >= 0:
+                return found
+        return None
 
     def _build_last_stages(self, construct) -> None:
-        """Suggested primers, then the optional AI review."""
+        """Suggested primers, then the optional AI review, before validation."""
 
         if self.primers_panel is None:
             self.primers_panel = SuggestedPrimersPanel()

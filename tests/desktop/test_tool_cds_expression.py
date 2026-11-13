@@ -151,11 +151,16 @@ def test_restriction_cloning_reaches_a_cloned_vector(screen, qtbot, vector_docum
     assert [
         panel.fragment_table.row_at(i) for i in range(panel.fragment_table.row_count())
     ] == digest_fragment_rows(panel.digest)
-    panel.ligate_button.click()
     assert panel.construct is not None and panel.construct.success
-    # The engines wrap their drawings in the HTML a web page embeds them with.
-    assert panel.circle_figure.drawing(panel.circle_figure.svg()).startswith("<svg")
-    assert panel.digest_figure.drawing(panel.digest_figure.svg()).startswith("<svg")
+    # The digest step reports sequences, not drawings: the chosen backbone and
+    # the digested gene, and both of them as one FASTA.
+    fragment = next(
+        f for f in panel.digest.vector_fragments if f["id"] == panel.selected_fragment()
+    )
+    assert panel.backbone_box.text() == fragment["sequence"]
+    assert panel.insert_box.text() == panel.digest.digested_insert
+    assert panel.digested_fasta().count(">") == 2
+    assert panel.digest.digested_insert in panel.digested_fasta()
 
 
 def test_a_linear_vector_cannot_be_ligated(screen, qtbot, vector_document):
@@ -210,7 +215,6 @@ def test_the_cloned_construct_opens_in_the_validation_stage(screen, qtbot, vecto
     panel = _cloning(screen, qtbot, vector_document)
     panel.action_button.click()
     panel.digest_button.click()
-    panel.ligate_button.click()
     review = screen.review_panel
     assert review is not None and not review.rna
     assert review.construct.sequence == panel.construct.sequence
@@ -227,7 +231,6 @@ def _full_workflow(screen, qtbot, vector_document):
     panel = _cloning(screen, qtbot, vector_document)
     panel.action_button.click()
     panel.digest_button.click()
-    panel.ligate_button.click()
     return panel
 
 
@@ -488,3 +491,121 @@ def test_digest_and_ligation_are_one_step(screen, qtbot, vector_document):
     # The backbone fragment is still open to change.
     assert panel.fragment_box.currentData() == panel.digest.recommended_fragment_id
     assert panel.ligate_button.text() == "Ligate this fragment instead"
+
+
+# -- the final map, and the order the steps come in ------------------------
+
+
+def test_the_cloning_stage_draws_the_final_map(screen, qtbot, vector_document, library):
+    """The map is the cloning stage's last step, and it saves as a TIFF."""
+
+    saved = []
+    screen.resultProduced.connect(lambda output, _ids: saved.append(output))
+    panel = _full_workflow(screen, qtbot, vector_document)
+    assert panel.map_button.text() == "Generate final map"
+    assert panel.map_artifacts is None
+    panel.map_button.click()
+    assert panel.map_artifacts is not None
+    assert panel.map_view.isVisibleTo(panel)
+    assert f"{len(panel.construct.sequence):,} bp" in panel.map_caption.text()
+    assert panel.map_button.text() == "Regenerate final map"
+    buttons = [
+        child
+        for child in panel.map_group.findChildren(type(panel.map_button))
+        if child.text() == "Save final map as TIFF to library"
+    ]
+    assert len(buttons) == 1
+    buttons[0].click()
+    assert saved[-1].data == panel.map_artifacts["tiff"]
+    assert saved[-1].file_name.endswith(".tiff")
+
+
+def test_validation_is_the_last_step(screen, qtbot, vector_document):
+    """Digested sequences, ligation, map, primers, AI review, then validation."""
+
+    _full_workflow(screen, qtbot, vector_document)
+    assert list(screen._sections)[-1] == "Final Construct Validation"
+    assert list(screen._sections).index("Suggested Cloning Primers") < len(screen._sections) - 1
+
+
+# -- the construct reading view --------------------------------------------
+
+
+def test_the_validation_view_opens_on_the_insert(screen, qtbot, vector_document):
+    """Bases and amino acids in one window, opened on the cloned gene."""
+
+    from cloneone.desktop.tools.sequence_track import MARGIN
+
+    _full_workflow(screen, qtbot, vector_document)
+    review = screen.review_panel
+    track = review.track
+    assert track is not None and review.editor is None
+    goi = next(f for f in review.construct.features if f.get("cloneone_goi"))
+    assert track.sequence() == review.construct.sequence.upper()
+    # The window opens a margin upstream of the insert, and reads it in the
+    # frame the construct is translated in: the gene's own ATG is a start codon.
+    assert track.first_visible_base() == max(0, int(goi["start"]) - MARGIN)
+    gene = screen.document.sequence.upper()
+    at = review.construct.sequence.upper().find(gene[:30])
+    assert at >= 0
+    assert track.translation_at(at) == "M"
+    assert track.translation_at(at + 3) == "S"  # KanR: M S H I ...
+    assert "gene" in track.position_label.text()
+
+
+def test_the_view_can_be_moved_and_zoomed(screen, qtbot, vector_document):
+    _full_workflow(screen, qtbot, vector_document)
+    track = screen.review_panel.track
+    track.band.resize(880, 260)
+    track.zoom.setValue(track.zoom.minimum())
+    track._sync()
+    whole = track.visible_bases()
+    track.zoom.setValue(track.zoom.maximum())
+    assert track.visible_bases() < whole
+    track.set_offset(0)
+    assert track.first_visible_base() == 0
+    # Moving and zooming change the window, never the construct.
+    assert track.sequence() == screen.review_panel.construct.sequence.upper()
+
+
+def test_a_base_typed_in_the_view_changes_the_construct(screen, qtbot, vector_document):
+    """The view is the editor: a typed base goes through the same review."""
+
+    _full_workflow(screen, qtbot, vector_document)
+    review = screen.review_panel
+    length = len(review.construct.sequence)
+    assert review.ready()
+    review.track.set_caret(0)
+    review.track._edit("G" + review.track.sequence(), 1)
+    assert review.stale and not review.ready()
+    review.refresh_translation()
+    assert len(review.construct.sequence) == length + 1
+    assert review.ready()
+    review.undo_button.click()
+    assert review.construct.sequence == review.original.sequence
+
+
+def test_validation_drops_the_annotation_editor_and_the_map(screen, qtbot, vector_document):
+    """Features are not added here, and the map was drawn in the cloning stage."""
+
+    _full_workflow(screen, qtbot, vector_document)
+    review = screen.review_panel
+    assert review.goi_name_field is None
+    assert not hasattr(review, "new_label")
+    assert review.map_button is None
+    assert set(review.export_buttons) == {"fasta", "genbank"}
+    # The annotations themselves are still reported.
+    assert review.features_table.row_count() > 0
+
+
+def test_the_sequence_exports_still_need_the_acknowledgement(screen, qtbot, vector_document):
+    saved = []
+    screen.resultProduced.connect(lambda output, _ids: saved.append(output))
+    _full_workflow(screen, qtbot, vector_document)
+    review = screen.review_panel
+    assert not review.export_buttons["fasta"].isEnabled()
+    review.ack_check.setChecked(True)
+    assert review.export_buttons["fasta"].isEnabled()
+    expected = review.exports()
+    review.export_buttons["genbank"].click()
+    assert saved[-1].data.decode() == expected["genbank"]
