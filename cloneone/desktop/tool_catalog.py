@@ -61,14 +61,11 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
                 "protein-analysis",
                 "protein_analysis",
             ),
-            # The same screen as CDS Expression Cloning, opened at its first
-            # stage: designing and codon-optimizing a coding sequence.
             ToolEntry(
                 "goi_optimization",
                 "GOI Optimization",
-                "cds-expression-cloning",
+                "goi-optimization",
                 "workbench:cds",
-                alias=True,
             ),
         ),
     ),
@@ -203,6 +200,7 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
 
 DESKTOP_ONLY_ROUTES = (
     "cds-expression-cloning",
+    "goi-optimization",
     "sequenced-construct-validation",
     "guide-cloning-strategy",
     "guide-genome-integration",

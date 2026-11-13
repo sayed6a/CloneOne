@@ -19,25 +19,27 @@ def test_group_labels_in_toolbar_order():
 
 
 def test_catalogue_lists_each_tool_once():
-    """Eighteen tools, each under its own name; an alias is a second way in."""
+    """Nineteen tools, each under its own name; an alias is a second way in."""
 
     entries = [entry for group in TOOL_GROUPS for entry in group.entries]
     routes = [entry.route for entry in entries if not entry.alias]
     labels = [entry.label for entry in entries]
-    assert len(routes) == len(set(routes)) == 18
+    assert len(routes) == len(set(routes)) == 19
     assert len(labels) == len(set(labels))
     assert "codon-optimization" not in routes
     assert "rna-final-construct-validation" not in routes
 
 
-def test_goi_optimization_opens_the_cds_tool_from_the_sequence_group():
-    """Its first stage is GOI optimization, so the Sequence group offers it."""
+def test_goi_optimization_is_its_own_tool_in_the_sequence_group():
+    """Designing a gene is sequence work; cloning it is a separate tool."""
 
     sequence = next(group for group in TOOL_GROUPS if group.key == "sequence")
-    alias = next(entry for entry in sequence.entries if entry.key == "goi_optimization")
-    assert alias.alias and alias.route == "cds-expression-cloning"
-    # Results still record the tool under its own name.
-    assert entry_for_route("cds-expression-cloning").label == "CDS Expression Cloning"
+    entry = next(item for item in sequence.entries if item.key == "goi_optimization")
+    assert entry.route == "goi-optimization"
+    assert not entry.alias
+    assert entry_for_route("goi-optimization").label == "GOI Optimization"
+    cloning = next(group for group in TOOL_GROUPS if group.key == "cloning")
+    assert "goi-optimization" not in [item.route for item in cloning.entries]
 
 
 def test_both_expression_tools_list_their_cloning_strategies():
@@ -59,6 +61,7 @@ def test_routes_exist_on_the_web_or_are_desktop_only():
 def test_desktop_only_routes():
     assert DESKTOP_ONLY_ROUTES == (
         "cds-expression-cloning",
+        "goi-optimization",
         "sequenced-construct-validation",
         "guide-cloning-strategy",
         "guide-genome-integration",

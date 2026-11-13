@@ -12,6 +12,7 @@ from cloneone.desktop.tools.crispr_guide_finder import CrisprGuideFinderScreen
 from cloneone.desktop.tools.design_primers import DesignPrimersScreen
 from cloneone.desktop.tools.eukaryotic_cassette import EukaryoticCassetteScreen
 from cloneone.desktop.tools.eukaryotic_sequence import EukaryoticSequenceScreen
+from cloneone.desktop.tools.goi_optimization import GoiOptimizationScreen
 from cloneone.desktop.tools.guides import (
     CloningStrategyGuideScreen,
     CrisprSystemGuideScreen,
@@ -47,6 +48,7 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     RnaExpressionScreen.route: RnaExpressionScreen,
     CdsExpressionScreen.route: CdsExpressionScreen,
     SequencedValidationScreen.route: SequencedValidationScreen,
+    GoiOptimizationScreen.route: GoiOptimizationScreen,
 }
 
 

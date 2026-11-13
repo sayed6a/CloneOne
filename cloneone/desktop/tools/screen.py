@@ -61,6 +61,9 @@ class ToolScreen(QWidget):
     # A reading screen, such as a Scientific Guide, works on no library item and
     # calculates nothing: it hides the sequence row and the Run button.
     needs_item = True
+    # A screen whose work begins as soon as its item is loaded has nothing to
+    # run first, so it hides the Run button but keeps the sequence row.
+    needs_run = True
     # What the input group is called. A tool whose item is not simply "the
     # sequence" — a backbone, a construct — says so here.
     input_title = "1  Sequence"
@@ -175,6 +178,8 @@ class ToolScreen(QWidget):
         layout.addWidget(self.method_box)
         layout.addStretch(1)
 
+        if not self.needs_run:
+            self.run_bar.hide()
         if not self.needs_item:
             self.input_group.hide()
             self.run_bar.hide()

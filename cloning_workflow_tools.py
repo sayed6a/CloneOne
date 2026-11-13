@@ -137,12 +137,19 @@ def prepare_insert_with_restriction_sites(
     mode: str = "double",
     left_ladder: str = "",
     right_ladder: str = "",
+    frame_bases: str = "",
 ) -> str:
-    """Create the sequence intended to be restriction-digested."""
+    """Create the sequence intended to be restriction-digested.
+
+    ``frame_bases`` are placed between the 5' recognition site and the insert,
+    where a cloning primer carries them, so a gene can be kept in the reading
+    frame of whatever the vector already encodes upstream.
+    """
     left, right = _enzyme_pair(left, right, mode)
     if not ENZYMES[left].get("simple_site_addition") or not ENZYMES[right].get("simple_site_addition"):
         raise ValueError("Selected enzyme is not supported for automatic conventional terminal-site addition.")
-    return (left_ladder or "").upper() + ENZYMES[left]["site"] + insert.upper() + ENZYMES[right]["site"] + (right_ladder or "").upper()
+    return ((left_ladder or "").upper() + ENZYMES[left]["site"] + (frame_bases or "").upper()
+            + insert.upper() + ENZYMES[right]["site"] + (right_ladder or "").upper())
 
 
 def verify_prepared_restriction_plan(

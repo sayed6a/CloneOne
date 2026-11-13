@@ -1,4 +1,4 @@
-"""CDS Expression Cloning as a native screen: the GOI Optimization stage."""
+"""CDS Expression Cloning as a native screen: the cloning workflow."""
 
 from pathlib import Path
 
@@ -6,22 +6,7 @@ import pytest
 
 from cloneone import desktop_bridge as bridge
 from cloneone.desktop.tools.cds_expression import CdsExpressionScreen
-from cloneone.services.expression import (
-    C_TAG_STOP_WARNING,
-    CODON_STRATEGY_LABELS,
-    DEFAULT_AVOID_SITES,
-    FINAL_STOP_CHOICES,
-    START_CODON_ACTIONS,
-    buffer_guidance_rows,
-    codon_strategy_for,
-    expression_risk_rows,
-    optimization_metric_rows,
-    protein_property_metrics,
-    run_expression_design,
-)
-from cloneone.services.expression_preflight import inspect_expression_input
 from cloning_workflow_tools import validate_restriction_plan
-from expression_architecture import DONOR_GROUPS
 
 ROOT = Path(__file__).resolve().parents[2]
 TOKEN = "desktop-test-token"
@@ -67,180 +52,11 @@ def screen(qtbot, library, goi_item):
     return widget
 
 
-def _run(widget, qtbot):
-    with qtbot.waitSignal(widget.runFinished, timeout=120000):
-        widget.run_bar.button.click()
-
-
-def test_the_choices_are_the_services_choices(screen):
-    donors = [screen.donor_box.itemText(i) for i in range(screen.donor_box.count())]
-    assert donors == list(DONOR_GROUPS)
-    starts = [screen.start_box.itemText(i) for i in range(screen.start_box.count())]
-    assert starts == list(START_CODON_ACTIONS)
-    strategies = [screen.strategy_box.itemText(i) for i in range(screen.strategy_box.count())]
-    assert strategies == list(CODON_STRATEGY_LABELS)
-    stops = [screen.final_stop_box.itemText(i) for i in range(screen.final_stop_box.count())]
-    assert stops == list(FINAL_STOP_CHOICES)
-    assert set(screen.avoid_sites()) == set(DEFAULT_AVOID_SITES)
-    assert screen.strategy_box.currentData() == "Balanced optimization"
-
-
-def test_the_opened_cds_is_read_and_named(screen):
-    assert screen.goi_name() == "KanR"
-    assert len(screen.sequence()) == len(KANR)
-    assert "already begins with ATG" in screen.start_note.text()
-    assert screen.remove_stop_check.isEnabled()  # KanR ends in TAA
-    assert screen.transition_label.text()
-    assert screen.blockers() == []
-    assert screen.run_bar.button.isEnabled()
-
-
-def test_a_cds_needs_a_name(screen):
-    screen.goi_name_field.clear()
-    assert any("gene name" in text for text in screen.blockers())
-    assert not screen.run_bar.button.isEnabled()
-
-
-def test_a_sequence_that_is_not_a_cds_is_refused(qtbot, library, write_genbank, desktop_env):
-    project = library.create_project("Q")
-    folder = library.create_folder(project, "GOI")
-    write_genbank(library.root / folder / "partial.gb", "ATGAAAC")  # not a multiple of three
-    library.scan()
-    record = library.index.by_path(f"{folder}/partial.gb")
-    widget = CdsExpressionScreen(library, item_id=record.item_id)
-    qtbot.addWidget(widget)
-    assert any("divisible by 3" in text for text in widget.blockers())
-    assert not widget.run_bar.button.isEnabled()
-
-
-def test_a_c_terminal_tag_needs_the_stop_removed(screen):
-    if screen.c_list.count() == 0:
-        pytest.skip("this host offers no C-terminal component")
-    screen.c_list.item(0).setSelected(True)
-    assert C_TAG_STOP_WARNING in screen.blockers()
-    assert screen.component_notice.level() == "warning"
-    screen.remove_stop_check.setChecked(True)
-    assert C_TAG_STOP_WARNING not in screen.blockers()
-
-
-def test_strong_optimization_says_so_before_it_runs(screen):
-    screen.strategy_box.setCurrentIndex(screen.strategy_box.findData("Strong optimization"))
-    assert screen.strategy_notice.level() == "warning"
-    assert "largest synonymous change set" in screen.strategy_notice.text()
-    assert screen.read_settings().codon_strategy == codon_strategy_for("Strong optimization")
-
-
-def test_the_preflight_is_the_services_preflight(screen):
-    preflight = screen.run_preflight()
-    expected = inspect_expression_input(
-        KANR,
-        donor_group=screen.donor_group(),
-        recipient=screen.host_selector.recipient(),
-        source_record=screen.source_record,
-    )
-    assert preflight["blockers"] == expected["blockers"]
-    assert preflight["scope"] == expected["scope"]
-
-
-def test_optimizing_gives_the_services_design(screen, qtbot):
-    settings = screen.read_settings()
-    _run(screen, qtbot)
-    expected = run_expression_design(settings)
-    assert screen.result.optimization.optimized == expected.optimization.optimized
-    assert screen.result.optimization.protein_unchanged
-    assert screen.metrics.pairs() == protein_property_metrics(screen.result.assessment)
-    assert [
-        screen.risk_table.row_at(index) for index in range(screen.risk_table.row_count())
-    ] == expression_risk_rows(screen.result.assessment)
-    assert [
-        screen.buffer_table.row_at(index) for index in range(screen.buffer_table.row_count())
-    ] == buffer_guidance_rows(screen.result.buffer_guidance)
-    assert [
-        screen.optimization_table.row_at(index)
-        for index in range(screen.optimization_table.row_count())
-    ] == optimization_metric_rows(screen.result.design, screen.result.optimization)
-
-
-def test_the_screen_opens_on_the_final_sequence_only(screen, qtbot):
-    _run(screen, qtbot)
-    assert screen.shown_sections() == ["Final coding sequence"]
-    assert "Modification log" in screen._sections
-    assert "Purification guide" in screen._sections
-    assert screen.optimized_box.text() == screen.result.optimization.optimized
-
-
-def test_the_exports_are_the_optimized_goi_and_its_report(screen, qtbot):
-    _run(screen, qtbot)
-    saved = []
-    screen.resultProduced.connect(lambda output, ids: saved.append(output))
-    screen.save_button("Save optimized GOI as FASTA to library").click()
-    assert saved[-1].data.decode().splitlines()[1] == screen.result.optimization.optimized
-    assert saved[-1].file_name == "KanR_optimize_goi.fasta"
-    screen.save_button("Save GOI expression report (.zip) to library").click()
-    assert saved[-1].data[:2] == b"PK"  # a zip archive
-    assert saved[-1].file_name == "KanR_expression_report.zip"
-
-
-def test_an_rna_gene_is_sent_to_the_other_workflow(qtbot, library, write_genbank, desktop_env):
-    """GOI Optimization does not optimize functional RNA; it says so."""
-
-    trna = "GGGCGTGTGGCGTAGTCGGTAGCGCGCTCCCTTAGCATGGGAGAGGTCTCCGGTTCGATTCCGGACTCGTCCA"
-    project = library.create_project("R")
-    folder = library.create_folder(project, "RNA")
-    write_genbank(
-        library.root / folder / "trna.gb", trna, features=(("tRNA", 0, len(trna), 1, "tRNA-Ala"),)
-    )
-    library.scan()
-    record = library.index.by_path(f"{folder}/trna.gb")
-    widget = CdsExpressionScreen(library, item_id=record.item_id)
-    qtbot.addWidget(widget)
-    assert widget.is_rna_like()
-    assert "RNA Expression Cloning" in widget.notice.text()
-
-
-def test_both_screens_optimize_the_same_gene(library, goi_item, qtbot):
-    """The same CDS and the same settings, in the workbench and on the Mac screen."""
-
-    from streamlit.testing.v1 import AppTest
-
-    app = AppTest.from_file(str(ROOT / "tests" / "desktop_engine_app.py"), default_timeout=300)
-    app.session_state["desktop_route_fixture"] = "cds-expression-cloning"
-    app.query_params["token"] = TOKEN
-    app.query_params["item"] = goi_item.item_id
-    app.session_state["expr_cds"] = KANR
-    app.session_state["expr_goi_name_v293"] = "KanR"
-    app.run()
-    assert not app.exception
-    # The page recomputes the suggested gene name from the sequence, so the
-    # name is typed into its field rather than pre-seeded in session state.
-    app.text_input(key="expr_goi_name_v293").set_value("KanR").run()
-    app.button(key="run_expression_v210").click().run()
-    assert not app.exception
-    assert not [error.value for error in app.error]
-    web_design = app.session_state["expr_design_v22"]
-    web_opt = app.session_state["expr_opt_v22"]
-    web_assess = app.session_state["expr_assess_v22"]
-
-    screen = CdsExpressionScreen(library, item_id=goi_item.item_id)
-    qtbot.addWidget(screen)
-    hosts = screen.host_selector.host_box
-    hosts.setCurrentIndex(hosts.findText(app.session_state["expr_host_selected_v22"]))
-    _run(screen, qtbot)
-
-    assert screen.result.optimization.optimized == web_opt.optimized
-    assert screen.result.design.preoptimization_cds == web_design.preoptimization_cds
-    assert protein_property_metrics(screen.result.assessment) == protein_property_metrics(
-        web_assess
-    )
-    assert expression_risk_rows(screen.result.assessment) == expression_risk_rows(web_assess)
-    assert optimization_metric_rows(
-        screen.result.design, screen.result.optimization
-    ) == optimization_metric_rows(web_design, web_opt)
-
-
 # -- the GOI Cloning stage -------------------------------------------------
 
-VECTOR = ("AGCT" * 60) + "CCATGG" + ("TTAG" * 60) + "CTCGAG" + ("GACT" * 80)
+# NcoI and HindIII, each once; KanR carries neither, but it does carry XhoI,
+# which the engine refuses — so this pair is the one a cloner would choose.
+VECTOR = ("AGCT" * 60) + "CCATGG" + ("TTAG" * 60) + "AAGCTT" + ("GACT" * 80)
 
 
 @pytest.fixture
@@ -259,19 +75,18 @@ def vector_document(library, goi_item, write_genbank):
 
 
 def _cloning(screen, qtbot, vector_document):
-    _run(screen, qtbot)
     record, document = vector_document
     panel = screen.cloning_panel
     panel.set_vector(document, record.item_id, record.name)
+    panel.right_box.setCurrentIndex(panel.right_box.findData("HindIII"))
     return panel
 
 
 def test_the_cloning_stage_takes_the_optimized_goi(screen, qtbot):
-    _run(screen, qtbot)
     panel = screen.cloning_panel
-    assert panel.raw_insert() == screen.result.optimization.optimized
+    assert panel.raw_insert() == KANR
     assert panel.insert_name() == "KanR"
-    assert "Optimized GOI" in panel.insert_label.text()
+    assert not screen.run_bar.isVisibleTo(screen)
     assert not panel.action_button.isEnabled()
     assert "valid vector and GOI" in panel.notice.text()
 
@@ -279,7 +94,6 @@ def test_the_cloning_stage_takes_the_optimized_goi(screen, qtbot):
 def test_the_cloning_methods_are_the_services_methods(screen, qtbot):
     from cloneone.services.cloning_tables import CLONING_METHODS
 
-    _run(screen, qtbot)
     panel = screen.cloning_panel
     methods = [panel.method_box.itemText(i) for i in range(panel.method_box.count())]
     assert methods == list(CLONING_METHODS)
@@ -380,7 +194,6 @@ def test_golden_gate_refuses_an_internal_type_iis_site(screen, qtbot, vector_doc
 
 
 def test_homology_recombination_joins_the_supplied_arms(screen, qtbot):
-    _run(screen, qtbot)
     panel = screen.cloning_panel
     panel.method_box.setCurrentIndex(panel.method_box.findData("Homology / recombination"))
     assert panel.left_arm.isVisibleTo(panel)
@@ -529,14 +342,149 @@ def test_ai_review_refuses_an_empty_request_and_sends_nothing(screen, qtbot, vec
 
 
 def test_every_stage_is_on_the_screen_once_the_workflow_is_run(screen, qtbot, vector_document):
-    """The five stages, with only the main result of each opened."""
+    """The stages, with only the main result of each opened."""
 
     _full_workflow(screen, qtbot, vector_document)
-    for title in (
-        "Final coding sequence",
-        "Final Construct Validation",
-        "Suggested Cloning Primers",
-        "AI Review",
-    ):
+    for title in ("Final Construct Validation", "Suggested Cloning Primers", "AI Review"):
         assert title in screen._sections
-    assert screen.shown_sections() == ["Final coding sequence", "Final Construct Validation"]
+    assert screen.shown_sections() == ["Final Construct Validation"]
+
+
+# -- the reading frame at the junction ------------------------------------
+#
+# A vector with a ribosome binding site and a signal peptide, then NcoI: the
+# pET-26b(+) geometry that makes the gene land out of frame.
+
+LEADER = "ATGAAATACCTGCTGCCGACCGCGGCGGCAGGTCTGCTGCTGCTGGCAGCCCAGCCGGCGATGGCC"
+RBS_SITE = "AAGGAG"
+
+
+def _leader_vector(extra: str) -> tuple[str, tuple]:
+    """RBS, a signal peptide, `extra` bases, then NcoI, then the backbone."""
+
+    head = "AGCT" * 40
+    prefix = head + RBS_SITE + "AATT"
+    sequence = prefix + LEADER + extra + "CCATGG" + ("TTAG" * 60) + "AAGCTT" + ("GACT" * 80)
+    leader_start = len(prefix)
+    features = (
+        ("RBS", len(head), len(head) + len(RBS_SITE), 1, "RBS"),
+        ("CDS", leader_start, leader_start + len(LEADER), 1, "pelB signal sequence"),
+    )
+    return sequence, features
+
+
+@pytest.fixture
+def leader_vector(library, goi_item, write_genbank):
+    """A vector whose NcoI site leaves the gene one base out of frame."""
+
+    from cloneone.desktop.item_reader import read_item
+
+    sequence, features = _leader_vector("G")
+    write_genbank(
+        library.root / "P/GOI/leader.gb", sequence, topology="circular", features=features
+    )
+    library.scan()
+    record = library.index.by_path("P/GOI/leader.gb")
+    return record, read_item(library.root / record.rel_path).documents[0]
+
+
+def _prepare_against_leader(screen, leader_vector):
+    record, document = leader_vector
+    panel = screen.cloning_panel
+    panel.set_vector(document, record.item_id, record.name)
+    panel.left_box.setCurrentIndex(panel.left_box.findData("NcoI"))
+    panel.right_box.setCurrentIndex(panel.right_box.findData("HindIII"))
+    panel.action_button.click()
+    return panel
+
+
+def test_a_junction_that_breaks_the_frame_is_reported(screen, leader_vector):
+    """The gene must continue the reading frame of what the vector encodes."""
+
+    from cloneone.services.reading_frame import SHIFTED, frame_rows
+
+    panel = _prepare_against_leader(screen, leader_vector)
+    check = panel.frame_check
+    assert check is not None
+    assert check.status == SHIFTED
+    assert check.bases_to_add in (1, 2)
+    assert check.driver_label == "pelB signal sequence"
+    assert check.rbs_label == "RBS"
+    assert not check.ok
+    rows = [panel.frame_table.row_at(i) for i in range(panel.frame_table.row_count())]
+    assert rows == frame_rows(check)
+    assert panel.primer_fix_button.text().startswith(f"Add {check.bases_to_add} base")
+
+
+def test_the_primer_route_puts_the_gene_back_in_frame(screen, leader_vector):
+    from cloneone.services.reading_frame import IN_FRAME
+
+    panel = _prepare_against_leader(screen, leader_vector)
+    wanted = panel.frame_check.bases_to_add
+    panel.primer_fix_button.click()
+    assert panel.frame_check.status == IN_FRAME
+    assert panel.frame_check.bases_to_add == 0
+    assert len(panel.frame_bases) == wanted
+    # The forward primer carries them, between the site and the annealing region.
+    forward = panel.primer_rows[0]
+    assert forward["Frame bases"] == panel.frame_bases
+    assert panel.frame_bases in forward["Sequence 5′→3′"]
+
+
+def test_the_insert_route_leaves_the_primer_alone(screen, leader_vector):
+    """The same construct, but the insert you supply carries the bases."""
+
+    from cloneone.services.reading_frame import IN_FRAME
+
+    panel = _prepare_against_leader(screen, leader_vector)
+    panel.insert_fix_button.click()
+    assert panel.frame_check.status == IN_FRAME
+    assert panel.primer_rows[0]["Frame bases"] == "none"
+    assert panel.frame_bases  # still in the prepared product
+
+
+def test_both_routes_build_the_same_construct(screen, leader_vector, qtbot, library):
+    panel = _prepare_against_leader(screen, leader_vector)
+    panel.primer_fix_button.click()
+    panel.digest_button.click()
+    by_primer = panel.construct.sequence
+
+    second = CdsExpressionScreen(library, item_id=screen.item_id)
+    qtbot.addWidget(second)
+    other = _prepare_against_leader(second, leader_vector)
+    other.insert_fix_button.click()
+    other.digest_button.click()
+    assert other.construct.sequence == by_primer
+
+
+def test_a_gene_already_in_frame_needs_no_bases(screen, library, write_genbank):
+    """Three whole codons between the leader and the site: nothing to do."""
+
+    from cloneone.desktop.item_reader import read_item
+    from cloneone.services.reading_frame import IN_FRAME
+
+    sequence, features = _leader_vector("GGGCCC")
+    write_genbank(
+        library.root / "P/GOI/inframe.gb", sequence, topology="circular", features=features
+    )
+    library.scan()
+    record = library.index.by_path("P/GOI/inframe.gb")
+    document = read_item(library.root / record.rel_path).documents[0]
+    panel = _prepare_against_leader(screen, (record, document))
+    assert panel.frame_check.status == IN_FRAME
+    assert panel.frame_check.bases_to_add == 0
+    assert not hasattr(panel, "primer_fix_button")
+
+
+def test_digest_and_ligation_are_one_step(screen, qtbot, vector_document):
+    """One press cuts both molecules, takes the advised backbone and joins them."""
+
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.action_button.click()
+    assert panel.digest_button.text() == "Digest and ligate"
+    panel.digest_button.click()
+    assert panel.digest is not None and panel.digest.success
+    assert panel.construct is not None and panel.construct.success
+    # The backbone fragment is still open to change.
+    assert panel.fragment_box.currentData() == panel.digest.recommended_fragment_id
+    assert panel.ligate_button.text() == "Ligate this fragment instead"
