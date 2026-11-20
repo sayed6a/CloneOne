@@ -37,9 +37,18 @@ QToolBar QToolButton:checked, QToolBar QToolButton:pressed {{ background: {c["se
 QLineEdit#searchField {{ border: 1px solid #CFD3D9; border-radius: 7px; padding: 4px 8px;
     min-width: 220px; background: {c["window"]}; }}
 QWidget#sidebarPanel, QTreeWidget#sidebarTree {{ background: {c["sidebar"]}; border: 0; }}
-QTreeWidget#sidebarTree {{ font-size: 13px; outline: 0; }}
-QTreeWidget#sidebarTree::item {{ padding: 4px 2px; border-radius: 6px; }}
-QTreeWidget#sidebarTree::item:selected {{ background: {c["selection"]}; color: white; }}
+QTreeWidget#sidebarTree {{ font-size: 13px; outline: 0;
+    selection-background-color: transparent; selection-color: {c["ink"]}; }}
+QTreeWidget#sidebarTree::item {{ padding: 3px 2px; border-top: 1px solid transparent;
+    border-bottom: 1px solid transparent; }}
+/* What is selected is marked by darker edges above and below it, not by a
+   change of colour, so a file reads the same whether or not it is in hand.
+   The edges run across both columns, so the row reads as one. */
+QTreeWidget#sidebarTree::item:selected, QTreeWidget#sidebarTree::item:selected:active {{
+    background: transparent; color: {c["ink"]}; font-weight: 600;
+    border-top: 1px solid {c["ink2"]}; border-bottom: 1px solid {c["ink2"]}; }}
+QTreeWidget#sidebarTree::item:hover {{ border-top: 1px solid {c["ring"]};
+    border-bottom: 1px solid {c["ring"]}; }}
 QWidget#sidebarFooter {{ border-top: 1px solid {c["line"]}; }}
 QLabel#folderTitle {{ font-size: 17px; font-weight: 700; color: {c["ink"]}; }}
 QLabel#folderPath, QLabel#muted {{ font-size: 12px; color: {c["muted"]}; }}

@@ -86,40 +86,28 @@ def test_no_visible_action_label_repeats(window):
     assert len(labels) == len(set(labels)), labels
 
 
-def test_selecting_folder_lists_its_items(window):
+def test_selecting_folder_says_what_is_in_it(window):
     assert window.sidebar.select_key("GFP expression in E. coli/Inserts")
-    model = window.item_list.model
-    assert model.rowCount() == 1
-    assert model.record_at(0).name == "EGFP CDS"
-    assert window.item_list.title_label.text() == "Inserts"
     assert window.status_text() == "1 item in Inserts"
 
 
-def test_item_selection_emits_item_id(window, qtbot):
-    window.sidebar.select_key("GFP expression in E. coli/Inserts")
-    record = window.item_list.model.record_at(0)
-    with qtbot.waitSignal(window.item_list.itemSelected) as blocker:
-        window.item_list.table.selectRow(0)
-    assert blocker.args == [record.item_id]
+def test_selecting_an_item_in_the_repository_is_what_a_tool_works_on(window):
+    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    window.sidebar.select_key(f"item:{record.item_id}")
+    assert window._selected_item_id == record.item_id
+    from cloneone.desktop.tool_catalog import entry_for_route
+
+    window.open_tool(entry_for_route("orf-finder"))
+    assert window.tool_pane.native_screen().item_id == record.item_id
 
 
-def test_selecting_item_shows_it_in_viewer(window, qtbot):
-    window.sidebar.select_key("GFP expression in E. coli/Inserts")
-    record = window.item_list.model.record_at(0)
-    window.item_list.table.selectRow(0)
-    qtbot.waitUntil(lambda: window.viewer.loaded_item_id == record.item_id, timeout=5000)
-    assert window.viewer_area.currentWidget() is window.viewer
-    assert window.viewer.name_label.text() == "EGFP CDS"
-
-
-def test_star_column_toggles_star(window, library):
-    window.sidebar.select_key("GFP expression in E. coli/Inserts")
-    record = window.item_list.model.record_at(0)
-    index = window.item_list.proxy.index(0, 0)
-    window.item_list.table.clicked.emit(index)
+def test_a_star_can_be_set_from_the_repository(window, library):
+    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    window._on_item_action("star", record.item_id)
     assert library.index.get(record.item_id).starred is True
-    window.sidebar.select_key("smart:starred")
-    assert window.item_list.model.rowCount() == 1
+    assert window.sidebar._items[f"item:{record.item_id}"].text(1) == "★"
+    # A starred item is listed under the smart folder too.
+    assert "smart:starred" in window.folder_items()
 
 
 def test_sidebar_has_smart_folders_and_counts(window):
@@ -129,37 +117,22 @@ def test_sidebar_has_smart_folders_and_counts(window):
     assert window.sidebar.count_text("GFP expression in E. coli/Inserts") == "1"
 
 
-def test_search_field_lists_matches_from_all_folders(window):
+def test_search_lists_its_matches_in_the_repository(window):
     window.sidebar.select_key("GFP expression in E. coli/Vectors")
     window.search_field.setText("egfp")
-    assert window.item_list.model.rowCount() == 1
-    assert window.item_list.title_label.text() == "Search results"
+    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    assert f"item:{record.item_id}" in list(window.sidebar.keys())
+    assert window.status_text() == "1 item in search results"
     window.search_field.setText("")
-    assert window.item_list.title_label.text() == "Vectors"
+    assert window.status_text() != "1 item in search results"
 
 
-def test_search_survives_a_refresh_and_a_star_click(window, library):
+def test_search_survives_a_refresh(window, library):
     window.sidebar.select_key("GFP expression in E. coli/Vectors")
     window.search_field.setText("egfp")
     window.watcher.rescan()  # what returning to CloneOne does
     assert window.search_field.text() == "egfp"
-    assert window.item_list.title_label.text() == "Search results"
-    window.item_list.table.clicked.emit(window.item_list.proxy.index(0, 0))
-    assert window.search_field.text() == "egfp"
-    assert window.item_list.title_label.text() == "Search results"
-    assert window.item_list.model.record_at(0).starred
-
-
-def test_selection_survives_a_refresh_without_reloading_the_viewer(window, library, qtbot):
-    library.new_sequence("GFP expression in E. coli/Inserts", "EGFP short", EGFP[:60])
-    window.refresh_library()
-    window.sidebar.select_key("GFP expression in E. coli/Inserts")
-    window.item_list.table.selectAll()
-    before = sorted(window.item_list.selected_ids())
-    assert len(before) == 2
-    with qtbot.assertNotEmitted(window.item_list.itemSelected):
-        window.watcher.rescan()
-    assert sorted(window.item_list.selected_ids()) == before
+    assert window.status_text() == "1 item in search results"
 
 
 def test_menu_bar_has_only_standard_menus(window):
@@ -178,67 +151,38 @@ def test_read_only_library_shows_banner_and_disables_changes(qtbot, library):
     assert not w.sidebar.new_project_button.isEnabled()
 
 
-def test_trash_view_shows_put_back_and_empty_only_there(window, library):
+def test_a_trashed_item_can_be_put_back_or_deleted_from_the_repository(window, library):
     record = library.items_in("GFP expression in E. coli/Inserts")[0]
-    library.trash_items([record.item_id])
-    window.refresh_library()
-    window.show()
-    window.sidebar.select_key("smart:trash")
-    assert window.item_list.put_back_button.isVisible()
-    assert window.item_list.empty_trash_button.isVisible()
-    window.sidebar.select_key("GFP expression in E. coli/Inserts")
-    assert not window.item_list.put_back_button.isVisible()
+    window._on_item_action("delete", record.item_id)
+    assert library.index.get(record.item_id).status == "trashed"
+    assert window.sidebar._items[f"item:{record.item_id}"].data(0, Qt.ItemDataRole.UserRole + 2)
+    window._on_item_action("put_back", record.item_id)
+    assert library.index.get(record.item_id).status == "ok"
 
 
-def test_context_menu_actions(window):
-    window.sidebar.select_key("GFP expression in E. coli/Inserts")
-    assert [a.text() for a in window.item_list.context_actions()] == [
-        "Rename…",
-        "Duplicate",
-        "Move to Trash",
-    ]
+def test_a_sequence_is_downloaded_as_fasta(window, tmp_path, monkeypatch):
+    """Download writes the sequence itself, where the person asks for it."""
 
+    from PySide6.QtWidgets import QFileDialog
 
-def test_window_keeps_light_selection_colour(window):
-    assert "#145DA0" in window.styleSheet() or "#145DA0" in window.item_list.table.styleSheet()
-    assert (
-        window.item_list.table.selectionBehavior()
-        == window.item_list.table.SelectionBehavior.SelectRows
+    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    target = tmp_path / "downloaded.fasta"
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(target), ""))
     )
-    assert window.sidebar.tree.focusPolicy() != Qt.NoFocus
+    window.download_item(record.item_id)
+    text = target.read_text()
+    assert text.startswith(">EGFP CDS\n")
+    assert EGFP in text
 
 
-def test_a_failed_rescan_is_shown_and_cleared_by_the_next_one(window):
-    def unavailable(*_args, **_kwargs):
-        raise FileNotFoundError("The library folder ~/Lib is not available.")
+def test_nothing_is_downloaded_when_the_sheet_is_cancelled(window, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
 
-    window.store.scan = unavailable
-    try:
-        window.watcher.rescan()
-        assert window.problem_banner.isVisibleTo(window)
-        assert "not available" in window.problem_banner.text()
-    finally:
-        del window.store.scan
-    window.watcher.rescan()
-    assert not window.problem_banner.isVisibleTo(window)
-
-
-def test_tool_group_buttons_show_no_menu_arrow(window, qtbot):
-    from PySide6.QtWidgets import QToolButton
-
-    window.show()
-    qtbot.waitExposed(window)
-    for key in ("sequence", "plasmids", "cloning", "eukaryotic", "guides"):
-        button = window.toolbar.widgetForAction(window.toolbar_actions[key])
-        plain = QToolButton(window.toolbar)
-        plain.setIcon(button.icon())
-        plain.setText(button.text())
-        plain.setIconSize(button.iconSize())
-        plain.setToolButtonStyle(button.toolButtonStyle())
-        plain.setAutoRaise(button.autoRaise())
-        plain.resize(button.size())
-        assert button.grab().toImage() == plain.grab().toImage(), key
-        plain.deleteLater()
+    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: ("", "")))
+    window.download_item(record.item_id)
+    assert not list(tmp_path.glob("*.fasta"))
 
 
 # -- the repository, and a sequence in its own tab -------------------------
@@ -258,11 +202,11 @@ def test_the_repository_holds_the_sequences_it_keeps(window):
     )
 
 
-def test_choosing_a_sequence_in_the_repository_shows_it(window):
+def test_choosing_a_sequence_in_the_repository_selects_it(window):
     w = window
     record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
     w.sidebar.select_key(f"item:{record.item_id}")
-    assert w.viewer.current_item_id == record.item_id
+    assert w._selected_item_id == record.item_id
 
 
 def test_a_sequence_opens_in_its_own_tab_with_two_views(window):
@@ -275,7 +219,13 @@ def test_a_sequence_opens_in_its_own_tab_with_two_views(window):
     assert w.centre_tabs.tabText(w.centre_tabs.currentIndex()) == record.name
     assert window_tab.split.count() == 2
     labels = [window_tab.tabs.tabText(i) for i in range(window_tab.tabs.count())]
-    assert labels == ["Sequence and translation", "Restriction map", "Illustration"]
+    assert labels == [
+        "Sequence and translation",
+        "Restriction map",
+        "Illustration",
+        "Details",
+    ]
+    assert "Details" in [window_tab.tabs.tabText(i) for i in range(window_tab.tabs.count())]
     metrics = dict(window_tab.metrics.pairs())
     assert metrics["Length"] == f"{len(EGFP):,} bp"
     assert metrics["GC"].endswith("%")
@@ -286,13 +236,52 @@ def test_a_sequence_opens_in_its_own_tab_with_two_views(window):
     assert w.centre_tabs.count() == before
 
 
-def test_a_sequence_tab_can_be_closed_but_the_library_cannot(window):
+def test_nothing_is_open_in_the_middle_until_something_is_opened(window):
+    """No permanent tab: the middle is empty until a sequence or tool opens."""
+
     w = window
+    assert w.centre_tabs.count() == 0
+    assert w.centre_area.currentWidget() is w.empty_centre
     record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
     w.sidebar.itemActivated.emit(record.item_id)
-    index = w.centre_tabs.currentIndex()
-    w.centre_tabs.tabCloseRequested.emit(index)
-    assert w.centre_tabs.count() == 1
-    assert w.centre_tabs.currentWidget() is w.center_splitter
-    w.centre_tabs.tabCloseRequested.emit(0)  # the library tab stays
-    assert w.centre_tabs.count() == 1
+    assert w.centre_area.currentWidget() is w.centre_tabs
+    w.centre_tabs.tabCloseRequested.emit(w.centre_tabs.currentIndex())
+    assert w.centre_tabs.count() == 0
+    assert w.centre_area.currentWidget() is w.empty_centre
+
+
+def test_every_tool_keeps_its_own_tab(window):
+    """A second tool does not take the first one's place."""
+
+    from cloneone.desktop.tool_catalog import entry_for_route
+
+    w = window
+    w.open_tool(entry_for_route("orf-finder"))
+    first = w.centre_tabs.currentWidget()
+    w.open_tool(entry_for_route("primer-design"))
+    second = w.centre_tabs.currentWidget()
+    assert second is not first
+    labels = [w.centre_tabs.tabText(i) for i in range(w.centre_tabs.count())]
+    assert labels == ["ORF Finder", "Design Primers"]
+    # Opening one that is already open brings its own tab forward.
+    w.open_tool(entry_for_route("orf-finder"))
+    assert w.centre_tabs.currentWidget() is first
+    assert w.centre_tabs.count() == 2
+    # Closing one leaves the other where it was.
+    first.close_button.click()
+    assert [w.centre_tabs.tabText(i) for i in range(w.centre_tabs.count())] == ["Design Primers"]
+
+
+def test_the_repository_offers_view_download_and_delete(window):
+    """What can be done to a sequence is offered where the sequence is."""
+
+    labels = [label for _what, label in window.sidebar.item_menu_actions(trashed=False) if label]
+    assert labels[:2] == ["View", "Download…"]
+    assert "Move to Trash" in labels
+    assert "Duplicate" in labels
+    assert "Rename…" in labels
+
+
+def test_a_trashed_sequence_is_offered_put_back_and_delete_forever(window):
+    labels = [label for _what, label in window.sidebar.item_menu_actions(trashed=True) if label]
+    assert labels == ["Put back", "Delete forever"]

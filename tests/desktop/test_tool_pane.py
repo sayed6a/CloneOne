@@ -65,51 +65,58 @@ def test_a_pane_without_a_library_says_so(qtbot, library):
     assert "not available in this window" in widget.error_label.text()
 
 
-def test_a_tool_opens_in_the_middle_and_closing_it_goes_back_to_the_library(qtbot, window):
-    """Analysis belongs in the middle of the window; the inspector stays put."""
+def test_a_tool_opens_in_its_own_tab_in_the_middle(qtbot, window):
+    """Analysis belongs in the middle of the window, each tool in its own tab."""
 
     w, insert = window
+    w.sidebar.select_key(f"item:{insert.item_id}")
     w.toolbar_actions["primers"].trigger()  # a native screen
-    assert w.centre_tabs.currentWidget() is w.tool_pane
-    assert w.centre_tabs.tabText(w.centre_tabs.indexOf(w.tool_pane)) == "Analysis"
-    assert w.side_panel.currentWidget() is w.inspector  # the inspector is not displaced
-    # The header names the tool, not the item it was opened on.
-    assert w.tool_pane.title_label.text() == "Design Primers"
-    assert w.tool_pane.native_screen() is not None
-    w.tool_pane.close_button.click()
-    assert w.centre_tabs.indexOf(w.tool_pane) < 0
-    assert w.centre_tabs.currentWidget() is w.center_splitter
+    pane = w.tool_pane
+    assert w.centre_tabs.currentWidget() is pane
+    assert w.centre_tabs.tabText(w.centre_tabs.indexOf(pane)) == "Design Primers"
+    assert pane.title_label.text() == "Design Primers"
+    assert pane.native_screen() is not None
+    pane.close_button.click()
+    assert w.centre_tabs.indexOf(pane) < 0
+    assert "Design Primers" not in [
+        w.centre_tabs.tabText(i) for i in range(w.centre_tabs.count())
+    ]
 
     # Every tool is native now, so no tool opens a web view.
     w.open_tool(entry_for_route("sequenced-construct-validation"))
-    assert w.centre_tabs.currentWidget() is w.tool_pane
-    assert w.tool_pane.native_screen() is not None
-    assert insert.name in w.tool_pane.native_screen().item_label.text()
-    w.tool_pane.close_button.click()
-    assert w.centre_tabs.currentWidget() is w.center_splitter
+    pane = w.tool_pane
+    assert w.centre_tabs.currentWidget() is pane
+    assert pane.native_screen() is not None
+    assert insert.name in pane.native_screen().item_label.text()
+    pane.close_button.click()
+    assert w.centre_tabs.indexOf(pane) < 0
 
 
-def test_tool_pane_opens_at_480_px_and_closing_restores_layout(window):
+def test_the_middle_keeps_its_width_when_a_tool_opens(window):
+    """The tool takes the middle, which already has the width to hold it."""
+
     w, _insert = window
     w.resize(1400, 880)
+    w.show()
     before = w.splitter.sizes()
-    assert before[2] < 480
     w.toolbar_actions["primers"].trigger()
-    assert w.splitter.sizes()[2] >= 480
+    assert w.splitter.sizes() == before
+    assert w.splitter.sizes()[1] > w.splitter.sizes()[0]
     w.tool_pane.close_button.click()
     assert w.splitter.sizes() == before
 
 
 def test_full_width_hides_everything_but_the_tool(window):
-    """Full width gives the analysis the window: the panes either side go."""
+    """Full width gives the analysis the window: the repository goes."""
 
     w, _insert = window
+    w.show()
     w.toolbar_actions["primers"].trigger()
     w.tool_pane.full_width_button.click()
-    assert not w.sidebar.isVisible() and not w.side_panel.isVisible()
+    assert not w.sidebar.isVisible()
     assert w.centre_tabs.currentWidget() is w.tool_pane
     w.tool_pane.full_width_button.click()
-    assert w.sidebar.isVisible() and w.side_panel.isVisible()
+    assert w.sidebar.isVisible()
 
 
 def _pending(library, insert, data=b">F\nCCGCATATG\n", name="primers.fasta"):
@@ -150,7 +157,7 @@ def test_save_sheet_saves_with_links(window, library):
     (record,) = library.items_in(PRIMERS)
     assert record.name == "EGFP cloning primers"
     assert library.index.links_for(record.item_id)[0].to_id == insert.item_id
-    assert w.viewer.current_item_id == record.item_id
+    assert w._selected_item_id == record.item_id
     assert bridge.list_pending(library.root) == []
 
 
@@ -242,10 +249,10 @@ def test_save_sheet_cleans_a_name_a_file_cannot_have(qtbot, library):
     assert saved.rel_path.endswith(".csv")
 
 
-def test_the_three_panes_always_fit_the_window(window):
+def test_the_panes_always_fit_the_window(window):
     """Opening a tool in a narrow window never pushes a pane off the screen."""
 
-    from cloneone.desktop.main_window import HANDLE_WIDTH, MIN_CENTRE_WIDTH
+    from cloneone.desktop.main_window import MIN_CENTRE_WIDTH
 
     w, _insert = window
     w.resize(900, 700)
@@ -253,7 +260,6 @@ def test_the_three_panes_always_fit_the_window(window):
     room = w.splitter.width()
     w.open_tool(entry_for_route("cds-expression-cloning"), "Restriction cloning")
     sizes = w.splitter.sizes()
-    assert sum(sizes) + HANDLE_WIDTH * 2 <= room + HANDLE_WIDTH * 2
     assert sum(sizes) <= room
     assert min(sizes) > 0  # no pane is squeezed out of existence
     assert sizes[1] >= MIN_CENTRE_WIDTH
@@ -263,14 +269,12 @@ def test_the_three_panes_always_fit_the_window(window):
     assert sum(w.splitter.sizes()) <= w.splitter.width()
 
 
-def test_the_bars_between_the_panes_stay(window):
-    """Permanent handles: wide enough to take hold of, and never collapsed away."""
+def test_the_bar_between_the_panes_stays(window):
+    """A permanent handle: wide enough to take hold of, never collapsed away."""
 
     from cloneone.desktop.main_window import HANDLE_WIDTH
 
     w, _insert = window
-    for splitter in (w.splitter, w.center_splitter):
-        assert splitter.handleWidth() == HANDLE_WIDTH
-        assert not splitter.childrenCollapsible()
-        for index in range(1, splitter.count()):
-            assert splitter.handle(index) is not None
+    assert w.splitter.handleWidth() == HANDLE_WIDTH
+    assert not w.splitter.childrenCollapsible()
+    assert w.splitter.handle(1) is not None

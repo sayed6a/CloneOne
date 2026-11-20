@@ -62,7 +62,7 @@ def test_offer_copies_on_yes_and_remembers(qtbot, library, old_home, tmp_path):
     box = w.active_dialog
     assert "CloneOne_projects" in box.informativeText()
     box.copy_button.click()
-    assert "GFP project" in w.sidebar.keys()
+    assert "GFP project" in list(w.sidebar.keys())
     assert load_settings(settings_file).offered_old_projects is True
 
 
@@ -96,9 +96,12 @@ def test_changing_location_saves_and_offers_restart(qtbot, library, tmp_path, mo
     assert old_file.exists()
 
 
-def test_empty_library_shows_first_project_prompt(qtbot, library):
+def test_empty_library_opens_on_nothing_and_offers_a_first_project(qtbot, library):
     w = MainWindow(library, lock_state=LockState(False, ""))
     qtbot.addWidget(w)
     w.show()
-    assert w.item_list.empty_label.isVisible()
-    assert "Create your first project with New project" in w.item_list.empty_label.text()
+    assert w.centre_tabs.count() == 0
+    assert w.centre_area.currentWidget() is w.empty_centre
+    assert "Nothing is open" in w.empty_centre.text()
+    assert w.sidebar.new_project_button.isEnabled()
+    assert w.status_text() == "0 items in Welcome to CloneOne"

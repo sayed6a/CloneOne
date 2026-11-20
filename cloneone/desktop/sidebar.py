@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QMimeData, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -18,11 +18,12 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.desktop.icons import icon
-from cloneone.desktop.item_list import item_ids_from_mime
+from cloneone.desktop.item_list import ITEM_MIME, item_ids_from_mime
 from cloneone.desktop.library_store import FolderNode
 from cloneone.desktop.theme import COLOURS
 
 KEY_ROLE = Qt.ItemDataRole.UserRole + 1
+TRASH_ROLE = Qt.ItemDataRole.UserRole + 2
 ITEM_ICONS = {"sequence": "sequence", "trace": "trace", "attachment": "attachment"}
 
 
@@ -38,8 +39,8 @@ SMART_FOLDERS = (
 
 
 class _DropTree(QTreeWidget):
-    """Accepts files dragged from Finder, and items dragged from the item list,
-    onto a project or folder."""
+    """The repository's tree: files can be dragged in from Finder, and the
+    sequences it holds can be dragged from one folder to another."""
 
     filesDropped = Signal(list, str)
     itemsDropped = Signal(list, str)
@@ -47,7 +48,31 @@ class _DropTree(QTreeWidget):
     def __init__(self):
         super().__init__()
         self.setAcceptDrops(True)
-        self.setDragDropMode(QTreeWidget.DragDropMode.DropOnly)
+        self.setDragEnabled(True)
+        self.setDragDropMode(QTreeWidget.DragDropMode.DragDrop)
+        self._read_only = False
+
+    def set_read_only(self, read_only: bool) -> None:
+        self._read_only = bool(read_only)
+        self.setDragEnabled(not self._read_only)
+        self.setAcceptDrops(not self._read_only)
+
+    def mimeTypes(self) -> list[str]:  # Qt's own name
+        return [ITEM_MIME]
+
+    def mimeData(self, items) -> QMimeData:  # Qt's own name
+        """Only what the library holds travels, and only out of a folder."""
+
+        ids = [
+            str(item.data(0, KEY_ROLE))[5:]
+            for item in items
+            if str(item.data(0, KEY_ROLE) or "").startswith("item:")
+            and not item.data(0, TRASH_ROLE)
+        ]
+        mime = QMimeData()
+        if ids and not self._read_only:
+            mime.setData(ITEM_MIME, "\n".join(dict.fromkeys(ids)).encode())
+        return mime
 
     def _folder_key(self, event) -> str | None:
         item = self.itemAt(event.position().toPoint())
@@ -97,9 +122,12 @@ class SidebarView(QWidget):
 
     selectionChanged = Signal(str)
     # The repository holds the sequences and files themselves, not only the
-    # folders they are in: one is selected here, and opened in its own tab.
+    # folders they are in: one is selected here, opened in its own tab, and
+    # everything that can be done to it is done from here.
     itemSelected = Signal(str)
     itemActivated = Signal(str)
+    itemAction = Signal(str, str)  # (what, item id)
+    folderAction = Signal(str, str)  # (what, folder key)
     filesDropped = Signal(list, str)
     itemsDropped = Signal(list, str)
 
@@ -177,15 +205,22 @@ class SidebarView(QWidget):
         for record in (items or {}).get(node.rel_path, ()):
             self._add_item(item, record)
 
-    def _add_item(self, parent, record) -> None:
+    def _add_item(self, parent, record, *, trashed: bool = False) -> None:
         """One sequence or file, under the folder that holds it."""
 
-        entry = QTreeWidgetItem([record.name, ""])
+        entry = QTreeWidgetItem([record.name, "★" if getattr(record, "starred", False) else ""])
         entry.setData(0, KEY_ROLE, f"item:{record.item_id}")
+        entry.setData(0, TRASH_ROLE, trashed)
         entry.setIcon(0, icon(_item_icon(record), COLOURS["ink2"], 14))
         entry.setToolTip(0, record.rel_path)
-        parent.addChild(entry)
-        self._items[f"item:{record.item_id}"] = entry
+        entry.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        if parent is None:
+            self.tree.addTopLevelItem(entry)
+        else:
+            parent.addChild(entry)
+        # An item can appear twice — in its folder and under a smart folder.
+        # The folder it lives in is the one selecting it goes to.
+        self._items.setdefault(f"item:{record.item_id}", entry)
 
     def refresh(
         self,
@@ -196,6 +231,7 @@ class SidebarView(QWidget):
         trash: int = 0,
         pending: Sequence[tuple[str, str]] = (),
         items: Mapping[str, Sequence[object]] | None = None,
+        search: Sequence[object] = (),
     ) -> None:
         """Rebuild the tree.
 
@@ -220,7 +256,13 @@ class SidebarView(QWidget):
         self._heading("Smart folders")
         counts = {"smart:recent": recent, "smart:starred": starred, "smart:trash": trash}
         for key, label, icon_name in SMART_FOLDERS:
-            self._entry(None, key, label, icon_name, counts[key])
+            entry = self._entry(None, key, label, icon_name, counts[key])
+            for record in (items or {}).get(key, ()):
+                self._add_item(entry, record, trashed=key == "smart:trash")
+        if search:
+            self._heading("Search results")
+            for record in search:
+                self._add_item(None, record)
         if pending:
             self._heading("Unsaved results")
             for result_id, label in pending:
@@ -267,14 +309,55 @@ class SidebarView(QWidget):
             self.itemActivated.emit(str(key)[5:])
 
     def _on_menu(self, point) -> None:
-        """The repository's own menu: View opens the sequence in its own tab."""
+        """Everything that can be done to what the repository holds."""
 
         item = self.tree.itemAt(point)
-        key = item.data(0, KEY_ROLE) if item is not None else None
-        if not key or not str(key).startswith("item:"):
-            return
+        key = str(item.data(0, KEY_ROLE) or "") if item is not None else ""
+        if key.startswith("item:"):
+            self._item_menu(point, key[5:], trashed=bool(item.data(0, TRASH_ROLE)))
+        elif key and not key.startswith("pending:"):
+            self._folder_menu(point, key)
+
+    @staticmethod
+    def item_menu_actions(*, trashed: bool) -> tuple[tuple[str | None, str | None], ...]:
+        """What the repository offers for one of its sequences or files."""
+
+        if trashed:
+            return (("put_back", "Put back"), ("delete", "Delete forever"))
+        return (
+            ("view", "View"),
+            ("download", "Download…"),
+            (None, None),
+            ("rename", "Rename…"),
+            ("duplicate", "Duplicate"),
+            ("star", "Star or unstar"),
+            (None, None),
+            ("delete", "Move to Trash"),
+        )
+
+    def _item_menu(self, point, item_id: str, *, trashed: bool) -> None:
         menu = QMenu(self)
-        view = menu.addAction("View")
+        wanted = {}
+        for what, label in self.item_menu_actions(trashed=trashed):
+            if what is None:
+                menu.addSeparator()
+                continue
+            wanted[menu.addAction(label)] = what
         chosen = menu.exec(self.tree.viewport().mapToGlobal(point))
-        if chosen is view:
-            self.itemActivated.emit(str(key)[5:])
+        if chosen in wanted:
+            self.itemAction.emit(wanted[chosen], item_id)
+
+    def set_read_only(self, read_only: bool) -> None:
+        self.tree.set_read_only(read_only)
+        self.new_project_button.setEnabled(not read_only)
+
+    def _folder_menu(self, point, key: str) -> None:
+        menu = QMenu(self)
+        wanted = {menu.addAction("Show in Finder"): "finder"}
+        if key == "smart:trash":
+            wanted[menu.addAction("Empty Trash")] = "empty_trash"
+        if not key.startswith("smart:"):
+            wanted[menu.addAction("New folder inside…")] = "new_folder"
+        chosen = menu.exec(self.tree.viewport().mapToGlobal(point))
+        if chosen in wanted:
+            self.folderAction.emit(wanted[chosen], key)
