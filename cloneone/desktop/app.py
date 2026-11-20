@@ -39,7 +39,6 @@ def collect_garbage_on_main_thread(parent):
     return timer
 
 
-
 def describe_problem(root: Path, exc: BaseException) -> str:
     """Why the library at ``root`` cannot be opened, in words for the person at the Mac."""
     parts = Path(root).parts
@@ -152,10 +151,15 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
+    from cloneone import extras
     from cloneone.desktop import theme
     from cloneone.desktop.main_window import MainWindow
     from cloneone.desktop.old_projects import find_old_projects, should_offer_old_projects
     from cloneone.desktop.paths import load_settings, save_settings, support_dir
+
+    # Software CloneOne uses but does not carry lives in a folder of the
+    # person's own; it has to be reachable before any tool asks for it.
+    extras.enable()
 
     app = QApplication.instance() or QApplication([sys.argv[0], *args])
     app.setApplicationName("CloneOne")

@@ -10,7 +10,7 @@ supplied by that package or its upstream project.
 | Biopython | `>=1.83` | Biopython License Agreement |
 | sgffp | `>=0.21,<0.22` | MIT |
 | pandas | `>=2.2` | BSD 3-Clause |
-| primer3-py and Primer3 | `>=2.0.3` | GNU GPL v2; distribution and combined-work obligations require qualified review |
+| primer3-py and Primer3 | `>=2.0.3`, **not bundled** | GNU GPL v2. CloneOne does not ship it: the app bundle excludes it, and the tools that need it name it and the line that installs it into the person's own extras folder (`cloneone/extras.py`). Installing it is the person's own act on their own Mac. |
 | ReportLab | `>=4.2` | BSD-style |
 | XlsxWriter | `>=3.2` | BSD 2-Clause |
 | Pillow | `>=10.0` | HPND/MIT-CMU-style project licence |
@@ -45,9 +45,16 @@ deployment does not install them.
 | pytest-qt | `==4.5.0` (development only) | MIT |
 
 The `CloneOne.app` built by `tools/build_macos_app.py` is ad-hoc signed for the
-owner's Mac only. It bundles every runtime dependency above, including
-primer3-py (GPL v2). Before the app is shared beyond the owner, obtain a
-qualified licence review covering GPL, LGPL and Chromium obligations, and add a
+owner's Mac only. It bundles the runtime dependencies above **except
+primer3-py**, which is left out on purpose: Primer3 is published under the GNU
+General Public Licence version 2, which asks that software distributed with it
+be distributed under the same terms. The app therefore carries no GPL-licensed
+code of its own. Primer design and oligo thermodynamics are switched off until
+the person installs primer3-py themselves, into
+`~/Library/Application Support/CloneOne/Extras`, which CloneOne puts on the
+import path at startup; the tools that need it show the licence reason and the
+exact install command. Before the app is shared beyond the owner, obtain a
+qualified licence review covering the remaining LGPL (Qt) obligations, and add a
 Developer ID signature and Apple notarization.
 
 ## Offline interface translation

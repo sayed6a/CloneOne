@@ -19,7 +19,7 @@ version = re.search(
 # Every tool is a native Qt screen, so the app ships no web server and no
 # browser: Streamlit, its data files and QtWebEngine stay out of the bundle.
 datas = collect_data_files("cloneone")
-for package in ("Bio", "sgffp", "primer3", "reportlab", "pypdf", "xlsxwriter"):
+for package in ("Bio", "sgffp", "reportlab", "pypdf", "xlsxwriter"):
     try:
         datas += collect_data_files(package)
     except Exception:  # an optional package that is not installed
@@ -28,7 +28,14 @@ for package in ("Bio", "sgffp", "primer3", "reportlab", "pypdf", "xlsxwriter"):
 hiddenimports = [*collect_submodules("cloneone"), *root_modules]
 
 # The web application stays in the repository; it is simply not shipped here.
+#
+# Primer3 (primer3-py) is left out on purpose. It is published under the GNU
+# General Public Licence version 2, which asks that software distributed with
+# it be distributed under the same terms, and CloneOne is not. The tools that
+# use it say what to install and where, and work the moment it is there:
+# cloneone/extras.py puts the person's own extras folder on the import path.
 EXCLUDED = [
+    "primer3",
     "tkinter",
     "pytest",
     "pytestqt",

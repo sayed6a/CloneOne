@@ -136,3 +136,47 @@ def test_both_screens_design_the_same_primers(item, library, qtbot):
     assert primer_csv(screen.result, screen.document) == primer_csv(
         web, app.session_state["primer_design_input_v2142"]
     )
+
+
+# -- the tool when Primer3 is not installed --------------------------------
+
+
+def test_the_tool_says_what_to_install_when_primer3_is_missing(qtbot, library, monkeypatch):
+    """CloneOne does not carry Primer3, so the tool asks for it by name."""
+
+    from cloneone.desktop.tools.widgets import MissingExtra
+    from cloneone.services.primer3_runtime import install_command
+
+    monkeypatch.setattr("cloneone.desktop.tools.design_primers.has_primer3", lambda: False)
+    widget = DesignPrimersScreen(library)
+    qtbot.addWidget(widget)
+    panels = widget.findChildren(MissingExtra)
+    assert len(panels) == 1
+    said = panels[0].notice.text()
+    assert "primer3-py" in said
+    assert "General Public Licence version 2" in said
+    assert panels[0].command.text() == install_command()
+    assert panels[0].command.isReadOnly()
+
+
+def test_the_tool_does_not_run_without_primer3(screen, monkeypatch):
+    widget = screen
+    assert widget.run_bar.button.isEnabled()  # it is installed here
+    monkeypatch.setattr("cloneone.desktop.tools.design_primers.has_primer3", lambda: False)
+    widget._update_ready()
+    assert not widget.run_bar.button.isEnabled()
+    assert "primer3-py" in widget.run_bar.status_label.text()
+
+
+def test_the_install_line_can_be_copied(qtbot, library, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from cloneone.desktop.tools.widgets import MissingExtra
+    from cloneone.services.primer3_runtime import install_command
+
+    monkeypatch.setattr("cloneone.desktop.tools.design_primers.has_primer3", lambda: False)
+    widget = DesignPrimersScreen(library)
+    qtbot.addWidget(widget)
+    panel = widget.findChildren(MissingExtra)[0]
+    panel.copy_button.click()
+    assert QApplication.clipboard().text() == install_command()

@@ -18,7 +18,6 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from enum import Enum
 
-import primer3
 import xlsxwriter
 
 from cloneone.core.contracts import (
@@ -29,6 +28,7 @@ from cloneone.core.contracts import (
     ResultEnvelope,
     SequenceDocument,
 )
+from cloneone.services.primer3_runtime import primer3_module, primer3_version
 from enzyme_data import ENZYMES
 from primer_tools import (
     design_sanger_primers,
@@ -171,7 +171,11 @@ def _shannon_entropy(sequence: str) -> float:
     )
 
 
-from cloneone.services.primer_thermodynamics import DEFAULT_CONDITIONS, calculate_tm, full_oligo_structures
+from cloneone.services.primer_thermodynamics import (
+    DEFAULT_CONDITIONS,
+    calculate_tm,
+    full_oligo_structures,
+)
 
 
 def oligo_metrics(sequence: str, *, partner: str = "", conditions=DEFAULT_CONDITIONS) -> dict:
@@ -268,7 +272,7 @@ def _primer3_design(
                 "PRIMER_INTERNAL_MAX_POLY_X": 4,
             }
         )
-    result = primer3.bindings.design_primers(
+    result = primer3_module().bindings.design_primers(
         {"SEQUENCE_ID": "cloneone_target", "SEQUENCE_TEMPLATE": template},
         global_args,
     )
@@ -367,7 +371,9 @@ def _pair_from_primer3(
         purpose=purpose,
     )
     heterodimer = _thermo_result(
-        primer3.calc_heterodimer(forward["annealing_sequence"], reverse["annealing_sequence"])
+        primer3_module().calc_heterodimer(
+            forward["annealing_sequence"], reverse["annealing_sequence"]
+        )
     )
     forward["heterodimer"] = heterodimer
     reverse["heterodimer"] = heterodimer
@@ -411,7 +417,7 @@ def _base_evidence() -> list[EvidenceRecord]:
         EvidenceRecord(
             EvidenceKind.DIRECT_CALCULATION,
             "Primer sequences, coordinates, amplicons, Tm, GC and thermodynamic structures are calculated directly from the submitted DNA.",
-            method=f"Primer3/primer3-py {primer3.__version__}",
+            method=f"Primer3/primer3-py {primer3_version()}",
             source_id="primer3",
         ),
         EvidenceRecord(
@@ -823,7 +829,7 @@ def design_cloning_primers(
         },
         purpose="Reverse cloning primer",
     )
-    heterodimer = _thermo_result(primer3.calc_heterodimer(forward_ann, reverse_ann))
+    heterodimer = _thermo_result(primer3_module().calc_heterodimer(forward_ann, reverse_ann))
     forward["heterodimer"] = reverse["heterodimer"] = heterodimer
     return _envelope(
         document,
@@ -1125,7 +1131,7 @@ def design_sequencing_primers(
             ),
         ]
         heterodimer = _thermo_result(
-            primer3.calc_heterodimer(
+            primer3_module().calc_heterodimer(
                 primers[0]["annealing_sequence"], primers[1]["annealing_sequence"]
             )
         )

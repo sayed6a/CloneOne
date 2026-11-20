@@ -24,8 +24,18 @@ from PySide6.QtWidgets import (
 
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
-from cloneone.desktop.tools.widgets import FormGroup, ResultTable, SequenceBox
+from cloneone.desktop.tools.widgets import (
+    FormGroup,
+    MissingExtra,
+    ResultTable,
+    SequenceBox,
+)
 from cloneone.security import guarded_operation
+from cloneone.services.primer3_runtime import (
+    has_primer3,
+    install_command,
+    missing_message,
+)
 from cloneone.services.primer_design import (
     LONG_READ_PROFILES,
     PrimerMode,
@@ -73,6 +83,11 @@ class DesignPrimersScreen(ToolScreen):
     # -- settings ----------------------------------------------------------
 
     def build_settings(self) -> None:
+        if not has_primer3():
+            # The engine behind this tool is not here: say so once, at the top,
+            # and leave the settings visible so what it would do is plain.
+            group = self.add_settings_group("Primer3 is needed for this tool")
+            group.add_widget(MissingExtra(missing_message(), install_command()))
         target = self.add_settings_group("2  Select target region")
         self.start = QSpinBox()
         self.end = QSpinBox()
@@ -433,6 +448,9 @@ class DesignPrimersScreen(ToolScreen):
         )
 
     def _update_ready(self) -> None:
+        if not has_primer3():
+            self.run_bar.set_ready(False, missing_message())
+            return
         if self.document is None or self.document.molecule_type is not MoleculeType.DNA:
             return
         if self._needs_confirmation():

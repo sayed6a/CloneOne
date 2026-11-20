@@ -701,3 +701,23 @@ def test_the_plasmid_and_the_gene_are_loaded_in_their_own_tabs(screen):
     assert titles == ["Plasmid/Vector", "Codon-optimized GOI"]
     assert panel.choose_vector_button.text() == "Load plasmid/vector"
     assert panel.choose_insert_button.text() == "Load GOI"
+
+
+def test_the_suggested_primers_wait_for_primer3(screen, qtbot, vector_document, monkeypatch):
+    """The cloning primers use the same engine, so they ask for it the same way."""
+
+    from cloneone.desktop.tools.cds_primers import SuggestedPrimersPanel
+    from cloneone.desktop.tools.widgets import MissingExtra
+    from cloneone.services.primer3_runtime import install_command
+
+    monkeypatch.setattr("cloneone.desktop.tools.cds_primers.has_primer3", lambda: False)
+    panel = SuggestedPrimersPanel()
+    qtbot.addWidget(panel)
+    said = panel.findChildren(MissingExtra)
+    assert len(said) == 1
+    assert said[0].command.text() == install_command()
+    assert not panel.design_button.isEnabled()
+    # The cloning itself is untouched: only the primer design waits.
+    cloning = _full_workflow(screen, qtbot, vector_document)
+    assert cloning.construct is not None and cloning.construct.success
+    assert cloning.primer_rows  # the cloning primers themselves are built without it

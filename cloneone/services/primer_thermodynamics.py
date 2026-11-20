@@ -1,6 +1,11 @@
-"""Reproducible Primer3 conditions and explicit full-oligo model limits."""
+"""Reproducible Primer3 conditions and explicit full-oligo model limits.
+
+Primer3 is reached through cloneone.services.primer3_runtime, because
+CloneOne does not carry it: see cloneone/extras.py.
+"""
 from dataclasses import dataclass, asdict
-import primer3
+
+from cloneone.services.primer3_runtime import primer3_module
 
 
 @dataclass(frozen=True)
@@ -22,7 +27,7 @@ DEFAULT_CONDITIONS=ThermodynamicConditions()
 
 
 def calculate_tm(sequence,conditions=DEFAULT_CONDITIONS):
-    return float(primer3.calc_tm(sequence,**conditions.kwargs()))
+    return float(primer3_module().calc_tm(sequence,**conditions.kwargs()))
 
 
 def full_oligo_structures(sequence,partner='',conditions=DEFAULT_CONDITIONS):
@@ -36,6 +41,7 @@ def full_oligo_structures(sequence,partner='',conditions=DEFAULT_CONDITIONS):
         result=function(*values,**params)
         return {'status':'completed','structure_found':bool(result.structure_found),'tm_c':round(float(result.tm),3),
                 'dg_cal_mol':float(result.dg),'dh_cal_mol':float(result.dh),'ds_cal_mol_k':float(result.ds)}
+    primer3=primer3_module()
     return {'hairpin':run(primer3.calc_hairpin,sequence),
             'homodimer':run(primer3.calc_homodimer,sequence),
             'heterodimer':run(primer3.calc_heterodimer,sequence,partner) if partner else None,

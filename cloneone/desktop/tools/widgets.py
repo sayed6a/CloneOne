@@ -1092,6 +1092,43 @@ class CheckList(QWidget):
         self.combo.clear()
 
 
+class MissingExtra(QWidget):
+    """Software CloneOne uses but does not carry: what, why, and how to add it.
+
+    The command is there to be copied rather than typed, and it names the
+    folder CloneOne looks in and the Python it is built for, so the install
+    lands where the app will find it.
+    """
+
+    def __init__(self, explanation: str, command: str, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.notice = NoticeBar()
+        self.notice.warn(explanation)
+        self.command = QLineEdit(command)
+        self.command.setReadOnly(True)
+        self.command.setCursorPosition(0)  # show the line from its start
+        self.command.setStyleSheet(
+            f"font-family: Menlo; font-size: 11px; background: {COLOURS['toolbar']};"
+            f" border: 1px solid {COLOURS['line']}; border-radius: 6px; padding: 5px 8px;"
+        )
+        self.copy_button = QPushButton("Copy")
+        self.copy_button.clicked.connect(self._copy)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        row.addWidget(self.command, 1)
+        row.addWidget(self.copy_button)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        layout.addWidget(self.notice)
+        layout.addLayout(row)
+
+    def _copy(self) -> None:
+        QApplication.clipboard().setText(self.command.text())
+        self.copy_button.setText("Copied")
+
+
 class NotesSection(Disclosure):
     """A tool's evidence, coordinate and reference notes, closed by default.
 

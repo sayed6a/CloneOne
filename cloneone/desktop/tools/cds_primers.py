@@ -36,12 +36,18 @@ from cloneone.desktop.tools.screen import ToolOutput
 from cloneone.desktop.tools.widgets import (
     FormGroup,
     MetricRow,
+    MissingExtra,
     NoticeBar,
     ResultTable,
     SequenceBox,
     SvgFigure,
 )
 from cloneone.services.export_branding import safe_export_stem
+from cloneone.services.primer3_runtime import (
+    has_primer3,
+    install_command,
+    missing_message,
+)
 from cloneone.services.primer_design import (
     PRIMER_PURPOSES,
     PRIMER_STAGE_NOTE,
@@ -216,6 +222,8 @@ class SuggestedPrimersPanel(QWidget):
         self.design_button.setObjectName("primary")
         self.design_button.clicked.connect(self._design)
         group.add_widget(self.design_button)
+        if not has_primer3():
+            group.add_widget(MissingExtra(missing_message(), install_command()))
         self.settings_group = group
 
     def purpose(self) -> str:
@@ -266,6 +274,10 @@ class SuggestedPrimersPanel(QWidget):
 
     def _check(self) -> None:
         self.notice.clear()
+        if not has_primer3():
+            self.notice.warn(missing_message())
+            self.design_button.setEnabled(False)
+            return
         if self.document is None:
             self.design_button.setEnabled(False)
             return
