@@ -218,7 +218,7 @@ def test_both_guides_show_the_same_article(qtbot, library, guide_type):
 
 
 def test_a_guide_does_not_name_the_selected_sequence(qtbot, library, write_genbank):
-    """The pane's subtitle names the item a tool works on; a guide works on none."""
+    """A tool names the item it works on; a guide works on none, so it names none."""
 
     from cloneone.desktop.lock import LockState
     from cloneone.desktop.main_window import MainWindow
@@ -234,10 +234,11 @@ def test_a_guide_does_not_name_the_selected_sequence(qtbot, library, write_genba
     window.open_item(record.item_id)
 
     window.open_tool(entry_for_route("orf-finder"))
-    assert window.tool_pane.item_label.text() == record.name
+    assert record.name in window.tool_pane.native_screen().item_label.text()
 
     window.open_tool(entry_for_route("guide-cloning-strategy"))
-    assert not window.tool_pane.item_label.isVisibleTo(window.tool_pane)
-    assert window.tool_pane.item_label.text() == ""
-    assert window.tool_pane.native_screen().route == "guide-cloning-strategy"
+    guide = window.tool_pane.native_screen()
+    assert guide.route == "guide-cloning-strategy"
+    assert record.name not in guide.item_label.text()
+    assert window.tool_pane.title_label.text() == "Cloning Strategy"
     window._quit_confirmed = True  # qtbot closes it; no quit confirmation is wanted

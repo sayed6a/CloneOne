@@ -83,19 +83,12 @@ class ToolScreen(QWidget):
     # -- building ----------------------------------------------------------
 
     def _build(self) -> None:
-        self.title_label = QLabel(self.title)
-        self.title_label.setStyleSheet("font-size: 15px; font-weight: 700;")
-        self.description_label = QLabel(self.description)
-        self.description_label.setObjectName("muted")
-        self.description_label.setWordWrap(True)
+        # The pane that holds the screen already names the tool, so the screen
+        # does not name it again: the header is the Reset button alone.
         self.reset_button = QPushButton("Reset tool")
         self.reset_button.clicked.connect(self.reset)
-        titles = QVBoxLayout()
-        titles.setSpacing(2)
-        titles.addWidget(self.title_label)
-        titles.addWidget(self.description_label)
         header = QHBoxLayout()
-        header.addLayout(titles, 1)
+        header.addStretch(1)
         header.addWidget(self.reset_button, 0, Qt.AlignmentFlag.AlignTop)
 
         self.item_label = QLabel("")

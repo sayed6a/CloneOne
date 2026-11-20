@@ -149,7 +149,7 @@ def test_choose_another_item_opens_the_picker_and_loads_the_choice(
     dialog.list.setCurrentRow(row)
     dialog.accept()
     assert screen.item_id == second.item_id
-    assert "second" in w.tool_pane.item_label.text()
+    assert "second" in screen.item_label.text()
 
 
 def test_every_native_tool_opens_with_only_its_main_results(window, qtbot, library):
@@ -193,7 +193,9 @@ def test_an_open_tool_follows_the_library_selection(window, library, write_genba
     other = library.index.by_path(f"{INSERTS}/other.gb")
     w.show_item(other.item_id)
     assert screen.item_id == other.item_id
-    assert w.tool_pane.item_label.text() == other.name
+    # The pane header names the tool only; the item is named in the tool.
+    assert w.tool_pane.title_label.text() == w.tool_pane.entry.label
+    assert other.name in screen.item_label.text()
 
 
 def test_a_reading_screen_ignores_the_library_selection(window, library, write_genbank):
@@ -208,7 +210,6 @@ def test_a_reading_screen_ignores_the_library_selection(window, library, write_g
     other = library.index.by_path(f"{INSERTS}/another.gb")
     w.show_item(other.item_id)
     assert screen.article.article_id == shown
-    assert not w.tool_pane.item_label.isVisibleTo(w.tool_pane)
 
 
 def test_a_cloning_strategy_chosen_in_the_menu_reaches_the_screen(window):

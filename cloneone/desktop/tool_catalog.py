@@ -91,16 +91,16 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
         "Plasmids",
         (
             ToolEntry(
-                "plasmid_map",
-                "Illustrate Plasmid/Vector/Multiple CDS",
-                "plasmid-map",
-                "plasmid_map",
-            ),
-            ToolEntry(
                 "plasmid_design",
-                "Design and Generate Plasmid/Vector",
+                "Design new",
                 "plasmid-design",
                 "plasmid_design",
+            ),
+            ToolEntry(
+                "plasmid_map",
+                "Illustrate",
+                "plasmid-map",
+                "plasmid_map",
             ),
         ),
     ),
@@ -110,14 +110,14 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
         (
             ToolEntry(
                 "cds_expression_cloning",
-                "CDS Expression Cloning",
+                "Protein CDS",
                 "cds-expression-cloning",
                 "workbench:cds",
                 methods=CLONING_METHODS,
             ),
             ToolEntry(
                 "rna_expression_cloning",
-                "RNA Expression Cloning",
+                "RNA CDS",
                 "rna-expression-cloning",
                 "rna_expression_cloning",
                 methods=CLONING_METHODS,

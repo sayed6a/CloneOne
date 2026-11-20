@@ -373,7 +373,7 @@ def test_the_hand_off_opens_the_other_tool_on_the_design_itself(qtbot, library, 
     assert target.item_id is None
     # A result saved from there is still linked to the backbone it came from.
     assert target.input_ids() == [backbone_item.item_id]
-    assert "not saved yet" in window.tool_pane.item_label.text()
+    assert "not saved yet" in target.item_label.text()
 
 
 def test_the_optional_tags_and_linkers_start_folded_away(screen):

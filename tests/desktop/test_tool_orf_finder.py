@@ -1,6 +1,7 @@
 """ORF Finder as a native screen: same settings, same candidates, same files."""
 
 import pytest
+from PySide6.QtWidgets import QPushButton
 
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
 from cloneone.services.orf_analysis import (
@@ -85,30 +86,17 @@ def test_selecting_a_candidate_shows_its_details_and_dna(screen, qtbot):
     assert labels["Start codon"] == candidate["start_codon"]
 
 
-def test_a_complete_orf_may_be_sent_to_translate(screen, qtbot):
+def test_an_orf_is_not_sent_anywhere(screen, qtbot):
+    """ORF Finder reports ORFs; it hands nothing on to another tool."""
+
     widget, _record = screen
     _run(widget, qtbot)
     widget.table.select_row(0)
     candidate = widget.selected_candidate()
     assert candidate["start_complete"] and candidate["stop_complete"]
-    assert widget.translate_button.isEnabled()
-    with qtbot.waitSignal(widget.handoffRequested) as blocker:
-        widget.translate_button.click()
-    route, payload = blocker.args
-    assert route == "dna-translation"
-    assert payload["candidate_id"] == candidate["candidate_id"]
-    assert payload["item_id"] == widget.item_id
-
-
-def test_a_partial_orf_may_not_be_sent_to_translate(screen, qtbot):
-    widget, _record = screen
-    _run(widget, qtbot)
-    rows = [widget.table.row_at(row) for row in range(widget.table.row_count())]
-    partial = next((index for index, row in enumerate(rows) if "Partial" in row["Status"]), None)
-    if partial is None:
-        pytest.skip("this sequence has no partial ORF")
-    widget.table.select_row(partial)
-    assert not widget.translate_button.isEnabled()
+    assert not hasattr(widget, "translate_button")
+    labels = [button.text() for button in widget.findChildren(QPushButton)]
+    assert not any("Translate" in label for label in labels)
 
 
 def test_the_saved_files_are_the_web_files(screen, qtbot):

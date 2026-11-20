@@ -108,13 +108,9 @@ class MainWindow(QMainWindow):
                 menu = QMenu(group.label, self)
                 for entry in group.entries:
                     if entry.methods:
-                        # A cloning tool opens on the strategy the person picks.
+                        # A cloning tool is opened on a strategy, never without
+                        # one: the strategies are all the submenu offers.
                         submenu = menu.addMenu(entry.label)
-                        opener = submenu.addAction(f"Open {entry.label}")
-                        opener.triggered.connect(
-                            lambda _checked=False, e=entry: self.toolRequested.emit(e)
-                        )
-                        submenu.addSeparator()
                         for method in entry.methods:
                             choice = submenu.addAction(method)
                             choice.triggered.connect(
@@ -371,8 +367,6 @@ class MainWindow(QMainWindow):
             label=str(payload.get("label") or ""),
             input_ids=payload.get("input_ids") or [],
         )
-        self.tool_pane.item_label.setText(screen.item_label.text())
-        self.tool_pane.item_label.setVisible(True)
 
     def close_tool(self) -> None:
         self._set_full_width(False)
@@ -435,8 +429,6 @@ class MainWindow(QMainWindow):
         if screen.item_id == item_id:
             return
         screen.set_item(item_id)
-        self.tool_pane.item_label.setText(record.name)
-        self.tool_pane.item_label.setVisible(True)
 
     def open_item(self, item_id: str) -> None:
         """Go to an item's folder, select it and show it."""

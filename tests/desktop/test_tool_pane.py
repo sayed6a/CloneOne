@@ -70,7 +70,8 @@ def test_opening_tool_replaces_inspector_and_close_restores_it(qtbot, window):
     w, insert = window
     w.toolbar_actions["primers"].trigger()  # a native screen
     assert w.side_panel.currentWidget() is w.tool_pane
-    assert w.tool_pane.item_label.text() == "EGFP CDS"
+    # The header names the tool, not the item it was opened on.
+    assert w.tool_pane.title_label.text() == "Design Primers"
     assert w.tool_pane.native_screen() is not None
     w.tool_pane.close_button.click()
     assert w.side_panel.currentWidget() is w.inspector
@@ -79,7 +80,7 @@ def test_opening_tool_replaces_inspector_and_close_restores_it(qtbot, window):
     w.open_tool(entry_for_route("sequenced-construct-validation"))
     assert w.side_panel.currentWidget() is w.tool_pane
     assert w.tool_pane.native_screen() is not None
-    assert w.tool_pane.item_label.text() == insert.name
+    assert insert.name in w.tool_pane.native_screen().item_label.text()
     w.tool_pane.close_button.click()
     assert w.side_panel.currentWidget() is w.inspector
 

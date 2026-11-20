@@ -55,10 +55,12 @@ def screen(qtbot, library, write_genbank):
     return widget, record
 
 
-def test_screen_shows_its_name_description_and_item(screen):
+def test_screen_names_its_item_and_not_itself(screen):
+    """The pane that holds the screen names the tool, so the screen does not."""
+
     widget, record = screen
-    assert widget.title_label.text() == "Stub Tool"
-    assert widget.description_label.text() == "A tool that counts bases."
+    assert not hasattr(widget, "title_label")
+    assert not hasattr(widget, "description_label")
     assert record.name in widget.item_label.text()
     assert widget.document.sequence == EGFP
     assert widget.run_bar.button.text() == "Count the bases"

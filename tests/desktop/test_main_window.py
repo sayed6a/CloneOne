@@ -57,18 +57,18 @@ def test_group_menus_hold_each_tool_once(window):
 
 
 def test_a_cloning_tool_opens_on_the_strategy_chosen_from_its_menu(window):
-    """Cloning → CDS Expression Cloning → Golden Gate opens on Golden Gate."""
+    """Cloning → Protein CDS → Golden Gate opens on Golden Gate.
+
+    A cloning tool is only ever opened on a strategy, so the submenu offers
+    the strategies and nothing else.
+    """
 
     from cloneone.desktop.tool_catalog import CLONING_METHODS
 
     cloning = window.toolbar_actions["cloning"].menu()
-    submenu = next(
-        action.menu()
-        for action in cloning.actions()
-        if action.text() == "CDS Expression Cloning"
-    )
+    submenu = next(action.menu() for action in cloning.actions() if action.text() == "Protein CDS")
     labels = [action.text() for action in submenu.actions() if action.text()]
-    assert labels == ["Open CDS Expression Cloning", *CLONING_METHODS]
+    assert labels == list(CLONING_METHODS)
 
 
 def test_tool_action_emits_tool_requested(window, qtbot):

@@ -7,7 +7,7 @@ functions the Streamlit page uses, so both produce identical output.
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QPushButton, QSpinBox
+from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QSpinBox
 
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
@@ -150,12 +150,6 @@ class OrfFinderScreen(ToolScreen):
         self.add_result_widget(self.metrics)
         self.sequence_box = SequenceBox()
         self.add_result_section("Selected ORF sequence", self.sequence_box, shown=True)
-        self.translate_button = QPushButton("Send selected ORF to Translate")
-        self.translate_button.setObjectName("primary")
-        self.translate_button.setEnabled(False)
-        self.translate_button.clicked.connect(self._send_to_translate)
-        self.add_result_widget(self.translate_button)
-
         self.method_box.setText(METHOD + self._reference_lines(envelope))
         if envelope.results["candidates"]:
             self.table.select_row(0)
@@ -217,24 +211,3 @@ class OrfFinderScreen(ToolScreen):
             ]
         )
         self.sequence_box.set_sequence(candidate["dna_sequence"])
-        complete = bool(candidate.get("start_complete") and candidate.get("stop_complete"))
-        self.translate_button.setEnabled(complete)
-        self.translate_button.setToolTip(
-            ""
-            if complete
-            else "Select a complete methionine-start-to-stop ORF before proceeding to Translate."
-        )
-
-    def _send_to_translate(self) -> None:
-        candidate = self.selected_candidate()
-        if candidate is None:
-            return
-        self.handoffRequested.emit(
-            "dna-translation",
-            {
-                "item_id": self.item_id,
-                "candidate_id": candidate["candidate_id"],
-                "settings": self.read_settings(),
-                "envelope": self.result,
-            },
-        )

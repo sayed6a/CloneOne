@@ -39,8 +39,6 @@ class ToolPane(QWidget):
 
         self.title_label = QLabel("")
         self.title_label.setStyleSheet("font-size: 15px; font-weight: 700;")
-        self.item_label = QLabel("")
-        self.item_label.setObjectName("muted")
         self.full_width_button = QToolButton()
         self.full_width_button.setText("Full width")
         self.full_width_button.setCheckable(True)
@@ -55,7 +53,6 @@ class ToolPane(QWidget):
         titles = QVBoxLayout()
         titles.setSpacing(0)
         titles.addWidget(self.title_label)
-        titles.addWidget(self.item_label)
         header_layout.addLayout(titles, 1)
         header_layout.addWidget(self.full_width_button)
         header_layout.addWidget(self.close_button)
@@ -83,13 +80,9 @@ class ToolPane(QWidget):
     def open_tool(self, entry: ToolEntry, item_id: str | None, item_name: str = "") -> None:
         self.entry = entry
         self.item_id = item_id
+        # The header is the tool's name and nothing else: the item it is
+        # working on is named in the tool's own input row.
         self.title_label.setText(entry.label)
-        # A reading screen, such as a Scientific Guide, works on no library
-        # item: naming the selected sequence under its title would mislead.
-        screen_class = native_screen_for(entry.route)
-        reads_only = screen_class is not None and not screen_class.needs_item
-        self.item_label.setText("" if reads_only else item_name)
-        self.item_label.setVisible(bool(item_name) and not reads_only)
         if self._open_native(entry, item_id):
             return
         self._show_error("CloneOne's tools are not available in this window.")
@@ -137,8 +130,6 @@ class ToolPane(QWidget):
         def chosen(_result) -> None:
             if dialog.chosen_id:
                 screen.set_item(dialog.chosen_id)
-                self.item_label.setText(screen.item_label.text())
-                self.item_label.setVisible(True)
 
         dialog.finished.connect(chosen)
         dialog.open()
