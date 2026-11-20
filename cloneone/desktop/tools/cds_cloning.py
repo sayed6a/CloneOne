@@ -62,13 +62,6 @@ from cloneone.services.cloning_tables import (
     vector_input_summary,
 )
 from cloneone.services.export_branding import safe_export_stem
-from cloneone.services.reading_frame import (
-    INSERT_ROUTE,
-    PRIMER_ROUTE,
-    check_reading_frame,
-    frame_bases,
-    frame_rows,
-)
 from cloning_tools import gibson_design, golden_gate_design
 from cloning_workflow_tools import (
     design_recombination_construct,
@@ -116,9 +109,6 @@ class CdsCloningPanel(QWidget):
         self.digest = None
         self.construct = None
         self.primer_rows: list[dict] = []
-        self.frame_bases = ""
-        self.frame_check = None
-        self.frame_route = ""
         self.map_artifacts = None
         self._map_saved: set[str] = set()
 
@@ -664,8 +654,6 @@ class CdsCloningPanel(QWidget):
     def _clear_downstream(self) -> None:
         self.map_artifacts = None
         self._map_saved = set()
-        self.frame_bases = ""
-        self.frame_check = None
         self.prepared = ""
         self.prepared_check = None
         self.digest = None
@@ -724,7 +712,6 @@ class CdsCloningPanel(QWidget):
             plan["mode"],
             left_ladder,
             reverse_complement(right_ladder),
-            frame_bases=self.frame_bases,
         )
         self.prepared_check = verify_prepared_restriction_plan(
             self.vector_sequence(),
@@ -738,10 +725,9 @@ class CdsCloningPanel(QWidget):
             {
                 "Primer": "C-For",
                 "Sequence 5′→3′": build_cloning_primer(
-                    forward, ENZYMES[plan["left"]]["site"], left_ladder, self._primer_frame_bases()
+                    forward, ENZYMES[plan["left"]]["site"], left_ladder, ""
                 ),
                 "Restriction enzyme": plan["left"],
-                "Frame bases": self._primer_frame_bases() or "none",
             },
             {
                 "Primer": "C-Rev",
@@ -749,7 +735,6 @@ class CdsCloningPanel(QWidget):
                     reverse, ENZYMES[plan["right"]]["site"], right_ladder, ""
                 ),
                 "Restriction enzyme": plan["right"],
-                "Frame bases": "none",
             },
         ]
         self._show_prepared(left_ladder, right_ladder, forward, reverse)
@@ -799,120 +784,10 @@ class CdsCloningPanel(QWidget):
         )
         if not self.prepared_check.valid:
             return
-        self._check_frame()
         self.digest_button = QPushButton("Digest and ligate")
         self.digest_button.setObjectName("primary")
         self.digest_button.clicked.connect(self._digest_and_ligate)
         group.add_widget(self.digest_button)
-
-    # -- the reading frame at the junction ---------------------------------
-
-    def predicted_construct(self):
-        """The construct this plan would give, worked out before anything is shown."""
-
-        plan = self.plan()
-        digest = digest_restriction_plan(
-            self.vector_sequence(),
-            self.prepared,
-            plan["left"],
-            plan["right"],
-            plan["mode"],
-            True,
-            self.vector.features,
-        )
-        if not digest.success or not digest.vector_fragments:
-            return None
-        result = ligate_selected_restriction_fragment(digest, digest.recommended_fragment_id)
-        return result if result.success else None
-
-    def _primer_frame_bases(self) -> str:
-        """The frame bases the forward primer carries.
-
-        None, when the insert is supplied with them already in it: the primer
-        then anneals to a template that is already in frame.
-        """
-
-        return "" if self.frame_route == "insert" else self.frame_bases
-
-    def _check_frame(self) -> None:
-        """Would this junction keep the gene in the vector's reading frame?"""
-
-        predicted = self.predicted_construct()
-        if predicted is None:
-            self.frame_check = None
-            return
-        self.frame_check = check_reading_frame(
-            predicted.sequence,
-            predicted.features,
-            insert_start=predicted.left_junction,
-            insert_end=predicted.right_junction,
-            junction_enzyme=self.plan()["left"],
-            gene_sequence=self.insert_sequence(),
-        )
-        self._show_frame()
-
-    def _show_frame(self) -> None:
-        check = self.frame_check
-        group = self._add_group("Reading frame at the junction")
-        self.frame_table = ResultTable()
-        group.add_widget(self.frame_table)
-        self.frame_table.show_rows(frame_rows(check))
-        notice = NoticeBar()
-        group.add_widget(notice)
-        text = "\n".join(check.messages)
-        if check.ok:
-            notice.inform(text or "The gene is in frame.")
-        else:
-            notice.warn(text)
-        if self.frame_bases:
-            carrier = (
-                "the insert you supply"
-                if self.frame_route == "insert"
-                else "the forward cloning primer"
-            )
-            applied = QLabel(
-                f"{len(self.frame_bases)} base(s) ({self.frame_bases}) were added at the "
-                f"junction, carried by {carrier}."
-            )
-            applied.setObjectName("muted")
-            applied.setWordWrap(True)
-            group.add_widget(applied)
-        if check.bases_to_add <= 0:
-            return
-        count = check.bases_to_add
-        row = QWidget()
-        line = QHBoxLayout(row)
-        line.setContentsMargins(0, 0, 0, 0)
-        self.primer_fix_button = QPushButton(f"Add {count} base(s) to the forward cloning primer")
-        self.primer_fix_button.setObjectName("primary")
-        self.primer_fix_button.clicked.connect(lambda: self._apply_frame_bases(count, "primer"))
-        self.insert_fix_button = QPushButton(f"Supply an insert with {count} base(s) added")
-        self.insert_fix_button.clicked.connect(lambda: self._apply_frame_bases(count, "insert"))
-        line.addWidget(self.primer_fix_button)
-        line.addWidget(self.insert_fix_button)
-        line.addStretch(1)
-        group.add_widget(row)
-        for text in (PRIMER_ROUTE, INSERT_ROUTE):
-            caption = QLabel(text)
-            caption.setObjectName("muted")
-            caption.setWordWrap(True)
-            group.add_widget(caption)
-
-    def _apply_frame_bases(self, count: int, route: str) -> None:
-        """Put the missing bases at the junction, and say who carries them.
-
-        Either way the construct is the same: the bases sit between the
-        recognition site and the gene. What differs is who supplies them — a
-        tail on the forward cloning primer, or an insert that already carries
-        them — so only the primer changes.
-        """
-
-        bases = frame_bases(count)
-        # Clearing resets the junction, so the choice is applied afterwards.
-        self._clear_downstream()
-        self.frame_route = route
-        self.frame_bases = bases
-        self._prepare_insert()
 
     def _digest_and_ligate(self) -> None:
         """One step: cut both molecules, take the advised backbone and join them."""

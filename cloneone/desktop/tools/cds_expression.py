@@ -20,12 +20,12 @@ from cloneone.desktop.tools.cds_primers import AiReviewPanel, SuggestedPrimersPa
 from cloneone.desktop.tools.construct_review import ConstructReviewPanel
 from cloneone.desktop.tools.screen import ToolScreen
 from cloneone.services.cloning_tables import CLONING_METHOD_NOTE
-from cloneone.services.reading_frame import FRAME_SCOPE_NOTE
+from cloneone.services.frame_integrity import INTEGRITY_SCOPE
 
 METHOD = (
     "<b>Cloning method and limitations</b><br>"
     f"&bull; {CLONING_METHOD_NOTE}<br>"
-    f"&bull; {FRAME_SCOPE_NOTE}"
+    f"&bull; {INTEGRITY_SCOPE}"
 )
 NOT_DNA = "CDS Expression Cloning runs on a DNA coding sequence."
 OPTIMIZE_FIRST = (
@@ -121,24 +121,17 @@ class CdsExpressionScreen(ToolScreen):
             construct,
             circular=(construct.metadata or {}).get("topology") == "circular",
             frame_anchor=self._reading_anchor(),
+            gene_sequence=self.document.sequence if self.document else "",
         )
 
     def _reading_anchor(self) -> int | None:
-        """The base whose frame the finished construct is read in, if known.
+        """Where the codon view starts reading when validation opens.
 
-        It comes from the junction's reading-frame check: the element driving
-        translation into the gene, or, where there is none, the gene's own first
-        base. The view translates the plus strand, so a cassette read on the
-        minus strand keeps the annotation's own frame.
+        The gene's own first base, so its codons are read as codons wherever
+        the junction placed it. What the construct is really translated in is
+        the integrity check's answer, and running it moves the view there.
         """
 
-        check = self.frame_check()
-        if check is not None and check.strand != 1:
-            return None
-        if check is not None and check.driver_start_1b:
-            return int(check.driver_start_1b) - 1
-        # No upstream coding element: the gene's own first base sets the frame,
-        # so its codons are read as codons wherever the junction placed it.
         gene = self.document.sequence if self.document else ""
         if gene and self.construct is not None:
             found = self.construct.sequence.upper().find(gene[:30].upper())
@@ -167,13 +160,6 @@ class CdsExpressionScreen(ToolScreen):
             cloning_method=self.cloning_panel.method(),
             rows=self.cloning_panel.primer_rows,
         )
-
-    # -- the frame's own note ----------------------------------------------
-
-    def frame_check(self):
-        """The reading-frame finding for the junction now planned."""
-
-        return self.cloning_panel.frame_check if self.cloning_panel else None
 
     def run(self, document, settings):  # the screen calculates nothing of its own
         return

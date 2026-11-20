@@ -20,6 +20,7 @@ from Bio.Data import CodonTable
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QHBoxLayout,
@@ -56,7 +57,11 @@ from cloneone.services.construct_validation import (
     wrapped_sequence,
 )
 from cloneone.services.export_branding import safe_export_stem
-from cloneone.services.reading_frame import ribosome_binding_site
+from cloneone.services.frame_integrity import (
+    check_frame_integrity,
+    integrity_rows,
+    ribosome_binding_site,
+)
 from enzyme_data import ENZYMES
 from final_review_tools import (
     FRAME_LABELS,
@@ -132,6 +137,8 @@ class ConstructReviewPanel(QWidget):
         self.six_frames: dict = {}
         self.map_artifacts: dict | None = None
         self.frame_anchor: int | None = None
+        self.gene_sequence = ""
+        self.integrity = None
         # The RNA workflow reads its DNA in a text editor and draws its own final
         # map; the CDS workflow reads it in the track view and takes the map from
         # the cloning stage. Whatever a workflow does not use stays None.
@@ -156,7 +163,12 @@ class ConstructReviewPanel(QWidget):
     # -- loading a construct ----------------------------------------------
 
     def load(
-        self, construct, *, circular: bool | None = None, frame_anchor: int | None = None
+        self,
+        construct,
+        *,
+        circular: bool | None = None,
+        frame_anchor: int | None = None,
+        gene_sequence: str = "",
     ) -> None:
         """Take a finished construct in for review.
 
@@ -168,6 +180,8 @@ class ConstructReviewPanel(QWidget):
 
         prepared = prepare_review_construct(construct)
         self.frame_anchor = None if frame_anchor is None else int(frame_anchor)
+        self.gene_sequence = str(gene_sequence or "")
+        self.integrity = None
         if circular is not None:
             prepared.metadata["topology"] = "circular" if circular else "linear"
         self.construct = prepared
@@ -350,6 +364,7 @@ class ConstructReviewPanel(QWidget):
             # is reported, because that would travel into the file too.
             self.features_notice = NoticeBar()
             group.add_widget(self.features_notice)
+            self._build_integrity(group)
         self.annotation_group = group
 
     def _editor_text(self) -> str:
@@ -568,6 +583,76 @@ class ConstructReviewPanel(QWidget):
             )
         self.site_caption.setText("\n".join(lines))
         self.site_caption.show()
+
+    def _build_integrity(self, group) -> None:
+        """The frame-integrity check: run on the construct, changing nothing."""
+
+        caption = QLabel("Reading-frame integrity")
+        caption.setStyleSheet("font-size: 12px; font-weight: 700; border: 0;")
+        group.add_widget(caption)
+        self.integrity_button = QPushButton("Check reading-frame integrity")
+        self.integrity_button.setObjectName("primary")
+        self.integrity_button.clicked.connect(self.run_integrity_check)
+        group.add_widget(self.integrity_button)
+        self.integrity_table = ResultTable(empty_text="The check has not been run yet.")
+        self.integrity_table.hide()
+        group.add_widget(self.integrity_table)
+        self.integrity_notice = NoticeBar()
+        group.add_widget(self.integrity_notice)
+        self.integrity_advice = QLabel("")
+        self.integrity_advice.setObjectName("muted")
+        self.integrity_advice.setWordWrap(True)
+        self.integrity_advice.hide()
+        group.add_widget(self.integrity_advice)
+
+    def run_integrity_check(self) -> None:
+        """Read the construct as a ribosome would, and say what is translated.
+
+        Nothing is added to the construct and nothing is taken from it: where
+        the frame is wrong, the check says what to change when it is cloned
+        again.
+        """
+
+        if self.construct is None:
+            return
+        self.integrity_button.setEnabled(False)
+        self.integrity_button.setText("Checking the reading frame…")
+        QApplication.processEvents()
+        try:
+            self.integrity = check_frame_integrity(
+                self.construct.sequence,
+                self.construct.features,
+                gene_sequence=self.gene_sequence,
+            )
+        finally:
+            self.integrity_button.setEnabled(True)
+            self.integrity_button.setText("Check the reading frame again")
+        self._show_integrity()
+
+    def _show_integrity(self) -> None:
+        check = self.integrity
+        if check is None:
+            return
+        self.integrity_table.show_rows(integrity_rows(check))
+        self.integrity_table.show()
+        text = "\n".join(check.findings)
+        self.integrity_notice.clear()
+        if check.ok:
+            self.integrity_notice.inform(text or "The gene is translated as it was cloned.")
+        else:
+            self.integrity_notice.warn(text or check.status)
+        self.integrity_advice.setText("\n".join(check.advice))
+        self.integrity_advice.setVisible(bool(check.advice))
+        # The view moves to the frame translation actually begins in, and
+        # marks where that is.
+        if self.track is not None and check.start is not None and check.strand == 1:
+            self.track.set_frame(f"+{check.start % 3 + 1}")
+            self.frame_box.blockSignals(True)
+            self.frame_box.setCurrentIndex(
+                max(0, self.frame_box.findData(f"+{check.start % 3 + 1}"))
+            )
+            self.frame_box.blockSignals(False)
+            self._mark_translation_start()
 
     def _mark_translation_start(self) -> None:
         """Mark what the reading frame turns on: the RBS and the first ATG.

@@ -403,70 +403,63 @@ def _prepare_against_leader(screen, leader_vector):
     return panel
 
 
-def test_a_junction_that_breaks_the_frame_is_reported(screen, leader_vector):
-    """The gene must continue the reading frame of what the vector encodes."""
-
-    from cloneone.services.reading_frame import SHIFTED, frame_rows
+def test_no_frame_step_stands_between_the_plan_and_the_digest(screen, leader_vector):
+    """Nothing is added to the construct before it is made: the check comes after."""
 
     panel = _prepare_against_leader(screen, leader_vector)
-    check = panel.frame_check
-    assert check is not None
-    assert check.status == SHIFTED
-    assert check.bases_to_add in (1, 2)
-    assert check.driver_label == "pelB signal sequence"
-    assert check.rbs_label == "RBS"
-    assert not check.ok
-    rows = [panel.frame_table.row_at(i) for i in range(panel.frame_table.row_count())]
-    assert rows == frame_rows(check)
-    assert panel.primer_fix_button.text().startswith(f"Add {check.bases_to_add} base")
+    assert not hasattr(panel, "frame_check")
+    assert not hasattr(panel, "primer_fix_button")
+    assert not hasattr(panel, "insert_fix_button")
+    assert panel.digest_button.isEnabled()
+    assert all("Frame bases" not in row for row in panel.primer_rows)
 
 
-def test_the_primer_route_puts_the_gene_back_in_frame(screen, leader_vector):
-    from cloneone.services.reading_frame import IN_FRAME
+def test_the_integrity_check_reads_the_finished_construct(screen, leader_vector):
+    """Run from the validation view, on the construct, changing nothing."""
+
+    from cloneone.services.frame_integrity import SHIFTED, check_frame_integrity
 
     panel = _prepare_against_leader(screen, leader_vector)
-    wanted = panel.frame_check.bases_to_add
-    panel.primer_fix_button.click()
-    assert panel.frame_check.status == IN_FRAME
-    assert panel.frame_check.bases_to_add == 0
-    assert len(panel.frame_bases) == wanted
-    # The forward primer carries them, between the site and the annealing region.
-    forward = panel.primer_rows[0]
-    assert forward["Frame bases"] == panel.frame_bases
-    assert panel.frame_bases in forward["Sequence 5′→3′"]
-
-
-def test_the_insert_route_leaves_the_primer_alone(screen, leader_vector):
-    """The same construct, but the insert you supply carries the bases."""
-
-    from cloneone.services.reading_frame import IN_FRAME
-
-    panel = _prepare_against_leader(screen, leader_vector)
-    panel.insert_fix_button.click()
-    assert panel.frame_check.status == IN_FRAME
-    assert panel.primer_rows[0]["Frame bases"] == "none"
-    assert panel.frame_bases  # still in the prepared product
-
-
-def test_both_routes_build_the_same_construct(screen, leader_vector, qtbot, library):
-    panel = _prepare_against_leader(screen, leader_vector)
-    panel.primer_fix_button.click()
     panel.digest_button.click()
-    by_primer = panel.construct.sequence
+    review = screen.review_panel
+    assert review.integrity is None
+    before = review.construct.sequence
+    review.integrity_button.click()
+    check = review.integrity
+    assert check is not None
+    assert review.construct.sequence == before  # nothing was added or removed
+    assert check == check_frame_integrity(
+        before, review.construct.features, gene_sequence=screen.document.sequence
+    )
+    # This vector's NcoI junction leaves the gene out of the leader's frame.
+    assert check.status == SHIFTED
+    assert not check.ok
+    assert check.bases_to_add in (1, 2)
+    assert review.integrity_table.row_count() > 0
+    assert review.integrity_notice.level() == "warning"
+    assert "base(s) between the cloning site" in review.integrity_advice.text()
 
-    second = CdsExpressionScreen(library, item_id=screen.item_id)
-    qtbot.addWidget(second)
-    other = _prepare_against_leader(second, leader_vector)
-    other.insert_fix_button.click()
-    other.digest_button.click()
-    assert other.construct.sequence == by_primer
+
+def test_the_check_moves_the_view_to_the_frame_it_found(screen, leader_vector):
+    """The view shows what is translated, with the binding site and ATG marked."""
+
+    panel = _prepare_against_leader(screen, leader_vector)
+    panel.digest_button.click()
+    review = screen.review_panel
+    review.integrity_button.click()
+    check = review.integrity
+    assert review.track.frame() == f"+{check.start % 3 + 1}"
+    assert review.frame_box.currentData() == review.track.frame()
+    labels = [mark["label"] for mark in review.track.marks()]
+    assert any(label.startswith("RBS") for label in labels)
+    assert any(label.startswith("first ATG") for label in labels)
 
 
-def test_a_gene_already_in_frame_needs_no_bases(screen, library, write_genbank):
-    """Three whole codons between the leader and the site: nothing to do."""
+def test_a_gene_in_frame_passes_the_check(screen, library, write_genbank):
+    """Three whole codons between the leader and the site: nothing to report."""
 
     from cloneone.desktop.item_reader import read_item
-    from cloneone.services.reading_frame import IN_FRAME
+    from cloneone.services.frame_integrity import INTACT
 
     sequence, features = _leader_vector("GGGCCC")
     write_genbank(
@@ -476,9 +469,13 @@ def test_a_gene_already_in_frame_needs_no_bases(screen, library, write_genbank):
     record = library.index.by_path("P/GOI/inframe.gb")
     document = read_item(library.root / record.rel_path).documents[0]
     panel = _prepare_against_leader(screen, (record, document))
-    assert panel.frame_check.status == IN_FRAME
-    assert panel.frame_check.bases_to_add == 0
-    assert not hasattr(panel, "primer_fix_button")
+    panel.digest_button.click()
+    review = screen.review_panel
+    review.integrity_button.click()
+    assert review.integrity.status == INTACT
+    assert review.integrity.ok
+    assert review.integrity.gene_protein_found
+    assert review.integrity_notice.level() == "info"
 
 
 def test_digest_and_ligation_are_one_step(screen, qtbot, vector_document):
@@ -659,7 +656,7 @@ def test_the_frame_choice_changes_what_the_codon_view_reads(screen, qtbot, vecto
 def test_the_view_marks_the_rbs_and_the_first_atg(screen, leader_vector):
     """What the frame turns on is marked; nothing else is drawn on it."""
 
-    from cloneone.services.reading_frame import ribosome_binding_site
+    from cloneone.services.frame_integrity import ribosome_binding_site
 
     panel = _prepare_against_leader(screen, leader_vector)
     panel.digest_button.click()
