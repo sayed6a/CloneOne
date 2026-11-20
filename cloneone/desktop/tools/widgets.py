@@ -325,16 +325,30 @@ class FormGroup(QFrame):
         )
         self.title_label = QLabel(title)
         self.title_label.setStyleSheet("font-size: 13px; font-weight: 700; border: 0;")
-        self.form = QFormLayout()
+        # A group can be folded away once the step it holds is behind the
+        # person: the title stays, the controls go.
+        self.fold_button = QPushButton("Hide")
+        self.fold_button.setFlat(True)
+        self.fold_button.setStyleSheet("border: 0; font-size: 12px;")
+        self.fold_button.clicked.connect(lambda: self.set_folded(not self.is_folded()))
+        self.fold_button.hide()
+        self._folded = False
+        self.body = QWidget()
+        self.form = QFormLayout(self.body)
+        self.form.setContentsMargins(0, 0, 0, 0)
         self.form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.form.setHorizontalSpacing(16)
         self.form.setVerticalSpacing(8)
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        header.addWidget(self.title_label, 1)
+        header.addWidget(self.fold_button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(10)
-        layout.addWidget(self.title_label)
-        layout.addLayout(self.form)
+        layout.addLayout(header)
+        layout.addWidget(self.body)
         self._labels: dict[int, QLabel] = {}
 
     def add_row(self, label: str, field: QWidget) -> QWidget:
@@ -350,6 +364,17 @@ class FormGroup(QFrame):
 
     def label_for(self, field: QWidget) -> QLabel:
         return self._labels[id(field)]
+
+    def set_folded(self, folded: bool) -> None:
+        """Fold the group's controls away, leaving its title to open again."""
+
+        self._folded = bool(folded)
+        self.body.setVisible(not self._folded)
+        self.fold_button.show()
+        self.fold_button.setText("Show" if self._folded else "Hide")
+
+    def is_folded(self) -> bool:
+        return self._folded
 
 
 class RunBar(QWidget):

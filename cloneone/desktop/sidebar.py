@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
+    QMenu,
     QPushButton,
     QTreeWidget,
     QTreeWidgetItem,
@@ -22,6 +23,13 @@ from cloneone.desktop.library_store import FolderNode
 from cloneone.desktop.theme import COLOURS
 
 KEY_ROLE = Qt.ItemDataRole.UserRole + 1
+ITEM_ICONS = {"sequence": "sequence", "trace": "trace", "attachment": "attachment"}
+
+
+def _item_icon(record) -> str:
+    return ITEM_ICONS.get(str(getattr(record, "kind", "")), "sequence")
+
+
 SMART_FOLDERS = (
     ("smart:recent", "Recent", "recent"),
     ("smart:starred", "Starred", "star"),
@@ -88,6 +96,10 @@ class SidebarView(QWidget):
     ``smart:starred``, ``smart:trash`` or ``pending:<result id>``."""
 
     selectionChanged = Signal(str)
+    # The repository holds the sequences and files themselves, not only the
+    # folders they are in: one is selected here, and opened in its own tab.
+    itemSelected = Signal(str)
+    itemActivated = Signal(str)
     filesDropped = Signal(list, str)
     itemsDropped = Signal(list, str)
 
@@ -105,6 +117,9 @@ class SidebarView(QWidget):
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.currentItemChanged.connect(self._on_current_changed)
+        self.tree.itemDoubleClicked.connect(self._on_double_clicked)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._on_menu)
         self.new_project_button = QPushButton("New project")
         footer = QWidget()
         footer.setObjectName("sidebarFooter")
@@ -145,7 +160,7 @@ class SidebarView(QWidget):
         self._items[key] = item
         return item
 
-    def _add_folder(self, parent, node: FolderNode) -> None:
+    def _add_folder(self, parent, node: FolderNode, items=None) -> None:
         item = self._entry(
             parent,
             node.rel_path,
@@ -158,7 +173,19 @@ class SidebarView(QWidget):
             font.setBold(True)
             item.setFont(0, font)
         for child in node.children:
-            self._add_folder(item, child)
+            self._add_folder(item, child, items)
+        for record in (items or {}).get(node.rel_path, ()):
+            self._add_item(item, record)
+
+    def _add_item(self, parent, record) -> None:
+        """One sequence or file, under the folder that holds it."""
+
+        entry = QTreeWidgetItem([record.name, ""])
+        entry.setData(0, KEY_ROLE, f"item:{record.item_id}")
+        entry.setIcon(0, icon(_item_icon(record), COLOURS["ink2"], 14))
+        entry.setToolTip(0, record.rel_path)
+        parent.addChild(entry)
+        self._items[f"item:{record.item_id}"] = entry
 
     def refresh(
         self,
@@ -168,8 +195,14 @@ class SidebarView(QWidget):
         starred: int = 0,
         trash: int = 0,
         pending: Sequence[tuple[str, str]] = (),
+        items: Mapping[str, Sequence[object]] | None = None,
     ) -> None:
-        """Rebuild the tree; ``pending`` holds ``(result id, label)`` pairs."""
+        """Rebuild the tree.
+
+        ``pending`` holds ``(result id, label)`` pairs, and ``items`` the
+        records in each folder, so the repository shows what it holds and not
+        only where it holds it.
+        """
         current = self.current_key()
         self.tree.blockSignals(True)
         self.tree.clear()
@@ -183,7 +216,7 @@ class SidebarView(QWidget):
         library.setFont(0, font)
         self.tree.addTopLevelItem(library)
         for child in tree.children:
-            self._add_folder(library, child)
+            self._add_folder(library, child, items)
         self._heading("Smart folders")
         counts = {"smart:recent": recent, "smart:starred": starred, "smart:trash": trash}
         for key, label, icon_name in SMART_FOLDERS:
@@ -221,5 +254,27 @@ class SidebarView(QWidget):
 
     def _on_current_changed(self, current, _previous) -> None:
         key = current.data(0, KEY_ROLE) if current is not None else None
-        if key:
-            self.selectionChanged.emit(key)
+        if not key:
+            return
+        if str(key).startswith("item:"):
+            self.itemSelected.emit(str(key)[5:])
+            return
+        self.selectionChanged.emit(key)
+
+    def _on_double_clicked(self, item, _column) -> None:
+        key = item.data(0, KEY_ROLE) if item is not None else None
+        if key and str(key).startswith("item:"):
+            self.itemActivated.emit(str(key)[5:])
+
+    def _on_menu(self, point) -> None:
+        """The repository's own menu: View opens the sequence in its own tab."""
+
+        item = self.tree.itemAt(point)
+        key = item.data(0, KEY_ROLE) if item is not None else None
+        if not key or not str(key).startswith("item:"):
+            return
+        menu = QMenu(self)
+        view = menu.addAction("View")
+        chosen = menu.exec(self.tree.viewport().mapToGlobal(point))
+        if chosen is view:
+            self.itemActivated.emit(str(key)[5:])

@@ -111,6 +111,11 @@ class CdsCloningPanel(QWidget):
         self.primer_rows: list[dict] = []
         self.map_artifacts = None
         self._map_saved: set[str] = set()
+        # The step groups of the workflow, so they can be folded away once
+        # the construct they lead to exists.
+        self.step_groups: list[FormGroup] = []
+        self.construct_group: FormGroup | None = None
+        self.map_group: FormGroup | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -652,6 +657,9 @@ class CdsCloningPanel(QWidget):
         layout.addWidget(self.results_area)
 
     def _clear_downstream(self) -> None:
+        self.step_groups = []
+        self.construct_group = None
+        self.map_group = None
         self.map_artifacts = None
         self._map_saved = set()
         self.prepared = ""
@@ -667,7 +675,21 @@ class CdsCloningPanel(QWidget):
     def _add_group(self, title: str) -> FormGroup:
         group = FormGroup(title)
         self._results_layout.addWidget(group)
+        self.step_groups.append(group)
         return group
+
+    def _fold_steps(self) -> None:
+        """Once the construct exists, the steps that led to it fold away.
+
+        What the person came for is the finished construct, so the working —
+        the prepared gene, the digested sequences, the fragment chosen — is
+        put behind its own title rather than left in the way. Nothing is
+        lost: each group opens again on its own.
+        """
+
+        for group in self.step_groups:
+            if group is not self.construct_group and group is not self.map_group:
+                group.set_folded(True)
 
     def _save_button(self, group: FormGroup, label: str, text: str, name: str, suffix: str):
         button = QPushButton(label)
@@ -1077,8 +1099,10 @@ class CdsCloningPanel(QWidget):
         caption.setObjectName("muted")
         caption.setWordWrap(True)
         group.add_widget(caption)
+        self.construct_group = group
         self.constructReady.emit(result)
         self._build_map_step(step)
+        self._fold_steps()
 
 
 class SequenceEntry(QWidget):

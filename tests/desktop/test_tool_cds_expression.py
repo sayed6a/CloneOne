@@ -669,3 +669,22 @@ def test_the_view_marks_the_rbs_and_the_first_atg(screen, leader_vector):
     expected = ribosome_binding_site(sequence, review.construct.features, before=int(goi["start"]))
     assert expected is not None
     assert (review.track.marks()[0]["start"], review.track.marks()[0]["end"]) == expected[:2]
+
+
+def test_the_working_folds_away_once_the_construct_exists(screen, qtbot, vector_document):
+    """The cloning results are the construct; the steps to it fold behind it."""
+
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.action_button.click()
+    assert not any(group.is_folded() for group in panel.step_groups)
+    panel.digest_button.click()
+    folded = [group.title_label.text() for group in panel.step_groups if group.is_folded()]
+    assert "8  Prepared GOI" in folded
+    assert "9  Digested sequences" in folded
+    # The construct and its map stay open.
+    assert not panel.construct_group.is_folded()
+    assert not panel.map_group.is_folded()
+    # Nothing is lost: a folded step opens again.
+    step = next(group for group in panel.step_groups if group.is_folded())
+    step.fold_button.click()
+    assert not step.is_folded()

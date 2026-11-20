@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSplitter,
     QStackedWidget,
+    QTabBar,
+    QTabWidget,
     QToolBar,
     QToolButton,
     QVBoxLayout,
@@ -223,16 +225,27 @@ class MainWindow(QMainWindow):
         self.center_splitter.setSizes([280, 440])
         self.center_splitter.setHandleWidth(HANDLE_WIDTH)
         self.center_splitter.setChildrenCollapsible(False)
-        self.center_splitter.setMinimumWidth(MIN_CENTRE_WIDTH)
+
+        # The middle of the window is where work is done: the library and its
+        # viewer, the open tool with its parameters above and its results
+        # below, and a tab for each sequence opened from the repository.
+        self.tool_pane = ToolPane(library_root=self.store.root, store=self.store)
+        self.centre_tabs = QTabWidget()
+        self.centre_tabs.setDocumentMode(True)
+        self.centre_tabs.setTabsClosable(True)
+        self.centre_tabs.tabCloseRequested.connect(self._close_centre_tab)
+        self.centre_tabs.addTab(self.center_splitter, "Library")
+        self.centre_tabs.tabBar().setTabButton(0, QTabBar.ButtonPosition.RightSide, None)
+        self.centre_tabs.setMinimumWidth(MIN_CENTRE_WIDTH)
+        self._sequence_tabs: dict[str, QWidget] = {}
+
         self.side_panel = QStackedWidget()
         self.side_panel.setMinimumWidth(MIN_SIDE_PANEL_WIDTH)
         self.inspector = Inspector(self.store)
         self.side_panel.addWidget(self.inspector)
-        self.tool_pane = ToolPane(library_root=self.store.root, store=self.store)
-        self.side_panel.addWidget(self.tool_pane)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(self.sidebar)
-        self.splitter.addWidget(self.center_splitter)
+        self.splitter.addWidget(self.centre_tabs)
         self.splitter.addWidget(self.side_panel)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setHandleWidth(HANDLE_WIDTH)
@@ -275,6 +288,8 @@ class MainWindow(QMainWindow):
         self.watcher.failed.connect(self._on_library_check_failed)
         self.settingsRequested.connect(self.open_settings)
         self.toolRequested.connect(self.open_tool)
+        self.sidebar.itemSelected.connect(self.show_item)
+        self.sidebar.itemActivated.connect(self.open_sequence_tab)
         self.tool_pane.closed.connect(self.close_tool)
         self.tool_pane.fullWidthToggled.connect(self._set_full_width)
         self.tool_pane.resultSaved.connect(self._on_native_result)
@@ -344,15 +359,16 @@ class MainWindow(QMainWindow):
     # -- tools -------------------------------------------------------------
 
     def open_tool(self, entry, method: str = "") -> None:
-        """Open a tool in place of the inspector, starting with the selected item."""
+        """Open a tool in the middle of the window, on the selected item."""
         item_id, item_name = None, ""
         record = self.store.index.get(self.viewer.current_item_id or "")
         if record is not None and record.status == "ok" and record.kind != "attachment":
             item_id, item_name = record.item_id, record.name
-        if self.side_panel.currentWidget() is not self.tool_pane:
+        if self.centre_tabs.indexOf(self.tool_pane) < 0:
             self._sizes_before_tool = self.splitter.sizes()
+            self.centre_tabs.addTab(self.tool_pane, "Analysis")
             self.splitter.setSizes(self._widths_with_tool())
-        self.side_panel.setCurrentWidget(self.tool_pane)
+        self.centre_tabs.setCurrentWidget(self.tool_pane)
         self.tool_pane.open_tool(entry, item_id, item_name)
         screen = self.tool_pane.native_screen()
         if method and screen is not None and hasattr(screen, "set_cloning_method"):
@@ -407,14 +423,74 @@ class MainWindow(QMainWindow):
 
     def close_tool(self) -> None:
         self._set_full_width(False)
-        self.side_panel.setCurrentWidget(self.inspector)
+        index = self.centre_tabs.indexOf(self.tool_pane)
+        if index >= 0:
+            self.centre_tabs.removeTab(index)
+            self.tool_pane.setParent(None)
+        self.centre_tabs.setCurrentIndex(0)
         sizes = getattr(self, "_sizes_before_tool", None)
         if sizes:
             self.splitter.setSizes(sizes)
 
+    # -- a sequence in its own tab -----------------------------------------
+
+    def open_sequence_tab(self, item_id: str) -> None:
+        """Open a sequence in its own tab: what it is, and what it looks like."""
+
+        from cloneone.desktop import item_reader
+        from cloneone.desktop.sequence_window import SequenceWindow
+
+        record = self.store.index.get(item_id)
+        if record is None or record.status != "ok" or record.kind == "attachment":
+            return
+        existing = self._sequence_tabs.get(item_id)
+        if existing is not None:
+            self.centre_tabs.setCurrentWidget(existing)
+            return
+        content = item_reader.read_item(self.store.root / record.rel_path)
+        if not content.documents:
+            self.show_problem(content.error or "CloneOne found no sequence in that file.")
+            return
+        window = SequenceWindow(content.documents[0], record.name)
+        window.saveRequested.connect(
+            lambda output, ids=[item_id]: self._keep_sequence_output(output, ids)
+        )
+        self._sequence_tabs[item_id] = window
+        index = self.centre_tabs.addTab(window, record.name)
+        self.centre_tabs.setCurrentIndex(index)
+
+    def _keep_sequence_output(self, output, input_ids: list[str]) -> None:
+        """A drawing from a sequence tab becomes a result, ready to be saved."""
+
+        from cloneone.desktop_bridge import ENV_ROOT, write_pending_result
+
+        write_pending_result(
+            data=output.data,
+            file_name=output.file_name,
+            mime=output.mime,
+            tool_route="sequence-window",
+            tool_title="Sequence window",
+            input_ids=list(input_ids),
+            environ={ENV_ROOT: str(self.store.root)},
+        )
+        self.pending_watcher.check_now()
+
+    def _close_centre_tab(self, index: int) -> None:
+        widget = self.centre_tabs.widget(index)
+        if widget is self.center_splitter:
+            return
+        if widget is self.tool_pane:
+            self.close_tool()
+            return
+        for item_id, window in list(self._sequence_tabs.items()):
+            if window is widget:
+                del self._sequence_tabs[item_id]
+        self.centre_tabs.removeTab(index)
+        widget.deleteLater()
+
     def _set_full_width(self, on: bool) -> None:
         self.sidebar.setVisible(not on)
-        self.center_splitter.setVisible(not on)
+        self.side_panel.setVisible(not on)
         # With the library hidden, the open tool offers a picker of its own.
         self.tool_pane.set_picker_visible(on)
         button = self.tool_pane.full_width_button
@@ -457,7 +533,7 @@ class MainWindow(QMainWindow):
     def _hand_item_to_open_tool(self, item_id: str) -> None:
         """An open tool follows the library selection, instead of showing a stale item."""
 
-        if self.side_panel.currentWidget() is not self.tool_pane:
+        if self.centre_tabs.indexOf(self.tool_pane) < 0:
             return
         screen = self.tool_pane.native_screen()
         if screen is None or not getattr(screen, "needs_item", True):
@@ -513,6 +589,7 @@ class MainWindow(QMainWindow):
             starred=len(self.store.starred()),
             trash=len(self.store.trashed()),
             pending=self.pending_entries(),
+            items=self.folder_items(),
         )
         if self.search_field.text().strip():
             self._on_search(self.search_field.text())  # a refresh keeps the search
@@ -522,6 +599,16 @@ class MainWindow(QMainWindow):
         record = self.store.index.get(shown) if shown else None
         if record is not None and record.status != "missing":
             self.inspector.show_item(shown)
+
+    def folder_items(self) -> dict[str, list]:
+        """What each folder holds, so the repository can show it."""
+
+        found: dict[str, list] = {}
+        for key, _label in self.folder_choices():
+            records = [record for record in self.store.items_in(key) if record.status != "missing"]
+            if records:
+                found[key] = records
+        return found
 
     def pending_entries(self) -> list[tuple[str, str]]:
         """Unsaved tool results as (id, label) for the sidebar."""

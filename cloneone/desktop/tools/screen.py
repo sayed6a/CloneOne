@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QSplitter,
     QVBoxLayout,
     QWidget,
 )
@@ -160,24 +161,15 @@ class ToolScreen(QWidget):
         self._settings_layout.setContentsMargins(0, 0, 0, 0)
         self._settings_layout.setSpacing(12)
 
-        page = QWidget()
-        # The selector matters: a bare "background:" would cascade into every child, and the
-        # primary Run button would lose its blue fill while keeping its white text.
-        page.setObjectName("toolPage")
-        page.setStyleSheet(f"QWidget#toolPage {{ background: {COLOURS['panel']}; }}")
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(16, 14, 16, 16)
-        layout.setSpacing(12)
-        layout.addLayout(header)
-        layout.addWidget(input_group)
-        layout.addWidget(self.settings_area)
-        layout.addWidget(self.run_bar)
-        layout.addWidget(self.notice)
-        layout.addWidget(self.sections_bar)
-        layout.addWidget(self.results_area)
-        layout.addWidget(self.save_row)
-        layout.addWidget(self.method_box)
-        layout.addStretch(1)
+        # A tool is two views, one above the other: what is to be run, and
+        # what came back from running it. Changing a setting above and
+        # running again replaces what is below; nothing accumulates.
+        self.input_page = self._build_view(
+            [header, input_group, self.settings_area, self.run_bar, self.notice]
+        )
+        self.results_page = self._build_view(
+            [self.sections_bar, self.results_area, self.save_row, self.method_box]
+        )
 
         if not self.needs_run:
             self.run_bar.hide()
@@ -187,13 +179,46 @@ class ToolScreen(QWidget):
             # Disabled too, so nothing can start a calculation that does not exist.
             self.run_bar.set_ready(False, "")
 
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        self.scroll.setWidget(page)
+        self.scroll = self._build_scroller(self.input_page)
+        self.results_scroll = self._build_scroller(self.results_page)
+        self.split = QSplitter(Qt.Orientation.Vertical)
+        self.split.addWidget(self.scroll)
+        self.split.addWidget(self.results_scroll)
+        self.split.setHandleWidth(6)
+        self.split.setChildrenCollapsible(False)
+        self.split.setStretchFactor(1, 1)
+        self.split.setSizes([430, 420])
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(self.scroll)
+        outer.addWidget(self.split)
+
+    @staticmethod
+    def _build_view(parts) -> QWidget:
+        """One of the two views, laid out and painted like a tool page."""
+
+        page = QWidget()
+        # The selector matters: a bare "background:" would cascade into every child, and the
+        # primary Run button would lose its blue fill while keeping its white text.
+        page.setObjectName("toolPage")
+        page.setStyleSheet(f"QWidget#toolPage {{ background: {COLOURS['panel']}; }}")
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 14, 16, 16)
+        layout.setSpacing(12)
+        for part in parts:
+            if isinstance(part, QWidget):
+                layout.addWidget(part)
+            else:
+                layout.addLayout(part)
+        layout.addStretch(1)
+        return page
+
+    @staticmethod
+    def _build_scroller(page: QWidget) -> QScrollArea:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setWidget(page)
+        return scroll
 
     def set_picker_visible(self, on: bool) -> None:
         """Show the item picker only where the library cannot be reached."""

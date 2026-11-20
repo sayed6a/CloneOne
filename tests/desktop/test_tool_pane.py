@@ -65,24 +65,28 @@ def test_a_pane_without_a_library_says_so(qtbot, library):
     assert "not available in this window" in widget.error_label.text()
 
 
-def test_opening_tool_replaces_inspector_and_close_restores_it(qtbot, window):
-    """Whichever kind of tool opens, it takes the inspector's place and gives it back."""
+def test_a_tool_opens_in_the_middle_and_closing_it_goes_back_to_the_library(qtbot, window):
+    """Analysis belongs in the middle of the window; the inspector stays put."""
+
     w, insert = window
     w.toolbar_actions["primers"].trigger()  # a native screen
-    assert w.side_panel.currentWidget() is w.tool_pane
+    assert w.centre_tabs.currentWidget() is w.tool_pane
+    assert w.centre_tabs.tabText(w.centre_tabs.indexOf(w.tool_pane)) == "Analysis"
+    assert w.side_panel.currentWidget() is w.inspector  # the inspector is not displaced
     # The header names the tool, not the item it was opened on.
     assert w.tool_pane.title_label.text() == "Design Primers"
     assert w.tool_pane.native_screen() is not None
     w.tool_pane.close_button.click()
-    assert w.side_panel.currentWidget() is w.inspector
+    assert w.centre_tabs.indexOf(w.tool_pane) < 0
+    assert w.centre_tabs.currentWidget() is w.center_splitter
 
     # Every tool is native now, so no tool opens a web view.
     w.open_tool(entry_for_route("sequenced-construct-validation"))
-    assert w.side_panel.currentWidget() is w.tool_pane
+    assert w.centre_tabs.currentWidget() is w.tool_pane
     assert w.tool_pane.native_screen() is not None
     assert insert.name in w.tool_pane.native_screen().item_label.text()
     w.tool_pane.close_button.click()
-    assert w.side_panel.currentWidget() is w.inspector
+    assert w.centre_tabs.currentWidget() is w.center_splitter
 
 
 def test_tool_pane_opens_at_480_px_and_closing_restores_layout(window):
@@ -96,13 +100,16 @@ def test_tool_pane_opens_at_480_px_and_closing_restores_layout(window):
     assert w.splitter.sizes() == before
 
 
-def test_full_width_hides_library_and_viewer(window):
+def test_full_width_hides_everything_but_the_tool(window):
+    """Full width gives the analysis the window: the panes either side go."""
+
     w, _insert = window
     w.toolbar_actions["primers"].trigger()
     w.tool_pane.full_width_button.click()
-    assert not w.sidebar.isVisible() and not w.center_splitter.isVisible()
+    assert not w.sidebar.isVisible() and not w.side_panel.isVisible()
+    assert w.centre_tabs.currentWidget() is w.tool_pane
     w.tool_pane.full_width_button.click()
-    assert w.sidebar.isVisible() and w.center_splitter.isVisible()
+    assert w.sidebar.isVisible() and w.side_panel.isVisible()
 
 
 def _pending(library, insert, data=b">F\nCCGCATATG\n", name="primers.fasta"):

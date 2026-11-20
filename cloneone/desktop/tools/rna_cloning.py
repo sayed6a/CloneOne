@@ -106,6 +106,9 @@ class RnaCloningPanel(QWidget):
         self.candidate = None
         self.construct = None
         self.primer_rows: list[dict] = []
+        # The workflow's step groups, folded away once the construct exists.
+        self.step_groups: list[FormGroup] = []
+        self.construct_group: FormGroup | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -401,6 +404,8 @@ class RnaCloningPanel(QWidget):
         layout.addWidget(self.results_area)
 
     def _clear_downstream(self) -> None:
+        self.step_groups = []
+        self.construct_group = None
         self.prepared = ""
         self.prepared_check = None
         self.digest = None
@@ -415,7 +420,15 @@ class RnaCloningPanel(QWidget):
     def _add_group(self, title: str) -> FormGroup:
         group = FormGroup(title)
         self._results_layout.addWidget(group)
+        self.step_groups.append(group)
         return group
+
+    def _fold_steps(self) -> None:
+        """The steps that led to the construct fold away behind their titles."""
+
+        for group in self.step_groups:
+            if group is not self.construct_group:
+                group.set_folded(True)
 
     def _save_row(self, group: FormGroup, label: str, sequence: str, name: str) -> QPushButton:
         button = QPushButton(label)
@@ -703,6 +716,7 @@ class RnaCloningPanel(QWidget):
         topology = (result.metadata or {}).get("topology", "circular")
         result = finalize_construct(result, self.cassette, circular=topology == "circular")
         group = self._add_group("11  Final RNA construct")
+        self.construct_group = group
         notice = NoticeBar()
         group.add_widget(notice)
         if not result.success:
@@ -751,6 +765,7 @@ class RnaCloningPanel(QWidget):
             self.map_caption.setObjectName("muted")
             self.map_caption.hide()
             group.add_widget(self.map_caption)
+        self._fold_steps()
         self.constructReady.emit(result)
 
     def _draw_rough_map(self, name: str) -> None:

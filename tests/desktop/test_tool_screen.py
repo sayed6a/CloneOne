@@ -281,3 +281,51 @@ def test_the_item_is_not_chosen_again_inside_the_tool(screen):
     assert widget.change_item_button.isVisibleTo(widget)
     widget.set_picker_visible(False)
     assert not widget.change_item_button.isVisibleTo(widget)
+
+
+# -- the two views a tool is made of ---------------------------------------
+
+
+def test_a_tool_is_an_input_view_above_a_results_view(screen):
+    """Loading, settings and Run above; what came back below."""
+
+    widget, _record = screen
+    assert widget.split.count() == 2
+    assert widget.split.widget(0) is widget.scroll
+    assert widget.split.widget(1) is widget.results_scroll
+    assert not widget.split.childrenCollapsible()
+    above = widget.input_page.findChildren(type(widget.run_bar))
+    assert widget.run_bar in above
+    assert widget.input_group.parentWidget() is widget.input_page
+    assert widget.results_area.parentWidget() is widget.results_page
+    assert widget.save_row.parentWidget() is widget.results_page
+    # The notes belong with the results they explain.
+    assert widget.method_box.parentWidget() is widget.results_page
+
+
+def test_running_again_replaces_the_results(screen, qtbot):
+    """One run at a time: a second run shows its own results, not both."""
+
+    widget, _record = screen
+    with qtbot.waitSignal(widget.runFinished, timeout=5000):
+        widget.run_bar.button.click()
+    first = widget.notice.text()
+    buttons = len(widget.save_buttons())
+    widget.label_field.setText("second")
+    with qtbot.waitSignal(widget.runFinished, timeout=5000):
+        widget.run_bar.button.click()
+    assert widget.notice.text() != first
+    assert "second" in widget.notice.text()
+    assert len(widget.save_buttons()) == buttons  # not doubled
+
+
+def test_a_superseded_run_does_not_show_its_results(screen, qtbot):
+    """Starting a run drops whatever the one before it would have said."""
+
+    widget, _record = screen
+    widget.start_run()
+    widget.cancel_run()
+    assert "cancelled" in widget.notice.text()
+    with qtbot.waitSignal(widget.runFinished, timeout=5000):
+        widget.run_bar.button.click()
+    assert widget.result is not None

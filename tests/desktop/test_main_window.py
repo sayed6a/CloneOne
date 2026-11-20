@@ -239,3 +239,60 @@ def test_tool_group_buttons_show_no_menu_arrow(window, qtbot):
         plain.resize(button.size())
         assert button.grab().toImage() == plain.grab().toImage(), key
         plain.deleteLater()
+
+
+# -- the repository, and a sequence in its own tab -------------------------
+
+
+def test_the_repository_holds_the_sequences_it_keeps(window):
+    """Not only the folders: the files inside them are listed too."""
+
+    w = window
+    record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    key = f"item:{record.item_id}"
+    assert key in list(w.sidebar.keys())
+    entry = w.sidebar._items[key]
+    assert entry.text(0) == record.name
+    assert entry.parent().data(0, Qt.ItemDataRole.UserRole + 1) == (
+        "GFP expression in E. coli/Inserts"
+    )
+
+
+def test_choosing_a_sequence_in_the_repository_shows_it(window):
+    w = window
+    record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    w.sidebar.select_key(f"item:{record.item_id}")
+    assert w.viewer.current_item_id == record.item_id
+
+
+def test_a_sequence_opens_in_its_own_tab_with_two_views(window):
+    """View: the numbers above, and what it looks like below."""
+
+    w = window
+    record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    w.sidebar.itemActivated.emit(record.item_id)
+    window_tab = w.centre_tabs.currentWidget()
+    assert w.centre_tabs.tabText(w.centre_tabs.currentIndex()) == record.name
+    assert window_tab.split.count() == 2
+    labels = [window_tab.tabs.tabText(i) for i in range(window_tab.tabs.count())]
+    assert labels == ["Sequence and translation", "Restriction map", "Illustration"]
+    metrics = dict(window_tab.metrics.pairs())
+    assert metrics["Length"] == f"{len(EGFP):,} bp"
+    assert metrics["GC"].endswith("%")
+    assert metrics["Topology"] == "Linear"
+    # Opening it again returns to the tab that is already there.
+    before = w.centre_tabs.count()
+    w.sidebar.itemActivated.emit(record.item_id)
+    assert w.centre_tabs.count() == before
+
+
+def test_a_sequence_tab_can_be_closed_but_the_library_cannot(window):
+    w = window
+    record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    w.sidebar.itemActivated.emit(record.item_id)
+    index = w.centre_tabs.currentIndex()
+    w.centre_tabs.tabCloseRequested.emit(index)
+    assert w.centre_tabs.count() == 1
+    assert w.centre_tabs.currentWidget() is w.center_splitter
+    w.centre_tabs.tabCloseRequested.emit(0)  # the library tab stays
+    assert w.centre_tabs.count() == 1
