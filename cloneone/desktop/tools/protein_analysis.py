@@ -26,7 +26,13 @@ from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProven
 from cloneone.desktop.tools.evidence_panel import EvidencePanel
 from cloneone.desktop.tools.host_selector import HostSelector
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
-from cloneone.desktop.tools.widgets import LineChart, MetricRow, ResultTable, SequenceBox
+from cloneone.desktop.tools.widgets import (
+    SEQUENCE_INPUT_HEIGHT,
+    LineChart,
+    MetricRow,
+    ResultTable,
+    SequenceBox,
+)
 from cloneone.security import guarded_operation
 from cloneone.services.analysis_identity import fingerprint
 from cloneone.services.cds_annotations import annotated_cds, translate_annotated_cds
@@ -150,7 +156,7 @@ class ProteinAnalysisScreen(ToolScreen):
         expression.add_widget(self.glycosylation)
         self.linked_cds = QPlainTextEdit()
         self.linked_cds.setPlaceholderText("Matching CDS DNA (5′→3′ coding strand), optional")
-        self.linked_cds.setFixedHeight(70)
+        self.linked_cds.setFixedHeight(SEQUENCE_INPUT_HEIGHT)
         expression.add_row("Linked coding DNA", self.linked_cds)
         self.link_code = QSpinBox()
         self.link_code.setRange(1, 33)
@@ -158,7 +164,7 @@ class ProteinAnalysisScreen(ToolScreen):
         expression.add_row("NCBI genetic code of linked CDS", self.link_code)
         self.upstream = QPlainTextEdit()
         self.upstream.setPlaceholderText("5′ transcribed UTR before this CDS, optional")
-        self.upstream.setFixedHeight(60)
+        self.upstream.setFixedHeight(SEQUENCE_INPUT_HEIGHT)
         expression.add_row("5′ context", self.upstream)
 
         evidence = self.add_settings_group("5  Model / database evidence")

@@ -27,6 +27,7 @@ from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.desktop.item_reader import read_item
 from cloneone.desktop.tools.screen import ToolOutput
 from cloneone.desktop.tools.widgets import (
+    SEQUENCE_INPUT_HEIGHT,
     Disclosure,
     FormGroup,
     ImageView,
@@ -1193,7 +1194,7 @@ class SequenceEntry(QWidget):
         self.caption.setStyleSheet("font-size: 12px; font-weight: 700;")
         self.box = QTextEdit()
         self.box.setAcceptRichText(False)
-        self.box.setFixedHeight(60)
+        self.box.setFixedHeight(SEQUENCE_INPUT_HEIGHT)
         self.box.setPlaceholderText(f"Paste the {label.lower()} DNA…")
         self.length_label = QLabel("")
         self.length_label.setObjectName("muted")

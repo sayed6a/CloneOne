@@ -27,6 +27,7 @@ from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.desktop.tools.host_selector import HostSelector
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import (
+    SEQUENCE_INPUT_HEIGHT,
     Disclosure,
     MetricRow,
     NoticeBar,
@@ -262,7 +263,7 @@ class GoiOptimizationScreen(ToolScreen):
             protein_field.setPlaceholderText(f"{name}: verified protein sequence")
             dna_field = QTextEdit()
             dna_field.setAcceptRichText(False)
-            dna_field.setFixedHeight(56)
+            dna_field.setFixedHeight(SEQUENCE_INPUT_HEIGHT)
             dna_field.setPlaceholderText(f"{name}: verified DNA sequence")
             caption = QLabel(f"{name} — {meta.get('source_note', '')}")
             caption.setObjectName("muted")

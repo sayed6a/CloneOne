@@ -21,6 +21,7 @@ from cloneone.desktop.tools.host_selector import HostSelector
 from cloneone.desktop.tools.rna_cloning import RnaCloningPanel
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import (
+    SEQUENCE_INPUT_HEIGHT,
     FormGroup,
     MetricRow,
     NoticeBar,
@@ -524,7 +525,7 @@ class RnaExpressionScreen(ToolScreen):
         for component in context_components:
             box = QTextEdit()
             box.setAcceptRichText(False)
-            box.setFixedHeight(60)
+            box.setFixedHeight(SEQUENCE_INPUT_HEIGHT)
             box.setPlaceholderText("Paste RNA-specific processing/context DNA sequence…")
             box.setToolTip(str(component.get("rationale", "")))
             required = "required" if component.get("required") else "optional"

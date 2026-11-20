@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.desktop.theme import COLOURS
+from cloneone.desktop.tools.widgets import SEQUENCE_INPUT_HEIGHT
 from cloneone.services.plasmid_design import custom_component
 from cloneone.services.sequence_io import parse_single_nucleotide_input
 
@@ -57,7 +58,7 @@ class ComponentEditor(QFrame):
         self.source_field.setPlaceholderText("Source or accession")
         self.sequence_box = QTextEdit()
         self.sequence_box.setAcceptRichText(False)
-        self.sequence_box.setFixedHeight(66)
+        self.sequence_box.setFixedHeight(SEQUENCE_INPUT_HEIGHT)
         self.sequence_box.setPlaceholderText(f"{self.label} DNA sequence")
         self.message = QLabel("")
         self.message.setWordWrap(True)

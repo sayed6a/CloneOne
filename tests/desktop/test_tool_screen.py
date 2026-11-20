@@ -240,3 +240,44 @@ def test_a_picture_follows_the_width_it_is_given(qapp):
     qapp.processEvents()
     assert view.label.pixmap().width() > first
     view.close()
+
+
+# -- the notes, the item picker and the sequence display -------------------
+
+
+def test_the_notes_are_closed_until_they_are_asked_for(screen):
+    """Evidence, coordinate and reference notes start folded away."""
+
+    widget, _record = screen
+    assert not widget.method_box.is_open()
+    assert not widget.method_box.label.isVisibleTo(widget.method_box)
+    assert widget.method_box.text() == StubScreen.method_text
+    widget.method_box.set_open(True)
+    assert widget.method_box.label.isVisibleTo(widget.method_box)
+
+
+def test_the_notes_take_their_own_heading_as_the_title(screen):
+    """A tool's notes name themselves; the section does not name them twice."""
+
+    widget, _record = screen
+    widget.method_box.setText(
+        "<b>Evidence and coordinate notes</b><br>&bull; Positions are 1-based."
+    )
+    assert widget.method_box.button.text() == "Evidence and coordinate notes"
+    assert "Evidence and coordinate notes" not in widget.method_box.text()
+    assert "1-based" in widget.method_box.text()
+    # Notes without a heading of their own still say what they are.
+    widget.method_box.setText("Counting is exact.")
+    assert widget.method_box.button.text() == widget.method_box.DEFAULT_TITLE
+
+
+def test_the_item_is_not_chosen_again_inside_the_tool(screen):
+    """The library chooses the item; the tool follows it and does not ask."""
+
+    widget, _record = screen
+    assert not widget.change_item_button.isVisibleTo(widget)
+    # In full width the library is hidden, so the tool offers the picker.
+    widget.set_picker_visible(True)
+    assert widget.change_item_button.isVisibleTo(widget)
+    widget.set_picker_visible(False)
+    assert not widget.change_item_button.isVisibleTo(widget)

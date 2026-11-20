@@ -2,7 +2,7 @@
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QSizePolicy
 
 from cloneone.desktop.tools.widgets import (
     FormGroup,
@@ -268,3 +268,37 @@ def test_the_running_message_stands_out_from_the_bar(qtbot):
     assert COLOURS["selection"].lower() in bar.progress.styleSheet().lower()
     bar.set_running(False)
     assert bar.status_colour() == idle_colour
+
+
+def test_a_sequence_box_keeps_its_height_when_it_is_widened(qtbot):
+    """One sequence display, the same size in every tool, however wide it is."""
+
+    from cloneone.desktop.tools.widgets import SequenceBox
+
+    box = SequenceBox()
+    qtbot.addWidget(box)
+    box.resize(400, 300)
+    box.set_sequence("ACGT" * 60)  # four lines of 60
+    narrow = box.view.height()
+    box.resize(1200, 300)
+    assert box.view.height() == narrow
+    assert box.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Fixed
+    # A long sequence stops at MAX_LINES instead of filling the screen.
+    box.set_sequence("ACGT" * 2000)
+    assert box.view.height() <= box.MAX_LINES * box.view.fontMetrics().lineSpacing() + 14
+
+
+def test_an_empty_sequence_box_takes_one_line(qtbot):
+    """A box with nothing in it yet is a line high, not a stretched panel."""
+
+    from cloneone.desktop.tools.widgets import SequenceBox
+
+    box = SequenceBox()
+    qtbot.addWidget(box)
+    box.set_sequence("")
+    one_line = box.view.height()
+    assert one_line <= 2 * box.view.fontMetrics().lineSpacing() + 14
+    box.set_sequence("ACGT" * 60)
+    assert box.view.height() > one_line
+    box.set_sequence("")
+    assert box.view.height() == one_line

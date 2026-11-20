@@ -26,7 +26,13 @@ from PySide6.QtWidgets import (
 from cloneone.desktop.item_reader import read_item
 from cloneone.desktop.library_store import LibraryStore
 from cloneone.desktop.theme import COLOURS
-from cloneone.desktop.tools.widgets import FlowLayout, FormGroup, NoticeBar, RunBar
+from cloneone.desktop.tools.widgets import (
+    FlowLayout,
+    FormGroup,
+    NotesSection,
+    NoticeBar,
+    RunBar,
+)
 from cloneone.desktop.worker import run_in_background
 
 
@@ -95,6 +101,10 @@ class ToolScreen(QWidget):
         self.item_label.setWordWrap(True)
         self.change_item_button = QPushButton("Choose another…")
         self.change_item_button.clicked.connect(self.itemChangeRequested.emit)
+        # The item is chosen in the library, and the open tool follows that
+        # choice, so a tool does not ask for it again. The button comes back
+        # only where the library is out of reach, in full width.
+        self.change_item_button.hide()
         input_group = FormGroup(self.input_title)
         input_row = QWidget()
         row_layout = QHBoxLayout(input_row)
@@ -141,11 +151,9 @@ class ToolScreen(QWidget):
         self._save_layout.setSpacing(10)
         self._save_layout.addStretch(1)
 
-        self.method_box = QLabel(self.method_text)
-        self.method_box.setWordWrap(True)
-        self.method_box.setObjectName("muted")
-        self.method_box.setTextFormat(Qt.TextFormat.RichText)
-        self.method_box.setOpenExternalLinks(True)
+        # Evidence and coordinate notes, and the references under them, are
+        # closed until the person asks for them, in every tool.
+        self.method_box = NotesSection(self.method_text)
 
         self.settings_area = QWidget()
         self._settings_layout = QVBoxLayout(self.settings_area)
@@ -186,6 +194,11 @@ class ToolScreen(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self.scroll)
+
+    def set_picker_visible(self, on: bool) -> None:
+        """Show the item picker only where the library cannot be reached."""
+
+        self.change_item_button.setVisible(bool(on) and self.needs_item)
 
     def add_settings_group(self, title: str) -> FormGroup:
         group = FormGroup(title)

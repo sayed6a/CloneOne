@@ -34,6 +34,9 @@ class ToolPane(QWidget):
         self.library_root = Path(library_root)
         self.store = store
         self._native: dict[str, QWidget] = {}
+        # A tool offers an item picker only in full width, where the library
+        # the item would be chosen from is hidden.
+        self._picker_visible = False
         self.entry: ToolEntry | None = None
         self.item_id: str | None = None
 
@@ -114,8 +117,21 @@ class ToolPane(QWidget):
             self.stack.addWidget(screen)
         if screen.item_id != item_id:
             screen.set_item(item_id)
+        screen.set_picker_visible(self._picker_visible)
         self.stack.setCurrentWidget(screen)
         return True
+
+    def set_picker_visible(self, on: bool) -> None:
+        """Let the open tools offer an item picker, or take it away again.
+
+        The library is where an item is chosen, and an open tool follows that
+        choice. Only when the library panes are hidden, in full width, does a
+        tool need a picker of its own.
+        """
+
+        self._picker_visible = bool(on)
+        for screen in self._native.values():
+            screen.set_picker_visible(self._picker_visible)
 
     def _choose_item_for(self, route: str) -> None:
         """The screen's "Choose another…" button: pick another library item."""

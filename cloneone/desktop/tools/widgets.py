@@ -6,6 +6,7 @@ labels and metrics, so the tool screens stay about the science.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from html import escape
 
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QLayout,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QTableView,
     QTextEdit,
@@ -33,6 +35,9 @@ from cloneone.desktop.theme import COLOURS
 SORT_ROLE = Qt.ItemDataRole.UserRole + 11
 # A single figure never takes more than this much of a tool page.
 MAX_FIGURE_HEIGHT = 820
+# Every box a DNA, RNA or protein sequence is typed or pasted into is this
+# tall, in every tool, and stays this tall when the window is made wider.
+SEQUENCE_INPUT_HEIGHT = 64
 _NOTICE_COLOURS = {
     "info": ("#EAF1F9", "#0E4A85"),
     "warning": (COLOURS["banner"], COLOURS["banner_ink"]),
@@ -188,6 +193,11 @@ class SequenceBox(QWidget):
             f" background: {COLOURS['toolbar']}; border: 1px solid {COLOURS['line_soft']};"
             " border-radius: 6px; }"
         )
+        # The sequence keeps the height its own length asks for, however wide
+        # the window is made: a sequence box never stretches.
+        self.view.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._set_view_height(1)
         self.copy_button = QPushButton("Copy")
         self.copy_button.clicked.connect(self.copy_to_clipboard)
         buttons = QHBoxLayout()
@@ -205,9 +215,13 @@ class SequenceBox(QWidget):
         self.view.setPlainText(text)
         # As tall as the sequence needs, up to a height that still leaves room for
         # the rest of the screen.
-        lines = max(1, text.count("\n") + 1)
+        self._set_view_height(max(1, text.count("\n") + 1))
+
+    def _set_view_height(self, lines: int) -> None:
+        """As tall as the sequence needs, up to MAX_LINES, and no taller."""
+
         line_height = self.view.fontMetrics().lineSpacing()
-        self.view.setFixedHeight(min(self.MAX_LINES, lines) * line_height + 14)
+        self.view.setFixedHeight(min(self.MAX_LINES, max(1, lines)) * line_height + 14)
 
     def text(self) -> str:
         return self._sequence
@@ -896,6 +910,46 @@ class Disclosure(QWidget):
     def _on_toggled(self, opened: bool) -> None:
         self.body.setVisible(opened)
         self.button.setArrowType(Qt.ArrowType.DownArrow if opened else Qt.ArrowType.RightArrow)
+
+
+class NotesSection(Disclosure):
+    """A tool's evidence, coordinate and reference notes, closed by default.
+
+    The notes carry their own heading in bold; that heading becomes the
+    section's title, so each tool says what its notes are about without
+    anything being written twice. The section takes a QLabel's ``setText``
+    and ``text`` so a tool can fill it exactly as it filled the label.
+    """
+
+    DEFAULT_TITLE = "Evidence, coordinates and references"
+
+    def __init__(self, text: str = "", parent: QWidget | None = None):
+        super().__init__(self.DEFAULT_TITLE, parent=parent)
+        self.label = QLabel("")
+        self.label.setWordWrap(True)
+        self.label.setObjectName("muted")
+        self.label.setTextFormat(Qt.TextFormat.RichText)
+        self.label.setOpenExternalLinks(True)
+        self.add_widget(self.label)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        title, body = self._split(str(text or ""))
+        self.button.setText(title)
+        self.label.setText(body)
+        self.setVisible(bool(body.strip()))
+
+    def text(self) -> str:
+        return self.label.text()
+
+    @staticmethod
+    def _split(text: str) -> tuple[str, str]:
+        """The notes' own heading, and the notes with that heading removed."""
+
+        match = re.match(r"\s*<b>(.*?)</b>\s*(?:<br\s*/?>)?", text, re.IGNORECASE | re.DOTALL)
+        if match is None:
+            return NotesSection.DEFAULT_TITLE, text
+        return match.group(1).strip() or NotesSection.DEFAULT_TITLE, text[match.end() :]
 
 
 def plain_button(label: str) -> QPushButton:

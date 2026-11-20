@@ -378,6 +378,8 @@ class MainWindow(QMainWindow):
     def _set_full_width(self, on: bool) -> None:
         self.sidebar.setVisible(not on)
         self.center_splitter.setVisible(not on)
+        # With the library hidden, the open tool offers a picker of its own.
+        self.tool_pane.set_picker_visible(on)
         button = self.tool_pane.full_width_button
         if button.isChecked() != on:
             button.blockSignals(True)
