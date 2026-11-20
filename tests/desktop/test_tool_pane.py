@@ -233,3 +233,37 @@ def test_save_sheet_cleans_a_name_a_file_cannot_have(qtbot, library):
     (saved,) = [item for item in library.index.all_items() if item.kind == "attachment"]
     assert saved.name == "ref-NC_000913.3-c2003606-2002110_orf_candidates"
     assert saved.rel_path.endswith(".csv")
+
+
+def test_the_three_panes_always_fit_the_window(window):
+    """Opening a tool in a narrow window never pushes a pane off the screen."""
+
+    from cloneone.desktop.main_window import HANDLE_WIDTH, MIN_CENTRE_WIDTH
+
+    w, _insert = window
+    w.resize(900, 700)
+    w.show()
+    room = w.splitter.width()
+    w.open_tool(entry_for_route("cds-expression-cloning"), "Restriction cloning")
+    sizes = w.splitter.sizes()
+    assert sum(sizes) + HANDLE_WIDTH * 2 <= room + HANDLE_WIDTH * 2
+    assert sum(sizes) <= room
+    assert min(sizes) > 0  # no pane is squeezed out of existence
+    assert sizes[1] >= MIN_CENTRE_WIDTH
+    # Switching back and forth keeps them inside the window.
+    w.close_tool()
+    w.open_tool(entry_for_route("orf-finder"))
+    assert sum(w.splitter.sizes()) <= w.splitter.width()
+
+
+def test_the_bars_between_the_panes_stay(window):
+    """Permanent handles: wide enough to take hold of, and never collapsed away."""
+
+    from cloneone.desktop.main_window import HANDLE_WIDTH
+
+    w, _insert = window
+    for splitter in (w.splitter, w.center_splitter):
+        assert splitter.handleWidth() == HANDLE_WIDTH
+        assert not splitter.childrenCollapsible()
+        for index in range(1, splitter.count()):
+            assert splitter.handle(index) is not None

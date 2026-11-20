@@ -58,6 +58,14 @@ QPushButton:hover {{ background: {c["sidebar"]}; }}
 QPushButton#primary {{ background: {c["selection"]}; border-color: {c["selection"]}; color: white;
     font-weight: 600; }}
 QPushButton:disabled {{ color: #A3A8AF; }}
+/* The bars between the three panes are always there to be taken hold of. */
+QSplitter::handle {{ background: {c["line"]}; }}
+QSplitter::handle:horizontal {{ width: 6px; margin: 0; border-left: 1px solid {c["line_soft"]};
+    border-right: 1px solid {c["line_soft"]}; }}
+QSplitter::handle:vertical {{ height: 6px; margin: 0; border-top: 1px solid {c["line_soft"]};
+    border-bottom: 1px solid {c["line_soft"]}; }}
+QSplitter::handle:hover {{ background: {c["ring"]}; }}
+QSplitter::handle:pressed {{ background: {c["selection"]}; }}
 """
 
 

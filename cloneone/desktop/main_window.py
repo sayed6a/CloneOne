@@ -51,6 +51,14 @@ from cloneone.desktop.viewer import ViewerTabs
 from cloneone.desktop_bridge import list_pending
 
 TOOL_PANE_WIDTH = 480
+# What each of the three panes may be shrunk to. They are kept small enough
+# that the three of them always fit a window, rather than forcing one wider
+# than the screen.
+MIN_SIDEBAR_WIDTH = 180
+MIN_CENTRE_WIDTH = 320
+MIN_SIDE_PANEL_WIDTH = 300
+# The bars between the panes, wide enough to take hold of.
+HANDLE_WIDTH = 6
 
 SMART_TITLES = {
     "smart:recent": ("Recent", "Smart folder · items opened or changed in the last 7 days"),
@@ -72,7 +80,7 @@ class MainWindow(QMainWindow):
         self._current_key: str | None = None
         self._current_title = ""
         self.setWindowTitle("CloneOne")
-        self.resize(1400, 880)
+        self.resize(*self._opening_size())
         self.setStyleSheet(stylesheet())
         self._build_toolbar()
         self._build_menus()
@@ -198,7 +206,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.problem_banner)
 
         self.sidebar = SidebarView()
-        self.sidebar.setMinimumWidth(200)
+        self.sidebar.setMinimumWidth(MIN_SIDEBAR_WIDTH)
         self.item_list = ItemListView()
         self.viewer_area = QStackedWidget()
         self.viewer_placeholder = QLabel(
@@ -213,8 +221,11 @@ class MainWindow(QMainWindow):
         self.center_splitter.addWidget(self.item_list)
         self.center_splitter.addWidget(self.viewer_area)
         self.center_splitter.setSizes([280, 440])
+        self.center_splitter.setHandleWidth(HANDLE_WIDTH)
+        self.center_splitter.setChildrenCollapsible(False)
+        self.center_splitter.setMinimumWidth(MIN_CENTRE_WIDTH)
         self.side_panel = QStackedWidget()
-        self.side_panel.setMinimumWidth(260)
+        self.side_panel.setMinimumWidth(MIN_SIDE_PANEL_WIDTH)
         self.inspector = Inspector(self.store)
         self.side_panel.addWidget(self.inspector)
         self.tool_pane = ToolPane(library_root=self.store.root, store=self.store)
@@ -224,6 +235,10 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(self.center_splitter)
         self.splitter.addWidget(self.side_panel)
         self.splitter.setStretchFactor(1, 1)
+        self.splitter.setHandleWidth(HANDLE_WIDTH)
+        # A pane may be made narrow, but never closed by dragging: the bar
+        # between two panes is always there to take hold of again.
+        self.splitter.setChildrenCollapsible(False)
         self.splitter.setSizes([270, 830, 300])
         layout.addWidget(self.splitter, 1)
         self.setCentralWidget(central)
@@ -336,15 +351,37 @@ class MainWindow(QMainWindow):
             item_id, item_name = record.item_id, record.name
         if self.side_panel.currentWidget() is not self.tool_pane:
             self._sizes_before_tool = self.splitter.sizes()
-            sidebar, center, side = self._sizes_before_tool
-            wanted = max(side, TOOL_PANE_WIDTH)
-            # The item list and viewer give up the width the tool pane needs.
-            self.splitter.setSizes([sidebar, max(300, center + side - wanted), wanted])
+            self.splitter.setSizes(self._widths_with_tool())
         self.side_panel.setCurrentWidget(self.tool_pane)
         self.tool_pane.open_tool(entry, item_id, item_name)
         screen = self.tool_pane.native_screen()
         if method and screen is not None and hasattr(screen, "set_cloning_method"):
             screen.set_cloning_method(method)
+
+    def _widths_with_tool(self) -> list[int]:
+        """Three widths that fit the window the person actually has.
+
+        The tool pane takes the width it wants only where there is width to
+        take: the three panes together always come to what the window holds,
+        so none of them is pushed off the screen.
+        """
+
+        sidebar, centre, side = self.splitter.sizes()
+        room = self.splitter.width() or (sidebar + centre + side)
+        sidebar = min(sidebar, max(MIN_SIDEBAR_WIDTH, room // 4))
+        wanted = max(side, TOOL_PANE_WIDTH)
+        wanted = min(wanted, max(MIN_SIDE_PANEL_WIDTH, room - sidebar - MIN_CENTRE_WIDTH))
+        return [sidebar, max(MIN_CENTRE_WIDTH, room - sidebar - wanted), wanted]
+
+    @staticmethod
+    def _opening_size() -> tuple[int, int]:
+        """A window that fits on the screen it opens on."""
+
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            return 1400, 880
+        available = screen.availableGeometry()
+        return min(1400, available.width() - 40), min(880, available.height() - 60)
 
     def _on_native_result(self) -> None:
         """A native tool produced a file: offer the Save sheet at once."""
