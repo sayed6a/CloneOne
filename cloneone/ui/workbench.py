@@ -41,6 +41,7 @@ from cloneone.services.expression import (
     optimization_metric_rows,
     protein_property_metrics,
     run_expression_design,
+    start_codon_engine_value,
     start_codon_note,
 )
 from cloneone.services.rna_analysis import guardrail_document_from_record, lightweight_rna_detection
@@ -1277,7 +1278,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
                     codon_strategy=rare_mode,
                     n_components=n_component_specs,
                     c_components=c_component_specs,
-                    start_codon_action="Use ATG" if start_choice=="ATG as start" else "Keep original",
+                    start_codon_action=start_codon_engine_value(start_choice),
                     native_stop_action="Remove native stop" if remove_terminal_stop else "Keep native stop",
                     final_stop_codon=final_stop,
                     target_gc=(int(gc_lo),int(gc_hi)),

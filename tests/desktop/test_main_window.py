@@ -50,10 +50,11 @@ def test_group_menus_hold_each_tool_once(window):
         menu_labels += [a.text() for a in window.toolbar_actions[key].menu().actions()]
     for key in ("primers", "digest", "crispr", "verify"):
         assert window.toolbar_actions[key].menu() is None
-    # 18 tools in all: 14 in menus, 4 single-tool buttons, plus the Sequence
-    # group's second way into the CDS tool at its GOI optimization stage.
-    assert len(menu_labels) == len(set(menu_labels)) == 15
+    # 16 in menus and 4 single-tool buttons. The two optimization tools are
+    # their own tools in the Sequence group, ahead of the cloning they feed.
+    assert len(menu_labels) == len(set(menu_labels)) == 16
     assert "GOI Optimization" in menu_labels
+    assert "RNA Gene Optimization" in menu_labels
 
 
 def test_a_cloning_tool_opens_on_the_strategy_chosen_from_its_menu(window):

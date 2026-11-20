@@ -11,9 +11,11 @@ from collections.abc import Sequence
 from html import escape
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QComboBox,
     QFormLayout,
     QFrame,
     QHBoxLayout,
@@ -910,6 +912,82 @@ class Disclosure(QWidget):
     def _on_toggled(self, opened: bool) -> None:
         self.body.setVisible(opened)
         self.button.setArrowType(Qt.ArrowType.DownArrow if opened else Qt.ArrowType.RightArrow)
+
+
+class CheckCombo(QComboBox):
+    """Several choices from one drop-down, the way one choice is made.
+
+    A tool that offers a list of things to pick — restriction sites to avoid,
+    the tags on each end of a fusion — offers them here in the same drop-down
+    a single choice is made in, with a tick beside each one taken. The line
+    says what has been taken, so nothing has to be scrolled to be seen.
+    """
+
+    selectionChanged = Signal()
+
+    def __init__(self, placeholder: str = "None", parent: QWidget | None = None):
+        super().__init__(parent)
+        self._placeholder = placeholder
+        self._model = QStandardItemModel(self)
+        self.setModel(self._model)
+        self.setEditable(True)
+        self.lineEdit().setReadOnly(True)
+        self.lineEdit().setPlaceholderText(placeholder)
+        self.view().pressed.connect(self._toggle)
+        self._model.dataChanged.connect(lambda *_a: self._describe())
+
+    def add_choices(self, labels: Sequence[str], chosen: Sequence[str] = ()) -> None:
+        taken = set(chosen)
+        for label in labels:
+            item = QStandardItem(str(label))
+            item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+            state = Qt.CheckState.Checked if label in taken else Qt.CheckState.Unchecked
+            item.setData(state, Qt.ItemDataRole.CheckStateRole)
+            self._model.appendRow(item)
+        self._describe()
+
+    def choices(self) -> list[str]:
+        return [item.text() for item in self._items()]
+
+    def selected(self) -> list[str]:
+        return [
+            item.text()
+            for item in self._items()
+            if item.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Checked
+        ]
+
+    def set_selected(self, labels: Sequence[str]) -> None:
+        wanted = set(labels)
+        for item in self._items():
+            item.setData(
+                Qt.CheckState.Checked if item.text() in wanted else Qt.CheckState.Unchecked,
+                Qt.ItemDataRole.CheckStateRole,
+            )
+        self._describe()
+
+    def _items(self) -> list[QStandardItem]:
+        return [self._model.item(row) for row in range(self._model.rowCount())]
+
+    def _toggle(self, index) -> None:
+        item = self._model.itemFromIndex(index)
+        if item is None:
+            return
+        checked = item.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Checked
+        item.setData(
+            Qt.CheckState.Unchecked if checked else Qt.CheckState.Checked,
+            Qt.ItemDataRole.CheckStateRole,
+        )
+        self._describe()
+        self.selectionChanged.emit()
+
+    def _describe(self) -> None:
+        taken = self.selected()
+        self.lineEdit().setText(", ".join(taken) if taken else self._placeholder)
+        self.setToolTip("\n".join(taken))
+
+    def hidePopup(self) -> None:
+        # A tick is not a choice that closes the list: several may be taken.
+        return
 
 
 class NotesSection(Disclosure):

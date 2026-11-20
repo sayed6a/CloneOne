@@ -115,7 +115,8 @@ def test_a_sequence_that_is_not_a_cds_is_refused(qtbot, library, write_genbank, 
 def test_a_c_terminal_tag_needs_the_stop_removed(screen):
     if screen.c_list.count() == 0:
         pytest.skip("this host offers no C-terminal component")
-    screen.c_list.item(0).setSelected(True)
+    screen.c_list.set_selected([screen.c_list.choices()[0]])
+    screen._follow_components()
     assert C_TAG_STOP_WARNING in screen.blockers()
     assert screen.component_notice.level() == "warning"
     screen.remove_stop_check.setChecked(True)
@@ -250,3 +251,48 @@ def test_the_optimized_gene_is_handed_to_the_cloning_tool(screen, qtbot):
     assert payload["input_ids"] == screen.input_ids()
     # The optimization screen itself does no cloning.
     assert not hasattr(screen, "cloning_panel")
+
+
+# -- how the lists are chosen from, and removing the start codon -----------
+
+
+def test_the_lists_are_chosen_from_a_drop_down(screen):
+    """Sites to avoid and the fusion components are picked as a strategy is."""
+
+    from cloneone.desktop.tools.widgets import CheckCombo
+    from cloneone.services.expression import DEFAULT_AVOID_SITES
+
+    for widget in (screen.avoid_list, screen.n_list, screen.c_list):
+        assert isinstance(widget, CheckCombo)
+    assert set(screen.avoid_sites()) == set(DEFAULT_AVOID_SITES)
+    # The line says what has been taken, so nothing has to be scrolled to.
+    for site in DEFAULT_AVOID_SITES:
+        assert site in screen.avoid_list.lineEdit().text()
+    screen.avoid_list.set_selected([])
+    assert screen.avoid_sites() == []
+    assert screen.avoid_list.lineEdit().text() == "No site avoided"
+
+
+def test_the_start_codon_can_be_removed(screen, qtbot):
+    """The GOI gives up its own ATG when the construct supplies one."""
+
+    from cloneone.services.expression import START_REMOVED_NOTE, start_codon_engine_value
+
+    assert "Remove start codon" in [
+        screen.start_box.itemText(index) for index in range(screen.start_box.count())
+    ]
+    screen.start_box.setCurrentIndex(screen.start_box.findData("Remove start codon"))
+    assert screen.start_note.text() == START_REMOVED_NOTE
+    assert screen.read_settings().start_codon_action == start_codon_engine_value(
+        "Remove start codon"
+    )
+    with qtbot.waitSignal(screen.runFinished, timeout=120000):
+        screen.run_bar.button.click()
+    design = screen.result.design
+    # The gene goes in without an initiator of its own, and is told so.
+    assert screen.result.optimization.optimized[:3] != "ATG"
+    assert any("Start codon removed" in str(note) for note in design.warnings)
+    assert any(
+        change.get("category") == "start_codon" and change.get("final") == ""
+        for change in design.design_changes
+    )

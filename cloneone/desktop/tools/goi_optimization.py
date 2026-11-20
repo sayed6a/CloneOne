@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QLabel,
     QLineEdit,
-    QListWidget,
     QSpinBox,
     QTextEdit,
 )
@@ -28,6 +27,7 @@ from cloneone.desktop.tools.host_selector import HostSelector
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import (
     SEQUENCE_INPUT_HEIGHT,
+    CheckCombo,
     Disclosure,
     MetricRow,
     NoticeBar,
@@ -57,6 +57,7 @@ from cloneone.services.expression import (
     optimization_metric_rows,
     protein_property_metrics,
     run_expression_design,
+    start_codon_engine_value,
     start_codon_note,
 )
 from cloneone.services.expression_preflight import inspect_expression_input
@@ -134,6 +135,7 @@ class GoiOptimizationScreen(ToolScreen):
         self.start_box = QComboBox()
         for action in START_CODON_ACTIONS:
             self.start_box.addItem(action, action)
+        self.start_box.currentIndexChanged.connect(lambda _index: self._follow_sequence())
         group.add_row("Start-codon action", self.start_box)
         self.remove_stop_check = QCheckBox("Remove terminal stop codon")
         self.remove_stop_check.setToolTip(
@@ -172,14 +174,8 @@ class GoiOptimizationScreen(ToolScreen):
         group.add_row("Target GC minimum (%)", self.gc_low)
         group.add_row("Target GC maximum (%)", self.gc_high)
 
-        self.avoid_list = QListWidget()
-        self.avoid_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
-        self.avoid_list.setMaximumHeight(96)
-        for name in RESTRICTION_SITES:
-            self.avoid_list.addItem(name)
-        for row in range(self.avoid_list.count()):
-            if self.avoid_list.item(row).text() in DEFAULT_AVOID_SITES:
-                self.avoid_list.item(row).setSelected(True)
+        self.avoid_list = CheckCombo("No site avoided")
+        self.avoid_list.add_choices(list(RESTRICTION_SITES), DEFAULT_AVOID_SITES)
         group.add_row("Restriction sites to avoid", self.avoid_list)
         note = QLabel(POOR_FIT_NOTE)
         note.setObjectName("muted")
@@ -200,15 +196,11 @@ class GoiOptimizationScreen(ToolScreen):
 
     def _build_component_group(self) -> None:
         group = self.add_settings_group("4  Tags and fusion components")
-        self.n_list = QListWidget()
-        self.n_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
-        self.n_list.setMaximumHeight(96)
-        self.n_list.itemSelectionChanged.connect(self._follow_components)
+        self.n_list = CheckCombo("No N-terminal component")
+        self.n_list.selectionChanged.connect(self._follow_components)
         group.add_row("N-terminal", self.n_list)
-        self.c_list = QListWidget()
-        self.c_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
-        self.c_list.setMaximumHeight(96)
-        self.c_list.itemSelectionChanged.connect(self._follow_components)
+        self.c_list = CheckCombo("No C-terminal component")
+        self.c_list.selectionChanged.connect(self._follow_components)
         group.add_row("C-terminal", self.c_list)
         self.component_notice = NoticeBar()
         group.add_widget(self.component_notice)
@@ -240,14 +232,10 @@ class GoiOptimizationScreen(ToolScreen):
         recipient = self.host_selector.recipient()
         host = recipient["name"]
         for widget, terminus in ((self.n_list, "N"), (self.c_list, "C")):
-            kept = {item.text() for item in widget.selectedItems()}
+            kept = widget.selected()
             widget.blockSignals(True)
             widget.clear()
-            for name in component_options_for_host(host, terminus, recipient):
-                widget.addItem(name)
-            for row in range(widget.count()):
-                if widget.item(row).text() in kept:
-                    widget.item(row).setSelected(True)
+            widget.add_choices(component_options_for_host(host, terminus, recipient), kept)
             widget.blockSignals(False)
         self._follow_components()
 
@@ -304,13 +292,13 @@ class GoiOptimizationScreen(ToolScreen):
         return self.goi_name_field.text().strip()
 
     def n_components(self) -> list[str]:
-        return [item.text() for item in self.n_list.selectedItems()]
+        return self.n_list.selected()
 
     def c_components(self) -> list[str]:
-        return [item.text() for item in self.c_list.selectedItems()]
+        return self.c_list.selected()
 
     def avoid_sites(self) -> list[str]:
-        return [item.text() for item in self.avoid_list.selectedItems()]
+        return self.avoid_list.selected()
 
     def codon_frequencies(self) -> dict | None:
         text = self.frequency_text.toPlainText().strip()
@@ -353,7 +341,9 @@ class GoiOptimizationScreen(ToolScreen):
         """Read the opened CDS: its start, its stop, whether it is RNA, and the preflight."""
 
         sequence = self.sequence()
-        self.start_note.setText(start_codon_note(sequence) if sequence else "")
+        self.start_note.setText(
+            start_codon_note(sequence, str(self.start_box.currentData() or "")) if sequence else ""
+        )
         self.remove_stop_check.setEnabled(has_terminal_stop(sequence))
         self.rna_guard = None
         self.preflight = None
@@ -439,9 +429,7 @@ class GoiOptimizationScreen(ToolScreen):
             codon_strategy=codon_strategy_for(str(self.strategy_box.currentData())),
             n_components=self._component_specs(self.n_components()),
             c_components=self._component_specs(self.c_components()),
-            start_codon_action=(
-                "Use ATG" if self.start_box.currentData() == "ATG as start" else "Keep original"
-            ),
+            start_codon_action=start_codon_engine_value(str(self.start_box.currentData())),
             native_stop_action=(
                 "Remove native stop" if self.remove_stop_check.isChecked() else "Keep native stop"
             ),

@@ -219,9 +219,11 @@ def test_the_cloned_construct_opens_in_the_validation_stage(screen, qtbot, vecto
     assert review is not None and not review.rna
     assert review.construct.sequence == panel.construct.sequence
     assert review.ready()
-    # A CDS review translates: the reading frame and genetic code are offered.
+    # The reading frame is the only thing chosen here: not the genetic code,
+    # not the annotation to validate, not a restriction site to highlight.
     assert review.frame_box.isVisibleTo(review)
-    assert review.code_box.isVisibleTo(review)
+    for hidden in (review.code_box, review.goi_box, review.enzyme_list, review.site_box):
+        assert not hidden.isVisibleTo(review)
 
 
 # -- the primer and AI review stages --------------------------------------
@@ -594,8 +596,13 @@ def test_validation_drops_the_annotation_editor_and_the_map(screen, qtbot, vecto
     assert not hasattr(review, "new_label")
     assert review.map_button is None
     assert set(review.export_buttons) == {"fasta", "genbank"}
-    # The annotations themselves are still reported.
-    assert review.features_table.row_count() > 0
+    # The construct is read without its annotations; the export still has them.
+    assert review.features_table is None
+    assert not review.track.features_shown()
+    assert "LOCUS" in review.exports()["genbank"]
+    assert any(
+        feature.get("label") for feature in review.construct.features
+    )  # they are on the construct, just not drawn over it
 
 
 def test_the_sequence_exports_still_need_the_acknowledgement(screen, qtbot, vector_document):
@@ -609,3 +616,59 @@ def test_the_sequence_exports_still_need_the_acknowledgement(screen, qtbot, vect
     expected = review.exports()
     review.export_buttons["genbank"].click()
     assert saved[-1].data.decode() == expected["genbank"]
+
+
+def test_the_vector_and_the_gene_are_two_tabs(screen, qtbot, vector_document):
+    """One tab loads the plasmid, the other loads the gene."""
+
+    panel = screen.cloning_panel
+    titles = [panel.input_tabs.tabText(index) for index in range(panel.input_tabs.count())]
+    assert titles == ["Plasmid/Vector", "Codon-optimized GOI"]
+    assert panel.choose_vector_button.text() == "Load plasmid/vector"
+    assert panel.choose_insert_button.text() == "Load GOI"
+    # Each control sits in the tab it belongs to.
+    vector_tab, insert_tab = (panel.input_tabs.widget(i) for i in range(2))
+    assert panel.circular_check.parentWidget() is vector_tab
+    assert panel.insert_name_field.parentWidget() in insert_tab.findChildren(type(insert_tab))
+    assert panel.remove_stop_check.parentWidget() is insert_tab
+
+
+def test_the_frame_choice_changes_what_the_codon_view_reads(screen, qtbot, vector_document):
+    """+1 to +3 and the reverse frames move the codons, not the construct."""
+
+    _full_workflow(screen, qtbot, vector_document)
+    review = screen.review_panel
+    track = review.track
+    sequence = track.sequence()
+    review.frame_box.setCurrentIndex(review.frame_box.findData("+1"))
+    assert track.frame() == "+1"
+    assert track.codon_start(9) == 9
+    review.frame_box.setCurrentIndex(review.frame_box.findData("+2"))
+    assert track.codon_start(9) == 7
+    assert track.sequence() == sequence  # the construct itself is untouched
+    # A reverse frame reads the other strand, in place.
+    review.frame_box.setCurrentIndex(review.frame_box.findData("-1"))
+    from cloneone.desktop.tools.sequence_track import _reverse_complement, _translate_codon
+
+    start = track.codon_start(len(sequence) - 2)
+    assert track.residue_at(start) == _translate_codon(
+        _reverse_complement(sequence[start : start + 3])
+    )
+
+
+def test_the_view_marks_the_rbs_and_the_first_atg(screen, leader_vector):
+    """What the frame turns on is marked; nothing else is drawn on it."""
+
+    from cloneone.services.reading_frame import ribosome_binding_site
+
+    panel = _prepare_against_leader(screen, leader_vector)
+    panel.digest_button.click()
+    review = screen.review_panel
+    labels = [mark["label"] for mark in review.track.marks()]
+    assert any(label.startswith("RBS") for label in labels)
+    assert any(label.startswith("first ATG") for label in labels)
+    sequence = review.construct.sequence.upper()
+    goi = next(f for f in review.construct.features if f.get("cloneone_goi"))
+    expected = ribosome_binding_site(sequence, review.construct.features, before=int(goi["start"]))
+    assert expected is not None
+    assert (review.track.marks()[0]["start"], review.track.marks()[0]["end"]) == expected[:2]

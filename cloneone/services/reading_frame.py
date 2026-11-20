@@ -257,6 +257,52 @@ def _find_driver(
     return best, best_strand
 
 
+# The Shine-Dalgarno cores a bacterial ribosome binds, longest first, as they
+# are written on the coding strand upstream of the start codon.
+SHINE_DALGARNO = ("AGGAGGT", "AAGGAGG", "AGGAGG", "AAGGAG", "AGGAG", "GAGG", "AGGA")
+# How far upstream of a start codon the binding site is looked for.
+SD_WINDOW = 25
+
+
+def ribosome_binding_site(
+    sequence: str,
+    features: Sequence[Mapping[str, object]] = (),
+    *,
+    before: int | None = None,
+) -> tuple[int, int, str] | None:
+    """Where the ribosome binds ahead of ``before``, and what says so.
+
+    An annotated ribosome binding site is taken as given. Where there is
+    none, a Shine-Dalgarno core is looked for in the bases just upstream of
+    the start codon, which is what the frame of a bacterial construct turns
+    on. Returns its half-open bounds and a label, or None.
+    """
+
+    text = str(sequence or "").upper()
+    anchor = len(text) if before is None else max(0, min(int(before), len(text)))
+    best = None
+    for feature in features:
+        if not _is_rbs(feature):
+            continue
+        start = int(feature.get("start") or 0)
+        end = int(feature.get("end") or start)
+        if end > anchor:
+            continue
+        if best is None or end > best[1]:
+            label = str(feature.get("label") or "RBS")
+            best = (start, end, label)
+    if best is not None:
+        return best
+    window_from = max(0, anchor - SD_WINDOW)
+    window = text[window_from:anchor]
+    for core in SHINE_DALGARNO:
+        found = window.rfind(core)
+        if found >= 0:
+            start = window_from + found
+            return start, start + len(core), f"RBS {core}"
+    return None
+
+
 def _find_rbs(
     features: Sequence[Mapping[str, object]],
     driver: Mapping[str, object] | None,

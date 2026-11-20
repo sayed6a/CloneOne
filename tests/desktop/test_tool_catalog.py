@@ -19,12 +19,12 @@ def test_group_labels_in_toolbar_order():
 
 
 def test_catalogue_lists_each_tool_once():
-    """Nineteen tools, each under its own name; an alias is a second way in."""
+    """Twenty tools, each under its own name; an alias is a second way in."""
 
     entries = [entry for group in TOOL_GROUPS for entry in group.entries]
     routes = [entry.route for entry in entries if not entry.alias]
     labels = [entry.label for entry in entries]
-    assert len(routes) == len(set(routes)) == 19
+    assert len(routes) == len(set(routes)) == 20
     assert len(labels) == len(set(labels))
     assert "codon-optimization" not in routes
     assert "rna-final-construct-validation" not in routes
@@ -40,6 +40,18 @@ def test_goi_optimization_is_its_own_tool_in_the_sequence_group():
     assert entry_for_route("goi-optimization").label == "GOI Optimization"
     cloning = next(group for group in TOOL_GROUPS if group.key == "cloning")
     assert "goi-optimization" not in [item.route for item in cloning.entries]
+
+
+def test_rna_optimization_is_its_own_tool_in_the_sequence_group():
+    """Preparing the RNA cassette is sequence work; cloning it is RNA CDS."""
+
+    sequence = next(group for group in TOOL_GROUPS if group.key == "sequence")
+    entry = next(item for item in sequence.entries if item.key == "rna_optimization")
+    assert entry.route == "rna-optimization"
+    assert not entry.alias
+    assert entry_for_route("rna-optimization").label == "RNA Gene Optimization"
+    cloning = next(group for group in TOOL_GROUPS if group.key == "cloning")
+    assert [item.label for item in cloning.entries] == ["Protein CDS", "RNA CDS"]
 
 
 def test_both_expression_tools_list_their_cloning_strategies():
@@ -62,6 +74,7 @@ def test_desktop_only_routes():
     assert DESKTOP_ONLY_ROUTES == (
         "cds-expression-cloning",
         "goi-optimization",
+        "rna-optimization",
         "sequenced-construct-validation",
         "guide-cloning-strategy",
         "guide-genome-integration",

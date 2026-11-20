@@ -247,6 +247,14 @@ def design_expression_construct(
             raise ValueError("Target CDS is too short to define a start codon.")
         requested_start="ATG" if start_codon_action=="Use ATG" else original_start
         component_supplies_atg=n_component_dna.startswith("ATG")
+        if start_codon_action=="Remove start" and not component_supplies_atg:
+            # The GOI is to contribute no initiator: nothing is placed at the 5'
+            # end of the fusion, so what is upstream in the vector must start it.
+            requested_start=""
+            warnings.append(
+                "Start codon removal was requested and the N-terminal fusion does not begin with ATG: "
+                "the completed fusion has no start codon of its own and the vector must supply one in frame."
+            )
         if component_supplies_atg:
             effective_start="ATG"
             if start_codon_action=="Keep original" and original_start!="ATG":
@@ -281,7 +289,29 @@ def design_expression_construct(
         n_dna=""
         target_start=0
         # Explicit start-codon normalization for a target without an N-terminal fusion.
-        if start_codon_action=="Use ATG" and len(target_core)>=3 and original_start!="ATG":
+        if start_codon_action=="Remove start":
+            if original_start in {"ATG","GTG","TTG","CTG"} and len(target_core)>=6:
+                target_core=target_core[3:]
+                design_changes.append({
+                    "start":0,
+                    "end":3,
+                    "position_1based":1,
+                    "category":"start_codon",
+                    "original":original_start,
+                    "final":"",
+                    "reason":"start codon removed at the user's request; the construct supplies the initiator upstream",
+                    "protein_changed":True,
+                })
+                warnings.append(
+                    "Start codon removed from the GOI. The construct must supply an initiator upstream, in frame "
+                    "with the gene: the vector's own ATG at the cloning site, or an N-terminal fusion."
+                )
+            else:
+                warnings.append(
+                    "Start-codon removal was requested, but the GOI does not begin with a start codon that can be "
+                    "removed; the sequence was left as it is."
+                )
+        elif start_codon_action=="Use ATG" and len(target_core)>=3 and original_start!="ATG":
             target_core="ATG"+target_core[3:]
             design_changes.append({
                 "start":0,

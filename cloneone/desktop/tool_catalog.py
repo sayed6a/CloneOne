@@ -67,6 +67,12 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
                 "goi-optimization",
                 "workbench:cds",
             ),
+            ToolEntry(
+                "rna_optimization",
+                "RNA Gene Optimization",
+                "rna-optimization",
+                "rna_optimization",
+            ),
         ),
     ),
     ToolGroup(
@@ -201,6 +207,7 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
 DESKTOP_ONLY_ROUTES = (
     "cds-expression-cloning",
     "goi-optimization",
+    "rna-optimization",
     "sequenced-construct-validation",
     "guide-cloning-strategy",
     "guide-genome-integration",

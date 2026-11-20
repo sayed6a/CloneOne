@@ -25,6 +25,7 @@ from cloneone.desktop.tools.protein_analysis import ProteinAnalysisScreen
 from cloneone.desktop.tools.protein_targeting import ProteinTargetingScreen
 from cloneone.desktop.tools.restriction_sites import RestrictionSitesScreen
 from cloneone.desktop.tools.rna_expression import RnaExpressionScreen
+from cloneone.desktop.tools.rna_optimization import RnaOptimizationScreen
 from cloneone.desktop.tools.screen import ToolScreen
 from cloneone.desktop.tools.sequenced_validation import SequencedValidationScreen
 from cloneone.desktop.tools.translate import TranslateScreen
@@ -46,6 +47,7 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     CrisprSystemGuideScreen.route: CrisprSystemGuideScreen,
     PlasmidDesignScreen.route: PlasmidDesignScreen,
     RnaExpressionScreen.route: RnaExpressionScreen,
+    RnaOptimizationScreen.route: RnaOptimizationScreen,
     CdsExpressionScreen.route: CdsExpressionScreen,
     SequencedValidationScreen.route: SequencedValidationScreen,
     GoiOptimizationScreen.route: GoiOptimizationScreen,

@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSpinBox,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -135,39 +136,61 @@ class CdsCloningPanel(QWidget):
         group = FormGroup("6  Plasmid / vector and GOI")
         layout.addWidget(group)
 
+        # The two molecules are kept apart: one tab for the vector, one for the
+        # gene, so what is being loaded is never in doubt.
+        self.input_tabs = QTabWidget()
+        group.add_widget(self.input_tabs)
+
+        vector_tab = QWidget()
+        vector_layout = QVBoxLayout(vector_tab)
+        vector_layout.setContentsMargins(10, 10, 10, 10)
+        vector_layout.setSpacing(8)
         row = QWidget()
         line = QHBoxLayout(row)
         line.setContentsMargins(0, 0, 0, 0)
         self.vector_label = QLabel("No vector chosen.")
         self.vector_label.setWordWrap(True)
-        self.choose_vector_button = QPushButton("Choose vector from library…")
+        self.choose_vector_button = QPushButton("Load plasmid/vector")
         self.choose_vector_button.clicked.connect(lambda: self._choose("vector"))
         line.addWidget(self.vector_label, 1)
         line.addWidget(self.choose_vector_button)
-        group.add_widget(row)
+        vector_layout.addWidget(row)
         self.circular_check = QCheckBox("Circular plasmid/vector")
         self.circular_check.setChecked(True)
         self.circular_check.toggled.connect(lambda _on: self._follow_method())
-        group.add_widget(self.circular_check)
+        vector_layout.addWidget(self.circular_check)
+        vector_layout.addStretch(1)
+        self.input_tabs.addTab(vector_tab, "Plasmid/Vector")
 
+        insert_tab = QWidget()
+        insert_layout = QVBoxLayout(insert_tab)
+        insert_layout.setContentsMargins(10, 10, 10, 10)
+        insert_layout.setSpacing(8)
         insert_row = QWidget()
         insert_line = QHBoxLayout(insert_row)
         insert_line.setContentsMargins(0, 0, 0, 0)
         self.insert_label = QLabel("The optimized GOI from the stage above is used.")
         self.insert_label.setWordWrap(True)
-        self.choose_insert_button = QPushButton("Use another GOI from library…")
+        self.choose_insert_button = QPushButton("Load GOI")
         self.choose_insert_button.clicked.connect(lambda: self._choose("insert"))
         insert_line.addWidget(self.insert_label, 1)
         insert_line.addWidget(self.choose_insert_button)
-        group.add_widget(insert_row)
-
+        insert_layout.addWidget(insert_row)
+        name_row = QWidget()
+        name_line = QHBoxLayout(name_row)
+        name_line.setContentsMargins(0, 0, 0, 0)
+        name_caption = QLabel("GOI / insert name")
         self.insert_name_field = QLineEdit()
         self.insert_name_field.setPlaceholderText("e.g. fimH")
         self.insert_name_field.textChanged.connect(lambda _text: self._follow_method())
-        group.add_row("GOI / insert name", self.insert_name_field)
+        name_line.addWidget(name_caption)
+        name_line.addWidget(self.insert_name_field, 1)
+        insert_layout.addWidget(name_row)
         self.remove_stop_check = QCheckBox("Remove terminal stop codon for a vector-encoded tag")
         self.remove_stop_check.toggled.connect(lambda _on: self._follow_inputs())
-        group.add_widget(self.remove_stop_check)
+        insert_layout.addWidget(self.remove_stop_check)
+        insert_layout.addStretch(1)
+        self.input_tabs.addTab(insert_tab, "Codon-optimized GOI")
 
         self.summary_table = ResultTable(empty_text="No sequence has been read yet.")
         group.add_widget(self.summary_table)

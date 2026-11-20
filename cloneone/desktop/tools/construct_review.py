@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cloneone.desktop.theme import COLOURS
 from cloneone.desktop.tools.screen import ToolOutput
 from cloneone.desktop.tools.sequence_track import MARGIN, SequenceTrackView
 from cloneone.desktop.tools.widgets import (
@@ -55,6 +56,7 @@ from cloneone.services.construct_validation import (
     wrapped_sequence,
 )
 from cloneone.services.export_branding import safe_export_stem
+from cloneone.services.reading_frame import ribosome_binding_site
 from enzyme_data import ENZYMES
 from final_review_tools import (
     FRAME_LABELS,
@@ -136,6 +138,8 @@ class ConstructReviewPanel(QWidget):
         self.editor: QPlainTextEdit | None = None
         self.track: SequenceTrackView | None = None
         self.goi_name_field: QLineEdit | None = None
+        self.features_table: ResultTable | None = None
+        self.unresolved_table: ResultTable | None = None
         self.dpi_box: QComboBox | None = None
         self.map_button: QPushButton | None = None
         self.map_view: ImageView | None = None
@@ -172,6 +176,7 @@ class ConstructReviewPanel(QWidget):
         self.editor_error = ""
         self.map_artifacts = None
         self._show_sequence(prepared, reopen=True)
+        self._follow_opening_frame()
         self.topology_box.blockSignals(True)
         self.topology_box.setCurrentIndex(
             0 if prepared.metadata.get("topology") == "circular" else 1
@@ -221,14 +226,15 @@ class ConstructReviewPanel(QWidget):
         layout.addWidget(group)
         self.goi_box = QComboBox()
         self.goi_box.currentIndexChanged.connect(lambda _index: self.refresh())
-        group.add_row(
+        self.goi_row = group.add_row(
             "RNA annotation to validate" if self.rna else "GOI annotation to validate", self.goi_box
         )
+        self.goi_label = group.label_for(self.goi_box)
 
         self.frame_box = QComboBox()
         for frame in FRAME_LABELS:
             self.frame_box.addItem(frame, frame)
-        self.frame_box.currentIndexChanged.connect(lambda _index: self.refresh())
+        self.frame_box.currentIndexChanged.connect(lambda _index: self._frame_chosen())
         self.frame_row = group.add_row("Reading frame", self.frame_box)
         self.frame_label = group.label_for(self.frame_box)
         self.code_box = QComboBox()
@@ -241,6 +247,13 @@ class ConstructReviewPanel(QWidget):
         self.code_label = group.label_for(self.code_box)
         for widget in (self.frame_row, self.frame_label, self.code_row, self.code_label):
             widget.setVisible(not self.rna)
+        # The CDS review is the construct read in a frame, and nothing else is
+        # chosen here: the genetic code follows the gene's own annotation, and
+        # the annotation to validate is the gene that was cloned.
+        for widget in (self.code_row, self.code_label):
+            widget.setVisible(False)
+        for widget in (self.goi_row, self.goi_label):
+            widget.setVisible(self.rna)
 
         self.enzyme_list = QListWidget()
         self.enzyme_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
@@ -248,10 +261,14 @@ class ConstructReviewPanel(QWidget):
         for enzyme in sorted(ENZYMES):
             self.enzyme_list.addItem(enzyme)
         self.enzyme_list.itemSelectionChanged.connect(self._fill_sites)
-        group.add_row("Restriction enzymes / sites", self.enzyme_list)
+        self.enzyme_row = group.add_row("Restriction enzymes / sites", self.enzyme_list)
+        self.enzyme_label = group.label_for(self.enzyme_list)
         self.site_box = QComboBox()
         self.site_box.currentIndexChanged.connect(lambda _index: self.refresh())
-        group.add_row("Recognition site to highlight", self.site_box)
+        self.site_row = group.add_row("Recognition site to highlight", self.site_box)
+        self.site_label = group.label_for(self.site_box)
+        for widget in (self.enzyme_row, self.enzyme_label, self.site_row, self.site_label):
+            widget.setVisible(self.rna)
 
         if self.rna:
             self.editor = QPlainTextEdit()
@@ -264,6 +281,9 @@ class ConstructReviewPanel(QWidget):
             self.track = SequenceTrackView()
             self.track.setToolTip(TRACK_HELP)
             self.track.sequenceEdited.connect(lambda _sequence: self._on_editor_changed())
+            # The finished construct is read, not annotated: the only places
+            # marked on it are the ones the frame depends on.
+            self.track.set_features_shown(False)
             group.add_widget(self.track)
         self.editor_caption = QLabel("")
         self.editor_caption.setObjectName("muted")
@@ -297,11 +317,8 @@ class ConstructReviewPanel(QWidget):
         self.transcript_caption.setWordWrap(True)
         group.add_widget(self.transcript_box)
         group.add_widget(self.transcript_caption)
-        self.protein_box = SequenceBox()
-        group.add_widget(self.protein_box)
         for widget in (self.transcript_box, self.transcript_caption):
             widget.setVisible(self.rna)
-        self.protein_box.setVisible(not self.rna)
 
         self.site_caption = QLabel("")
         self.site_caption.setObjectName("muted")
@@ -328,9 +345,11 @@ class ConstructReviewPanel(QWidget):
         self.findings_notice = NoticeBar()
         group.add_widget(self.findings_notice)
         if not self.rna:
-            # Without the annotation editor, the construct's own annotations and
-            # anything an edit unsettled are still reported here.
-            self._build_feature_report(group)
+            # The finished construct is read without its annotations; they are
+            # still carried into the exported file. Only what an edit unsettled
+            # is reported, because that would travel into the file too.
+            self.features_notice = NoticeBar()
+            group.add_widget(self.features_notice)
         self.annotation_group = group
 
     def _editor_text(self) -> str:
@@ -379,7 +398,12 @@ class ConstructReviewPanel(QWidget):
         if self.track.sequence() != construct.sequence.upper():
             self.track.replace_sequence(construct.sequence)
         self.track.update_annotations(
-            construct.features, focus_start=start, focus_end=end, frame_anchor=anchor
+            construct.features,
+            focus_start=start,
+            focus_end=end,
+            # A frame chosen here stays chosen: only the opening view takes
+            # its frame from the construct.
+            frame_anchor=None if self.track.frame() else anchor,
         )
 
     def _on_editor_changed(self) -> None:
@@ -387,6 +411,29 @@ class ConstructReviewPanel(QWidget):
         self.stale_notice.warn(STALE_RNA if self.rna else STALE_CDS)
         self.map_artifacts = None
         self._update_ready()
+
+    def _follow_opening_frame(self) -> None:
+        """Say which frame the view opened in, so changing it means something.
+
+        The view opens in the frame the construct is translated in — the one
+        the reading-frame check found. The chooser is set to that frame rather
+        than to +1, and moving it from there moves the codon view.
+        """
+
+        if self.track is None:
+            return
+        wanted = f"+{self.track.frame_anchor() + 1}"
+        self.frame_box.blockSignals(True)
+        self.frame_box.setCurrentIndex(max(0, self.frame_box.findData(wanted)))
+        self.frame_box.blockSignals(False)
+        self.track.set_frame(wanted)
+
+    def _frame_chosen(self) -> None:
+        """The chosen frame changes what the codon view reads, nothing else."""
+
+        if self.track is not None:
+            self.track.set_frame(self.frame())
+        self.refresh()
 
     def _invalidate(self) -> None:
         self.stale = True
@@ -485,8 +532,9 @@ class ConstructReviewPanel(QWidget):
         if self.construct is None:
             return
         self.editor_caption.setText(
-            f"Current construct: {len(self.construct.sequence):,} bp. "
-            + (EDITOR_HELP if self.rna else TRACK_HELP)
+            f"Current construct: {len(self.construct.sequence):,} bp. " + EDITOR_HELP
+            if self.rna
+            else f"{len(self.construct.sequence):,} bp"
         )
         self._show_sequence(self.construct, reopen=False)
         self._show_site()
@@ -520,6 +568,38 @@ class ConstructReviewPanel(QWidget):
             )
         self.site_caption.setText("\n".join(lines))
         self.site_caption.show()
+
+    def _mark_translation_start(self) -> None:
+        """Mark what the reading frame turns on: the RBS and the first ATG.
+
+        Nothing else is drawn over the construct. The two marks are what the
+        ribosome meets first, so the frame the gene is read in can be seen
+        rather than taken on trust.
+        """
+
+        if self.track is None:
+            return
+        marks = []
+        sequence = self.construct.sequence.upper()
+        goi = self.selected_goi() or next(
+            (f for f in self.construct.features if f.get("cloneone_goi")), None
+        )
+        gene_start = int(goi.get("start") or 0) if goi else None
+        rbs = ribosome_binding_site(sequence, self.construct.features, before=gene_start)
+        if rbs is not None:
+            start, end, label = rbs
+            marks.append({"start": start, "end": end, "label": label, "colour": COLOURS["teal"]})
+        atg = sequence.find("ATG", rbs[1] if rbs else 0)
+        if atg >= 0:
+            marks.append(
+                {
+                    "start": atg,
+                    "end": atg + 3,
+                    "label": f"first ATG · base {atg + 1:,}",
+                    "colour": COLOURS["navy"],
+                }
+            )
+        self.track.set_marks(marks)
 
     def _table_visible(self, table: ResultTable, shown: bool) -> None:
         table.setVisible(shown)
@@ -567,10 +647,9 @@ class ConstructReviewPanel(QWidget):
         self.findings_notice.clear()
         goi = self.selected_goi()
         if self.stale:
-            self.protein_box.set_sequence("")
             self._table_visible(self.validation_table, False)
             return
-        self.protein_box.set_sequence(self.six_frames.get(self.frame(), ""))
+        self._mark_translation_start()
         if goi is None:
             self._table_visible(self.validation_table, False)
             self.findings_notice.inform(NO_GOI)
@@ -647,15 +726,16 @@ class ConstructReviewPanel(QWidget):
         if self.goi_name_field is not None:
             self.goi_name_field.setText(str(goi.get("label", "")) if goi else "")
             self.goi_name_field.setEnabled(goi is not None)
-        others = [
-            feature
-            for feature in self.construct.features
-            if not goi or feature.get("review_id") != goi.get("review_id")
-        ]
-        self.features_table.show_rows(review_feature_rows(others))
         unresolved = (self.construct.metadata or {}).get("review_unmapped_features", [])
-        self.unresolved_table.show_rows(review_feature_rows(unresolved))
-        self.unresolved_table.setVisible(bool(unresolved))
+        if self.features_table is not None:
+            others = [
+                feature
+                for feature in self.construct.features
+                if not goi or feature.get("review_id") != goi.get("review_id")
+            ]
+            self.features_table.show_rows(review_feature_rows(others))
+            self.unresolved_table.show_rows(review_feature_rows(unresolved))
+            self.unresolved_table.setVisible(bool(unresolved))
         messages = []
         if unresolved:
             messages.append(UNRESOLVED_WARNING)

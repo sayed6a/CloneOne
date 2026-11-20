@@ -182,7 +182,13 @@ def _constraint_optimization(pre, req, recipient, frequencies):
 # No Streamlit and no Qt: the workbench page and the Mac screen both call
 # these, so the choices, the wording and the tables cannot drift.
 
-START_CODON_ACTIONS = ("Keep original", "ATG as start")
+START_CODON_ACTIONS = ("Keep original", "ATG as start", "Remove start codon")
+# What the design engine calls each of them.
+START_CODON_ENGINE_VALUES = {
+    "Keep original": "Keep original",
+    "ATG as start": "Use ATG",
+    "Remove start codon": "Remove start",
+}
 CODON_STRATEGY_LABELS = (
     "Keep original codons",
     "Change poor-fit codons only",
@@ -222,6 +228,14 @@ N_TAG_START_NOTE = (
 ATG_ALREADY_PRESENT = (
     "GOI already begins with ATG. Selecting ATG as start will not add a second ATG."
 )
+START_REMOVED_NOTE = (
+    "Removing the start codon leaves the GOI without an initiator of its own: whatever is "
+    "upstream in the construct — the vector's own ATG at the cloning site, or an N-terminal "
+    "fusion — must supply it, in frame."
+)
+NO_START_TO_REMOVE = (
+    "The GOI does not begin with a start codon, so there is none to remove."
+)
 PROTEIN_CHANGED_ERROR = (
     "The final codon-optimization step changed the designed protein sequence. Do not use this "
     "sequence."
@@ -246,6 +260,12 @@ REPORT_NOTE = (
 )
 
 
+def start_codon_engine_value(label: str) -> str:
+    """The start-codon action the design engine expects, from the label shown."""
+
+    return START_CODON_ENGINE_VALUES.get(str(label), "Keep original")
+
+
 def codon_strategy_for(label: str) -> str:
     """The strategy name the design engine expects, from the label a page shows."""
 
@@ -259,6 +279,10 @@ def cds_is_usable(sequence: str) -> bool:
     return bool(sequence) and len(sequence) % 3 == 0 and all(base in "ACGT" for base in sequence)
 
 
+# The initiator codons a bacterial or eukaryotic CDS may begin with.
+START_CODONS = ("ATG", "GTG", "TTG", "CTG")
+
+
 def has_terminal_stop(sequence: str) -> bool:
     return str(sequence or "").endswith(("TAA", "TAG", "TGA"))
 
@@ -268,12 +292,14 @@ def first_codon(sequence: str) -> str:
     return sequence[:3] if len(sequence) >= 3 else "—"
 
 
-def start_codon_note(sequence: str) -> str:
-    """What to say about the GOI's own first codon."""
+def start_codon_note(sequence: str, action: str = "") -> str:
+    """What to say about the GOI's own first codon, for the action chosen."""
 
     if not sequence:
         return ""
     codon = first_codon(sequence)
+    if action == "Remove start codon":
+        return START_REMOVED_NOTE if codon in START_CODONS else NO_START_TO_REMOVE
     if codon == "ATG":
         return ATG_ALREADY_PRESENT
     return (

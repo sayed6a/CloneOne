@@ -60,6 +60,10 @@ class SequenceTrackView(QWidget):
         self._sequence = ""
         self._features: list[dict] = []
         self._frame_anchor = 0
+        self._frame = ""  # "+1".."-3" when a frame was chosen; "" when anchored
+        self._strand = 1
+        self._show_features = True
+        self._marks: list[dict] = []
         self._focus = (0, 0)
         self._offset = 0
         self._caret = 0
@@ -137,6 +141,57 @@ class SequenceTrackView(QWidget):
         self.zoom.setValue(int(self._base_width * 10))
         self.zoom.blockSignals(False)
 
+    def set_frame(self, frame: str) -> None:
+        """Read the construct in this frame: +1 to +3 forward, −1 to −3 reverse.
+
+        The frame changes what the codon view reads, not the construct: the
+        bases stay where they are and the amino acids under them are the ones
+        that frame gives.
+        """
+
+        self._frame = str(frame or "").replace("−", "-")
+        self._apply_frame()
+        self.band.update()
+        self._describe()
+
+    def frame(self) -> str:
+        return self._frame
+
+    def frame_anchor(self) -> int:
+        """Where the codons begin: 0, 1 or 2 bases into the construct."""
+
+        return self._frame_anchor % 3
+
+    def _apply_frame(self) -> None:
+        """Where the codons of the chosen frame begin, in plus-strand bases."""
+
+        if not self._frame:
+            return
+        self._strand = -1 if self._frame.startswith("-") else 1
+        digits = "".join(ch for ch in self._frame if ch.isdigit())
+        offset = (max(1, int(digits or 1)) - 1) % 3
+        length = len(self._sequence)
+        self._frame_anchor = offset if self._strand == 1 else (length - offset) % 3
+
+    def set_marks(self, marks: Sequence[Mapping[str, object]] = ()) -> None:
+        """Places worth pointing at — the ribosome binding site, a start codon."""
+
+        self._marks = [dict(mark) for mark in marks]
+        self.band.update()
+
+    def marks(self) -> list[dict]:
+        return list(self._marks)
+
+    def set_features_shown(self, shown: bool) -> None:
+        """Draw the annotation lanes, or leave the construct unannotated."""
+
+        self._show_features = bool(shown)
+        self.band.refit()
+        self.band.update()
+
+    def features_shown(self) -> bool:
+        return self._show_features
+
     def sequence(self) -> str:
         return self._sequence
 
@@ -155,14 +210,25 @@ class SequenceTrackView(QWidget):
         self._offset = max(0, min(int(offset), last))
         self._sync()
 
-    def translation_at(self, index: int) -> str:
-        """The amino acid of the codon that contains this base, or ''."""
+    def codon_start(self, index: int) -> int:
+        """Where the codon containing this base begins, in plus-strand bases."""
 
-        start = index - ((index - self._frame_anchor) % 3)
+        return index - ((index - self._frame_anchor) % 3)
+
+    def residue_at(self, start: int) -> str:
+        """The amino acid of the codon that begins here, read on this strand."""
+
         codon = self._sequence[start : start + 3]
         if len(codon) < 3:
             return ""
+        if self._strand == -1:
+            codon = _reverse_complement(codon)
         return _translate_codon(codon)
+
+    def translation_at(self, index: int) -> str:
+        """The amino acid of the codon that contains this base, or ''."""
+
+        return self.residue_at(self.codon_start(index))
 
     # -- moving and zooming ------------------------------------------------
 
@@ -266,11 +332,13 @@ class SequenceTrackView(QWidget):
 
         self._sequence = str(sequence or "").upper()
         self._caret = min(self._caret, len(self._sequence))
+        self._apply_frame()
         self._sync()
 
     def _edit(self, sequence: str, caret: int) -> None:
         self._sequence = sequence
         self._caret = max(0, min(caret, len(sequence)))
+        self._apply_frame()
         self._sync()
         self.sequenceEdited.emit(self._sequence)
 
@@ -281,11 +349,16 @@ class _TrackBand(QWidget):
     def __init__(self, view: SequenceTrackView):
         super().__init__(view)
         self.view = view
-        # The band is as tall as what it paints: ruler, two annotation lanes,
-        # the bases and the amino acids. It takes all the width it is given.
-        self.setFixedHeight(int(RULER_ROW + FEATURE_ROW * 2 + BASE_ROW + AMINO_ROW + 16))
+        # The band is as tall as what it paints: ruler, the annotation lanes
+        # where they are shown, the bases and the amino acids. It takes all
+        # the width it is given.
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.IBeamCursor)
+        self.refit()
+
+    def refit(self) -> None:
+        lanes = FEATURE_ROW * 2 if self.view.features_shown() else 14.0
+        self.setFixedHeight(int(RULER_ROW + lanes + BASE_ROW + AMINO_ROW + 16))
 
     # -- painting ----------------------------------------------------------
 
@@ -309,6 +382,7 @@ class _TrackBand(QWidget):
         self._paint_focus(painter, first, last, width)
         self._paint_ruler(painter, first, last, width)
         rows = self._paint_features(painter, first, last, width)
+        self._paint_marks(painter, first, last, width, rows)
         self._paint_bases(painter, first, last, width, rows)
         self._paint_translation(painter, first, last, width, rows)
         self._paint_caret(painter, first, last, width, rows)
@@ -354,6 +428,10 @@ class _TrackBand(QWidget):
         metrics = QFontMetricsF(font)
         lanes: list[int] = []
         top = RULER_ROW + 2
+        if not self.view.features_shown():
+            # The construct is read without its annotations; room is left for
+            # the few places the panel points at instead.
+            return {"bases": top + 14.0, "amino": top + 14.0 + BASE_ROW}
         for feature in self.view._features:
             start = int(feature.get("start", 0) or 0)
             end = int(feature.get("end", 0) or 0)
@@ -413,6 +491,37 @@ class _TrackBand(QWidget):
                 painter.setBrush(colour)
                 painter.drawRect(QRectF(x, top + 4, max(1.0, width - 0.5), BASE_ROW - 12))
 
+    def _paint_marks(
+        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
+    ) -> None:
+        """Small flags over the bases: the RBS, the first ATG after it."""
+
+        marks = self.view.marks()
+        if not marks:
+            return
+        font = QFont()
+        font.setPixelSize(10)
+        font.setBold(True)
+        painter.setFont(font)
+        top = max(0.0, rows["bases"] - 13.0)
+        for mark in marks:
+            start = int(mark.get("start", 0))
+            end = max(start + 1, int(mark.get("end", start + 1)))
+            if end < first or start > last:
+                continue
+            colour = QColor(str(mark.get("colour") or COLOURS["navy"]))
+            left = self._x(max(start, first), first, width)
+            right = self._x(min(end, last), first, width)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(colour)
+            painter.drawRect(QRectF(left, rows["bases"] - 3, max(2.0, right - left), 2.0))
+            painter.setPen(colour)
+            painter.drawText(
+                QRectF(left, top, max(60.0, right - left), 12.0),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                str(mark.get("label") or ""),
+            )
+
     def _paint_translation(
         self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
     ) -> None:
@@ -427,7 +536,7 @@ class _TrackBand(QWidget):
         for index in range(start, last, 3):
             if index < 0 or index + 3 > len(sequence):
                 continue
-            residue = _translate_codon(sequence[index : index + 3])
+            residue = view.residue_at(index)
             if not residue:
                 continue
             x = self._x(index, first, width)
@@ -497,6 +606,13 @@ class _TrackBand(QWidget):
                 view._edit(sequence[:caret] + text + sequence[caret:], caret + len(text))
             else:
                 super().keyPressEvent(event)
+
+
+_COMPLEMENT = str.maketrans("ACGTUNRYSWKMBDHVacgtunryswkmbdhv", "TGCAANYRSWMKVHDBtgcaanyrswmkvhdb")
+
+
+def _reverse_complement(sequence: str) -> str:
+    return sequence.translate(_COMPLEMENT)[::-1]
 
 
 def _translate_codon(codon: str) -> str:
