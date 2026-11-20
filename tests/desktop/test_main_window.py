@@ -91,14 +91,18 @@ def test_selecting_folder_says_what_is_in_it(window):
     assert window.status_text() == "1 item in Inserts"
 
 
-def test_selecting_an_item_in_the_repository_is_what_a_tool_works_on(window):
+def test_a_tool_opens_empty_whatever_is_selected(window):
+    """The repository's selection is for the repository; a tool loads its own."""
+
+    from cloneone.desktop.tool_catalog import entry_for_route
+
     record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
     window.sidebar.select_key(f"item:{record.item_id}")
     assert window._selected_item_id == record.item_id
-    from cloneone.desktop.tool_catalog import entry_for_route
-
     window.open_tool(entry_for_route("orf-finder"))
-    assert window.tool_pane.native_screen().item_id == record.item_id
+    screen = window.tool_pane.native_screen()
+    assert screen.item_id is None
+    assert screen.change_item_button.isVisibleTo(screen)
 
 
 def test_a_star_can_be_set_from_the_repository(window, library):

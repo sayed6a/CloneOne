@@ -78,16 +78,16 @@ def test_a_tool_opens_in_its_own_tab_in_the_middle(qtbot, window):
     assert pane.native_screen() is not None
     pane.close_button.click()
     assert w.centre_tabs.indexOf(pane) < 0
-    assert "Design Primers" not in [
-        w.centre_tabs.tabText(i) for i in range(w.centre_tabs.count())
-    ]
+    assert "Design Primers" not in [w.centre_tabs.tabText(i) for i in range(w.centre_tabs.count())]
 
     # Every tool is native now, so no tool opens a web view.
     w.open_tool(entry_for_route("sequenced-construct-validation"))
     pane = w.tool_pane
     assert w.centre_tabs.currentWidget() is pane
-    assert pane.native_screen() is not None
-    assert insert.name in pane.native_screen().item_label.text()
+    screen = pane.native_screen()
+    assert screen is not None and screen.item_id is None
+    screen.set_item(insert.item_id)
+    assert insert.name in screen.item_label.text()
     pane.close_button.click()
     assert w.centre_tabs.indexOf(pane) < 0
 

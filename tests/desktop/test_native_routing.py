@@ -71,6 +71,9 @@ def test_each_converted_tool_opens_natively_from_the_toolbar(window):
         w.open_tool(entry_for_route(route))
         screen = w.tool_pane.native_screen()
         assert screen is not None and screen.route == route
+        # A tool opens empty, whatever the repository has selected.
+        assert screen.item_id is None
+        screen.set_item(record.item_id)
         assert screen.item_id == record.item_id
 
 
@@ -79,6 +82,9 @@ def test_opening_orf_finder_shows_a_native_screen_and_no_web_view(window, qtbot)
     w.open_tool(entry_for_route("orf-finder"))
     screen = w.tool_pane.native_screen()
     assert isinstance(screen, OrfFinderScreen)
+    assert screen.item_id is None
+    assert "No item chosen" in screen.item_label.text()
+    screen.set_item(record.item_id)
     assert screen.item_id == record.item_id
     assert w.tool_pane.title_label.text() == "ORF Finder"
 
@@ -95,23 +101,27 @@ def test_every_tool_opens_natively(window, qtbot):
             assert w.tool_pane.native_screen() is not None, entry.route
 
 
-def test_changing_the_selected_item_hands_it_to_the_open_native_screen(
-    window, library, write_genbank
-):
-    w, _record = window
+def test_reopening_a_tool_leaves_what_is_loaded_in_it_alone(window, library, write_genbank):
+    """Coming back to a tool finds the work as it was left."""
+
+    w, record = window
     w.open_tool(entry_for_route("orf-finder"))
+    screen = w.tool_pane.native_screen()
+    screen.set_item(record.item_id)
     write_genbank(library.root / INSERTS / "other.gb", KANR[:300])
     library.scan()
     other = library.index.by_path(f"{INSERTS}/other.gb")
-    w.open_item(other.item_id)
+    w.open_item(other.item_id)  # another sequence, opened and selected
     w.open_tool(entry_for_route("orf-finder"))
-    assert w.tool_pane.native_screen().item_id == other.item_id
+    assert w.tool_pane.native_screen() is screen
+    assert screen.item_id == record.item_id
 
 
 def test_saving_from_a_native_screen_reaches_the_library_with_its_link(window, library, qtbot):
     w, record = window
     w.open_tool(entry_for_route("orf-finder"))
     screen = w.tool_pane.native_screen()
+    screen.set_item(record.item_id)
     with qtbot.waitSignal(screen.runFinished, timeout=30000):
         screen.run_bar.button.click()
     before = {item.item_id for item in library.index.all_items()}
@@ -190,7 +200,8 @@ def test_a_tool_keeps_the_sequence_it_was_given(window, library, write_genbank):
     w, record = window
     w.open_tool(entry_for_route("plasmid-map"))
     screen = w.tool_pane.native_screen()
-    assert screen.item_id == record.item_id
+    assert screen.item_id is None  # a tool opens empty
+    screen.set_item(record.item_id)
     assert screen.change_item_button.isVisibleTo(screen)
     assert screen.change_item_button.text() == "Load from library…"
 

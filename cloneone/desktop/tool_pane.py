@@ -101,6 +101,7 @@ class ToolPane(QWidget):
         if screen_class is None or self.store is None:
             return False
         screen = self._native.get(entry.route)
+        fresh = screen is None
         if screen is None:
             screen = screen_class(self.store)
             screen.resultProduced.connect(
@@ -114,7 +115,9 @@ class ToolPane(QWidget):
             )
             self._native[entry.route] = screen
             self.stack.addWidget(screen)
-        if screen.item_id != item_id:
+        # Reopening a tool leaves what is loaded in it alone; only a new
+        # screen, or a sequence handed to it, changes what it holds.
+        if screen.item_id != item_id and (item_id or fresh):
             screen.set_item(item_id)
         screen.set_picker_visible(self._picker_visible)
         self.stack.setCurrentWidget(screen)

@@ -234,7 +234,9 @@ def test_a_guide_does_not_name_the_selected_sequence(qtbot, library, write_genba
     window.open_item(record.item_id)
 
     window.open_tool(entry_for_route("orf-finder"))
-    assert record.name in window.tool_pane.native_screen().item_label.text()
+    screen = window.tool_pane.native_screen()
+    screen.set_item(record.item_id)  # a tool opens empty and is loaded in
+    assert record.name in screen.item_label.text()
 
     window.open_tool(entry_for_route("guide-cloning-strategy"))
     guide = window.tool_pane.native_screen()

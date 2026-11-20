@@ -351,10 +351,8 @@ class MainWindow(QMainWindow):
         first one's place, and an analysis stays until it is closed.
         """
 
-        item_id, item_name = None, ""
-        record = self.store.index.get(self._selected_item_id or "")
-        if record is not None and record.status == "ok" and record.kind != "attachment":
-            item_id, item_name = record.item_id, record.name
+        # A tool opens empty: the sequence it works on is loaded in the tool,
+        # so what the repository has selected never decides what it runs on.
         pane = self._tool_panes.get(entry.route)
         if pane is None:
             pane = ToolPane(library_root=self.store.root, store=self.store)
@@ -366,7 +364,7 @@ class MainWindow(QMainWindow):
             self.centre_tabs.addTab(pane, entry.label)
             self._show_centre()
         self.centre_tabs.setCurrentWidget(pane)
-        pane.open_tool(entry, item_id, item_name)
+        pane.open_tool(entry, None)
         screen = pane.native_screen()
         if method and screen is not None and hasattr(screen, "set_cloning_method"):
             screen.set_cloning_method(method)

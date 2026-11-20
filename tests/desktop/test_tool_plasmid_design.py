@@ -359,9 +359,9 @@ def test_the_hand_off_opens_the_other_tool_on_the_design_itself(qtbot, library, 
     window = MainWindow(library, lock_state=LockState(False, ""))
     qtbot.addWidget(window)
     window._quit_confirmed = True  # qtbot closes it; no quit confirmation is wanted
-    window.open_item(backbone_item.item_id)
     window.open_tool(entry_for_route("plasmid-design"))
     screen = window.tool_pane.native_screen()
+    screen.set_item(backbone_item.item_id)  # a tool opens empty and is loaded in
     _supply_terminator(screen)
     _run(screen, qtbot)
     design = screen.result
