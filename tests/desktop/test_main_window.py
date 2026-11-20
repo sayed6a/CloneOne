@@ -285,3 +285,26 @@ def test_the_repository_offers_view_download_and_delete(window):
 def test_a_trashed_sequence_is_offered_put_back_and_delete_forever(window):
     labels = [label for _what, label in window.sidebar.item_menu_actions(trashed=True) if label]
     assert labels == ["Put back", "Delete forever"]
+
+
+def test_the_repository_keeps_its_place_when_the_library_is_rescanned(window, library):
+    """A rescan must not scroll the repository back to the top or close it."""
+
+    for index in range(30):
+        library.new_sequence("GFP expression in E. coli/Inserts", f"seq{index:02d}", EGFP)
+    window.refresh_library()
+    window.resize(1200, 400)
+    window.show()
+    tree = window.sidebar.tree
+    bar = tree.verticalScrollBar()
+    assert bar.maximum() > 0  # there is something to scroll
+    bar.setValue(bar.maximum())
+    scrolled = bar.value()
+    folder = window.sidebar._items["GFP expression in E. coli/Vectors"]
+    folder.setExpanded(False)
+
+    window.watcher.rescan()  # what returning to CloneOne does
+
+    assert window.sidebar.tree.verticalScrollBar().value() == scrolled
+    assert not window.sidebar._items["GFP expression in E. coli/Vectors"].isExpanded()
+    assert window.sidebar._items["GFP expression in E. coli/Inserts"].isExpanded()

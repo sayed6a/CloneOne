@@ -679,8 +679,8 @@ def test_the_working_folds_away_once_the_construct_exists(screen, qtbot, vector_
     assert not any(group.is_folded() for group in panel.step_groups)
     panel.digest_button.click()
     folded = [group.title_label.text() for group in panel.step_groups if group.is_folded()]
-    assert "8  Prepared GOI" in folded
-    assert "9  Digested sequences" in folded
+    assert "3  Prepared GOI" in folded
+    assert "4  Digested sequences" in folded
     # The construct and its map stay open.
     assert not panel.construct_group.is_folded()
     assert not panel.map_group.is_folded()
@@ -688,3 +688,16 @@ def test_the_working_folds_away_once_the_construct_exists(screen, qtbot, vector_
     step = next(group for group in panel.step_groups if group.is_folded())
     step.fold_button.click()
     assert not step.is_folded()
+
+
+def test_the_plasmid_and_the_gene_are_loaded_in_their_own_tabs(screen):
+    """Protein CDS asks for no sequence of its own: its two tabs do."""
+
+    assert screen.shows_input is False
+    assert not screen.input_group.isVisibleTo(screen)
+    panel = screen.cloning_panel
+    assert panel is not None  # the stage is there before anything is loaded
+    titles = [panel.input_tabs.tabText(i) for i in range(panel.input_tabs.count())]
+    assert titles == ["Plasmid/Vector", "Codon-optimized GOI"]
+    assert panel.choose_vector_button.text() == "Load plasmid/vector"
+    assert panel.choose_insert_button.text() == "Load GOI"

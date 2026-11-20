@@ -50,6 +50,16 @@ QTreeWidget#sidebarTree::item:selected, QTreeWidget#sidebarTree::item:selected:a
 QTreeWidget#sidebarTree::item:hover {{ border-top: 1px solid {c["ring"]};
     border-bottom: 1px solid {c["ring"]}; }}
 QWidget#sidebarFooter {{ border-top: 1px solid {c["line"]}; }}
+/* A scrollbar wide enough to take hold of, always there to be seen. */
+QTreeWidget#sidebarTree QScrollBar:vertical {{ width: 12px; background: {c["sidebar"]};
+    margin: 0; border: 0; }}
+QTreeWidget#sidebarTree QScrollBar::handle:vertical {{ background: {c["ring"]};
+    min-height: 32px; border-radius: 6px; margin: 2px; }}
+QTreeWidget#sidebarTree QScrollBar::handle:vertical:hover {{ background: {c["muted"]}; }}
+QTreeWidget#sidebarTree QScrollBar::add-line:vertical,
+QTreeWidget#sidebarTree QScrollBar::sub-line:vertical {{ height: 0; }}
+QTreeWidget#sidebarTree QScrollBar::add-page:vertical,
+QTreeWidget#sidebarTree QScrollBar::sub-page:vertical {{ background: transparent; }}
 QLabel#folderTitle {{ font-size: 17px; font-weight: 700; color: {c["ink"]}; }}
 QLabel#folderPath, QLabel#muted {{ font-size: 12px; color: {c["muted"]}; }}
 QTableView {{ border: 0; gridline-color: {c["line_soft"]}; font-size: 13px;
@@ -69,9 +79,10 @@ QPushButton#primary {{ background: {c["selection"]}; border-color: {c["selection
 QPushButton:disabled {{ color: #A3A8AF; }}
 /* The bars between the three panes are always there to be taken hold of. */
 QSplitter::handle {{ background: {c["line"]}; }}
-QSplitter::handle:horizontal {{ width: 6px; margin: 0; border-left: 1px solid {c["line_soft"]};
-    border-right: 1px solid {c["line_soft"]}; }}
-QSplitter::handle:vertical {{ height: 6px; margin: 0; border-top: 1px solid {c["line_soft"]};
+QSplitter::handle:horizontal {{ width: 10px; margin: 0;
+    border-left: 1px solid {c["line_soft"]}; border-right: 1px solid {c["line_soft"]};
+    image: none; }}
+QSplitter::handle:vertical {{ height: 10px; margin: 0; border-top: 1px solid {c["line_soft"]};
     border-bottom: 1px solid {c["line_soft"]}; }}
 QSplitter::handle:hover {{ background: {c["ring"]}; }}
 QSplitter::handle:pressed {{ background: {c["selection"]}; }}

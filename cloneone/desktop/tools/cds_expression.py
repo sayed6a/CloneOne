@@ -43,8 +43,9 @@ class CdsExpressionScreen(ToolScreen):
     )
     method_text = METHOD
     input_title = "1  Gene of interest"
-    # The gene is already in hand, so there is nothing to calculate first.
+    # Both molecules are loaded in the stage's own tabs.
     needs_run = False
+    shows_input = False
 
     def __init__(self, store, item_id=None, parent=None):
         self.cloning_panel = None
@@ -70,35 +71,33 @@ class CdsExpressionScreen(ToolScreen):
     def gene_name(self) -> str:
         return self.document.name if self.document else ""
 
-    def on_item_loaded(self, document) -> None:
-        if document.molecule_type is not MoleculeType.DNA:
-            self.run_bar.set_ready(False, NOT_DNA)
-            self.clear_results()
-            return
-        self.run_bar.set_ready(False, "")
-        self._build_workflow(document)
+    def build_settings(self) -> None:
+        """The cloning stage is the tool: it is there before anything is loaded.
 
-    def _build_workflow(self, document) -> None:
-        """The cloning stage opens straight away on the gene that was handed in."""
+        The plasmid and the gene are loaded in its own two tabs, so this screen
+        asks for neither of them itself.
+        """
 
-        self.clear_results()
-        self.cloning_panel = None
-        self.review_panel = None
-        self.primers_panel = None
-        self.ai_panel = None
-        self.construct = None
-
-        self.notice.inform(OPTIMIZE_FIRST)
         self.cloning_panel = CdsCloningPanel(self.store)
         self.cloning_panel.saveRequested.connect(
             lambda output: self.resultProduced.emit(output, self.input_ids())
         )
         self.cloning_panel.constructReady.connect(self._on_construct)
-        self.add_result_widget(self.cloning_panel)
+        self.settings_widget(self.cloning_panel)
+        self.notice.inform(OPTIMIZE_FIRST)
+        self.method_box.setText(METHOD)
+
+    def on_item_loaded(self, document) -> None:
+        """A gene handed over by another tool goes straight into the GOI tab."""
+
+        if document.molecule_type is not MoleculeType.DNA:
+            self.run_bar.set_ready(False, NOT_DNA)
+            return
+        self.run_bar.set_ready(False, "")
         self.cloning_panel.set_optimized_goi(document.sequence, document.name)
         if self.preferred_method:
             self.set_cloning_method(self.preferred_method)
-        self.method_box.setText(METHOD)
+        self.notice.inform(OPTIMIZE_FIRST)
 
     # -- the construct, then its primers and the optional review -----------
 

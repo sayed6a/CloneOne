@@ -68,6 +68,9 @@ class ToolScreen(QWidget):
     # A reading screen, such as a Scientific Guide, works on no library item and
     # calculates nothing: it hides the sequence row and the Run button.
     needs_item = True
+    # Whether the screen offers its own "Load from library…" row. A tool that
+    # loads more than one sequence does it where each one belongs instead.
+    shows_input = True
     # A screen whose work begins as soon as its item is loaded has nothing to
     # run first, so it hides the Run button but keeps the sequence row.
     needs_run = True
@@ -100,12 +103,11 @@ class ToolScreen(QWidget):
 
         self.item_label = QLabel("")
         self.item_label.setWordWrap(True)
-        self.change_item_button = QPushButton("Choose another…")
+        # A tool is its own piece of work: the sequence it runs on is loaded
+        # here, from the library, and stays loaded until another is.
+        self.change_item_button = QPushButton("Load from library…")
+        self.change_item_button.setObjectName("primary")
         self.change_item_button.clicked.connect(self.itemChangeRequested.emit)
-        # The item is chosen in the library, and the open tool follows that
-        # choice, so a tool does not ask for it again. The button comes back
-        # only where the library is out of reach, in full width.
-        self.change_item_button.hide()
         input_group = FormGroup(self.input_title)
         input_row = QWidget()
         row_layout = QHBoxLayout(input_row)
@@ -171,6 +173,10 @@ class ToolScreen(QWidget):
             [self.sections_bar, self.results_area, self.save_row, self.method_box]
         )
 
+        if not self.shows_input:
+            # The tool loads its sequences itself, lower down: an input row
+            # above them would be a second place to load the same thing.
+            self.input_group.hide()
         if not self.needs_run:
             self.run_bar.hide()
         if not self.needs_item:
@@ -220,10 +226,16 @@ class ToolScreen(QWidget):
         scroll.setWidget(page)
         return scroll
 
-    def set_picker_visible(self, on: bool) -> None:
-        """Show the item picker only where the library cannot be reached."""
+    def set_picker_visible(self, on: bool = True) -> None:
+        """Whether this screen offers to load a sequence of its own."""
 
         self.change_item_button.setVisible(bool(on) and self.needs_item)
+
+    def settings_widget(self, widget: QWidget) -> QWidget:
+        """A whole panel in the settings view, where a tool is one piece."""
+
+        self._settings_layout.addWidget(widget)
+        return widget
 
     def add_settings_group(self, title: str) -> FormGroup:
         group = FormGroup(title)

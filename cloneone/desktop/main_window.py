@@ -60,7 +60,7 @@ MIN_SIDEBAR_WIDTH = 180
 MIN_CENTRE_WIDTH = 320
 MIN_SIDE_PANEL_WIDTH = 300
 # The bars between the panes, wide enough to take hold of.
-HANDLE_WIDTH = 6
+HANDLE_WIDTH = 10
 
 SMART_TITLES = {
     "smart:recent": ("Recent", "Smart folder · items opened or changed in the last 7 days"),
@@ -527,8 +527,6 @@ class MainWindow(QMainWindow):
         pane = self.tool_pane
         if pane is None:
             return
-        # With the repository hidden, the open tool offers a picker of its own.
-        pane.set_picker_visible(on)
         button = pane.full_width_button
         if button.isChecked() != on:
             button.blockSignals(True)
@@ -564,23 +562,6 @@ class MainWindow(QMainWindow):
         """Remember what is selected, and hand it to the tool on show."""
 
         self._selected_item_id = item_id
-        self._hand_item_to_open_tool(item_id)
-
-    def _hand_item_to_open_tool(self, item_id: str) -> None:
-        """The tool on show follows the repository, instead of a stale item."""
-
-        pane = self.current_tool_pane()
-        if pane is None:
-            return
-        screen = pane.native_screen()
-        if screen is None or not getattr(screen, "needs_item", True):
-            return
-        record = self.store.index.get(item_id)
-        if record is None or record.status != "ok" or record.kind == "attachment":
-            return
-        if screen.item_id == item_id:
-            return
-        screen.set_item(item_id)
 
     def open_item(self, item_id: str) -> None:
         """Select an item in the repository and open it in its own tab."""

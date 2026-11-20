@@ -34,9 +34,8 @@ class ToolPane(QWidget):
         self.library_root = Path(library_root)
         self.store = store
         self._native: dict[str, QWidget] = {}
-        # A tool offers an item picker only in full width, where the library
-        # the item would be chosen from is hidden.
-        self._picker_visible = False
+        # Every tool loads its own sequence from the library.
+        self._picker_visible = True
         self.entry: ToolEntry | None = None
         self.item_id: str | None = None
 

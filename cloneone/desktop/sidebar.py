@@ -239,8 +239,14 @@ class SidebarView(QWidget):
         records in each folder, so the repository shows what it holds and not
         only where it holds it.
         """
+        # The library is rescanned while the person is reading, so a rebuild
+        # must leave the tree where they left it: same place in the list, same
+        # folders open, same row selected.
         current = self.current_key()
+        scrolled = self.tree.verticalScrollBar().value()
+        closed = {key for key, item in self._items.items() if not item.isExpanded()}
         self.tree.blockSignals(True)
+        self.tree.setUpdatesEnabled(False)
         self.tree.clear()
         self._items = {}
         self._heading("On this Mac")
@@ -268,8 +274,15 @@ class SidebarView(QWidget):
             for result_id, label in pending:
                 self._entry(None, f"pending:{result_id}", label, "pending")
         self.tree.expandAll()
+        for key in closed:
+            item = self._items.get(key)
+            if item is not None:
+                item.setExpanded(False)
         if current in self._items:
             self.tree.setCurrentItem(self._items[current])
+        self.tree.setUpdatesEnabled(True)
+        bar = self.tree.verticalScrollBar()
+        bar.setValue(min(scrolled, bar.maximum()))
         self.tree.blockSignals(False)
 
     # -- selection ---------------------------------------------------------

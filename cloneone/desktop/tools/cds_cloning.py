@@ -128,7 +128,7 @@ class CdsCloningPanel(QWidget):
     # -- the two sequences -------------------------------------------------
 
     def _build_inputs(self, layout) -> None:
-        group = FormGroup("6  Plasmid / vector and GOI")
+        group = FormGroup("1  Plasmid / vector and GOI")
         layout.addWidget(group)
 
         # The two molecules are kept apart: one tab for the vector, one for the
@@ -327,7 +327,7 @@ class CdsCloningPanel(QWidget):
     # -- the method --------------------------------------------------------
 
     def _build_method(self, layout) -> None:
-        group = FormGroup("7  Cloning method")
+        group = FormGroup("2  Cloning method")
         layout.addWidget(group)
         self.method_box = QComboBox()
         for method in CLONING_METHODS:
@@ -763,7 +763,7 @@ class CdsCloningPanel(QWidget):
 
     def _show_prepared(self, left_ladder, right_ladder, forward, reverse) -> None:
         plan = self.plan()
-        group = self._add_group("8  Prepared GOI")
+        group = self._add_group("3  Prepared GOI")
         note = QLabel(LADDER_NOTE)
         note.setObjectName("muted")
         note.setWordWrap(True)
@@ -829,7 +829,7 @@ class CdsCloningPanel(QWidget):
             True,
             self.vector.features,
         )
-        group = self._add_group("9  Digested sequences")
+        group = self._add_group("4  Digested sequences")
         notice = NoticeBar()
         group.add_widget(notice)
         if not self.digest.success:
@@ -908,14 +908,14 @@ class CdsCloningPanel(QWidget):
 
     def _ligate(self) -> None:
         result = ligate_selected_restriction_fragment(self.digest, self.selected_fragment())
-        group = self._add_group("10  Cloned vector")
+        group = self._add_group("5  Cloned vector")
         notice = NoticeBar()
         group.add_widget(notice)
         if not result.success:
             notice.fail(result.message)
             return
         notice.inform(f"Ligated construct: {len(result.sequence):,} bp")
-        self._finish(result, group, step=11)
+        self._finish(result, group, step=6)
 
     # -- the final map ------------------------------------------------------
 
@@ -1003,8 +1003,8 @@ class CdsCloningPanel(QWidget):
                 "Notes": "5′ vector overlap + insert annealing region",
             },
         ]
-        group = self._add_group("8  Gibson assembly model")
-        self._finish(result, group, step=9)
+        group = self._add_group("3  Gibson assembly model")
+        self._finish(result, group, step=4)
 
     def _run_golden_gate(self) -> None:
         enzyme = str(self.type_iis_box.currentData())
@@ -1026,8 +1026,8 @@ class CdsCloningPanel(QWidget):
             for key, label in (("payload_preparation", "Insert"), ("vector_preparation", "Vector"))
             for direction in ("forward", "reverse")
         ]
-        group = self._add_group("8  Golden Gate construct model")
-        self._finish(result, group, step=9)
+        group = self._add_group("3  Golden Gate construct model")
+        self._finish(result, group, step=4)
 
     def _run_recombination(self) -> None:
         payload = self.insert_sequence() if self.payload_check.isChecked() else ""
@@ -1039,7 +1039,7 @@ class CdsCloningPanel(QWidget):
             "Selection marker",
             self.soe_spin.value(),
         )
-        group = self._add_group("8  Joined targeting construct")
+        group = self._add_group("3  Joined targeting construct")
         notice = NoticeBar()
         group.add_widget(notice)
         if not design.success:

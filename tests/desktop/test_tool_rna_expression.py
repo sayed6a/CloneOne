@@ -346,3 +346,16 @@ def test_the_digest_figure_survives_its_html_wrapper(screen, qtbot, vector_docum
     assert panel.digest_figure.svg().startswith("<div")
     assert panel.digest_figure.drawing(panel.digest_figure.svg()).startswith("<svg")
     assert panel.digest_figure.stack.currentWidget() is panel.digest_figure.view
+
+
+def test_the_plasmid_and_the_cassette_are_loaded_in_their_own_tabs(screen):
+    """RNA CDS asks for no sequence of its own: its two tabs do."""
+
+    assert screen.shows_input is False
+    assert not screen.input_group.isVisibleTo(screen)
+    panel = screen.cloning_panel
+    titles = [panel.input_tabs.tabText(i) for i in range(panel.input_tabs.count())]
+    assert titles == ["Plasmid/Vector", "RNA cassette"]
+    assert panel.choose_vector_button.text() == "Load plasmid/vector"
+    assert panel.choose_cassette_button.text() == "Load RNA cassette"
+    assert screen.document.name in panel.cassette_label.text()

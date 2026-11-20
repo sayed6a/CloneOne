@@ -271,16 +271,15 @@ def test_the_notes_take_their_own_heading_as_the_title(screen):
     assert widget.method_box.button.text() == widget.method_box.DEFAULT_TITLE
 
 
-def test_the_item_is_not_chosen_again_inside_the_tool(screen):
-    """The library chooses the item; the tool follows it and does not ask."""
+def test_a_tool_loads_its_own_sequence(screen):
+    """The tool is a piece of work on its own: it loads what it runs on."""
 
     widget, _record = screen
-    assert not widget.change_item_button.isVisibleTo(widget)
-    # In full width the library is hidden, so the tool offers the picker.
-    widget.set_picker_visible(True)
     assert widget.change_item_button.isVisibleTo(widget)
-    widget.set_picker_visible(False)
-    assert not widget.change_item_button.isVisibleTo(widget)
+    assert widget.change_item_button.text() == "Load from library…"
+    assert widget.input_group.isVisibleTo(widget)
+    # A tool that loads more than one sequence does it where each belongs.
+    assert widget.shows_input
 
 
 # -- the two views a tool is made of ---------------------------------------

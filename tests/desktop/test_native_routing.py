@@ -180,31 +180,39 @@ def test_every_native_tool_opens_with_only_its_main_results(window, qtbot, libra
         assert screen.sections_bar.isVisibleTo(screen), route
 
 
-def test_an_open_tool_follows_the_library_selection(window, library, write_genbank):
-    """Selecting another item hands it to the tool instead of leaving a stale one."""
+def test_a_tool_keeps_the_sequence_it_was_given(window, library, write_genbank):
+    """A tool is its own piece of work: the library's selection cannot move it.
+
+    The sequence a tool runs on is loaded in the tool, and stays until another
+    is loaded there, however the repository's selection changes meanwhile.
+    """
 
     w, record = window
     w.open_tool(entry_for_route("plasmid-map"))
     screen = w.tool_pane.native_screen()
     assert screen.item_id == record.item_id
+    assert screen.change_item_button.isVisibleTo(screen)
+    assert screen.change_item_button.text() == "Load from library…"
 
     write_genbank(library.root / INSERTS / "other.gb", KANR[:300])
     library.scan()
     other = library.index.by_path(f"{INSERTS}/other.gb")
     w.show_item(other.item_id)
+    assert screen.item_id == record.item_id
+    # Loading it in the tool is what changes what the tool works on.
+    screen.set_item(other.item_id)
     assert screen.item_id == other.item_id
-    # The pane header names the tool only; the item is named in the tool.
-    assert w.tool_pane.title_label.text() == w.tool_pane.entry.label
     assert other.name in screen.item_label.text()
 
 
-def test_a_reading_screen_ignores_the_library_selection(window, library, write_genbank):
-    """A guide works on no item, so a new selection must not disturb it."""
+def test_a_reading_screen_loads_nothing_at_all(window, library, write_genbank):
+    """A guide works on no item, so it offers no way to load one."""
 
     w, _record = window
     w.open_tool(entry_for_route("guide-cloning-strategy"))
     screen = w.tool_pane.native_screen()
     shown = screen.article.article_id
+    assert not screen.change_item_button.isVisibleTo(screen)
     write_genbank(library.root / INSERTS / "another.gb", KANR[:300])
     library.scan()
     other = library.index.by_path(f"{INSERTS}/another.gb")

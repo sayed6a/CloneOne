@@ -41,8 +41,9 @@ class RnaExpressionScreen(ToolScreen):
     )
     method_text = METHOD
     input_title = "1  RNA cassette"
-    # The cassette is already in hand, so there is nothing to calculate first.
+    # Both molecules are loaded in the stage's own tabs.
     needs_run = False
+    shows_input = False
 
     def __init__(self, store, item_id=None, parent=None):
         self.cloning_panel = None
@@ -65,24 +66,25 @@ class RnaExpressionScreen(ToolScreen):
 
     # -- the cassette ------------------------------------------------------
 
+    def build_settings(self) -> None:
+        """The cloning stage is the tool, and loads both molecules itself."""
+
+        self.cloning_panel = RnaCloningPanel(self.store)
+        self.cloning_panel.saveRequested.connect(
+            lambda output: self.resultProduced.emit(output, self.input_ids())
+        )
+        self.cloning_panel.constructReady.connect(self._on_construct)
+        self.settings_widget(self.cloning_panel)
+        self.notice.inform(PREPARE_FIRST)
+        self.method_box.setText(METHOD)
+
     def on_item_loaded(self, document) -> None:
+        """A cassette handed over by RNA Gene Optimization goes into its tab."""
+
         if document.molecule_type not in (MoleculeType.DNA, MoleculeType.RNA):
             self.run_bar.set_ready(False, NOT_NUCLEIC)
-            self.clear_results()
             return
         self.run_bar.set_ready(False, "")
-        self._build_workflow(document)
-
-    def _build_workflow(self, document) -> None:
-        """The cloning stage opens straight away on the cassette handed in."""
-
-        self.clear_results()
-        self.cloning_panel = None
-        self.review_panel = None
-        self.construct = None
-        self.handoff_button = None
-
-        self.notice.inform(PREPARE_FIRST)
         self.cassette = SequenceDocument(
             name=document.name,
             sequence=document.sequence.replace("U", "T").replace("u", "t"),
@@ -90,18 +92,12 @@ class RnaExpressionScreen(ToolScreen):
             topology="linear",
             features=list(document.features),
         )
-        self.cloning_panel = RnaCloningPanel(self.store)
-        self.cloning_panel.saveRequested.connect(
-            lambda output: self.resultProduced.emit(output, self.input_ids())
-        )
-        self.cloning_panel.constructReady.connect(self._on_construct)
-        self.add_result_widget(self.cloning_panel)
         # No plan travels with an imported cassette: the panel asks for the
         # sites it needs instead of taking them from a planned architecture.
         self.cloning_panel.set_cassette(self.cassette, None)
         if self.preferred_method:
             self.set_cloning_method(self.preferred_method)
-        self.method_box.setText(METHOD)
+        self.notice.inform(PREPARE_FIRST)
 
     # -- the construct -----------------------------------------------------
 

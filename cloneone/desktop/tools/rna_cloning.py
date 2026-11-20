@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSpinBox,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -121,32 +122,81 @@ class RnaCloningPanel(QWidget):
     # -- the vector --------------------------------------------------------
 
     def _build_vector_group(self, layout) -> None:
-        group = FormGroup("6  Expression vector")
+        """The two molecules, each loaded in its own tab."""
+
+        group = FormGroup("1  Plasmid / vector and RNA cassette")
         layout.addWidget(group)
+        self.input_tabs = QTabWidget()
+        group.add_widget(self.input_tabs)
+
+        vector_tab = QWidget()
+        vector_layout = QVBoxLayout(vector_tab)
+        vector_layout.setContentsMargins(10, 10, 10, 10)
+        vector_layout.setSpacing(8)
         row = QWidget()
         line = QHBoxLayout(row)
         line.setContentsMargins(0, 0, 0, 0)
         self.vector_label = QLabel("No vector chosen.")
         self.vector_label.setWordWrap(True)
-        self.choose_vector_button = QPushButton("Choose vector from library…")
+        self.choose_vector_button = QPushButton("Load plasmid/vector")
         self.choose_vector_button.clicked.connect(self._choose_vector)
         line.addWidget(self.vector_label, 1)
         line.addWidget(self.choose_vector_button)
-        group.add_widget(row)
+        vector_layout.addWidget(row)
         self.architecture_table = ResultTable(
             empty_text="No promoter or terminator annotation was imported with this vector."
         )
-        group.add_widget(self.architecture_table)
+        vector_layout.addWidget(self.architecture_table)
         caption = QLabel(VECTOR_EVIDENCE_NOTE)
         caption.setObjectName("muted")
         caption.setWordWrap(True)
-        group.add_widget(caption)
+        vector_layout.addWidget(caption)
+        vector_layout.addStretch(1)
+        self.input_tabs.addTab(vector_tab, "Plasmid/Vector")
+
+        cassette_tab = QWidget()
+        cassette_layout = QVBoxLayout(cassette_tab)
+        cassette_layout.setContentsMargins(10, 10, 10, 10)
+        cassette_layout.setSpacing(8)
+        cassette_row = QWidget()
+        cassette_line = QHBoxLayout(cassette_row)
+        cassette_line.setContentsMargins(0, 0, 0, 0)
+        self.cassette_label = QLabel("No RNA cassette loaded.")
+        self.cassette_label.setWordWrap(True)
+        self.choose_cassette_button = QPushButton("Load RNA cassette")
+        self.choose_cassette_button.clicked.connect(self._choose_cassette)
+        cassette_line.addWidget(self.cassette_label, 1)
+        cassette_line.addWidget(self.choose_cassette_button)
+        cassette_layout.addWidget(cassette_row)
+        cassette_note = QLabel(
+            "The cassette is what RNA Gene Optimization prepared: the RNA gene with the "
+            "components chosen for it. Its annotations are what the finished construct is "
+            "validated against, so load the GenBank it saved rather than a plain FASTA where "
+            "there is one."
+        )
+        cassette_note.setObjectName("muted")
+        cassette_note.setWordWrap(True)
+        cassette_layout.addWidget(cassette_note)
+        cassette_layout.addStretch(1)
+        self.input_tabs.addTab(cassette_tab, "RNA cassette")
 
     def _choose_vector(self) -> None:
+        self._choose("vector")
+
+    def _choose_cassette(self) -> None:
+        self._choose("cassette")
+
+    def _choose(self, which: str) -> None:
         from cloneone.desktop.tools.item_picker import ItemPickerDialog
 
         dialog = ItemPickerDialog(
-            self.store, title="Choose an RNA expression vector", parent=self.window()
+            self.store,
+            title=(
+                "Choose an RNA expression vector"
+                if which == "vector"
+                else "Choose a prepared RNA cassette"
+            ),
+            parent=self.window(),
         )
         self._vector_dialog = dialog
 
@@ -161,10 +211,22 @@ class RnaCloningPanel(QWidget):
                 self.notice.fail(content.error or "CloneOne found no sequence in that file.")
                 return
             document = content.documents[0]
-            if document.molecule_type is not MoleculeType.DNA:
-                self.notice.fail("An RNA expression vector must be a DNA record.")
+            if which == "vector":
+                if document.molecule_type is not MoleculeType.DNA:
+                    self.notice.fail("An RNA expression vector must be a DNA record.")
+                    return
+                self.set_vector(document, record.item_id, record.name)
                 return
-            self.set_vector(document, record.item_id, record.name)
+            self.set_cassette(
+                SequenceDocument(
+                    name=record.name,
+                    sequence=document.sequence.replace("U", "T").replace("u", "t"),
+                    molecule_type=MoleculeType.DNA,
+                    topology="linear",
+                    features=list(document.features),
+                ),
+                None,
+            )
 
         dialog.finished.connect(chosen)
         dialog.open()
@@ -184,7 +246,7 @@ class RnaCloningPanel(QWidget):
     # -- the method --------------------------------------------------------
 
     def _build_method_group(self, layout) -> None:
-        group = FormGroup("7  Cloning strategy")
+        group = FormGroup("2  Cloning strategy")
         self.method_group = group
         layout.addWidget(group)
         self.method_box = QComboBox()
@@ -277,6 +339,10 @@ class RnaCloningPanel(QWidget):
     def set_cassette(self, cassette: SequenceDocument, plan) -> None:
         self.cassette = cassette
         self.plan = plan
+        self.cassette_label.setText(
+            f"{cassette.name} · {cassette.length:,} bp · "
+            f"{len(cassette.features)} imported annotations"
+        )
         if self.vector is not None:
             self.set_vector(self.vector, self.vector_item_id or "", self.vector.name)
         self._clear_downstream()
@@ -502,7 +568,7 @@ class RnaCloningPanel(QWidget):
 
     def _show_prepared(self) -> None:
         plan = self.restriction_plan()
-        group = self._add_group("8  Prepared RNA cassette")
+        group = self._add_group("3  Prepared RNA cassette")
         caption = QLabel(
             f"{self.cassette.name} · {len(self.prepared):,} bp · {plan['mode']} restriction · "
             + ", ".join(self.enzymes())
@@ -556,7 +622,7 @@ class RnaCloningPanel(QWidget):
             self.vector.topology == "circular",
             self.vector.features,
         )
-        group = self._add_group("9  Digest")
+        group = self._add_group("4  Digest")
         if not self.digest.success:
             notice = NoticeBar()
             group.add_widget(notice)
@@ -653,7 +719,7 @@ class RnaCloningPanel(QWidget):
         ]
 
     def _show_candidate(self) -> None:
-        group = self._add_group("8  Prepared RNA cassette")
+        group = self._add_group("3  Prepared RNA cassette")
         notice = NoticeBar()
         group.add_widget(notice)
         if not self.candidate.success:
@@ -681,7 +747,7 @@ class RnaCloningPanel(QWidget):
             group.add_widget(table)
             table.show_rows(self.primer_rows)
         if payload.get("top_strand_fragment"):
-            digest_group = self._add_group("9  Digest")
+            digest_group = self._add_group("4  Digest")
             caption = QLabel(DIGEST_NOTE)
             caption.setObjectName("muted")
             caption.setWordWrap(True)
@@ -700,7 +766,7 @@ class RnaCloningPanel(QWidget):
                     backbone,
                     self.vector.name + "_digested",
                 )
-        ligate_group = self._add_group("10  Ligation and clone")
+        ligate_group = self._add_group("5  Ligation and clone")
         self.assemble_button = QPushButton("Assemble and validate the final RNA construct")
         self.assemble_button.setObjectName("primary")
         self.assemble_button.clicked.connect(lambda: self._finish(self.candidate))
@@ -715,7 +781,7 @@ class RnaCloningPanel(QWidget):
 
         topology = (result.metadata or {}).get("topology", "circular")
         result = finalize_construct(result, self.cassette, circular=topology == "circular")
-        group = self._add_group("11  Final RNA construct")
+        group = self._add_group("6  Final RNA construct")
         self.construct_group = group
         notice = NoticeBar()
         group.add_widget(notice)
