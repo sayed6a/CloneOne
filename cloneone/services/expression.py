@@ -260,6 +260,20 @@ REPORT_NOTE = (
 )
 
 
+def avoidable_enzymes() -> list[str]:
+    """The enzymes whose sites a designed gene can be asked to avoid.
+
+    They are the ones the cloning tools can add a recognition site for, plus
+    the Type IIS enzymes Golden Gate uses, so a site avoided while the gene is
+    designed is a site that can still be used to clone it.
+    """
+
+    from enzyme_data import TYPE_IIS, conventional_site_addition_names
+
+    names = set(conventional_site_addition_names()) | set(TYPE_IIS) | set(RESTRICTION_SITES)
+    return sorted(names, key=str.casefold)
+
+
 def start_codon_engine_value(label: str) -> str:
     """The start-codon action the design engine expects, from the label shown."""
 

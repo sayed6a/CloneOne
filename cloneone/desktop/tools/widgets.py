@@ -10,7 +10,16 @@ import re
 from collections.abc import Sequence
 from html import escape
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QEvent,
+    QModelIndex,
+    QPoint,
+    QRect,
+    QSize,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -22,6 +31,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLayout,
+    QLineEdit,
     QProgressBar,
     QPushButton,
     QSizePolicy,
@@ -958,7 +968,10 @@ class CheckCombo(QComboBox):
         self.setEditable(True)
         self.lineEdit().setReadOnly(True)
         self.lineEdit().setPlaceholderText(placeholder)
-        self.view().pressed.connect(self._toggle)
+        # A click inside the list ticks what it lands on and goes no further,
+        # so the list stays open for the next tick. Everything else about the
+        # drop-down is Qt's: it closes on Escape, or on a click outside it.
+        self.view().viewport().installEventFilter(self)
         self._model.dataChanged.connect(lambda *_a: self._describe())
 
     def add_choices(self, labels: Sequence[str], chosen: Sequence[str] = ()) -> None:
@@ -993,6 +1006,26 @@ class CheckCombo(QComboBox):
     def _items(self) -> list[QStandardItem]:
         return [self._model.item(row) for row in range(self._model.rowCount())]
 
+    def eventFilter(self, watched, event) -> bool:  # Qt's own name
+        if watched is self.view().viewport() and event.type() in (
+            QEvent.Type.MouseButtonRelease,
+            QEvent.Type.MouseButtonDblClick,
+        ):
+            index = self.view().indexAt(event.position().toPoint())
+            if index.isValid():
+                self._toggle(index)
+                return True
+        return super().eventFilter(watched, event)
+
+    def set_filter(self, text: str) -> None:
+        """Show only the choices whose name contains this text."""
+
+        wanted = str(text or "").strip().casefold()
+        for row in range(self._model.rowCount()):
+            item = self._model.item(row)
+            hidden = bool(wanted) and wanted not in item.text().casefold()
+            self.view().setRowHidden(row, hidden)
+
     def _toggle(self, index) -> None:
         item = self._model.itemFromIndex(index)
         if item is None:
@@ -1010,9 +1043,53 @@ class CheckCombo(QComboBox):
         self.lineEdit().setText(", ".join(taken) if taken else self._placeholder)
         self.setToolTip("\n".join(taken))
 
-    def hidePopup(self) -> None:
-        # A tick is not a choice that closes the list: several may be taken.
-        return
+
+class CheckList(QWidget):
+    """A long list of choices: a find field above the ticked drop-down.
+
+    Hundreds of enzymes cannot be scrolled through sensibly, so the field
+    narrows the list to what is typed and the drop-down keeps the ticks.
+    """
+
+    selectionChanged = Signal()
+
+    def __init__(
+        self,
+        placeholder: str = "None",
+        find_text: str = "Find…",
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        self.find = QLineEdit()
+        self.find.setPlaceholderText(find_text)
+        self.find.setClearButtonEnabled(True)
+        self.combo = CheckCombo(placeholder)
+        self.find.textChanged.connect(self.combo.set_filter)
+        self.combo.selectionChanged.connect(self.selectionChanged)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        layout.addWidget(self.find)
+        layout.addWidget(self.combo)
+
+    def add_choices(self, labels: Sequence[str], chosen: Sequence[str] = ()) -> None:
+        self.combo.add_choices(labels, chosen)
+
+    def choices(self) -> list[str]:
+        return self.combo.choices()
+
+    def selected(self) -> list[str]:
+        return self.combo.selected()
+
+    def set_selected(self, labels: Sequence[str]) -> None:
+        self.combo.set_selected(labels)
+
+    def text(self) -> str:
+        return self.combo.lineEdit().text()
+
+    def clear(self) -> None:
+        self.find.clear()
+        self.combo.clear()
 
 
 class NotesSection(Disclosure):

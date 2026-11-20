@@ -259,18 +259,72 @@ def test_the_optimized_gene_is_handed_to_the_cloning_tool(screen, qtbot):
 def test_the_lists_are_chosen_from_a_drop_down(screen):
     """Sites to avoid and the fusion components are picked as a strategy is."""
 
-    from cloneone.desktop.tools.widgets import CheckCombo
+    from cloneone.desktop.tools.widgets import CheckCombo, CheckList
     from cloneone.services.expression import DEFAULT_AVOID_SITES
 
-    for widget in (screen.avoid_list, screen.n_list, screen.c_list):
+    assert isinstance(screen.avoid_list, CheckList)
+    for widget in (screen.n_list, screen.c_list):
         assert isinstance(widget, CheckCombo)
     assert set(screen.avoid_sites()) == set(DEFAULT_AVOID_SITES)
     # The line says what has been taken, so nothing has to be scrolled to.
     for site in DEFAULT_AVOID_SITES:
-        assert site in screen.avoid_list.lineEdit().text()
+        assert site in screen.avoid_list.text()
     screen.avoid_list.set_selected([])
     assert screen.avoid_sites() == []
-    assert screen.avoid_list.lineEdit().text() == "No site avoided"
+    assert screen.avoid_list.text() == "No site avoided"
+
+
+def test_the_sites_to_avoid_are_the_cloning_tools_enzymes(screen):
+    """A site avoided while the gene is designed is one it can be cloned at."""
+
+    from cloneone.services.expression import avoidable_enzymes
+    from enzyme_data import TYPE_IIS, conventional_site_addition_names
+
+    offered = screen.avoid_list.choices()
+    assert offered == avoidable_enzymes()
+    assert set(conventional_site_addition_names()) <= set(offered)
+    assert set(TYPE_IIS) <= set(offered)
+    assert len(offered) > 250
+
+
+def test_a_long_list_can_be_searched(screen):
+    """Hundreds of enzymes: the find field narrows them to what is typed."""
+
+    combo = screen.avoid_list.combo
+    screen.avoid_list.find.setText("ncoi")
+    shown = [
+        combo.choices()[row] for row in range(combo.count()) if not combo.view().isRowHidden(row)
+    ]
+    assert shown == ["NcoI"]
+    # Finding something does not untick anything.
+    assert "NcoI" in screen.avoid_sites()
+    screen.avoid_list.find.clear()
+    assert not combo.view().isRowHidden(0)
+
+
+def test_ticking_a_site_keeps_the_list_open(screen, qtbot):
+    """Several sites are ticked in one visit: a tick does not close the list."""
+
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    combo = screen.avoid_list.combo
+    combo.set_selected([])
+    combo.showPopup()
+    view = combo.view()
+    for row in (0, 1):
+        rect = view.visualRect(combo._model.index(row, 0))
+        event = QMouseEvent(
+            QEvent.Type.MouseButtonRelease,
+            QPointF(rect.center()),
+            QPointF(rect.center()),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        assert combo.eventFilter(view.viewport(), event) is True
+    assert combo.selected() == combo.choices()[:2]
+    combo.hidePopup()  # the list closes when it is asked to
 
 
 def test_the_start_codon_can_be_removed(screen, qtbot):

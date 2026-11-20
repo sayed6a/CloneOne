@@ -28,6 +28,7 @@ from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import (
     SEQUENCE_INPUT_HEIGHT,
     CheckCombo,
+    CheckList,
     Disclosure,
     MetricRow,
     NoticeBar,
@@ -49,6 +50,7 @@ from cloneone.services.expression import (
     START_CODON_ACTIONS,
     STRONG_OPTIMIZATION_WARNING,
     ExpressionDesignRequest,
+    avoidable_enzymes,
     buffer_guidance_rows,
     cds_is_usable,
     codon_strategy_for,
@@ -69,7 +71,6 @@ from expression_architecture import (
     donor_expression_transition,
 )
 from expression_report import build_expression_package
-from expression_tools import RESTRICTION_SITES
 from expression_visualization import full_design_change_table_rows
 
 METHOD = (
@@ -174,8 +175,10 @@ class GoiOptimizationScreen(ToolScreen):
         group.add_row("Target GC minimum (%)", self.gc_low)
         group.add_row("Target GC maximum (%)", self.gc_high)
 
-        self.avoid_list = CheckCombo("No site avoided")
-        self.avoid_list.add_choices(list(RESTRICTION_SITES), DEFAULT_AVOID_SITES)
+        # The enzymes offered here are the ones the cloning tools can add a
+        # site for, so a site avoided now is a site that can be used later.
+        self.avoid_list = CheckList("No site avoided", "Find an enzyme…")
+        self.avoid_list.add_choices(avoidable_enzymes(), DEFAULT_AVOID_SITES)
         group.add_row("Restriction sites to avoid", self.avoid_list)
         note = QLabel(POOR_FIT_NOTE)
         note.setObjectName("muted")
