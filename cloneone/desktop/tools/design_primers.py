@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QListWidget,
     QPushButton,
     QSpinBox,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -27,6 +26,7 @@ from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import (
     FormGroup,
     MissingExtra,
+    ModeStack,
     ResultTable,
     SequenceBox,
 )
@@ -93,8 +93,10 @@ class DesignPrimersScreen(ToolScreen):
         self.end = QSpinBox()
         for box in (self.start, self.end):
             box.setRange(1, 1_000_000_000)
-        target.add_row("Target start (1-based)", self.start)
-        target.add_row("Target end (1-based inclusive)", self.end)
+        target.add_pair(
+            ("Target start (1-based)", self.start),
+            ("end (inclusive)", self.end),
+        )
         note = QLabel(
             "Internal calculations use 0-based half-open intervals; displayed coordinates are "
             "1-based inclusive."
@@ -132,7 +134,7 @@ class DesignPrimersScreen(ToolScreen):
             self.mode_box.addItem(item.value, item)
         self.mode_box.currentIndexChanged.connect(self._on_mode_changed)
         workflow.add_row("Primer mode", self.mode_box)
-        self.mode_pages = QStackedWidget()
+        self.mode_pages = ModeStack()
         workflow.add_widget(self.mode_pages)
         self._build_detection_page()
         self._build_cloning_page()
@@ -158,8 +160,10 @@ class DesignPrimersScreen(ToolScreen):
         self.detection_tm = QDoubleSpinBox()
         self.detection_tm.setRange(45.0, 72.0)
         self.detection_tm.setValue(60.0)
-        group.add_row("Minimum product size (bp)", self.detection_min)
-        group.add_row("Maximum product size (bp)", self.detection_max)
+        group.add_pair(
+            ("Product size (bp), minimum", self.detection_min),
+            ("maximum", self.detection_max),
+        )
         group.add_row("Target melting temperature (°C)", self.detection_tm)
 
     def _build_cloning_page(self) -> None:
@@ -185,8 +189,10 @@ class DesignPrimersScreen(ToolScreen):
         self.reverse_linker = QLineEdit()
         self.forward_protective = QLineEdit()
         self.forward_protective.setPlaceholderText("blank = suggest 6 nt")
+        self.forward_protective.setMaximumWidth(FormGroup.COMPACT_WIDTH)
         self.reverse_protective = QLineEdit()
         self.reverse_protective.setPlaceholderText("blank = suggest 6 nt")
+        self.reverse_protective.setMaximumWidth(FormGroup.COMPACT_WIDTH)
         self.start_control = QComboBox()
         self.start_control.addItems(
             ["Preserve sequence", "Add ATG if absent", "Remove existing ATG"]
@@ -209,27 +215,34 @@ class DesignPrimersScreen(ToolScreen):
         self.cloning_tm.setRange(45.0, 72.0)
         self.cloning_tm.setValue(60.0)
 
+        self.cloning_group = group
         group.add_widget(self.forward_site)
         group.add_row("Forward restriction enzyme", self.forward_enzyme)
+        group.add_row("Forward protective bases", self.forward_protective)
         group.add_widget(self.reverse_site)
         group.add_row("Reverse restriction enzyme", self.reverse_enzyme)
-        group.add_row("Forward custom 5′ addition", self.forward_addition)
-        group.add_row("Reverse custom 5′ addition", self.reverse_addition)
-        group.add_row("Forward linker", self.forward_linker)
-        group.add_row("Reverse linker", self.reverse_linker)
-        group.add_row("Forward protective bases", self.forward_protective)
         group.add_row("Reverse protective bases", self.reverse_protective)
-        group.add_row("Start codon control", self.start_control)
-        group.add_row("Stop codon control", self.stop_control)
+        group.add_pair(
+            ("Custom 5′ addition, forward", self.forward_addition),
+            ("reverse", self.reverse_addition),
+        )
+        group.add_pair(("Linker, forward", self.forward_linker), ("reverse", self.reverse_linker))
+        group.add_pair(
+            ("Start codon control", self.start_control),
+            ("Stop codon", self.stop_control),
+        )
         group.add_widget(self.preserve_frame)
-        group.add_row("Minimum annealing length (nt)", self.min_annealing)
-        group.add_row("Maximum annealing length (nt)", self.max_annealing)
+        group.add_pair(
+            ("Annealing length (nt), minimum", self.min_annealing),
+            ("maximum", self.max_annealing),
+        )
         group.add_row("Target melting temperature (°C)", self.cloning_tm)
 
         self.prescreen_note = QLabel("")
         self.prescreen_note.setWordWrap(True)
         group.add_widget(self.prescreen_note)
         self.prescreen_table = ResultTable(empty_text="")
+        self.prescreen_table.fit_to_rows(6)
         self.prescreen_table.hide()
         group.add_widget(self.prescreen_table)
         self.confirm_sites = QCheckBox(
@@ -256,8 +269,10 @@ class DesignPrimersScreen(ToolScreen):
         self.quencher = QComboBox()
         self.quencher.addItems(["BHQ1", "BHQ2", "TAMRA", "MGB"])
         self.taqman.toggled.connect(self._on_taqman)
-        group.add_row("Minimum product size (bp)", self.qpcr_min)
-        group.add_row("Maximum product size (bp)", self.qpcr_max)
+        group.add_pair(
+            ("Product size (bp), minimum", self.qpcr_min),
+            ("maximum", self.qpcr_max),
+        )
         group.add_row("Target melting temperature (°C)", self.qpcr_tm)
         group.add_widget(self.taqman)
         self.reporter_row = group.label_for(group.add_row("Reporter dye", self.reporter_dye))
@@ -283,40 +298,24 @@ class DesignPrimersScreen(ToolScreen):
         self.platform.addItems(list(LONG_READ_PROFILES))
         self.sequencing_forward_addition = QLineEdit()
         self.sequencing_reverse_addition = QLineEdit()
+        self.sequencing_group = group
         group.add_row("Workflow", self.workflow_sanger)
-        self.upstream_row = group.label_for(
-            group.add_row("Upstream context (bp)", self.upstream_context)
+        group.add_row("Platform", self.platform)
+        self.context_row = group.add_pair(
+            ("Context (bp), upstream", self.upstream_context),
+            ("downstream", self.downstream_context),
         )
-        self.downstream_row = group.label_for(
-            group.add_row("Downstream context (bp)", self.downstream_context)
-        )
-        self.platform_row = group.label_for(group.add_row("Platform", self.platform))
-        self.forward_tail_row = group.label_for(
-            group.add_row("Forward 5′ addition", self.sequencing_forward_addition)
-        )
-        self.reverse_tail_row = group.label_for(
-            group.add_row("Reverse 5′ addition", self.sequencing_reverse_addition)
+        self.tail_row = group.add_pair(
+            ("5′ addition, forward", self.sequencing_forward_addition),
+            ("reverse", self.sequencing_reverse_addition),
         )
         self._on_workflow()
 
     def _on_workflow(self) -> None:
         long_read = self.workflow_sanger.currentText() == "Long read"
-        for widget in (
-            self.platform,
-            self.platform_row,
-            self.sequencing_forward_addition,
-            self.sequencing_reverse_addition,
-            self.forward_tail_row,
-            self.reverse_tail_row,
-        ):
-            widget.setVisible(long_read)
-        for widget in (
-            self.upstream_context,
-            self.downstream_context,
-            self.upstream_row,
-            self.downstream_row,
-        ):
-            widget.setVisible(not long_read)
+        self.sequencing_group.set_row_visible(self.platform, long_read)
+        self.sequencing_group.set_row_visible(self.tail_row, long_read)
+        self.sequencing_group.set_row_visible(self.context_row, not long_read)
 
     def _on_mode_changed(self) -> None:
         self.mode_pages.setCurrentIndex(self.mode_box.currentIndex())
@@ -392,10 +391,11 @@ class DesignPrimersScreen(ToolScreen):
         """Warn before a chosen enzyme also cuts inside the insert, as the web page does."""
         if not hasattr(self, "confirm_sites") or self.mode() is not PrimerMode.CLONING:
             return
-        self.forward_enzyme.setVisible(self.forward_site.isChecked())
-        self.reverse_enzyme.setVisible(self.reverse_site.isChecked())
-        self.forward_protective.setVisible(self.forward_site.isChecked())
-        self.reverse_protective.setVisible(self.reverse_site.isChecked())
+        # A hidden control takes its label with it.
+        self.cloning_group.set_row_visible(self.forward_enzyme, self.forward_site.isChecked())
+        self.cloning_group.set_row_visible(self.reverse_enzyme, self.reverse_site.isChecked())
+        self.cloning_group.set_row_visible(self.forward_protective, self.forward_site.isChecked())
+        self.cloning_group.set_row_visible(self.reverse_protective, self.reverse_site.isChecked())
         region = self.region() if self.document is not None else None
         forward = self.forward_enzyme.currentText() if self.forward_site.isChecked() else None
         reverse = self.reverse_enzyme.currentText() if self.reverse_site.isChecked() else None

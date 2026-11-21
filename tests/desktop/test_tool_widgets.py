@@ -356,3 +356,72 @@ def test_an_svg_figure_fits_the_room_it_is_given(qtbot):
     # Zooming in makes it bigger than the viewport, which is what scrolling is for.
     figure.zoom_slider.setValue(300)
     assert figure.view.height() > figure.scroll.viewport().height()
+
+
+def test_a_hidden_control_takes_its_label_with_it(qtbot):
+    """A control hidden on its own left its label standing over nothing."""
+
+    group = FormGroup("Settings")
+    qtbot.addWidget(group)
+    kept = QLineEdit()
+    hidden = QLineEdit()
+    group.add_row("Kept", kept)
+    group.add_row("Hidden", hidden)
+    group.show()
+    group.set_row_visible(hidden, False)
+    assert not hidden.isVisible()
+    assert not group.label_for(hidden).isVisible()
+    assert group.label_for(kept).isVisible()
+    group.set_row_visible(hidden, True)
+    assert hidden.isVisible()
+    assert group.label_for(hidden).isVisible()
+
+
+def test_two_short_controls_share_one_line(qtbot):
+    """A pair is one row, and hiding the row hides both halves."""
+
+    group = FormGroup("Settings")
+    qtbot.addWidget(group)
+    first, second = QLineEdit(), QLineEdit()
+    row = group.add_pair(("Minimum", first), ("maximum", second))
+    group.show()
+    assert group.label_for(first).text() == "Minimum"
+    assert group.label_for(second).text() == "maximum"
+    assert first.parent() is row and second.parent() is row
+    group.set_row_visible(row, False)
+    assert not first.isVisible() and not second.isVisible()
+
+
+def test_a_mode_stack_is_as_tall_as_the_page_it_shows(qtbot):
+    """One tall page used to reserve its height under every other page."""
+
+    from cloneone.desktop.tools.widgets import ModeStack
+
+    stack = ModeStack()
+    qtbot.addWidget(stack)
+    short, tall = FormGroup("Short"), FormGroup("Tall")
+    short.add_row("One", QLineEdit())
+    for number in range(8):
+        tall.add_row(f"Row {number}", QLineEdit())
+    stack.addWidget(short)
+    stack.addWidget(tall)
+    stack.show()
+    stack.setCurrentWidget(short)
+    assert stack.sizeHint().height() == short.sizeHint().height()
+    assert stack.sizeHint().height() < tall.sizeHint().height()
+    stack.setCurrentWidget(tall)
+    assert stack.sizeHint().height() == tall.sizeHint().height()
+
+
+def test_a_fitted_table_is_as_tall_as_its_rows(qtbot):
+    """A table inside a settings panel should not leave empty rows under it."""
+
+    table = ResultTable()
+    qtbot.addWidget(table)
+    table.fit_to_rows(6)
+    table.show_rows(ROWS)
+    table.show()
+    row_height = table.table.verticalHeader().defaultSectionSize()
+    header = table.table.horizontalHeader().sizeHint().height()
+    assert table.maximumHeight() <= header + 3 * row_height + 40
+    assert table.maximumHeight() >= header + 3 * row_height

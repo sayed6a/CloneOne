@@ -140,6 +140,7 @@ class ResultTable(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.selectionModel().selectionChanged.connect(self._on_selection)
+        self._fit_rows = 0
         self.empty_label = QLabel(empty_text)
         self.empty_label.setObjectName("muted")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -157,6 +158,32 @@ class ResultTable(QWidget):
             self.proxy.sort(-1)
             self.table.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         self.stack.setCurrentWidget(self.table if rows else self.empty_label)
+        self._apply_fit()
+
+    def fit_to_rows(self, maximum: int = 8) -> None:
+        """Be only as tall as the rows held, up to this many.
+
+        A table inside a settings panel otherwise keeps Qt's default height
+        and leaves a field of empty rows under two lines of findings.
+        """
+
+        self._fit_rows = int(maximum)
+        self._apply_fit()
+
+    def _apply_fit(self) -> None:
+        if self._fit_rows <= 0:
+            return
+        rows = min(self.proxy.rowCount(), self._fit_rows)
+        height = (
+            self.table.horizontalHeader().sizeHint().height()
+            + rows * self.table.verticalHeader().defaultSectionSize()
+            + 2 * self.table.frameWidth()
+            + self.table.horizontalScrollBar().sizeHint().height()
+        )
+        self.table.setMaximumHeight(height)
+        self.table.setMinimumHeight(min(height, 90))
+        # The wrapper would otherwise keep the table view's default height.
+        self.setMaximumHeight(height)
 
     def column_names(self) -> list[str]:
         return self.model.columns()
@@ -412,6 +439,20 @@ class FormGroup(QFrame):
 
     def label_for(self, field: QWidget) -> QLabel:
         return self._labels[id(field)]
+
+    def set_row_visible(self, field: QWidget, shown: bool) -> None:
+        """Show or hide a whole row: the control, its label and its spacing.
+
+        Hiding the control alone left its label standing over nothing, and a
+        row hidden widget by widget still kept the gap between rows.
+        """
+
+        shown = bool(shown)
+        self.form.setRowVisible(field, shown)
+        field.setVisible(shown)
+        caption = self._labels.get(id(field))
+        if caption is not None:
+            caption.setVisible(shown)
 
     def set_folded(self, folded: bool) -> None:
         """Fold the group's controls away, leaving its title to open again."""
@@ -1216,6 +1257,33 @@ class MissingExtra(QWidget):
     def _copy(self) -> None:
         QApplication.clipboard().setText(self.command.text())
         self.copy_button.setText("Copied")
+
+
+class ModeStack(QStackedWidget):
+    """Pages of settings, one per mode, as tall as the page on show.
+
+    A plain stack reserves the height of its tallest page, so a mode with
+    three settings left most of its box empty because another mode has
+    twelve. This one reports the size of the page in use, so the group is
+    as tall as the mode chosen and no taller.
+    """
+
+    def addWidget(self, widget: QWidget) -> int:  # Qt's own name
+        # A hidden page must not claim room: its own policy is ignored, and
+        # the stack speaks for whichever page is on show.
+        widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
+        index = super().addWidget(widget)
+        if self.count() == 1:
+            self.currentChanged.connect(lambda _index: self.updateGeometry())
+        return index
+
+    def sizeHint(self) -> QSize:  # Qt's own name
+        current = self.currentWidget()
+        return current.sizeHint() if current is not None else super().sizeHint()
+
+    def minimumSizeHint(self) -> QSize:  # Qt's own name
+        current = self.currentWidget()
+        return current.minimumSizeHint() if current is not None else super().minimumSizeHint()
 
 
 class HelpNote(QWidget):

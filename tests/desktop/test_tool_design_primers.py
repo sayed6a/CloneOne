@@ -180,3 +180,53 @@ def test_the_install_line_can_be_copied(qtbot, library, monkeypatch):
     panel = widget.findChildren(MissingExtra)[0]
     panel.copy_button.click()
     assert QApplication.clipboard().text() == install_command()
+
+
+# -- how much room the settings ask for ------------------------------------
+
+
+def test_each_mode_asks_only_for_the_height_it_needs(screen, qtbot):
+    """One tall mode used to reserve its height under every other mode."""
+
+    screen.show()
+    qtbot.wait(1)
+    needed = {}
+    for index in range(screen.mode_box.count()):
+        screen.mode_box.setCurrentIndex(index)
+        page = screen.mode_pages.currentWidget()
+        assert screen.mode_pages.sizeHint().height() == page.sizeHint().height()
+        needed[screen.mode_box.currentText()] = page.sizeHint().height()
+    assert needed["Detection primers"] < needed["Cloning primers"]
+
+
+def test_the_cloning_page_hides_the_labels_of_the_fields_it_hides(screen, qtbot):
+    """A hidden enzyme field used to leave its label standing over nothing."""
+
+    screen.show()
+    qtbot.wait(1)
+    screen.mode_box.setCurrentText("Cloning primers")
+    group = screen.cloning_group
+    screen.forward_site.setChecked(False)
+    assert not screen.forward_enzyme.isVisible()
+    assert not group.label_for(screen.forward_enzyme).isVisible()
+    assert not group.label_for(screen.forward_protective).isVisible()
+    screen.forward_site.setChecked(True)
+    assert screen.forward_enzyme.isVisible()
+    assert group.label_for(screen.forward_enzyme).isVisible()
+    assert group.label_for(screen.forward_protective).isVisible()
+
+
+def test_the_sequencing_page_shows_the_rows_its_workflow_uses(screen, qtbot):
+    screen.show()
+    qtbot.wait(1)
+    screen.mode_box.setCurrentText("Sequencing primers")
+    screen.workflow_sanger.setCurrentText("Sanger")
+    assert screen.upstream_context.isVisible()
+    assert not screen.platform.isVisible()
+    assert not screen.sequencing_forward_addition.isVisible()
+    screen.workflow_sanger.setCurrentText("Long read")
+    assert not screen.upstream_context.isVisible()
+    assert not screen.downstream_context.isVisible()
+    assert screen.platform.isVisible()
+    assert screen.sequencing_group.label_for(screen.platform).isVisible()
+    assert screen.sequencing_forward_addition.isVisible()
