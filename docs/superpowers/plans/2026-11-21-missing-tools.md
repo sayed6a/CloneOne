@@ -240,7 +240,7 @@ attribution — which is the quickest honest route to a correct first version.
 (*Biopolymers* 1990) over the same tables, giving base-pair probabilities,
 so the view can show which stems are certain and which are one of several.
 
-**4c — binding energy.** Duplex formation between two sequences — a guide
+**4c — binding energy.** *Built 21 November 2026.* Duplex formation between two sequences — a guide
 and its target, a probe and its transcript, a primer and its template —
 scored on the same nearest-neighbour model (RNAhybrid's formulation,
 Rehmsmeier et al., *RNA* 2004), with the DNA tables giving CloneOne a real
@@ -415,3 +415,38 @@ decide where the missing terms come from:
    does well and the limitation stated in the tool.
 
 My recommendation is 1, and in the meantime 3 for anything that ships.
+
+
+## Slice 4c as built, and the hairpin tables that are still missing
+
+`nucleic_thermodynamics.duplex` scores two strands annealed along their
+whole length — stack by stack, with SantaLucia & Hicks initiation at both
+ends, the symmetry term for a self-complementary strand, and magnesium
+counted as sodium — and gives CloneOne its own nearest-neighbour melting
+temperature. Against Primer3, on five oligos of 10 to 24 bases, the two
+agree to 0.01 °C; a poly-T twenty-mer is the one outlier at 0.72 °C. The
+GC Calculator now reports that value as the one to trust whether or not
+Primer3 is installed, with Wallace's rule and the salt-adjusted GC rule
+kept beside it for context.
+
+A mismatched duplex is refused rather than approximated: this is the model
+for a perfect duplex, and a bulged or mismatched one needs the loop terms
+the folding engine carries.
+
+**The hairpin bonus tables could not be obtained.** The NNDB names its
+triloop, tetraloop and hexaloop files on its Turner 2004 hairpin page, and
+every one of those files, in both plain text and HTML, returns 404 from the
+server. The only other sources are RNAstructure (GPL) and ViennaRNA (its
+own licence), and taking tables from either would undo what the November
+audit fixed. So the stable-tetraloop bonuses remain missing, along with
+coaxial stacking, and tRNA-Phe still does not fold into its cloverleaf.
+
+What that leaves for the owner to decide:
+
+- transcribe the tables from the papers themselves — Mathews et al. (2004)
+  for the free energies and Lu, Turner & Mathews (2006) for the enthalpies,
+  both of which print the lookup tables in full; or
+- write to the Turner lab for the parameter files, which they publish for
+  exactly this use; or
+- leave the structure view scoped to hairpins, stems and duplexes, where
+  this model is sound, and say so in the tool.

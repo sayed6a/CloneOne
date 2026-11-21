@@ -1303,3 +1303,131 @@ def loop_free_energy(table: dict, length: int, temperature_c: float = 37.0) -> f
     return jacobson_stockmayer(
         length, largest, free_energy(enthalpy, entropy, temperature_c), temperature_c
     )
+
+
+# -- a duplex of two strands ------------------------------------------------
+
+# Helix initiation, SantaLucia & Hicks (2004): what it costs to start a
+# duplex, by the pair at each end. (ΔH kcal/mol, ΔS cal/mol·K)
+INITIATION = {"gc": (0.1, -2.8), "at": (2.3, 4.1)}
+# A self-complementary strand pairs with a copy of itself, and pays for the
+# symmetry it loses.
+SYMMETRY_ENTROPY = -1.4
+
+
+class Duplex:
+    """Two strands annealed, and what it takes to pull them apart."""
+
+    def __init__(
+        self,
+        first: str,
+        second: str,
+        enthalpy: float,
+        entropy: float,
+        temperature_c: float,
+        melting_c: float,
+        self_complementary: bool,
+    ):
+        self.first = first
+        self.second = second
+        self.enthalpy = round(enthalpy, 2)
+        self.entropy = round(entropy, 2)
+        self.temperature_c = temperature_c
+        self.free_energy = round(free_energy(enthalpy, entropy, temperature_c), 2)
+        self.melting_c = round(melting_c, 2)
+        self.self_complementary = self_complementary
+
+    def __repr__(self) -> str:  # pragma: no cover - for the console
+        return f"<Duplex {self.first} ΔG {self.free_energy} Tm {self.melting_c}>"
+
+
+def reverse_complement(sequence: str, molecule: str = "dna") -> str:
+    table = RNA_COMPLEMENT if molecule == "rna" else DNA_COMPLEMENT
+    return "".join(table.get(base, "N") for base in reversed(sequence.upper()))
+
+
+def sodium_equivalent(sodium_mm: float, magnesium_mm: float = 0.0, dntp_mm: float = 0.0) -> float:
+    """Magnesium counted as sodium (SantaLucia & Hicks 2004, eq. 1).
+
+    Free magnesium is what is left after the dNTPs have taken theirs.
+    """
+
+    free_magnesium = max(float(magnesium_mm) - float(dntp_mm), 0.0)
+    return (
+        float(sodium_mm) + 120.0 * math.sqrt(free_magnesium) if free_magnesium else float(sodium_mm)
+    )
+
+
+def duplex(
+    sequence: str,
+    partner: str | None = None,
+    *,
+    molecule: str = "dna",
+    temperature_c: float = 37.0,
+    sodium_mm: float = 50.0,
+    magnesium_mm: float = 0.0,
+    dntp_mm: float = 0.0,
+    strand_nm: float = 250.0,
+) -> Duplex:
+    """The thermodynamics of two strands annealed along their whole length.
+
+    The second strand defaults to the first one's reverse complement. Both
+    strands must pair at every position: this is the nearest-neighbour model
+    for a perfect duplex, and a mismatched one is refused rather than
+    approximated.
+    """
+
+    molecule = "rna" if str(molecule).lower() == "rna" else "dna"
+    first = "".join(str(sequence or "").split()).upper()
+    first = first.replace("T", "U") if molecule == "rna" else first.replace("U", "T")
+    if len(first) < 2:
+        raise ValueError("A duplex needs at least two base pairs.")
+    model = EnergyModel(molecule)
+    second = (partner or reverse_complement(first, molecule)).upper()
+    second = second.replace("T", "U") if molecule == "rna" else second.replace("U", "T")
+    if len(second) != len(first):
+        raise ValueError("The two strands are of different lengths.")
+    for top, bottom in zip(first, reversed(second), strict=True):
+        if not model.pairs(top, bottom):
+            raise ValueError(
+                f"{top} does not pair with {bottom}: this model is for a perfect duplex."
+            )
+
+    enthalpy = entropy = 0.0
+    bottom = second[::-1]  # written 3'→5' under the first strand
+    for index in range(len(first) - 1):
+        key = f"{first[index]}{first[index + 1]}/{bottom[index]}{bottom[index + 1]}"
+        found = model.stacks.get(key)
+        if found is None:
+            raise ValueError(f"No nearest-neighbour value for the stack {key}.")
+        enthalpy += found[0]
+        entropy += found[1]
+    for end in (0, len(first) - 1):
+        which = "gc" if first[end] in "GC" else "at"
+        enthalpy += INITIATION[which][0]
+        entropy += INITIATION[which][1]
+    self_complementary = first == reverse_complement(first, molecule)
+    if self_complementary:
+        entropy += SYMMETRY_ENTROPY
+
+    # Salt: each phosphate is screened by the sodium around it.
+    salt = sodium_equivalent(sodium_mm, magnesium_mm, dntp_mm) / 1000.0
+    salted = entropy + 0.368 * (len(first) - 1) * math.log(salt) if salt > 0 else entropy
+    strand = max(float(strand_nm), 1e-6) * 1e-9
+    divisor = strand if self_complementary else strand / 4.0
+    melting = (enthalpy * 1000.0) / (salted + GAS_CONSTANT * 1000.0 * math.log(divisor)) - CELSIUS
+    return Duplex(
+        first=first,
+        second=second,
+        enthalpy=enthalpy,
+        entropy=salted,
+        temperature_c=temperature_c,
+        melting_c=melting,
+        self_complementary=self_complementary,
+    )
+
+
+def melting_temperature(sequence: str, **settings) -> float:
+    """The nearest-neighbour melting temperature of a perfect duplex, in °C."""
+
+    return duplex(sequence, **settings).melting_c

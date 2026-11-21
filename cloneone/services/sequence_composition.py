@@ -234,29 +234,28 @@ def melting_rows(sequence: str, *, sodium_mm: float = 50.0) -> list[dict]:
             "Note": f"At {sodium_mm:g} mM Na⁺. An approximation, not a nearest-neighbour value.",
         }
     )
-    from cloneone.services.primer3_runtime import has_primer3
-
-    if has_primer3() and set(text) <= set(BASES):
-        from cloneone.services.primer_thermodynamics import calculate_tm
+    if set(text) <= set(BASES):
+        from cloneone.services.nucleic_thermodynamics import melting_temperature
 
         rows.append(
             {
-                "Rule": "Nearest-neighbour (Primer3)",
-                "Tm (°C)": round(calculate_tm(text), 2),
-                "Note": "SantaLucia nearest-neighbour thermodynamics. Use this one.",
+                "Rule": "Nearest-neighbour (CloneOne)",
+                "Tm (°C)": round(
+                    melting_temperature(text, molecule="dna", sodium_mm=sodium_mm, strand_nm=250.0),
+                    2,
+                ),
+                "Note": (
+                    "SantaLucia & Hicks nearest-neighbour thermodynamics, at 250 nM strand. "
+                    "Use this one."
+                ),
             }
         )
     else:
         rows.append(
             {
-                "Rule": "Nearest-neighbour",
+                "Rule": "Nearest-neighbour (CloneOne)",
                 "Tm (°C)": "",
-                "Note": (
-                    "Not calculated: Primer3 is not installed, and the rules above are "
-                    "approximations."
-                    if not has_primer3()
-                    else "Not calculated: nearest-neighbour thermodynamics needs A, C, G and T only."
-                ),
+                "Note": "Not calculated: nearest-neighbour needs A, C, G and T only.",
             }
         )
     return rows

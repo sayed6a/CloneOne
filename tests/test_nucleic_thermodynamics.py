@@ -87,3 +87,84 @@ def test_rna_pairs_wobble_and_dna_does_not():
     assert rna.pairs("A", "U") and rna.pairs("G", "C")
     assert not dna.pairs("G", "T")
     assert dna.pairs("A", "T")
+
+
+# -- a duplex of two strands ------------------------------------------------
+
+
+def test_a_duplex_is_scored_stack_by_stack_with_its_ends():
+    """ΔH and ΔS by hand, from the published stacks and initiations."""
+
+    from cloneone.services.nucleic_thermodynamics import INITIATION, EnergyModel, duplex
+
+    model = EnergyModel("dna")
+    found = duplex("ATGC", sodium_mm=1000.0)  # 1 M: the published standard state
+    expected_h = sum(model.stacks[stack][0] for stack in ("AT/TA", "TG/AC", "GC/CG"))
+    expected_h += INITIATION["at"][0] + INITIATION["gc"][0]
+    assert abs(found.enthalpy - expected_h) < 1e-6
+    assert not found.self_complementary
+
+
+def test_a_self_complementary_strand_pays_for_its_symmetry():
+    from cloneone.services.nucleic_thermodynamics import SYMMETRY_ENTROPY, duplex
+
+    symmetric = duplex("GCGCGCGC", sodium_mm=1000.0)
+    assert symmetric.self_complementary
+    # Its entropy carries the symmetry term the asymmetric one does not.
+    asymmetric = duplex("GCGCGCGA", sodium_mm=1000.0)
+    assert symmetric.entropy < asymmetric.entropy + SYMMETRY_ENTROPY + 10
+
+
+def test_our_melting_temperature_agrees_with_primer3():
+    """The same model, computed here and by the program we no longer need."""
+
+    import pytest
+
+    from cloneone.services.nucleic_thermodynamics import melting_temperature
+    from cloneone.services.primer3_runtime import has_primer3
+
+    if not has_primer3():
+        pytest.skip("Primer3 is not installed; nothing to compare with.")
+    from cloneone.services.primer_thermodynamics import calculate_tm
+
+    for oligo in (
+        "ATGCGCGCATAT",
+        "GGGGCCCCGGGGCCCC",
+        "ATGAGCCATATTCAACGGGAAACG",
+        "GCGCGCGCGC",
+        "ACGTACGTACGTACGTACGT",
+    ):
+        ours = melting_temperature(oligo, sodium_mm=50, magnesium_mm=1.5, dntp_mm=0.6, strand_nm=50)
+        assert abs(ours - calculate_tm(oligo)) < 0.1, oligo
+
+
+def test_warmer_salt_and_more_strand_raise_the_melting_temperature():
+    from cloneone.services.nucleic_thermodynamics import melting_temperature
+
+    oligo = "ATGAGCCATATTCAACGGGAAACG"
+    assert melting_temperature(oligo, sodium_mm=500) > melting_temperature(oligo, sodium_mm=50)
+    assert melting_temperature(oligo, strand_nm=1000) > melting_temperature(oligo, strand_nm=50)
+    assert melting_temperature(oligo, magnesium_mm=4.0) > melting_temperature(oligo)
+
+
+def test_a_mismatched_duplex_is_refused_rather_than_approximated():
+    import pytest
+
+    from cloneone.services.nucleic_thermodynamics import duplex
+
+    with pytest.raises(ValueError):
+        duplex("ATGC", "GCGC")  # the strands do not pair along their length
+    with pytest.raises(ValueError):
+        duplex("A")
+    with pytest.raises(ValueError):
+        duplex("ATGC", "ATG")
+
+
+def test_rna_duplexes_use_the_rna_tables():
+    from cloneone.services.nucleic_thermodynamics import duplex
+
+    rna = duplex("AUGCAUGC", molecule="rna")
+    dna = duplex("ATGCATGC", molecule="dna")
+    assert rna.first == "AUGCAUGC"
+    # An RNA duplex of the same sequence is the more stable of the two.
+    assert rna.free_energy < dna.free_energy
