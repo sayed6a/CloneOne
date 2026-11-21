@@ -1,4 +1,4 @@
-# CloneOne 1.3.1
+# CloneOne 2.20.0
 
 Input, host and interface revision (9 September 2026): see the
 [installation and update notes](docs/INPUT_HOST_INTERFACE_UPDATE.md),
@@ -326,6 +326,6 @@ GPL obligations; do not distribute a CloneOne source or binary package without
 qualified licence review. The public service publishes no CloneOne source or
 binary download.
 
-CloneOne 1.3.1 contains no bundled vector or biological-part sequence database.
+CloneOne 2.20.0 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible
 for authorization, provenance, licensing and experimental suitability.

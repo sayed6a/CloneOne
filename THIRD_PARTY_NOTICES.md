@@ -23,7 +23,7 @@ dependency inventory, preserve required notices and obtain qualified review of
 GPL and other licence obligations.
 
 Scientific publications, data services and external databases cited in the
-interface are references, not bundled data licences. CloneOne 1.3.1 contains no
+interface are references, not bundled data licences. CloneOne 2.20.0 contains no
 bundled vector or biological-part sequence database.
 
 ## Dependencies added by the input/host revision

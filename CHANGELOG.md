@@ -1,4 +1,14 @@
-## Unreleased — every tool native, and the app on its own terms (21 November 2026)
+## 2.20.0 — CloneOne for Mac (21 November 2026)
+
+CloneOne is a macOS application. Every tool that was a Streamlit page inside a
+browser view is a native Qt screen calling the same science; the engine, the
+web views and the browser runtime are gone from the app. The web application
+stays in the repository and still runs.
+
+The sections below are the work this release is made of, newest first. They
+were written as the work was done and are kept as they were.
+
+### Every tool native, and the app on its own terms (21 November 2026)
 
 - **All eighteen tools are Mac screens.** The embedded Streamlit engine, the web
   views and the browser runtime are gone from the app: every tool is Qt, calling
@@ -59,7 +69,7 @@
   `ASSET_PROVENANCE.md` now records where every scientific parameter table
   comes from.
 
-## Unreleased — CloneOne for Mac (30 October 2026)
+### CloneOne for Mac (30 October 2026)
 
 A macOS app with a library window, built on the approved design
 (`docs/superpowers/specs/2026-10-30-macos-desktop-app-design.md`).
@@ -74,7 +84,7 @@ A macOS app with a library window, built on the approved design
 - **New project, New folder, New sequence and Rename open ready to type.** The buttons are built before each sheet adds its rows, so they came first in the tab order and the sheet opened with a button focused: typing did nothing until the field was clicked. The cursor now starts in the first field, and Rename starts with the old name selected so typing replaces it.
 - **Known limitation found while testing.** Biopython 1.88's AB1 reader rejects some chromatograms with a bare `AssertionError`; CloneOne now says so in plain words instead of showing an empty message. The reader itself is unchanged.
 
-## Unreleased — silent-fallback sweep (10 October 2026)
+### Silent-fallback sweep (10 October 2026)
 
 Every `except` handler in the source (161 of them) was classified by what its failing
 branch does, looking for the pattern behind three earlier defects: the handler
@@ -88,13 +98,13 @@ were fixed; the rest are parse guards, optional-dependency probes, explicit
 - **AB1 dye order distinguishes measured from assumed.** A file with no `FWO_1`/`FWO_2` tag was given the assumed order `GATC` and reported it as if read from the file; the trace channel order decides which peak is drawn as which base. The record now carries `channel_order_source`, an incomplete or non-A/C/G/T tag is reported, and a missing channel set is reported instead of silently producing an empty chromatogram.
 - **A frameshift's premature-stop distance is no longer reported as absent when it could not be computed.** The `except: pass` left the distance as `None`, indistinguishable from "no premature stop found"; the row now says the downstream translation was unavailable.
 
-## Unreleased — RNA guardrail record loss (10 October 2026)
+### RNA guardrail record loss (10 October 2026)
 
 - The RNA input check no longer loses a record's evidence in silence. When a saved/imported record could not be converted, `_rna_guardrail_document` caught the failure with `except: pass` and rebuilt the document from the bare sequence, dropping its features, name, description, topology and provenance. Imported annotations are the detector's strongest evidence, so an annotated tRNA/rRNA gene was then screened as an unannotated sequence: the functional-RNA warning and the "Open RNA Expression Cloning" route disappeared, and a non-coding RNA gene could be carried into the CDS expression workflow unchallenged.
 - The conversion now keeps the feature table when it is still usable — so the RNA call is preserved — and otherwise states that the check ran on the sequence alone. Annotations are reused only when the record describes that exact sequence, so edited text never inherits stale coordinates.
 - The logic moved from the Streamlit page into `rna_analysis.guardrail_document_from_record`, which returns the document and a note, so it is unit-testable; the page only renders the note.
 
-## Unreleased — full-codebase review, third pass (10 October 2026)
+### Full-codebase review, third pass (10 October 2026)
 
 - Cloning primer design now reports a target that is not codon-aligned. With reading-frame preservation requested, `Add ATG if absent` and `Add TAA if absent` added whole codons to a target of any length, so a target whose length is not a multiple of three produced primers whose added stop codon was out of frame, with no warning. The additions were each checked for codon length, but the target between them never was.
 
@@ -103,7 +113,7 @@ brute force, IUPAC complement/reverse-complement and GC against Biopython, six-f
 translation, final-clone GOI validation on both strands with negative controls, and
 biological exon ordering through the GenBank, GFF and BED12 import paths.
 
-## Unreleased — full-codebase review, second pass (10 October 2026)
+### Full-codebase review, second pass (10 October 2026)
 
 Findings from reading the rest of the codebase and cross-checking each scientific
 module against a reference implementation or a brute-force enumeration.
@@ -117,7 +127,7 @@ four effectors, mutation consequence calls on both strands, feature remapping ac
 edits, Gibson/homology assembly geometry and primers, expression fusion frame and
 stop handling, and the remaining protein properties.
 
-## Unreleased — scientific review fixes (10 October 2026)
+### Scientific review fixes (10 October 2026)
 
 Findings from cross-checking the cloning core against Biopython and primer3. The
 package version is unchanged.

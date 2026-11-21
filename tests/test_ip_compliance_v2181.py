@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from cloneone import __version__
@@ -11,8 +12,17 @@ def _read(relative: str) -> str:
 
 
 def test_version_operator_and_legal_notices_are_consistent():
-    assert __version__ == "1.3.1"
-    assert 'version = "1.3.1"' in _read("pyproject.toml")
+    """One version, declared in one shape, and said the same everywhere.
+
+    The number itself is a release decision; that the declarations agree is
+    not, so this checks the agreement rather than the number.
+    """
+
+    assert re.fullmatch(r"\d+\.\d+\.\d+", __version__), __version__
+    assert f'version = "{__version__}"' in _read("pyproject.toml")
+    assert f'version = "{__version__}"' in _read("uv.lock")
+    assert _read("README.md").startswith(f"# CloneOne {__version__}\n")
+    assert f"## {__version__} —" in _read("CHANGELOG.md")
     assert OPERATOR_NAME == "Hizbullah Khan"
     for relative in (
         "LICENSE",

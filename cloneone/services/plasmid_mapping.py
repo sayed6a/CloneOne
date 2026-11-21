@@ -15,6 +15,7 @@ from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature, Before
 from Bio.SeqRecord import SeqRecord
 from PIL import Image, ImageDraw, ImageFont
 
+from cloneone import __version__
 from cloneone.core.contracts import (
     EvidenceKind,
     EvidenceRecord,
@@ -479,7 +480,9 @@ def genbank_export(
         name=identifier[:16],
         description=(
             document.description
-            or "Annotated by CloneOne 2.14.1 Illustrate Plasmid/Vector/Multiple CDS"
+            # The version that wrote the file, not the one that wrote this line:
+            # exported records carried "2.14.1" long after 2.14.1.
+            or f"Annotated by CloneOne {__version__} Illustrate Plasmid/Vector/Multiple CDS"
         ),
     )
     record.dbxrefs = list(document.dbxrefs)
