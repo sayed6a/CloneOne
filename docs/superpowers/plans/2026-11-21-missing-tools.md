@@ -12,7 +12,7 @@ green, so the app is never half-way through two tools at once.
 |---|---|---|---|---|
 | 0 | ~~The two libraries~~ **done** | the repository itself | the library store and its index | medium |
 | 1 | ~~Final Construct Annotation~~ **done** | Construct Annotation ▸ Prokaryotic expression | the whole review panel | small |
-| 2 | Sequence GC Calculator | Sequence | GC and base counting | small |
+| 2 | ~~Sequence GC Calculator~~ **done** | Sequence | GC and base counting | small |
 | 3 | Sequence Alignment | Sequence | pairwise alignment | medium |
 | 4 | RNA Analysis | RNA Analysis | classification; the folding engine is ours to write | large |
 | 5 | Prokaryotic Expression Analysis | Protein Analysis ▸ Expression analysis ▸ Prokaryotic | host comparison | medium |
@@ -122,7 +122,7 @@ the original is untouched.
 
 ---
 
-## Slice 2 — Sequence GC Calculator
+## Slice 2 — Sequence GC Calculator · built 21 November 2026
 
 **What it is.** The GC content of a sequence or a chosen region, the base
 counts, the GC skew, and a sliding-window plot of both along the sequence.
