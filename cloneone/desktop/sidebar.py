@@ -22,7 +22,6 @@ from cloneone.desktop.item_list import ITEM_MIME, item_ids_from_mime
 from cloneone.desktop.library_store import FolderNode
 from cloneone.desktop.theme import COLOURS
 
-FOLDER_MIME = "application/x-cloneone-folder"
 KEY_ROLE = Qt.ItemDataRole.UserRole + 1
 TRASH_ROLE = Qt.ItemDataRole.UserRole + 2
 ITEM_ICONS = {"sequence": "sequence", "trace": "trace", "attachment": "attachment"}
@@ -45,7 +44,6 @@ class _DropTree(QTreeWidget):
 
     filesDropped = Signal(list, str)
     itemsDropped = Signal(list, str)
-    foldersDropped = Signal(str, str)
 
     def __init__(self):
         super().__init__()
@@ -60,33 +58,25 @@ class _DropTree(QTreeWidget):
         self.setAcceptDrops(not self._read_only)
 
     def mimeTypes(self) -> list[str]:  # Qt's own name
-        return [ITEM_MIME, FOLDER_MIME]
-
-    @staticmethod
-    def _folder_of(item) -> str:
-        """The folder an item in the tree stands for, or an empty string."""
-
-        key = str(item.data(0, KEY_ROLE) or "")
-        return "" if key.startswith(("item:", "smart:", "pending:")) else key
+        return [ITEM_MIME]
 
     def mimeData(self, items) -> QMimeData:  # Qt's own name
-        """What the library holds travels, and so does a folder itself."""
+        """Only what the library holds travels, and only out of a folder.
 
-        mime = QMimeData()
-        if self._read_only:
-            return mime
+        A folder itself stays where it is. Dragging one moved it under
+        whichever row the cursor was over, which is easy to get wrong and
+        hard to see afterwards; a folder is moved in Finder instead.
+        """
+
         ids = [
             str(item.data(0, KEY_ROLE))[5:]
             for item in items
             if str(item.data(0, KEY_ROLE) or "").startswith("item:")
             and not item.data(0, TRASH_ROLE)
         ]
-        if ids:
+        mime = QMimeData()
+        if ids and not self._read_only:
             mime.setData(ITEM_MIME, "\n".join(dict.fromkeys(ids)).encode())
-            return mime
-        folders = [key for key in (self._folder_of(item) for item in items) if key]
-        if folders:
-            mime.setData(FOLDER_MIME, folders[0].encode())
         return mime
 
     def _folder_key(self, event) -> str | None:
@@ -99,44 +89,18 @@ class _DropTree(QTreeWidget):
         urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
         return [url.toLocalFile() for url in urls if url.isLocalFile()]
 
-    @staticmethod
-    def _dragged_folder(mime) -> str:
-        data = mime.data(FOLDER_MIME) if mime.hasFormat(FOLDER_MIME) else b""
-        return bytes(data).decode(errors="ignore")
-
-    def _can_take_folder(self, event) -> bool:
-        """A folder may move into another folder, but not into itself."""
-
-        moved = self._dragged_folder(event.mimeData())
-        target = self._folder_key(event)
-        if not moved or target is None:
-            return False
-        if target == moved or target.startswith(f"{moved}/"):
-            return False
-        return target != moved.rsplit("/", 1)[0]
-
     def _accept(self, event) -> None:
-        if item_ids_from_mime(event.mimeData()) or self._dragged_folder(event.mimeData()):
+        if item_ids_from_mime(event.mimeData()):
             event.setDropAction(Qt.DropAction.MoveAction)
             event.accept()
         else:
             event.acceptProposedAction()
 
     def dragEnterEvent(self, event) -> None:  # noqa: N802
-        if (
-            self._paths(event)
-            or item_ids_from_mime(event.mimeData())
-            or self._dragged_folder(event.mimeData())
-        ):
+        if self._paths(event) or item_ids_from_mime(event.mimeData()):
             self._accept(event)
 
     def dragMoveEvent(self, event) -> None:  # noqa: N802
-        if self._dragged_folder(event.mimeData()):
-            if self._can_take_folder(event):
-                self._accept(event)
-            else:
-                event.ignore()
-            return
         wanted = self._paths(event) or item_ids_from_mime(event.mimeData())
         if wanted and self._folder_key(event):
             self._accept(event)
@@ -146,12 +110,6 @@ class _DropTree(QTreeWidget):
     def dropEvent(self, event) -> None:  # noqa: N802
         key = self._folder_key(event)
         if not key:
-            return
-        moved = self._dragged_folder(event.mimeData())
-        if moved:
-            if self._can_take_folder(event):
-                self._accept(event)
-                self.foldersDropped.emit(moved, key)
             return
         item_ids = item_ids_from_mime(event.mimeData())
         paths = self._paths(event)
@@ -177,7 +135,6 @@ class SidebarView(QWidget):
     folderAction = Signal(str, str)  # (what, folder key)
     filesDropped = Signal(list, str)
     itemsDropped = Signal(list, str)
-    foldersDropped = Signal(str, str)  # (the folder moved, the folder it goes into)
     hideRequested = Signal()
 
     def __init__(self, parent: QWidget | None = None):
@@ -186,7 +143,6 @@ class SidebarView(QWidget):
         self.tree = _DropTree()
         self.tree.filesDropped.connect(self.filesDropped)
         self.tree.itemsDropped.connect(self.itemsDropped)
-        self.tree.foldersDropped.connect(self.foldersDropped)
         self.tree.setObjectName("sidebarTree")
         self.tree.setHeaderHidden(True)
         self.tree.setColumnCount(2)

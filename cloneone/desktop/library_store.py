@@ -215,23 +215,6 @@ class LibraryStore:
         self.scan()
         return self._rel(target)
 
-    def move_folder(self, rel_folder: str, into: str) -> str:
-        """Move a folder, and everything in it, into another folder."""
-
-        self._writable()
-        folder = self._folder(rel_folder)
-        target_parent = self._folder(into)
-        if target_parent == folder or folder in target_parent.parents:
-            raise ValueError("A folder cannot be moved into itself.")
-        if target_parent == folder.parent:
-            return rel_folder
-        target = unique_path(target_parent / folder.name)
-        shutil.move(str(folder), str(target))
-        # The scanner matches files by their content, so every item keeps its
-        # identity, its links and its history at the new path.
-        self.scan()
-        return self._rel(target)
-
     def duplicate_folder(self, rel_folder: str) -> str:
         """Copy a folder and everything in it, beside the original."""
 

@@ -380,7 +380,6 @@ class MainWindow(QMainWindow):
         self.search_field.textChanged.connect(self._on_search)
         self.sidebar.filesDropped.connect(self.import_paths)
         self.sidebar.itemsDropped.connect(self.move_items)
-        self.sidebar.foldersDropped.connect(self.move_folder)
         self.sidebar.hideRequested.connect(self.hide_library)
         self.toolbar_actions["new_project"].triggered.connect(self.new_project)
         self.toolbar_actions["save_project"].triggered.connect(self.save_project)
@@ -1179,17 +1178,6 @@ class MainWindow(QMainWindow):
             self.store.import_files([Path(path) for path in paths], folder)
         except (ValueError, FileNotFoundError, PermissionError) as exc:
             self._tell(f"CloneOne could not import those files: {exc}")
-        self.refresh_library()
-
-    def move_folder(self, folder: str, into: str) -> None:
-        """A folder dragged in the repository onto another folder."""
-
-        if not folder or self.lock_state.read_only:
-            return
-        try:
-            self.store.move_folder(folder, into)
-        except (KeyError, ValueError, OSError) as exc:
-            self._tell(f"CloneOne could not move that folder: {exc}")
         self.refresh_library()
 
     # -- the repository pane -----------------------------------------------

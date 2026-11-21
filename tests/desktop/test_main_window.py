@@ -516,21 +516,3 @@ def test_a_folder_rename_keeps_what_is_inside_it(window, library):
     moved = library.index.get(record.item_id)
     assert moved.rel_path == "GFP expression in E. coli/Fragments/EGFP CDS.gb"
     assert moved.item_id == record.item_id  # the same item, in a renamed folder
-
-
-def test_a_folder_is_dragged_onto_another_folder_in_the_repository(window, library):
-    """Holding a folder moves it, as holding a sequence moves that."""
-
-    from cloneone.desktop.sidebar import FOLDER_MIME
-
-    inserts = "GFP expression in E. coli/Inserts"
-    vectors = "GFP expression in E. coli/Vectors"
-    record = window.store.index.by_path(f"{inserts}/EGFP CDS.gb")
-    tree = window.sidebar.tree
-    mime = tree.mimeData([window.sidebar._items[inserts]])
-    assert bytes(mime.data(FOLDER_MIME)).decode() == inserts
-    window.move_folder(inserts, vectors)
-    assert f"{vectors}/Inserts" in window.sidebar.keys()
-    assert inserts not in window.sidebar.keys()
-    moved = library.index.get(record.item_id)
-    assert moved.rel_path == f"{vectors}/Inserts/EGFP CDS.gb"

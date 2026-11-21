@@ -458,25 +458,3 @@ def test_a_folder_is_renamed_by_its_case_alone(library):
     # Everything inside keeps its place and its identity.
     assert [item.item_id for item in library.items_in(renamed)] == [record.item_id]
     assert library.index.get(record.item_id).rel_path.startswith(renamed)
-
-
-def test_a_folder_moves_into_another_folder(library):
-    """A folder dragged onto another in the repository takes its contents."""
-
-    _top, vectors, inserts = _project(library)
-    record = library.new_sequence(inserts, "EGFP", EGFP_START)
-    moved = library.move_folder(inserts, vectors)
-    assert moved == f"{vectors}/Inserts"
-    assert (library.root / moved).is_dir()
-    assert not (library.root / inserts).exists()
-    assert [item.item_id for item in library.items_in(moved)] == [record.item_id]
-
-
-def test_a_folder_cannot_be_moved_into_itself(library):
-    project, _vectors, inserts = _project(library)
-    with pytest.raises(ValueError):
-        library.move_folder(project, inserts)
-    with pytest.raises(ValueError):
-        library.move_folder(inserts, inserts)
-    # Where it already is, nothing happens.
-    assert library.move_folder(inserts, project) == inserts
