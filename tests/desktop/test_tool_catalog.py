@@ -1,57 +1,75 @@
 import pytest
 
-from cloneone.desktop.tool_catalog import DESKTOP_ONLY_ROUTES, TOOL_GROUPS, entry_for_route
+from cloneone.desktop.tool_catalog import (
+    DESKTOP_ONLY_ROUTES,
+    PLANNED_ROUTES,
+    TOOL_GROUPS,
+    TOOL_SECTIONS,
+    all_entries,
+    entry_for_route,
+    ready_entries,
+)
 from cloneone.public_tools import public_tools
 
 
-def test_group_labels_in_toolbar_order():
-    assert [group.label for group in TOOL_GROUPS] == [
-        "Sequence",
-        "Primers",
-        "Digest",
-        "Plasmids",
-        "Cloning",
-        "CRISPR",
-        "Eukaryotic",
-        "Verify",
-        "Guides",
+def test_the_toolbar_has_six_sections():
+    """The file actions, then these five, parted by dotted lines."""
+
+    assert [section.key for section in TOOL_SECTIONS] == [
+        "basics",
+        "cloning",
+        "analysis",
+        "advanced",
+        "help",
+    ]
+    assert [[group.label for group in section.groups] for section in TOOL_SECTIONS] == [
+        ["Sequence", "Plasmids", "Primers"],
+        ["GOI Optimization", "Digest", "Cloning", "Construct Annotation", "Verify"],
+        ["Protein Analysis", "RNA Analysis"],
+        ["CRISPR", "Lambda Red"],
+        ["Guides"],
     ]
 
 
-def test_catalogue_lists_each_tool_once():
-    """Twenty tools, each under its own name; an alias is a second way in."""
+def test_gene_design_is_grouped_by_the_cell_it_is_for():
+    """GOI Optimization ▸ Prokaryotic expression ▸ CDS (protein)."""
 
-    entries = [entry for group in TOOL_GROUPS for entry in group.entries]
-    routes = [entry.route for entry in entries if not entry.alias]
-    labels = [entry.label for entry in entries]
-    assert len(routes) == len(set(routes)) == 20
-    assert len(labels) == len(set(labels))
-    assert "codon-optimization" not in routes
-    assert "rna-final-construct-validation" not in routes
-
-
-def test_goi_optimization_is_its_own_tool_in_the_sequence_group():
-    """Designing a gene is sequence work; cloning it is a separate tool."""
-
-    sequence = next(group for group in TOOL_GROUPS if group.key == "sequence")
-    entry = next(item for item in sequence.entries if item.key == "goi_optimization")
-    assert entry.route == "goi-optimization"
-    assert not entry.alias
-    assert entry_for_route("goi-optimization").label == "GOI Optimization"
-    cloning = next(group for group in TOOL_GROUPS if group.key == "cloning")
-    assert "goi-optimization" not in [item.route for item in cloning.entries]
+    group = next(g for g in TOOL_GROUPS if g.key == "goi_optimization")
+    assert [entry.label for entry in group.entries] == [
+        "Prokaryotic expression",
+        "Eukaryotic expression",
+    ]
+    prokaryotic, eukaryotic = group.entries
+    assert [child.route for child in prokaryotic.children] == [
+        "goi-optimization",
+        "rna-optimization",
+    ]
+    assert [child.label for child in prokaryotic.children] == ["CDS (protein)", "CDS (RNA)"]
+    assert [child.route for child in eukaryotic.children] == ["eukaryotic-sequence-analysis"]
 
 
-def test_rna_optimization_is_its_own_tool_in_the_sequence_group():
-    """Preparing the RNA cassette is sequence work; cloning it is RNA CDS."""
+def test_protein_analysis_separates_the_sequence_from_its_expression():
+    group = next(g for g in TOOL_GROUPS if g.key == "protein_analysis")
+    assert [entry.label for entry in group.entries] == ["Sequence analysis", "Expression analysis"]
+    sequence, expression = group.entries
+    assert [child.route for child in sequence.children] == ["protein-analysis"]
+    assert [child.label for child in expression.children] == ["Prokaryotic", "Eukaryotic"]
+    eukaryotic = expression.children[1]
+    assert [child.route for child in eukaryotic.children] == ["protein-targeting"]
 
-    sequence = next(group for group in TOOL_GROUPS if group.key == "sequence")
-    entry = next(item for item in sequence.entries if item.key == "rna_optimization")
-    assert entry.route == "rna-optimization"
-    assert not entry.alias
-    assert entry_for_route("rna-optimization").label == "RNA Gene Optimization"
-    cloning = next(group for group in TOOL_GROUPS if group.key == "cloning")
-    assert [item.label for item in cloning.entries] == ["Protein CDS", "RNA CDS"]
+
+def test_the_construct_is_annotated_by_the_cell_it_is_for():
+    group = next(g for g in TOOL_GROUPS if g.key == "construct_annotation")
+    assert [entry.label for entry in group.entries] == [
+        "Prokaryotic expression",
+        "Eukaryotic expression",
+    ]
+    assert [child.route for child in group.entries[1].children] == ["eukaryotic-cassette-validator"]
+
+
+def test_the_cloning_tools_are_named_for_what_they_clone():
+    cloning = next(g for g in TOOL_GROUPS if g.key == "cloning")
+    assert [entry.label for entry in cloning.entries] == ["CDS (protein)", "CDS (RNA)"]
 
 
 def test_both_expression_tools_list_their_cloning_strategies():
@@ -63,11 +81,36 @@ def test_both_expression_tools_list_their_cloning_strategies():
     assert "Golden Gate" in CLONING_METHODS
 
 
+def test_catalogue_lists_each_tool_once():
+    """Every tool under its own route; an alias is a second way in."""
+
+    routes = [entry.route for entry in all_entries() if not entry.alias]
+    assert len(routes) == len(set(routes))
+    assert len(ready_entries()) == 20
+    assert "codon-optimization" not in routes
+    assert "rna-final-construct-validation" not in routes
+
+
+def test_the_places_kept_for_tools_that_are_not_built_yet():
+    """Named in the toolbar, with nothing behind them until they are built."""
+
+    assert PLANNED_ROUTES == (
+        "sequence-alignment",
+        "gc-calculator",
+        "final-construct-annotation",
+        "prokaryotic-expression-analysis",
+        "rna-analysis",
+        "lambda-red",
+    )
+    for route in PLANNED_ROUTES:
+        assert not entry_for_route(route).ready
+        assert route in DESKTOP_ONLY_ROUTES
+
+
 def test_routes_exist_on_the_web_or_are_desktop_only():
     web = {tool.slug for tool in public_tools()}
-    for group in TOOL_GROUPS:
-        for entry in group.entries:
-            assert entry.route in web or entry.route in DESKTOP_ONLY_ROUTES
+    for entry in all_entries():
+        assert entry.route in web or entry.route in DESKTOP_ONLY_ROUTES
 
 
 def test_desktop_only_routes():
@@ -79,6 +122,12 @@ def test_desktop_only_routes():
         "guide-cloning-strategy",
         "guide-genome-integration",
         "guide-crispr-systems",
+        "sequence-alignment",
+        "gc-calculator",
+        "final-construct-annotation",
+        "prokaryotic-expression-analysis",
+        "rna-analysis",
+        "lambda-red",
     )
 
 

@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -48,7 +48,7 @@ from cloneone.desktop.save_sheet import SaveResultSheet
 from cloneone.desktop.settings_dialog import SettingsDialog
 from cloneone.desktop.sidebar import SidebarView
 from cloneone.desktop.theme import COLOURS, stylesheet
-from cloneone.desktop.tool_catalog import TOOL_GROUPS
+from cloneone.desktop.tool_catalog import TOOL_SECTIONS
 from cloneone.desktop.tool_pane import ToolPane
 from cloneone.desktop.viewer import ViewerTabs
 from cloneone.desktop_bridge import list_pending
@@ -78,8 +78,10 @@ TOOL_PANE_WIDTH = 480
 # that the three of them always fit a window, rather than forcing one wider
 # than the screen.
 MIN_SIDEBAR_WIDTH = 180
-# The repository's own width, which does not change.
+# The repository's own width, which does not change. It is set again once
+# the toolbar is laid out, to end where the toolbar's first dotted line does.
 SIDEBAR_WIDTH = 280
+MAX_SIDEBAR_WIDTH = 460
 MIN_CENTRE_WIDTH = 320
 MIN_SIDE_PANEL_WIDTH = 300
 # The bars between the panes, wide enough to take hold of.
@@ -117,6 +119,7 @@ class MainWindow(QMainWindow):
         self._apply_read_only()
         self.refresh_library()
         self._select_first_folder()
+        QTimer.singleShot(0, self.align_library_to_toolbar)
 
     # -- building ----------------------------------------------------------
 
@@ -128,45 +131,23 @@ class MainWindow(QMainWindow):
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         self.addToolBar(toolbar)
         self.toolbar = toolbar
-        for key, label in (
-            ("import", "Import"),
-            ("new_sequence", "New sequence"),
-            ("new_folder", "New folder"),
-        ):
+        # Six sections, each a run of buttons, parted by a dotted line: the
+        # file actions, sequence work, cloning, analysis, advanced methods,
+        # and what explains them.
+        self._build_file_button(toolbar)
+        for key, label in (("new_sequence", "Paste sequence"), ("new_folder", "New folder")):
             action = QAction(icon(key), label, self)
             toolbar.addAction(action)
             self.toolbar_actions[key] = action
-        toolbar.addSeparator()
-        for group in TOOL_GROUPS:
-            action = QAction(icon(group.key), group.label, self)
-            if len(group.entries) > 1:
-                menu = QMenu(group.label, self)
-                for entry in group.entries:
-                    if entry.methods:
-                        # A cloning tool is opened on a strategy, never without
-                        # one: the strategies are all the submenu offers.
-                        submenu = menu.addMenu(entry.label)
-                        for method in entry.methods:
-                            choice = submenu.addAction(method)
-                            choice.triggered.connect(
-                                lambda _checked=False, e=entry, m=method: self.open_tool(e, m)
-                            )
-                        continue
-                    item = menu.addAction(entry.label)
-                    item.triggered.connect(
-                        lambda _checked=False, e=entry: self.toolRequested.emit(e)
-                    )
-                action.setMenu(menu)
-                toolbar.addAction(action)
-                button = toolbar.widgetForAction(action)
-                if isinstance(button, QToolButton):
-                    button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            else:
-                entry = group.entries[0]
-                action.setToolTip(entry.label)
-                action.triggered.connect(lambda _checked=False, e=entry: self.toolRequested.emit(e))
-                toolbar.addAction(action)
-            self.toolbar_actions[group.key] = action
+        # The repository ends where this line is, so the two agree.
+        self.library_edge = self._dotted_separator(toolbar)
+        for index, section in enumerate(TOOL_SECTIONS):
+            for group in section.groups:
+                self._build_group_button(toolbar, group)
+            if section.key == "help":
+                self._build_help_button(toolbar)
+            if index < len(TOOL_SECTIONS) - 1:
+                self._dotted_separator(toolbar)
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         toolbar.addWidget(spacer)
@@ -178,6 +159,93 @@ class MainWindow(QMainWindow):
             icon("search", COLOURS["muted"], 15), QLineEdit.ActionPosition.LeadingPosition
         )
         toolbar.addWidget(self.search_field)
+
+    def _dotted_separator(self, toolbar: QToolBar) -> QWidget:
+        line = QWidget()
+        line.setObjectName("toolbarDivider")
+        line.setFixedWidth(13)
+        line.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        toolbar.addWidget(line)
+        return line
+
+    def _build_file_button(self, toolbar: QToolBar) -> None:
+        """Everything that is done to the project itself, under one button."""
+
+        action = QAction(icon("file"), "File", self)
+        menu = QMenu("File", self)
+        for key, label in (
+            ("new_project", "New project…"),
+            ("import", "Import sequence files…"),
+            ("save_project", "Save project"),
+            ("export", "Export…"),
+            (None, None),
+            ("quit", "Quit CloneOne"),
+        ):
+            if key is None:
+                menu.addSeparator()
+                continue
+            item = menu.addAction(label)
+            self.toolbar_actions[key] = item
+        action.setMenu(menu)
+        toolbar.addAction(action)
+        button = toolbar.widgetForAction(action)
+        if isinstance(button, QToolButton):
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.toolbar_actions["file"] = action
+        self.file_menu = menu
+
+    def _build_help_button(self, toolbar: QToolBar) -> None:
+        """What the window's Help menu offers, on the toolbar beside Guides."""
+
+        action = QAction(icon("help"), "Help", self)
+        menu = QMenu("Help", self)
+        menu.addAction("About CloneOne").triggered.connect(self._show_about)
+        menu.addAction("Licences…").triggered.connect(self.show_licences)
+        menu.addAction("Settings…").triggered.connect(self.settingsRequested.emit)
+        action.setMenu(menu)
+        toolbar.addAction(action)
+        button = toolbar.widgetForAction(action)
+        if isinstance(button, QToolButton):
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.toolbar_actions["help"] = action
+
+    def _build_group_button(self, toolbar: QToolBar, group) -> None:
+        action = QAction(icon(group.key), group.label, self)
+        single = len(group.entries) == 1 and not group.entries[0].is_menu
+        if single:
+            entry = group.entries[0]
+            action.setToolTip(entry.label)
+            action.triggered.connect(lambda _checked=False, e=entry: self.toolRequested.emit(e))
+        else:
+            menu = QMenu(group.label, self)
+            self._fill_menu(menu, group.entries)
+            action.setMenu(menu)
+        toolbar.addAction(action)
+        if not single:
+            button = toolbar.widgetForAction(action)
+            if isinstance(button, QToolButton):
+                button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.toolbar_actions[group.key] = action
+
+    def _fill_menu(self, menu: QMenu, entries) -> None:
+        """A menu of tools, of the menus a tool opens into, or of strategies."""
+
+        for entry in entries:
+            if entry.is_menu:
+                self._fill_menu(menu.addMenu(entry.label), entry.children)
+                continue
+            if entry.methods:
+                # A cloning tool is opened on a strategy, never without one:
+                # the strategies are all the submenu offers.
+                submenu = menu.addMenu(entry.label)
+                for method in entry.methods:
+                    choice = submenu.addAction(method)
+                    choice.triggered.connect(
+                        lambda _checked=False, e=entry, m=method: self.open_tool(e, m)
+                    )
+                continue
+            item = menu.addAction(entry.label)
+            item.triggered.connect(lambda _checked=False, e=entry: self.toolRequested.emit(e))
 
     def _build_menus(self) -> None:
         bar = self.menuBar()
@@ -264,14 +332,31 @@ class MainWindow(QMainWindow):
         # pane to be dragged about, and a bar that could be dragged was one
         # more thing that could be left in a state nobody wanted.
         self.sidebar.setFixedWidth(SIDEBAR_WIDTH)
+        # Hidden, the repository leaves a narrow strip to bring it back with.
+        self.show_library_button = QToolButton()
+        self.show_library_button.setObjectName("showLibrary")
+        self.show_library_button.setText("»")
+        self.show_library_button.setToolTip("Show the repository")
+        self.show_library_button.setAccessibleName("Show the repository")
+        self.show_library_button.clicked.connect(self.show_library)
+        self.library_strip = QWidget()
+        self.library_strip.setObjectName("libraryStrip")
+        self.library_strip.setFixedWidth(22)
+        strip_layout = QVBoxLayout(self.library_strip)
+        strip_layout.setContentsMargins(2, 6, 2, 6)
+        strip_layout.addWidget(self.show_library_button)
+        strip_layout.addStretch(1)
+        self.library_strip.hide()
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(self.sidebar)
+        self.splitter.addWidget(self.library_strip)
         self.splitter.addWidget(self.centre_area)
-        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setStretchFactor(2, 1)
         self.splitter.setHandleWidth(1)
         self.splitter.setChildrenCollapsible(False)
-        self.splitter.handle(1).setEnabled(False)
-        self.splitter.setSizes([SIDEBAR_WIDTH, 1120])
+        for index in (1, 2):
+            self.splitter.handle(index).setEnabled(False)
+        self.splitter.setSizes([SIDEBAR_WIDTH, 0, 1120])
         layout.addWidget(self.splitter, 1)
         self.setCentralWidget(central)
 
@@ -295,7 +380,12 @@ class MainWindow(QMainWindow):
         self.search_field.textChanged.connect(self._on_search)
         self.sidebar.filesDropped.connect(self.import_paths)
         self.sidebar.itemsDropped.connect(self.move_items)
-        self.sidebar.new_project_button.clicked.connect(self.new_project)
+        self.sidebar.foldersDropped.connect(self.move_folder)
+        self.sidebar.hideRequested.connect(self.hide_library)
+        self.toolbar_actions["new_project"].triggered.connect(self.new_project)
+        self.toolbar_actions["save_project"].triggered.connect(self.save_project)
+        self.toolbar_actions["export"].triggered.connect(self.export_selection)
+        self.toolbar_actions["quit"].triggered.connect(self.close)
         self.toolbar_actions["import"].triggered.connect(self.import_files)
         self.toolbar_actions["new_sequence"].triggered.connect(self.new_sequence)
         self.toolbar_actions["new_folder"].triggered.connect(self.new_folder)
@@ -609,9 +699,8 @@ class MainWindow(QMainWindow):
             "Changes are switched off until they close it."
         )
         self.read_only_banner.show()
-        for key in ("import", "new_sequence", "new_folder"):
+        for key in ("import", "new_sequence", "new_folder", "new_project", "save_project"):
             self.toolbar_actions[key].setEnabled(False)
-        self.sidebar.new_project_button.setEnabled(False)
         self._read_only_actions = True
         self.sidebar.set_read_only(True)
 
@@ -995,10 +1084,36 @@ class MainWindow(QMainWindow):
         dialog = NewProjectDialog(self, lambda values: self.store.create_project(values.name))
         self._open_sheet(dialog, lambda: self._after_create(dialog.result_value))
 
+    def save_project(self) -> None:
+        """Make sure everything is on disk, and say so.
+
+        CloneOne writes every change as it is made; this re-reads the library
+        from disk so that what the window shows is what the disk holds.
+        """
+
+        self.store.scan()
+        self.refresh_library()
+        self._tell(
+            "Everything is saved. CloneOne writes every change straight to the library "
+            "folder on this Mac, so there is nothing left to save."
+        )
+
+    def export_selection(self) -> None:
+        """Save a copy of what is selected outside the library."""
+
+        if self._selected_item_id:
+            self.download_item(self._selected_item_id)
+            return
+        folder = self.current_folder()
+        if folder is None:
+            self._tell("Choose a sequence or a folder in the repository first, then Export.")
+            return
+        self._on_folder_action("finder", folder)
+
     def new_folder(self) -> None:
         choices = self.folder_choices()
         if not choices:
-            self._tell("Create a project first with New project at the bottom of the sidebar.")
+            self._tell("Create a project first with File ▸ New project.")
             return
         dialog = NewFolderDialog(
             self,
@@ -1016,7 +1131,7 @@ class MainWindow(QMainWindow):
     def new_sequence(self) -> None:
         choices = self.folder_choices()
         if not choices:
-            self._tell("Create a project first with New project at the bottom of the sidebar.")
+            self._tell("Create a project first with File ▸ New project.")
             return
         dialog = NewSequenceDialog(
             self,
@@ -1065,6 +1180,51 @@ class MainWindow(QMainWindow):
         except (ValueError, FileNotFoundError, PermissionError) as exc:
             self._tell(f"CloneOne could not import those files: {exc}")
         self.refresh_library()
+
+    def move_folder(self, folder: str, into: str) -> None:
+        """A folder dragged in the repository onto another folder."""
+
+        if not folder or self.lock_state.read_only:
+            return
+        try:
+            self.store.move_folder(folder, into)
+        except (KeyError, ValueError, OSError) as exc:
+            self._tell(f"CloneOne could not move that folder: {exc}")
+        self.refresh_library()
+
+    # -- the repository pane -----------------------------------------------
+
+    def hide_library(self) -> None:
+        """Put the repository away to the left, leaving a strip to open it."""
+
+        if self.sidebar.isHidden():
+            return
+        self.sidebar.hide()
+        self.library_strip.show()
+        self.splitter.setSizes([0, self.library_strip.width(), max(1, self.width())])
+
+    def show_library(self) -> None:
+        self.library_strip.hide()
+        self.sidebar.show()
+        width = self.sidebar.width()
+        self.splitter.setSizes([width, 0, max(1, self.width() - width)])
+
+    def library_is_visible(self) -> bool:
+        return not self.sidebar.isHidden()
+
+    def align_library_to_toolbar(self) -> None:
+        """End the repository where the toolbar's first dotted line is.
+
+        The repository holds the project, and so do the file actions left of
+        that line; the eye reads them as one column when they end together.
+        """
+
+        if self.sidebar.isHidden():
+            return
+        edge = self.library_edge.mapTo(self, QPoint(0, 0)).x() + self.library_edge.width()
+        width = max(MIN_SIDEBAR_WIDTH, min(int(edge), MAX_SIDEBAR_WIDTH))
+        self.sidebar.setFixedWidth(width)
+        self.splitter.setSizes([width, 0, max(1, self.width() - width)])
 
     def move_items(self, item_ids: list, folder: str) -> None:
         """Items dragged from the list onto a sidebar folder."""

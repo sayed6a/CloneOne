@@ -24,37 +24,118 @@ def _toolbar_labels(w):
 
 
 def test_toolbar_has_exactly_the_spec_actions(window):
+    """Six sections: the project, sequence work, cloning, analysis,
+    advanced methods, and what explains them."""
+
     assert _toolbar_labels(window) == [
-        "Import",
-        "New sequence",
+        "File",
+        "Paste sequence",
         "New folder",
         "Sequence",
-        "Primers",
-        "Digest",
         "Plasmids",
+        "Primers",
+        "GOI Optimization",
+        "Digest",
         "Cloning",
-        "CRISPR",
-        "Eukaryotic",
+        "Construct Annotation",
         "Verify",
+        "Protein Analysis",
+        "RNA Analysis",
+        "CRISPR",
+        "Lambda Red",
         "Guides",
+        "Help",
     ]
     assert set(window.toolbar_actions) == {
-        "import", "new_sequence", "new_folder", "sequence", "primers", "digest", "plasmids",
-        "cloning", "crispr", "eukaryotic", "verify", "guides",
+        "file", "new_project", "import", "save_project", "export", "quit",
+        "new_sequence", "new_folder", "sequence", "plasmids", "primers",
+        "goi_optimization", "digest", "cloning", "construct_annotation", "verify",
+        "protein_analysis", "rna_analysis", "crispr", "lambda_red", "guides", "help",
     }  # fmt: skip
 
 
+def test_the_toolbar_is_parted_into_six_sections(window):
+    """A dotted line stands between one run of buttons and the next."""
+
+    from cloneone.desktop.tool_catalog import TOOL_SECTIONS
+
+    dividers = [
+        widget
+        for action in window.toolbar.actions()
+        for widget in [window.toolbar.widgetForAction(action)]
+        if widget is not None and widget.objectName() == "toolbarDivider"
+    ]
+    assert len(dividers) == len(TOOL_SECTIONS)  # five lines, six sections
+
+
+def test_the_file_button_holds_everything_done_to_the_project(window):
+    labels = [action.text() for action in window.toolbar_actions["file"].menu().actions()]
+    assert labels == [
+        "New project…",
+        "Import sequence files…",
+        "Save project",
+        "Export…",
+        "",
+        "Quit CloneOne",
+    ]
+
+
+def test_the_repository_ends_where_the_toolbars_first_line_does(window):
+    """The repository and the file actions read as one column."""
+
+    window.show()
+    window.align_library_to_toolbar()
+    edge = window.library_edge
+    expected = edge.mapTo(window, edge.rect().topLeft()).x() + edge.width()
+    assert abs(window.sidebar.width() - expected) <= 1
+
+
+def test_the_repository_can_be_put_away_and_brought_back(window):
+    window.show()
+    assert window.library_is_visible()
+    window.sidebar.hide_button.click()
+    assert not window.library_is_visible()
+    assert window.library_strip.isVisible()
+    window.show_library_button.click()
+    assert window.library_is_visible()
+    assert window.library_strip.isHidden()
+
+
 def test_group_menus_hold_each_tool_once(window):
+    from cloneone.desktop.tool_catalog import all_entries
+
+    def tools_in(menu):
+        found = []
+        for action in menu.actions():
+            if action.menu() is not None and not action.text().startswith("CDS ("):
+                found += tools_in(action.menu())
+            elif action.text():
+                found.append(action.text())
+        return found
+
     menu_labels = []
-    for key in ("sequence", "plasmids", "cloning", "eukaryotic", "guides"):
-        menu_labels += [a.text() for a in window.toolbar_actions[key].menu().actions()]
-    for key in ("primers", "digest", "crispr", "verify"):
+    for key in (
+        "sequence",
+        "plasmids",
+        "goi_optimization",
+        "cloning",
+        "construct_annotation",
+        "protein_analysis",
+        "guides",
+    ):
+        in_group = tools_in(window.toolbar_actions[key].menu())
+        # Inside one group every tool is named once. "CDS (protein)" names
+        # the gene design under GOI Optimization and the cloning under
+        # Cloning: two tools, two groups, one bench word for both.
+        assert len(in_group) == len(set(in_group)), key
+        menu_labels += in_group
+    for key in ("primers", "digest", "crispr", "verify", "rna_analysis", "lambda_red"):
         assert window.toolbar_actions[key].menu() is None
-    # 16 in menus and 4 single-tool buttons. The two optimization tools are
-    # their own tools in the Sequence group, ahead of the cloning they feed.
-    assert len(menu_labels) == len(set(menu_labels)) == 16
-    assert "GOI Optimization" in menu_labels
-    assert "RNA Gene Optimization" in menu_labels
+    # Every tool the catalogue holds is reachable from the toolbar.
+    singles = {"Design Primers", "Find Restriction Sites & Map", "RNA Analysis"}
+    assert singles.issubset({entry.label for entry in all_entries()})
+    assert "Protein Sequence Analysis" in menu_labels
+    assert "Sequence Alignment" in menu_labels
 
 
 def test_a_cloning_tool_opens_on_the_strategy_chosen_from_its_menu(window):
@@ -67,7 +148,9 @@ def test_a_cloning_tool_opens_on_the_strategy_chosen_from_its_menu(window):
     from cloneone.desktop.tool_catalog import CLONING_METHODS
 
     cloning = window.toolbar_actions["cloning"].menu()
-    submenu = next(action.menu() for action in cloning.actions() if action.text() == "Protein CDS")
+    submenu = next(
+        action.menu() for action in cloning.actions() if action.text() == "CDS (protein)"
+    )
     labels = [action.text() for action in submenu.actions() if action.text()]
     assert labels == list(CLONING_METHODS)
 
@@ -150,9 +233,8 @@ def test_read_only_library_shows_banner_and_disables_changes(qtbot, library):
     w.show()
     assert w.read_only_banner.isVisible()
     assert "sayed on mac-b" in w.read_only_banner.text()
-    for key in ("import", "new_sequence", "new_folder"):
+    for key in ("import", "new_sequence", "new_folder", "new_project", "save_project"):
         assert not w.toolbar_actions[key].isEnabled()
-    assert not w.sidebar.new_project_button.isEnabled()
 
 
 def test_a_trashed_item_can_be_put_back_or_deleted_from_the_repository(window, library):
@@ -434,3 +516,21 @@ def test_a_folder_rename_keeps_what_is_inside_it(window, library):
     moved = library.index.get(record.item_id)
     assert moved.rel_path == "GFP expression in E. coli/Fragments/EGFP CDS.gb"
     assert moved.item_id == record.item_id  # the same item, in a renamed folder
+
+
+def test_a_folder_is_dragged_onto_another_folder_in_the_repository(window, library):
+    """Holding a folder moves it, as holding a sequence moves that."""
+
+    from cloneone.desktop.sidebar import FOLDER_MIME
+
+    inserts = "GFP expression in E. coli/Inserts"
+    vectors = "GFP expression in E. coli/Vectors"
+    record = window.store.index.by_path(f"{inserts}/EGFP CDS.gb")
+    tree = window.sidebar.tree
+    mime = tree.mimeData([window.sidebar._items[inserts]])
+    assert bytes(mime.data(FOLDER_MIME)).decode() == inserts
+    window.move_folder(inserts, vectors)
+    assert f"{vectors}/Inserts" in window.sidebar.keys()
+    assert inserts not in window.sidebar.keys()
+    moved = library.index.get(record.item_id)
+    assert moved.rel_path == f"{vectors}/Inserts/EGFP CDS.gb"

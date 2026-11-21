@@ -20,6 +20,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
+    QSplitterHandle,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -39,8 +41,42 @@ from cloneone.desktop.worker import run_in_background
 
 OUTPUT_HINT = "Output appears here when the tool is run."
 # How the page is shared before anything has been run, and afterwards.
+# Tall enough to hold the two keys that put one view away.
+PANE_HANDLE_HEIGHT = 18
 EMPTY_OUTPUT_SIZES = [640, 160]
 OUTPUT_SIZES = [420, 420]
+
+
+class _PaneHandle(QSplitterHandle):
+    """The bar between the two views, with a key to put either one away."""
+
+    minimiseFirst = Signal()
+    minimiseSecond = Signal()
+
+    def __init__(self, orientation, parent):
+        super().__init__(orientation, parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(3)
+        row.addStretch(1)
+        for text, tip, signal in (
+            ("▲", "Put the settings away", self.minimiseFirst),
+            ("▼", "Put the output away", self.minimiseSecond),
+        ):
+            key = QToolButton(self)
+            key.setObjectName("paneKey")
+            key.setText(text)
+            key.setToolTip(tip)
+            key.setAccessibleName(tip)
+            key.setCursor(Qt.CursorShape.ArrowCursor)
+            key.clicked.connect(signal)
+            row.addWidget(key)
+        row.addStretch(1)
+
+
+class _PaneSplitter(QSplitter):
+    def createHandle(self) -> QSplitterHandle:  # Qt's own name
+        return _PaneHandle(self.orientation(), self)
 
 
 @dataclass(frozen=True)
@@ -205,12 +241,19 @@ class ToolScreen(QWidget):
 
         self.scroll = self._build_scroller(self.input_page)
         self.results_scroll = self._build_scroller(self.results_page)
-        self.split = QSplitter(Qt.Orientation.Vertical)
+        self.split = _PaneSplitter(Qt.Orientation.Vertical)
         self.split.addWidget(self.scroll)
         self.split.addWidget(self.results_scroll)
-        self.split.setHandleWidth(6)
-        self.split.setChildrenCollapsible(False)
+        self.split.setHandleWidth(PANE_HANDLE_HEIGHT)
+        # Either view can be put away from the bar between them, so the other
+        # has the whole pane: the settings while a long result is read, the
+        # output while the settings are set.
+        self.split.setChildrenCollapsible(True)
         self.split.setStretchFactor(1, 1)
+        handle = self.split.handle(1)
+        if isinstance(handle, _PaneHandle):
+            handle.minimiseFirst.connect(self.minimise_settings)
+            handle.minimiseSecond.connect(self.minimise_output)
         # The output takes the room it needs, and no room before it exists:
         # the settings have the page until something has been run, and the
         # two share it afterwards. Once the person drags the bar, the sizes
@@ -223,6 +266,24 @@ class ToolScreen(QWidget):
         outer.addWidget(self.split)
 
     def _on_split_moved(self, _position: int, _index: int) -> None:
+        self._split_moved = True
+
+    # -- putting one view away ---------------------------------------------
+
+    def minimise_settings(self) -> None:
+        """Collapse the settings, or bring them back if they are away."""
+
+        top, bottom = self.split.sizes()
+        total = max(top + bottom, 1)
+        self.split.setSizes(list(OUTPUT_SIZES) if top == 0 else [0, total])
+        self._split_moved = True
+
+    def minimise_output(self) -> None:
+        """Collapse the output, or bring it back if it is away."""
+
+        top, bottom = self.split.sizes()
+        total = max(top + bottom, 1)
+        self.split.setSizes(list(OUTPUT_SIZES) if bottom == 0 else [total, 0])
         self._split_moved = True
 
     def _share_the_page(self, *, with_output: bool) -> None:

@@ -53,14 +53,12 @@ def test_the_registry_knows_which_tools_are_native():
     from cloneone.desktop.tools.design_primers import DesignPrimersScreen
 
     assert native_screen_for("primer-design") is DesignPrimersScreen
-    # Every tool in the toolbar is converted; none is left on the engine.
-    from cloneone.desktop.tool_catalog import TOOL_GROUPS
+    # Every tool that is built is converted; none is left on the engine. A
+    # place kept for a tool that is not built yet has no screen by design.
+    from cloneone.desktop.tool_catalog import ready_entries
 
     unconverted = [
-        entry.route
-        for group in TOOL_GROUPS
-        for entry in group.entries
-        if native_screen_for(entry.route) is None
+        entry.route for entry in ready_entries() if native_screen_for(entry.route) is None
     ]
     assert unconverted == []
 
@@ -95,10 +93,16 @@ def test_every_tool_opens_natively(window, qtbot):
     w, _record = window
     assert not hasattr(w, "engine")
     assert not hasattr(w.tool_pane, "engine")
-    for group in TOOL_GROUPS:
-        for entry in group.entries:
-            w.open_tool(entry)
+    from cloneone.desktop.tool_catalog import all_entries
+
+    for entry in all_entries():
+        w.open_tool(entry)
+        if entry.ready:
             assert w.tool_pane.native_screen() is not None, entry.route
+        else:
+            # Its place is kept in the toolbar and it says so when opened.
+            assert w.tool_pane.native_screen() is None, entry.route
+            assert "not built yet" in w.tool_pane.error_label.text()
 
 
 def test_reopening_a_tool_leaves_what_is_loaded_in_it_alone(window, library, write_genbank):

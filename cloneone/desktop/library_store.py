@@ -198,11 +198,37 @@ class LibraryStore:
         if clean == folder.name:
             return rel_folder
         target = folder.parent / clean
-        if target.exists():
+        # This disk does not tell "Inserts" from "inserts", so a change of
+        # case finds the folder itself where it looks for another one. It is
+        # renamed in two steps, through a name nothing else can hold.
+        same_folder = target.exists() and target.samefile(folder)
+        if target.exists() and not same_folder:
             raise FileExistsError(f"A folder named {clean} already exists here.")
-        folder.rename(target)
+        if same_folder:
+            interim = unique_path(folder.parent / f".{clean}.renaming")
+            folder.rename(interim)
+            interim.rename(target)
+        else:
+            folder.rename(target)
         # The scanner matches the files by their content, so every item keeps
         # its identity, its links and its history at the new path.
+        self.scan()
+        return self._rel(target)
+
+    def move_folder(self, rel_folder: str, into: str) -> str:
+        """Move a folder, and everything in it, into another folder."""
+
+        self._writable()
+        folder = self._folder(rel_folder)
+        target_parent = self._folder(into)
+        if target_parent == folder or folder in target_parent.parents:
+            raise ValueError("A folder cannot be moved into itself.")
+        if target_parent == folder.parent:
+            return rel_folder
+        target = unique_path(target_parent / folder.name)
+        shutil.move(str(folder), str(target))
+        # The scanner matches files by their content, so every item keeps its
+        # identity, its links and its history at the new path.
         self.scan()
         return self._rel(target)
 

@@ -41,15 +41,24 @@ QTreeWidget#sidebarTree {{ font-size: 13px; outline: 0;
     selection-background-color: transparent; selection-color: {c["ink"]}; }}
 QTreeWidget#sidebarTree::item {{ padding: 3px 2px; border-top: 1px solid transparent;
     border-bottom: 1px solid transparent; }}
-/* What is selected is marked by darker edges above and below it, not by a
-   change of colour, so a file reads the same whether or not it is in hand.
-   The edges run across both columns, so the row reads as one. */
+/* What is selected is marked on the name itself, in navy: edges that ran the
+   width of both columns read as a rule across the list rather than as one
+   row picked out. The row keeps its background, so nothing else moves. */
 QTreeWidget#sidebarTree::item:selected, QTreeWidget#sidebarTree::item:selected:active {{
-    background: transparent; color: {c["ink"]}; font-weight: 600;
-    border-top: 1px solid {c["ink2"]}; border-bottom: 1px solid {c["ink2"]}; }}
+    background: transparent; color: {c["navy"]}; font-weight: 700; }}
 QTreeWidget#sidebarTree::item:hover {{ border-top: 1px solid {c["ring"]};
     border-bottom: 1px solid {c["ring"]}; }}
-QWidget#sidebarFooter {{ border-top: 1px solid {c["line"]}; }}
+QToolButton#paneKey {{ border: 0; background: transparent; color: {c["muted"]};
+    font-size: 9px; padding: 0 4px; }}
+QToolButton#paneKey:hover {{ color: {c["ink"]}; background: #E3E5E9; border-radius: 4px; }}
+QWidget#sidebarHeader {{ background: {c["sidebar"]}; }}
+QToolButton#hideLibrary, QToolButton#showLibrary {{ border: 0; border-radius: 5px;
+    color: {c["muted"]}; font-size: 14px; padding: 1px 5px; background: transparent; }}
+QToolButton#hideLibrary:hover, QToolButton#showLibrary:hover {{ background: #E3E5E9;
+    color: {c["ink"]}; }}
+QWidget#libraryStrip {{ background: {c["sidebar"]}; border-right: 1px solid {c["line"]}; }}
+/* The dotted lines that part the toolbar into its sections. */
+QWidget#toolbarDivider {{ border-left: 2px dotted {c["ring"]}; margin: 6px 5px; }}
 /* A scrollbar wide enough to take hold of, always there to be seen. */
 QTreeWidget#sidebarTree QScrollBar:vertical {{ width: 12px; background: {c["sidebar"]};
     margin: 0; border: 0; }}

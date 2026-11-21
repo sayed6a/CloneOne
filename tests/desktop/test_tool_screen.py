@@ -286,7 +286,16 @@ def test_a_tool_is_an_input_view_above_a_results_view(screen):
     assert widget.split.count() == 2
     assert widget.split.widget(0) is widget.scroll
     assert widget.split.widget(1) is widget.results_scroll
-    assert not widget.split.childrenCollapsible()
+    # Either view can be put away from the bar between them.
+    assert widget.split.childrenCollapsible()
+    widget.minimise_settings()
+    assert widget.split.sizes()[0] == 0
+    widget.minimise_settings()
+    assert widget.split.sizes()[0] > 0
+    widget.minimise_output()
+    assert widget.split.sizes()[1] == 0
+    widget.minimise_output()
+    assert widget.split.sizes()[1] > 0
     above = widget.input_page.findChildren(type(widget.run_bar))
     assert widget.run_bar in above
     assert widget.input_group.parentWidget() is widget.input_page

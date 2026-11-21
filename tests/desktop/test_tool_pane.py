@@ -101,7 +101,8 @@ def test_the_middle_keeps_its_width_when_a_tool_opens(window):
     before = w.splitter.sizes()
     w.toolbar_actions["primers"].trigger()
     assert w.splitter.sizes() == before
-    assert w.splitter.sizes()[1] > w.splitter.sizes()[0]
+    # The repository, the strip that is only there when it is hidden, the work.
+    assert w.splitter.sizes()[-1] > w.splitter.sizes()[0]
     w.tool_pane.close_button.click()
     assert w.splitter.sizes() == before
 
@@ -261,8 +262,8 @@ def test_the_panes_always_fit_the_window(window):
     w.open_tool(entry_for_route("cds-expression-cloning"), "Restriction cloning")
     sizes = w.splitter.sizes()
     assert sum(sizes) <= room
-    assert min(sizes) > 0  # no pane is squeezed out of existence
-    assert sizes[1] >= MIN_CENTRE_WIDTH
+    assert sizes[0] > 0 and sizes[-1] > 0  # no pane is squeezed out of existence
+    assert sizes[-1] >= MIN_CENTRE_WIDTH
     # Switching back and forth keeps them inside the window.
     w.close_tool()
     w.open_tool(entry_for_route("orf-finder"))
@@ -272,15 +273,14 @@ def test_the_panes_always_fit_the_window(window):
 def test_the_repository_keeps_its_width(window):
     """It is a list of names, not a pane to be dragged about."""
 
-    from cloneone.desktop.main_window import SIDEBAR_WIDTH
-
     w, _insert = window
     w.resize(1400, 880)
     w.show()
-    assert w.sidebar.width() == SIDEBAR_WIDTH
-    assert w.sidebar.minimumWidth() == w.sidebar.maximumWidth() == SIDEBAR_WIDTH
+    w.align_library_to_toolbar()
+    kept = w.sidebar.width()
+    assert w.sidebar.minimumWidth() == w.sidebar.maximumWidth() == kept
     assert not w.splitter.handle(1).isEnabled()
     # Widening the window gives the room to the work, not to the repository.
     w.resize(1700, 880)
     w.show()
-    assert w.sidebar.width() == SIDEBAR_WIDTH
+    assert w.sidebar.width() == kept

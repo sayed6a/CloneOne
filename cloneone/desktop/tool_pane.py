@@ -85,6 +85,12 @@ class ToolPane(QWidget):
         # The header is the tool's name and nothing else: the item it is
         # working on is named in the tool's own input row.
         self.title_label.setText(entry.label)
+        if not getattr(entry, "ready", True):
+            self._show_error(
+                f"{entry.label} has its place in CloneOne, but the tool itself is not "
+                "built yet. Nothing is calculated here and nothing is saved."
+            )
+            return
         if self._open_native(entry, item_id):
             return
         self._show_error("CloneOne's tools are not available in this window.")

@@ -89,7 +89,7 @@ def test_illegal_name_shows_message_and_keeps_dialog_open(window, library):
 
 
 def test_new_project_and_folder_sheets(window, library):
-    window.sidebar.new_project_button.click()
+    window.toolbar_actions["new_project"].trigger()
     project_dialog = window.active_dialog
     project_dialog.name_field.setText("Shared parts")
     project_dialog.accept()

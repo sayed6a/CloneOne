@@ -103,5 +103,5 @@ def test_empty_library_opens_on_nothing_and_offers_a_first_project(qtbot, librar
     assert w.centre_tabs.count() == 0
     assert w.centre_area.currentWidget() is w.empty_centre
     assert "Nothing is open" in w.empty_centre.text()
-    assert w.sidebar.new_project_button.isEnabled()
+    assert w.toolbar_actions["new_project"].isEnabled()
     assert w.status_text() == "0 items in Welcome to CloneOne"
