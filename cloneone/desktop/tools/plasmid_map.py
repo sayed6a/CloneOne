@@ -88,19 +88,17 @@ class PlasmidMapScreen(ToolScreen):
         group.add_widget(self.annotation_note)
 
         sites = self.add_settings_group("3  Restriction sites for the MCS")
-        caption = QLabel(
+        sites.set_help(
             "Choose enzymes to calculate from the loaded DNA and add their recognition sites to "
             "the illustration."
         )
-        caption.setObjectName("muted")
-        caption.setWordWrap(True)
-        sites.add_widget(caption)
         self.enzyme_list = QListWidget()
         self.enzyme_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         self.enzyme_list.setMaximumHeight(130)
+        self.enzyme_list.setMinimumWidth(360)
         for name in POPULAR_ENZYMES:
             self.enzyme_list.addItem(QListWidgetItem(name))
-        sites.add_row("Restriction enzymes to illustrate", self.enzyme_list)
+        self.enzyme_row = sites.add_stacked("Restriction enzymes to illustrate", self.enzyme_list)
         self.mcs_only = QCheckBox("Show selected sites only inside annotated MCS feature(s)")
         sites.add_widget(self.mcs_only)
 

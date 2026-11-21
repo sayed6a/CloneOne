@@ -8,7 +8,7 @@ annotations count as identified modules.
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel
+from PySide6.QtWidgets import QCheckBox, QComboBox
 
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
@@ -60,10 +60,8 @@ class EukaryoticCassetteScreen(ToolScreen):
             self.host_box.addItem(name, name)
         self.host_box.currentIndexChanged.connect(lambda _index: self._show_profile())
         group.add_row("Eukaryotic host profile", self.host_box)
-        self.profile_note = QLabel("")
-        self.profile_note.setObjectName("muted")
-        self.profile_note.setWordWrap(True)
-        group.add_widget(self.profile_note)
+        self.context_group = group
+        self.profile_note = group.help_note
 
         self.mode_box = QComboBox()
         for mode in EUKARYOTIC_EXPRESSION_MODES:
@@ -79,16 +77,14 @@ class EukaryoticCassetteScreen(ToolScreen):
         self.selection_check = QCheckBox("Require final-host selection marker")
         group.add_widget(self.selection_check)
 
-        scope = QLabel(SCOPE_NOTE)
-        scope.setObjectName("muted")
-        scope.setWordWrap(True)
-        group.add_widget(scope)
+        self._scope_note = SCOPE_NOTE
         self._show_profile()
         self._follow_mode()
 
     def _show_profile(self) -> None:
         profile = EUKARYOTIC_HOST_PROFILES[str(self.host_box.currentData())]
-        self.profile_note.setText(str(profile.get("description") or ""))
+        description = str(profile.get("description") or "")
+        self.profile_note.setText(f"{description}<br><br>{self._scope_note}".strip())
 
     def _follow_mode(self) -> None:
         """Bacterial propagation is expected except for an integrating construct.

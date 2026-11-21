@@ -21,11 +21,12 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QVBoxLayout,
     QWidget,
 )
 
 from cloneone.desktop.item_reader import SEQUENCE_EXTENSIONS
-from cloneone.desktop.tools.widgets import NoticeBar
+from cloneone.desktop.tools.widgets import FormGroup, NoticeBar
 from cloneone.services.scientific_evidence import (
     evidence_template,
     hmmer_domtblout,
@@ -83,12 +84,9 @@ class EvidencePanel(QWidget):
         form.setHorizontalSpacing(16)
         form.setVerticalSpacing(8)
 
-        caption = QLabel(EXPLANATION)
-        caption.setObjectName("muted")
-        caption.setWordWrap(True)
-        form.addRow(caption)
-
         self.format_box = QComboBox()
+        self.format_box.setMaximumWidth(FormGroup.CHOICE_WIDTH)
+        self.format_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.format_box.addItems(formats_for(molecule))
         self.format_box.currentIndexChanged.connect(self._on_format_changed)
         form.addRow(QLabel("Evidence format"), self.format_box)
@@ -96,7 +94,9 @@ class EvidencePanel(QWidget):
         self.evidence_label = QLabel("No file chosen.")
         self.evidence_button = QPushButton("Choose result file from library…")
         self.evidence_button.clicked.connect(lambda: self.fileRequested.emit("evidence"))
-        form.addRow(QLabel("Model output"), self._row(self.evidence_label, self.evidence_button))
+        # The file and the button that chooses it sit under their own name
+        # at the left, rather than at opposite ends of the page.
+        form.addRow(self._named("Model output", self.evidence_label, self.evidence_button))
 
         self.sequence_id = QLineEdit()
         self.version = QLineEdit()
@@ -154,6 +154,26 @@ class EvidencePanel(QWidget):
         self.notice = NoticeBar()
         form.addRow(self.notice)
         self._on_format_changed()
+
+    @staticmethod
+    def _named(label: str, *fields: QWidget) -> QWidget:
+        """The name over the controls it names, both at the left margin."""
+
+        holder = QWidget()
+        stack = QVBoxLayout(holder)
+        stack.setContentsMargins(0, 0, 0, 0)
+        stack.setSpacing(3)
+        caption = QLabel(label)
+        caption.setStyleSheet("border: 0; font-size: 12px;")
+        stack.addWidget(caption)
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(8)
+        for field in fields:
+            line.addWidget(field)
+        line.addStretch(1)
+        stack.addLayout(line)
+        return holder
 
     @staticmethod
     def _row(label: QLabel, button: QPushButton) -> QWidget:

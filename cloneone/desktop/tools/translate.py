@@ -49,7 +49,7 @@ class TranslateScreen(ToolScreen):
         for table_id, label in genetic_code_choices().items():
             self.code_box.addItem(label, table_id)
         self.code_box.setCurrentIndex(max(0, self.code_box.findData(11)))
-        group.add_row("NCBI genetic code", self.code_box)
+        group.add_stacked("NCBI genetic code", self.code_box)
 
     def read_settings(self) -> int:
         return int(self.code_box.currentData())

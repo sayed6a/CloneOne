@@ -128,10 +128,10 @@ class GoiOptimizationScreen(ToolScreen):
         self.host_selector = HostSelector()
         self.host_selector.hostChanged.connect(self._on_host_changed)
         group.add_widget(self.host_selector)
-        self.transition_label = QLabel("")
-        self.transition_label.setObjectName("muted")
-        self.transition_label.setWordWrap(True)
-        group.add_widget(self.transition_label)
+        # What the donor-to-host move means waits behind the "?" beside the
+        # heading, rather than standing under the host chooser.
+        self.host_group = group
+        self.transition_label = group.help_note
 
         self.start_box = QComboBox()
         for action in START_CODON_ACTIONS:
@@ -179,10 +179,7 @@ class GoiOptimizationScreen(ToolScreen):
         self.avoid_list = CheckList("No site avoided", "Find an enzyme…")
         self.avoid_list.add_choices(avoidable_enzymes(), DEFAULT_AVOID_SITES)
         group.add_row("Restriction sites to avoid", self.avoid_list)
-        note = QLabel(POOR_FIT_NOTE)
-        note.setObjectName("muted")
-        note.setWordWrap(True)
-        group.add_widget(note)
+        group.set_help(POOR_FIT_NOTE)
 
         self.frequency_section = Disclosure("Documented codon-frequency table (optional)")
         group.add_widget(self.frequency_section)

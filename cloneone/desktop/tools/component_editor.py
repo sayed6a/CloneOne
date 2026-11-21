@@ -11,6 +11,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QTextEdit,
@@ -22,6 +23,7 @@ from cloneone.desktop.theme import COLOURS
 from cloneone.desktop.tools.widgets import (
     SECTION_HEADING_STYLE,
     SEQUENCE_INPUT_HEIGHT,
+    HelpNote,
 )
 from cloneone.services.plasmid_design import custom_component
 from cloneone.services.sequence_io import parse_single_nucleotide_input
@@ -82,17 +84,21 @@ class ComponentEditor(QFrame):
         fields.addWidget(self.name_field, 1, 0)
         fields.addWidget(self.source_field, 1, 1)
 
+        # What the component is waits behind a "?" beside its name.
+        self.help_note = HelpNote(note, title=self.label)
+        heading = QHBoxLayout()
+        heading.setContentsMargins(0, 0, 0, 0)
+        heading.setSpacing(6)
+        heading.addWidget(self.title_label)
+        heading.addWidget(self.help_note)
+        heading.addStretch(1)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(5)
-        layout.addWidget(self.title_label)
+        layout.addLayout(heading)
         layout.addLayout(fields)
         layout.addWidget(self.sequence_box)
-        if note:
-            caption = QLabel(note)
-            caption.setObjectName("muted")
-            caption.setWordWrap(True)
-            layout.addWidget(caption)
         layout.addWidget(self.message)
 
         # textChanged carries the new text; this signal carries nothing.

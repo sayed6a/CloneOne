@@ -445,3 +445,29 @@ def test_an_empty_editable_table_takes_no_room(qtbot):
     table.show_rows([{"Read": "r1", "Clone": "A"}])
     assert table.table.isVisible()
     assert table.rows() == [{"Read": "r1", "Clone": "A"}]
+
+
+def test_a_name_can_stand_over_the_control_it_names(qtbot):
+    """A long label beside a control pushed it across the page."""
+
+    group = FormGroup("Settings")
+    qtbot.addWidget(group)
+    low, high = QLineEdit(), QLineEdit()
+    group.add_stacked("Product size (bp)", low, high, gap="to")
+    group.show()
+    caption = group.label_for(low)
+    assert caption is group.label_for(high)
+    assert caption.text() == "Product size (bp)"
+    # The name is above the controls, and both start at the same left edge.
+    assert caption.y() < low.y()
+    assert caption.x() == low.x()
+
+
+def test_what_a_group_is_about_waits_behind_a_question_mark(qtbot):
+    group = FormGroup("Select operations")
+    qtbot.addWidget(group)
+    group.show()
+    assert not group.help_note.isVisible()  # nothing to say, nothing shown
+    group.set_help("Choose any one, two, or all three operations.")
+    assert group.help_note.isVisible()
+    assert "all three" in group.help_note.text()

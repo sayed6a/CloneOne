@@ -97,22 +97,16 @@ class DesignPrimersScreen(ToolScreen):
             ("Target start (1-based)", self.start),
             ("end (inclusive)", self.end),
         )
-        note = QLabel(
+        target.set_help(
             "Internal calculations use 0-based half-open intervals; displayed coordinates are "
             "1-based inclusive."
         )
-        note.setObjectName("muted")
-        note.setWordWrap(True)
-        target.add_widget(note)
 
         background = self.add_settings_group("3  Genome / background sequence")
-        caption = QLabel(
+        background.set_help(
             "Optional, for off-target search: a chromosome, contig or multi-record FASTA from "
             "your library. It is used only for this local specificity calculation."
         )
-        caption.setObjectName("muted")
-        caption.setWordWrap(True)
-        background.add_widget(caption)
         self.background_list = QListWidget()
         self.background_list.setMaximumHeight(80)
         background.add_widget(self.background_list)
@@ -147,6 +141,10 @@ class DesignPrimersScreen(ToolScreen):
         layout.setContentsMargins(0, 0, 0, 0)
         group = FormGroup("")
         group.title_label.hide()
+        # The page is not a box inside a box: without its frame and its
+        # margins, its rows start where the Primer mode row above them does.
+        group.setStyleSheet("QFrame#toolFormGroup { border: 0; background: transparent; }")
+        group.layout().setContentsMargins(0, 0, 0, 0)
         layout.addWidget(group)
         self.mode_pages.addWidget(page)
         return page, group
@@ -160,11 +158,8 @@ class DesignPrimersScreen(ToolScreen):
         self.detection_tm = QDoubleSpinBox()
         self.detection_tm.setRange(45.0, 72.0)
         self.detection_tm.setValue(60.0)
-        group.add_pair(
-            ("Product size (bp), minimum", self.detection_min),
-            ("maximum", self.detection_max),
-        )
-        group.add_row("Target melting temperature (°C)", self.detection_tm)
+        group.add_stacked("Product size (bp)", self.detection_min, self.detection_max, gap="to")
+        group.add_stacked("Target melting temperature (°C)", self.detection_tm)
 
     def _build_cloning_page(self) -> None:
         _page, group = self._page()
@@ -299,21 +294,21 @@ class DesignPrimersScreen(ToolScreen):
         self.sequencing_forward_addition = QLineEdit()
         self.sequencing_reverse_addition = QLineEdit()
         self.sequencing_group = group
-        group.add_row("Workflow", self.workflow_sanger)
-        group.add_row("Platform", self.platform)
-        self.context_row = group.add_pair(
-            ("Context (bp), upstream", self.upstream_context),
-            ("downstream", self.downstream_context),
+        group.add_stacked("Workflow", self.workflow_sanger)
+        self.platform_row = group.add_stacked("Platform", self.platform)
+        self.context_row = group.add_stacked(
+            "Context (bp): upstream, downstream", self.upstream_context, self.downstream_context
         )
-        self.tail_row = group.add_pair(
-            ("5′ addition, forward", self.sequencing_forward_addition),
-            ("reverse", self.sequencing_reverse_addition),
+        self.tail_row = group.add_stacked(
+            "5′ addition: forward, reverse",
+            self.sequencing_forward_addition,
+            self.sequencing_reverse_addition,
         )
         self._on_workflow()
 
     def _on_workflow(self) -> None:
         long_read = self.workflow_sanger.currentText() == "Long read"
-        self.sequencing_group.set_row_visible(self.platform, long_read)
+        self.sequencing_group.set_row_visible(self.platform_row, long_read)
         self.sequencing_group.set_row_visible(self.tail_row, long_read)
         self.sequencing_group.set_row_visible(self.context_row, not long_read)
 

@@ -15,6 +15,9 @@ from copy import deepcopy
 from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QSpinBox, QTextEdit
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
+from cloneone.desktop.tools.evidence_panel import (
+    EXPLANATION as EVIDENCE_EXPLANATION,
+)
 from cloneone.desktop.tools.evidence_panel import EvidencePanel
 from cloneone.desktop.tools.host_selector import HostSelector
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
@@ -124,6 +127,7 @@ class RnaOptimizationScreen(ToolScreen):
     def _build_context_group(self) -> None:
         group = self.add_settings_group("3  Sequence orientation and RNA expression context")
         self.evidence_panel = EvidencePanel("DNA")
+        group.set_help(EVIDENCE_EXPLANATION)
         self.evidence_panel.fileRequested.connect(self._choose_evidence_file)
         self.evidence_panel.evidenceChanged.connect(self._read_features)
         group.add_widget(self.evidence_panel)

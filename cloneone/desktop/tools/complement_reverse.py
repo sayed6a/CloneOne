@@ -50,9 +50,7 @@ class ComplementReverseScreen(ToolScreen):
             check.toggled.connect(self._update_ready)
             group.add_widget(check)
             self.operation_checks[operation] = check
-        hint = QLabel("Choose any one, two, or all three operations.")
-        hint.setObjectName("muted")
-        group.add_widget(hint)
+        group.set_help("Choose any one, two, or all three operations.")
 
     def read_settings(self) -> list[str]:
         return [

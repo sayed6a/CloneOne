@@ -23,6 +23,9 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
+from cloneone.desktop.tools.evidence_panel import (
+    EXPLANATION as EVIDENCE_EXPLANATION,
+)
 from cloneone.desktop.tools.evidence_panel import EvidencePanel
 from cloneone.desktop.tools.host_selector import HostSelector
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
@@ -169,6 +172,7 @@ class ProteinAnalysisScreen(ToolScreen):
 
         evidence = self.add_settings_group("5  Model / database evidence")
         self.evidence_panel = EvidencePanel("protein")
+        evidence.set_help(EVIDENCE_EXPLANATION)
         self.evidence_panel.fileRequested.connect(self._choose_evidence_file)
         evidence.add_widget(self.evidence_panel)
 

@@ -29,6 +29,7 @@ from cloneone.desktop.item_reader import read_item
 from cloneone.desktop.tools.screen import ToolOutput
 from cloneone.desktop.tools.widgets import (
     FormGroup,
+    HelpNote,
     ImageView,
     NoticeBar,
     ResultTable,
@@ -148,10 +149,19 @@ class RnaCloningPanel(QWidget):
         )
         self.architecture_table.fit_to_rows(6)
         vector_layout.addWidget(self.architecture_table)
-        caption = QLabel(VECTOR_EVIDENCE_NOTE)
+        # What the imported annotation does and does not establish waits
+        # behind a "?" at the left, under the architecture it describes.
+        evidence_row = QWidget()
+        evidence_line = QHBoxLayout(evidence_row)
+        evidence_line.setContentsMargins(0, 0, 0, 0)
+        evidence_line.setSpacing(6)
+        self.vector_evidence_note = HelpNote(VECTOR_EVIDENCE_NOTE, title="Vector evidence")
+        caption = QLabel("What this vector's annotation establishes")
         caption.setObjectName("muted")
-        caption.setWordWrap(True)
-        vector_layout.addWidget(caption)
+        evidence_line.addWidget(self.vector_evidence_note)
+        evidence_line.addWidget(caption)
+        evidence_line.addStretch(1)
+        vector_layout.addWidget(evidence_row)
         vector_layout.addStretch(1)
         self.input_tabs.addTab(vector_tab, "Plasmid/Vector")
 

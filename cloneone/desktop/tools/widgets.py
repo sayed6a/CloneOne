@@ -401,9 +401,14 @@ class FormGroup(QFrame):
         self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.form.setHorizontalSpacing(16)
         self.form.setVerticalSpacing(8)
+        # What the step is about waits behind a "?" beside its heading,
+        # rather than standing as a paragraph under the controls.
+        self.help_note = HelpNote("", title=title)
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
-        header.addWidget(self.title_label, 1)
+        header.addWidget(self.title_label)
+        header.addWidget(self.help_note)
+        header.addStretch(1)
         header.addWidget(self.fold_button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
@@ -417,6 +422,11 @@ class FormGroup(QFrame):
     # empty run beside every one of them.
     COMPACT_WIDTH = 260
     CHOICE_WIDTH = 420
+
+    def set_help(self, text: str) -> None:
+        """What this group is about, behind the "?" beside its heading."""
+
+        self.help_note.setText(text)
 
     def add_row(self, label: str, field: QWidget) -> QWidget:
         caption = QLabel(label)
@@ -440,6 +450,35 @@ class FormGroup(QFrame):
             # A combo filled after the screen is built kept the width it had
             # when it was empty, which showed "Whole r" for "Whole record".
             field.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+
+    def add_stacked(self, label: str, *fields: QWidget, gap: str = "") -> QWidget:
+        """The label on its own line, the control beneath it at the left.
+
+        A control that would otherwise be pushed across the page by a long
+        label beside it, or indented past the rows above, reads better under
+        its own name at the left margin.
+        """
+
+        caption = QLabel(label)
+        caption.setStyleSheet("border: 0; font-size: 12px;")
+        holder = QWidget()
+        column = QVBoxLayout(holder)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(3)
+        column.addWidget(caption)
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(8)
+        for index, field in enumerate(fields):
+            if index and gap:
+                line.addWidget(QLabel(gap))
+            self._keep_compact(field)
+            line.addWidget(field)
+            self._labels[id(field)] = caption
+        line.addStretch(1)
+        column.addLayout(line)
+        self.form.addRow(holder)
+        return holder
 
     def add_pair(self, first: tuple[str, QWidget], second: tuple[str, QWidget]) -> QWidget:
         """Two short controls on one line, instead of two lines with gaps."""

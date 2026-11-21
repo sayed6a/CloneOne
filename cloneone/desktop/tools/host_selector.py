@@ -9,7 +9,6 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QComboBox,
-    QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -19,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cloneone.desktop.tools.widgets import FormGroup
+from cloneone.desktop.tools.widgets import FormGroup, HelpNote
 from cloneone.services.expression_hosts import host_choices, lookup_host_taxonomy, resolve_host
 
 CUSTOM = "Custom expression host"
@@ -36,10 +35,11 @@ class HostSelector(QWidget):
 
     def __init__(self, *, default_system: str = "prokaryotic", parent=None):
         super().__init__(parent)
-        form = QFormLayout(self)
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setHorizontalSpacing(16)
-        form.setVerticalSpacing(8)
+        # Each name stands over its own control at the left margin: the
+        # category's long label used to push the host chooser across the page.
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(8)
         self._custom_result: dict | None = None
         self.prokaryotic = QRadioButton("Prokaryotic")
         self.eukaryotic = QRadioButton("Eukaryotic")
@@ -50,11 +50,12 @@ class HostSelector(QWidget):
         system_layout.addWidget(self.prokaryotic)
         system_layout.addWidget(self.eukaryotic)
         system_layout.addStretch(1)
-        form.addRow(QLabel("Recipient / expression host category"), system_row)
+        column.addWidget(self._named("Recipient / expression host category", system_row))
 
         self.host_box = QComboBox()
-        self.host_box.setMaximumWidth(FormGroup.COMPACT_WIDTH)
-        form.addRow(QLabel("Expression host"), self.host_box)
+        self.host_box.setMaximumWidth(FormGroup.CHOICE_WIDTH)
+        self.host_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        column.addWidget(self._named("Expression host", self.host_box))
 
         self.custom_name = QLineEdit()
         self.custom_name.setPlaceholderText("Custom strain, cell line or organism")
@@ -70,16 +71,42 @@ class HostSelector(QWidget):
         custom_layout.addWidget(self.custom_species)
         custom_layout.addWidget(self.validate_button)
         self.custom_box.hide()
-        form.addRow(self.custom_box)
+        column.addWidget(self.custom_box)
 
-        self.explanation = QLabel("")
-        self.explanation.setObjectName("muted")
-        self.explanation.setWordWrap(True)
-        form.addRow(self.explanation)
+        # What the chosen host means for the design waits behind a "?".
+        self.explanation = HelpNote("", title="About this host")
+        self.explanation_row = QWidget()
+        explanation_layout = QHBoxLayout(self.explanation_row)
+        explanation_layout.setContentsMargins(0, 0, 0, 0)
+        explanation_layout.setSpacing(6)
+        self.explanation_label = QLabel("What this host means for the design")
+        self.explanation_label.setObjectName("muted")
+        explanation_layout.addWidget(self.explanation)
+        explanation_layout.addWidget(self.explanation_label)
+        explanation_layout.addStretch(1)
+        column.addWidget(self.explanation_row)
 
         self.prokaryotic.toggled.connect(self._fill_hosts)
         self.host_box.currentIndexChanged.connect(self._on_host_changed)
         self._fill_hosts()
+
+    @staticmethod
+    def _named(label: str, field: QWidget) -> QWidget:
+        """The name over the control it names, both at the left margin."""
+
+        holder = QWidget()
+        stack = QVBoxLayout(holder)
+        stack.setContentsMargins(0, 0, 0, 0)
+        stack.setSpacing(3)
+        caption = QLabel(label)
+        caption.setStyleSheet("border: 0; font-size: 12px;")
+        stack.addWidget(caption)
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        line.addWidget(field)
+        line.addStretch(1)
+        stack.addLayout(line)
+        return holder
 
     # -- state -------------------------------------------------------------
 

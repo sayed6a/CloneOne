@@ -192,22 +192,12 @@ class PlasmidDesignScreen(ToolScreen):
             ("Compatible vector type", self.vector_box),
         )
 
-        note = QLabel(HOST_NOTE)
-        note.setObjectName("muted")
-        note.setWordWrap(True)
-        group.add_widget(note)
+        group.set_help(HOST_NOTE)
         self._follow_hosts()
 
     def _build_sources_group(self) -> None:
         group = self.add_settings_group("3  Detected modules")
-        caption = QLabel(SOURCE_NOTE)
-        caption.setObjectName("muted")
-        caption.setWordWrap(True)
-        group.add_widget(caption)
-        backbone_note = QLabel(BACKBONE_NOTE)
-        backbone_note.setObjectName("muted")
-        backbone_note.setWordWrap(True)
-        group.add_widget(backbone_note)
+        self.sources_group = group
 
         self.source_list = QListWidget()
         self.source_list.setMaximumHeight(64)
@@ -237,10 +227,7 @@ class PlasmidDesignScreen(ToolScreen):
         self.module_choices = ModuleChooser()
         self.module_choices.changed.connect(self._refresh)
         group.add_widget(self.module_choices)
-        order_note = QLabel(ORDER_NOTE)
-        order_note.setObjectName("muted")
-        order_note.setWordWrap(True)
-        group.add_widget(order_note)
+        group.set_help(f"{SOURCE_NOTE}<br><br>{BACKBONE_NOTE}<br><br>{ORDER_NOTE}")
 
     def _build_specification_group(self) -> None:
         group = self.add_settings_group("4  Assembly specification")
@@ -268,10 +255,7 @@ class PlasmidDesignScreen(ToolScreen):
         self.type_iis_row = group.add_row("Type IIS enzyme", self.type_iis_box)
         self.type_iis_label = group.label_for(self.type_iis_box)
 
-        self.method_note = QLabel("")
-        self.method_note.setObjectName("muted")
-        self.method_note.setWordWrap(True)
-        group.add_widget(self.method_note)
+        self.method_note = group.help_note
         self._follow_method()
 
     def _build_guided_group(self) -> None:
