@@ -211,7 +211,7 @@ def test_the_method_settings_follow_the_assembly_method(screen):
 
 
 def test_a_module_from_another_record_is_carried_in_as_a_component(screen, library):
-    parts = library.index.by_path("P/Vectors/parts.gb")
+    parts = library.index.by_path("Sequence Library/P/Vectors/parts.gb")
     from cloneone.desktop.item_reader import read_item
 
     document = read_item(library.root / parts.rel_path).documents[0]

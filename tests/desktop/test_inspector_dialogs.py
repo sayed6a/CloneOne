@@ -7,7 +7,7 @@ from cloneone.desktop.lock import LockState
 from cloneone.desktop.main_window import MainWindow
 
 EGFP = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
-INSERTS = "GFP expression in E. coli/Inserts"
+INSERTS = "Sequence Library/GFP expression in E. coli/Inserts"
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ def test_new_project_and_folder_sheets(window, library):
     project_dialog = window.active_dialog
     project_dialog.name_field.setText("Shared parts")
     project_dialog.accept()
-    assert "Shared parts" in list(window.sidebar.keys())
+    assert "Sequence Library/Shared parts" in list(window.sidebar.keys())
     window.sidebar.select_key(INSERTS)
     window.toolbar_actions["new_folder"].trigger()
     folder_dialog = window.active_dialog
@@ -130,12 +130,16 @@ def test_drop_files_on_folder_imports_copies(window, library, tmp_path):
     source.write_text(">pUC19\n" + EGFP * 3 + "\n")
     window.sidebar.filesDropped.emit([str(source)], INSERTS)
     assert [r.name for r in library.items_in(INSERTS)] == ["pUC19"]
-    window.sidebar.filesDropped.emit([str(source)], "GFP expression in E. coli/Vectors")
-    assert [r.name for r in library.items_in("GFP expression in E. coli/Vectors")] == ["pUC19"]
+    window.sidebar.filesDropped.emit(
+        [str(source)], "Sequence Library/GFP expression in E. coli/Vectors"
+    )
+    assert [
+        r.name for r in library.items_in("Sequence Library/GFP expression in E. coli/Vectors")
+    ] == ["pUC19"]
     assert source.exists()
 
 
-VECTORS = "GFP expression in E. coli/Vectors"
+VECTORS = "Sequence Library/GFP expression in E. coli/Vectors"
 
 
 def _drop_on_folder(window, key, mime):
@@ -269,7 +273,7 @@ def test_an_empty_folder_holds_nothing_and_a_filled_one_shows_what_it_holds(wind
 
 
 def test_import_needs_a_folder(window, monkeypatch):
-    window.sidebar.select_key("smart:recent")
+    window.sidebar.select_key("smart:trash")
     window.toolbar_actions["import"].trigger()
     assert isinstance(window.active_dialog, QMessageBox)
     assert "folder" in window.active_dialog.text()

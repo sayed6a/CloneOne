@@ -119,7 +119,7 @@ def test_the_off_target_screen_reports_its_matches(screen, qtbot, library):
     from cloneone.desktop.item_reader import read_item
 
     _run(screen, qtbot)
-    record = library.index.by_path("P/Inserts/background.fasta")
+    record = library.index.by_path("Sequence Library/P/Inserts/background.fasta")
     screen.backgrounds = read_item(library.root / record.rel_path).documents
     screen.guide_choice.item(0).setSelected(True)
     screen.screen_button.click()

@@ -32,7 +32,7 @@ def test_the_dialog_lists_them_and_returns_the_chosen_one(qtbot, filled):
     assert [label.split(" — ")[0] for label in dialog.labels()] == ["EGFP", "KanR"]
     dialog.list.setCurrentRow(1)
     dialog.accept()
-    assert dialog.chosen_id == filled.index.by_path("P/Inserts/KanR.gb").item_id
+    assert dialog.chosen_id == filled.index.by_path("Sequence Library/P/Inserts/KanR.gb").item_id
 
 
 def test_the_search_narrows_the_list(qtbot, filled):

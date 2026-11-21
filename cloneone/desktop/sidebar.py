@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from cloneone.desktop.icons import icon
 from cloneone.desktop.item_list import ITEM_MIME, item_ids_from_mime
-from cloneone.desktop.library_store import FolderNode
+from cloneone.desktop.library_store import FolderNode, LibraryStore
 from cloneone.desktop.theme import COLOURS
 
 KEY_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -31,11 +31,9 @@ def _item_icon(record) -> str:
     return ITEM_ICONS.get(str(getattr(record, "kind", "")), "sequence")
 
 
-SMART_FOLDERS = (
-    ("smart:recent", "Recent", "recent"),
-    ("smart:starred", "Starred", "star"),
-    ("smart:trash", "Trash", "trash"),
-)
+# Recent and Starred are gone: the two libraries say where a thing is, and
+# a list of what was opened lately said nothing the repository did not.
+SMART_FOLDERS = (("smart:trash", "Trash", "trash"),)
 
 
 class _DropTree(QTreeWidget):
@@ -122,8 +120,8 @@ class _DropTree(QTreeWidget):
 
 
 class SidebarView(QWidget):
-    """Emits ``selectionChanged(key)``: a folder's relative path, ``smart:recent``,
-    ``smart:starred``, ``smart:trash`` or ``pending:<result id>``."""
+    """Emits ``selectionChanged(key)``: a folder's relative path,
+    ``smart:trash`` or ``pending:<result id>``."""
 
     selectionChanged = Signal(str)
     # The repository holds the sequences and files themselves, not only the
@@ -207,14 +205,14 @@ class SidebarView(QWidget):
         return item
 
     def _add_folder(self, parent, node: FolderNode, items=None) -> None:
-        item = self._entry(
-            parent,
-            node.rel_path,
-            node.name,
-            "project" if node.is_project else "folder",
-            node.item_count,
-        )
-        if node.is_project:
+        if node.is_library:
+            icon_name = "sequence" if node.name.startswith("Sequence") else "construct_annotation"
+        elif node.is_project:
+            icon_name = "project"
+        else:
+            icon_name = "folder"
+        item = self._entry(parent, node.rel_path, node.name, icon_name, node.item_count)
+        if node.is_project or node.is_library:
             font = item.font(0)
             font.setBold(True)
             item.setFont(0, font)
@@ -244,8 +242,6 @@ class SidebarView(QWidget):
         self,
         tree: FolderNode,
         *,
-        recent: int = 0,
-        starred: int = 0,
         trash: int = 0,
         pending: Sequence[tuple[str, str]] = (),
         items: Mapping[str, Sequence[object]] | None = None,
@@ -277,12 +273,6 @@ class SidebarView(QWidget):
         self.tree.addTopLevelItem(library)
         for child in tree.children:
             self._add_folder(library, child, items)
-        self._heading("Smart folders")
-        counts = {"smart:recent": recent, "smart:starred": starred, "smart:trash": trash}
-        for key, label, icon_name in SMART_FOLDERS:
-            entry = self._entry(None, key, label, icon_name, counts[key])
-            for record in (items or {}).get(key, ()):
-                self._add_item(entry, record, trashed=key == "smart:trash")
         if search:
             self._heading("Search results")
             for record in search:
@@ -291,6 +281,12 @@ class SidebarView(QWidget):
             self._heading("Unsaved results")
             for result_id, label in pending:
                 self._entry(None, f"pending:{result_id}", label, "pending")
+        # Trash sits at the end, after everything the library holds.
+        counts = {"smart:trash": trash}
+        for key, label, icon_name in SMART_FOLDERS:
+            entry = self._entry(None, key, label, icon_name, counts[key])
+            for record in (items or {}).get(key, ()):
+                self._add_item(entry, record, trashed=key == "smart:trash")
         self.tree.expandAll()
         for key in closed:
             item = self._items.get(key)
@@ -377,7 +373,6 @@ class SidebarView(QWidget):
             (None, None),
             ("rename", "Rename…"),
             ("duplicate", "Duplicate"),
-            ("star", "Star or unstar"),
             (None, None),
             ("delete", "Move to Trash"),
         )
@@ -406,12 +401,14 @@ class SidebarView(QWidget):
         clearing deletes no file and moves nothing out of its folder.
         """
 
-        if key == "smart:recent":
-            return (("clear_recent", "Clear Recent"),)
-        if key == "smart:starred":
-            return (("clear_starred", "Clear Starred"),)
         if key == "smart:trash":
             return (("finder", "Show in Finder"), ("empty_trash", "Empty Trash"))
+        if LibraryStore.is_library(key):
+            # A library is part of CloneOne. A project inside it is not.
+            return (
+                ("finder", "Show in Finder"),
+                ("new_folder", "New project inside…"),
+            )
         return (
             ("finder", "Show in Finder"),
             ("new_folder", "New folder inside…"),

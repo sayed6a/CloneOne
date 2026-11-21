@@ -94,7 +94,7 @@ def test_the_pdf_report_is_the_services_report(screen, qtbot):
 
 
 def test_a_nucleotide_item_is_translated_with_the_same_service(qtbot, library, protein_item):
-    record = library.index.by_path("P/Proteins/signal.fasta")
+    record = library.index.by_path("Sequence Library/P/Proteins/signal.fasta")
     widget = ProteinAnalysisScreen(library, item_id=record.item_id)
     qtbot.addWidget(widget)
     assert widget.translation_group.isVisibleTo(widget)

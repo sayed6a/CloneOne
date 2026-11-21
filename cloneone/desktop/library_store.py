@@ -17,7 +17,14 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
 from cloneone.core.contracts import MoleculeType
-from cloneone.desktop.item_reader import ItemContent, item_kind, read_item, summarize
+from cloneone.desktop.item_reader import (
+    SEQUENCE_EXTENSIONS,
+    TRACE_EXTENSIONS,
+    ItemContent,
+    item_kind,
+    read_item,
+    summarize,
+)
 from cloneone.desktop.library_index import (
     ACTIVE_STATUSES,
     INDEX_DIR,
@@ -36,6 +43,7 @@ class FolderNode:
     children: tuple[FolderNode, ...]
     item_count: int
     is_project: bool
+    is_library: bool = False
 
 
 @dataclass(frozen=True)
@@ -59,12 +67,29 @@ def _parent(rel_path: str) -> str:
 
 
 def folder_label(rel_folder: str) -> str:
-    """'GFP expression in E. coli/Inserts' -> 'GFP expression in E. coli › Inserts'."""
-    return " › ".join(rel_folder.split("/")) if rel_folder else "the library"
+    """'Sequence Library/GFP/Inserts' -> 'GFP › Inserts'.
+
+    The library a folder is in is left out: a path is read to find a place,
+    and which half of the library it is in is already plain from the kind of
+    thing being looked for.
+    """
+
+    parts = [part for part in str(rel_folder or "").split("/") if part]
+    if parts and parts[0] in LibraryStore.LIBRARIES:
+        parts = parts[1:] or [parts[0]]
+    return " › ".join(parts) if parts else "the library"
 
 
 class LibraryStore:
     TRASH_DIR = "Trash"
+    # The library is in two halves. A sequence — FASTA, GenBank, .dna, a
+    # trace — belongs in one; what a tool drew, tabulated or reported
+    # belongs in the other. Every project appears under both, so a result
+    # is found under the name of the project it came from.
+    SEQUENCE_LIBRARY = "Sequence Library"
+    ANNOTATION_LIBRARY = "Annotation Library"
+    LIBRARIES = (SEQUENCE_LIBRARY, ANNOTATION_LIBRARY)
+    BACKUP_PREFIX = ".before-library-split-"
 
     def __init__(self, root: Path, index: LibraryIndex, read_only: bool):
         self.root = root
@@ -77,7 +102,136 @@ class LibraryStore:
         if not read_only:
             (root / INDEX_DIR).mkdir(parents=True, exist_ok=True)
             (root / cls.TRASH_DIR).mkdir(exist_ok=True)
-        return cls(root, LibraryIndex(root, read_only=read_only), read_only)
+            for library in cls.LIBRARIES:
+                (root / library).mkdir(exist_ok=True)
+        store = cls(root, LibraryIndex(root, read_only=read_only), read_only)
+        if not read_only:
+            store.split_into_libraries()
+        return store
+
+    # -- the two libraries -------------------------------------------------
+
+    @classmethod
+    def library_of(cls, rel_folder: str) -> str:
+        """Which library this path is in, or an empty string for neither."""
+
+        top = str(rel_folder or "").split("/", 1)[0]
+        return top if top in cls.LIBRARIES else ""
+
+    @classmethod
+    def is_library(cls, rel_folder: str) -> bool:
+        return str(rel_folder or "") in cls.LIBRARIES
+
+    @classmethod
+    def other_side(cls, rel_folder: str) -> str:
+        """The same project and folder, in the other library."""
+
+        library = cls.library_of(rel_folder)
+        if not library:
+            return ""
+        other = cls.ANNOTATION_LIBRARY if library == cls.SEQUENCE_LIBRARY else cls.SEQUENCE_LIBRARY
+        return other + str(rel_folder)[len(library) :]
+
+    @classmethod
+    def library_for_file(cls, file_name: str) -> str:
+        """Where a file of this kind belongs, by what it holds."""
+
+        suffix = Path(str(file_name)).suffix.lower()
+        if suffix in SEQUENCE_EXTENSIONS or suffix in TRACE_EXTENSIONS:
+            return cls.SEQUENCE_LIBRARY
+        return cls.ANNOTATION_LIBRARY
+
+    def folder_for_file(self, rel_folder: str, file_name: str) -> str:
+        """The folder this file belongs in: the one given, or its twin.
+
+        A map saved into a folder of sequences lands in the same project on
+        the annotation side, in a folder of the same name, made if needed.
+        """
+
+        library = self.library_of(rel_folder)
+        wanted = self.library_for_file(file_name)
+        if not library or library == wanted:
+            return rel_folder
+        target = self.other_side(rel_folder)
+        (self.root / target).mkdir(parents=True, exist_ok=True)
+        return target
+
+    def _loose_projects(self) -> list[Path]:
+        """Project folders still sitting at the top, from before the split."""
+
+        skip = {*self.LIBRARIES, self.TRASH_DIR, INDEX_DIR}
+        return sorted(
+            path
+            for path in self.root.iterdir()
+            if path.is_dir()
+            and not path.is_symlink()
+            and path.name not in skip
+            and not path.name.startswith(".")
+        )
+
+    def split_into_libraries(self, *, today: str = "") -> dict:
+        """Move a library made before the split into its two halves.
+
+        Projects go under the Sequence Library; a file that is not a
+        sequence goes to the same project and folder under the Annotation
+        Library. A copy of everything is kept in a hidden folder first, and
+        the scan that follows matches files by their content, so every item
+        keeps its identity, its stars and its history.
+        """
+
+        self._writable()
+        loose = self._loose_projects()
+        if not loose:
+            return {"projects": 0, "results": 0, "backup": ""}
+        stamp = today or datetime.now().astimezone().strftime("%Y-%m-%d")
+        backup = unique_path(self.root / f"{self.BACKUP_PREFIX}{stamp}")
+        backup.mkdir(parents=True)
+        for project in loose:
+            shutil.copytree(project, backup / project.name)
+        sequences = self.root / self.SEQUENCE_LIBRARY
+        annotations = self.root / self.ANNOTATION_LIBRARY
+        sequences.mkdir(exist_ok=True)
+        annotations.mkdir(exist_ok=True)
+        results = 0
+        for project in loose:
+            moved_project = unique_path(sequences / project.name)
+            shutil.move(str(project), str(moved_project))
+            results += self.sort_project_files(self._rel(moved_project))
+        self.scan()
+        return {
+            "projects": len(loose),
+            "results": results,
+            "backup": self._rel(backup),
+        }
+
+    def sort_project_files(self, rel_project: str) -> int:
+        """Move what is not a sequence to the same place on the other side.
+
+        Returns how many files were moved. The project's twin is made if it
+        is not there yet, so the two sides stay in step.
+        """
+
+        self._writable()
+        project = self.root / rel_project
+        twin = self.root / self.other_side(rel_project)
+        twin.mkdir(parents=True, exist_ok=True)
+        moved = 0
+        for path in sorted(project.rglob("*")):
+            if not path.is_file() or path.name.startswith("."):
+                continue
+            if self.library_for_file(path.name) == self.library_of(rel_project):
+                continue
+            target_folder = twin / path.relative_to(project).parent
+            target_folder.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(path), str(unique_path(target_folder / path.name)))
+            moved += 1
+        return moved
+
+    def is_project(self, rel_folder: str) -> bool:
+        """A folder directly inside a library is a project."""
+
+        parts = str(rel_folder or "").split("/")
+        return len(parts) == 2 and parts[0] in self.LIBRARIES
 
     # -- paths -------------------------------------------------------------
 
@@ -171,15 +325,24 @@ class LibraryStore:
     # -- folders -----------------------------------------------------------
 
     def create_project(self, name: str) -> str:
-        return self._create_directory("", name, "project")
+        """Make a project. It appears in both libraries, under one name."""
+
+        created = self._create_directory(self.SEQUENCE_LIBRARY, name, "project")
+        (self.root / self.other_side(created)).mkdir(parents=True, exist_ok=True)
+        return created
 
     def create_folder(self, parent_rel: str, name: str) -> str:
-        return self._create_directory(parent_rel, name, "folder")
+        created = self._create_directory(parent_rel, name, "folder")
+        if self.is_project(created):
+            (self.root / self.other_side(created)).mkdir(parents=True, exist_ok=True)
+        return created
 
     def _create_directory(self, parent_rel: str, name: str, noun: str) -> str:
         self._writable()
         clean = clean_name(name)
-        if not parent_rel and clean == self.TRASH_DIR:
+        if not parent_rel:
+            raise ValueError("Choose a library: a project belongs in one of the two.")
+        if clean == self.TRASH_DIR:
             raise ValueError("Trash is reserved for deleted items.")
         target = self._folder(parent_rel) / clean
         if target.exists():
@@ -193,6 +356,7 @@ class LibraryStore:
         """Rename a project or folder, keeping everything inside it."""
 
         self._writable()
+        self._not_a_library(rel_folder, "renamed")
         folder = self._folder(rel_folder)
         clean = clean_name(new_name)
         if clean == folder.name:
@@ -210,15 +374,25 @@ class LibraryStore:
             interim.rename(target)
         else:
             folder.rename(target)
+        if self.is_project(rel_folder):
+            # The project is one project, whichever side it is renamed from.
+            twin = self.root / self.other_side(rel_folder)
+            if twin.is_dir():
+                twin.rename(twin.parent / clean)
         # The scanner matches the files by their content, so every item keeps
         # its identity, its links and its history at the new path.
         self.scan()
         return self._rel(target)
 
+    def _not_a_library(self, rel_folder: str, verb: str) -> None:
+        if self.is_library(rel_folder):
+            raise ValueError(f"The {rel_folder} is part of CloneOne and cannot be {verb}.")
+
     def duplicate_folder(self, rel_folder: str) -> str:
         """Copy a folder and everything in it, beside the original."""
 
         self._writable()
+        self._not_a_library(rel_folder, "duplicated")
         folder = self._folder(rel_folder)
         target = unique_path(folder.parent / f"{folder.name} copy")
         shutil.copytree(folder, target)
@@ -244,16 +418,25 @@ class LibraryStore:
         """
 
         self._writable()
-        folder = self._folder(rel_folder)
-        items = self.items_under(rel_folder)
-        self.trash_items([record.item_id for record in items])
-        for path in sorted(folder.rglob("*"), key=lambda p: len(p.parts), reverse=True):
-            if path.is_dir() and not any(path.iterdir()):
-                path.rmdir()
-        if not any(folder.iterdir()):
-            folder.rmdir()
+        self._not_a_library(rel_folder, "moved to Trash")
+        # A project is one project: trashing it on one side trashes what it
+        # holds on the other, or its results would outlive it.
+        sides = [rel_folder]
+        if self.is_project(rel_folder) and (self.root / self.other_side(rel_folder)).is_dir():
+            sides.append(self.other_side(rel_folder))
+        moved = 0
+        for side in sides:
+            folder = self._folder(side)
+            items = self.items_under(side)
+            self.trash_items([record.item_id for record in items])
+            moved += len(items)
+            for path in sorted(folder.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+                if path.is_dir() and not any(path.iterdir()):
+                    path.rmdir()
+            if not any(folder.iterdir()):
+                folder.rmdir()
         self.scan()
-        return len(items)
+        return moved
 
     def folder_tree(self) -> FolderNode:
         def node(folder: Path, depth: int) -> FolderNode:
@@ -269,12 +452,18 @@ class LibraryStore:
                 if depth == 0 and child.name == self.TRASH_DIR:
                     continue
                 children.append(node(child, depth + 1))
+            if depth == 0:
+                # The two libraries stay in the order they are named in, with
+                # whatever else the folder holds after them.
+                order = {name: index for index, name in enumerate(self.LIBRARIES)}
+                children.sort(key=lambda child: order.get(child.name, len(order)))
             return FolderNode(
                 name=folder.name,
                 rel_path=rel,
                 children=tuple(children),
                 item_count=len(self.index.in_folder(rel)),
-                is_project=depth == 1,
+                is_project=depth == 2,
+                is_library=depth == 1 and folder.name in self.LIBRARIES,
             )
 
         return node(self.root, 0)
@@ -287,12 +476,15 @@ class LibraryStore:
     def import_files(self, paths: Sequence[Path], dest_rel: str) -> list[ItemRecord]:
         """Copy files into a folder. The originals are never moved or changed."""
         self._writable()
-        folder = self._folder(dest_rel)
+        self._folder(dest_rel)
         records = []
         for source in paths:
             source = Path(source)
             if not source.is_file():
                 raise FileNotFoundError(f"{source.name} is not a file.")
+            # A sequence goes to the sequence side whichever folder was
+            # chosen, and everything else to the annotation side.
+            folder = self._folder(self.folder_for_file(dest_rel, source.name))
             target = unique_path(folder / source.name.lstrip("."))
             shutil.copy2(source, target)
             records.append(
@@ -306,7 +498,7 @@ class LibraryStore:
         """Save pasted sequence text: DNA and RNA as GenBank, protein as FASTA."""
         self._writable()
         clean = clean_name(name)
-        folder = self._folder(dest_rel)
+        folder = self._folder(self.folder_for_file(dest_rel, f"{clean}.gb"))
         documents = sequence_io.parse_pasted_sequences(text, name=clean)
         if not documents:
             raise ValueError("CloneOne found no sequence in the pasted text.")
@@ -404,11 +596,14 @@ class LibraryStore:
         """
         self._writable()
         clean = clean_name(name)
-        folder = self._folder(dest_rel)
         source = result.path
         suffix = source.suffix.lower()
         convert = save_as == "fasta" and suffix in self.GENBANK_SUFFIXES
-        target = folder / f"{clean}{'.fasta' if convert else source.suffix}"
+        file_name = f"{clean}{'.fasta' if convert else source.suffix}"
+        # The kind of file decides the library, whatever folder was chosen.
+        dest_rel = self.folder_for_file(dest_rel, file_name)
+        folder = self._folder(dest_rel)
+        target = folder / file_name
         if target.exists():
             if collision == "keep_both":
                 target = unique_path(target)

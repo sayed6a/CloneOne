@@ -31,9 +31,14 @@ def copy_old_projects(store: LibraryStore, projects: Sequence[Path]) -> list[str
     """Copy each old project into a library project of the same name. The originals
     are never moved or changed; hidden bookkeeping files are not copied."""
     copied = []
+    sequences = store.root / store.SEQUENCE_LIBRARY
+    sequences.mkdir(parents=True, exist_ok=True)
     for source in projects:
-        target = unique_path(store.root / source.name.strip())
+        target = unique_path(sequences / source.name.strip())
         shutil.copytree(source, target, ignore=shutil.ignore_patterns(".*"))
+        # A project copied in is sorted like any other: sequences stay, the
+        # rest goes to the same project in the Annotation Library.
+        store.sort_project_files(target.relative_to(store.root).as_posix())
         copied.append(target.name)
     store.scan()
     return copied

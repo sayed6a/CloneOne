@@ -10,8 +10,8 @@ from cloneone.desktop.tool_catalog import entry_for_route
 from cloneone.desktop.tool_pane import ToolPane
 
 EGFP = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
-INSERTS = "GFP expression in E. coli/Inserts"
-PRIMERS = "GFP expression in E. coli/Primers"
+INSERTS = "Sequence Library/GFP expression in E. coli/Inserts"
+PRIMERS = "Sequence Library/GFP expression in E. coli/Primers"
 
 
 @pytest.fixture

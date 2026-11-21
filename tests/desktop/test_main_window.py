@@ -170,7 +170,7 @@ def test_no_visible_action_label_repeats(window):
 
 
 def test_selecting_folder_says_what_is_in_it(window):
-    assert window.sidebar.select_key("GFP expression in E. coli/Inserts")
+    assert window.sidebar.select_key("Sequence Library/GFP expression in E. coli/Inserts")
     assert window.status_text() == "1 item in Inserts"
 
 
@@ -179,7 +179,9 @@ def test_a_tool_opens_empty_whatever_is_selected(window):
 
     from cloneone.desktop.tool_catalog import entry_for_route
 
-    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    record = window.store.index.by_path(
+        "Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb"
+    )
     window.sidebar.select_key(f"item:{record.item_id}")
     assert window._selected_item_id == record.item_id
     window.open_tool(entry_for_route("orf-finder"))
@@ -188,26 +190,24 @@ def test_a_tool_opens_empty_whatever_is_selected(window):
     assert screen.change_item_button.isVisibleTo(screen)
 
 
-def test_a_star_can_be_set_from_the_repository(window, library):
-    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
-    window._on_item_action("star", record.item_id)
-    assert library.index.get(record.item_id).starred is True
-    assert window.sidebar._items[f"item:{record.item_id}"].text(1) == "★"
-    # A starred item is listed under the smart folder too.
-    assert "smart:starred" in window.folder_items()
+def test_the_repository_holds_two_libraries_and_the_trash(window):
+    """Recent and Starred are gone; Trash comes last."""
 
-
-def test_sidebar_has_smart_folders_and_counts(window):
     keys = window.sidebar.keys()
-    assert {"smart:recent", "smart:starred", "smart:trash"} <= set(keys)
-    assert "GFP expression in E. coli" in keys
-    assert window.sidebar.count_text("GFP expression in E. coli/Inserts") == "1"
+    assert "smart:trash" in keys
+    assert "smart:recent" not in keys and "smart:starred" not in keys
+    assert keys.index("Sequence Library") < keys.index("Annotation Library")
+    assert keys.index("Annotation Library") < keys.index("smart:trash")
+    assert "Sequence Library/GFP expression in E. coli" in keys
+    assert window.sidebar.count_text("Sequence Library/GFP expression in E. coli/Inserts") == "1"
 
 
 def test_search_lists_its_matches_in_the_repository(window):
-    window.sidebar.select_key("GFP expression in E. coli/Vectors")
+    window.sidebar.select_key("Sequence Library/GFP expression in E. coli/Vectors")
     window.search_field.setText("egfp")
-    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    record = window.store.index.by_path(
+        "Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb"
+    )
     assert f"item:{record.item_id}" in list(window.sidebar.keys())
     assert window.status_text() == "1 item in search results"
     window.search_field.setText("")
@@ -215,7 +215,7 @@ def test_search_lists_its_matches_in_the_repository(window):
 
 
 def test_search_survives_a_refresh(window, library):
-    window.sidebar.select_key("GFP expression in E. coli/Vectors")
+    window.sidebar.select_key("Sequence Library/GFP expression in E. coli/Vectors")
     window.search_field.setText("egfp")
     window.watcher.rescan()  # what returning to CloneOne does
     assert window.search_field.text() == "egfp"
@@ -238,7 +238,7 @@ def test_read_only_library_shows_banner_and_disables_changes(qtbot, library):
 
 
 def test_a_trashed_item_can_be_put_back_or_deleted_from_the_repository(window, library):
-    record = library.items_in("GFP expression in E. coli/Inserts")[0]
+    record = library.items_in("Sequence Library/GFP expression in E. coli/Inserts")[0]
     window._on_item_action("delete", record.item_id)
     assert library.index.get(record.item_id).status == "trashed"
     assert window.sidebar._items[f"item:{record.item_id}"].data(0, Qt.ItemDataRole.UserRole + 2)
@@ -251,7 +251,9 @@ def test_a_sequence_is_downloaded_as_fasta(window, tmp_path, monkeypatch):
 
     from PySide6.QtWidgets import QFileDialog
 
-    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    record = window.store.index.by_path(
+        "Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb"
+    )
     target = tmp_path / "downloaded.fasta"
     monkeypatch.setattr(
         QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(target), ""))
@@ -265,7 +267,9 @@ def test_a_sequence_is_downloaded_as_fasta(window, tmp_path, monkeypatch):
 def test_nothing_is_downloaded_when_the_sheet_is_cancelled(window, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QFileDialog
 
-    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    record = window.store.index.by_path(
+        "Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb"
+    )
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: ("", "")))
     window.download_item(record.item_id)
     assert not list(tmp_path.glob("*.fasta"))
@@ -278,19 +282,19 @@ def test_the_repository_holds_the_sequences_it_keeps(window):
     """Not only the folders: the files inside them are listed too."""
 
     w = window
-    record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    record = w.store.index.by_path("Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb")
     key = f"item:{record.item_id}"
     assert key in list(w.sidebar.keys())
     entry = w.sidebar._items[key]
     assert entry.text(0) == record.name
     assert entry.parent().data(0, Qt.ItemDataRole.UserRole + 1) == (
-        "GFP expression in E. coli/Inserts"
+        "Sequence Library/GFP expression in E. coli/Inserts"
     )
 
 
 def test_choosing_a_sequence_in_the_repository_selects_it(window):
     w = window
-    record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    record = w.store.index.by_path("Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb")
     w.sidebar.select_key(f"item:{record.item_id}")
     assert w._selected_item_id == record.item_id
 
@@ -299,7 +303,7 @@ def test_a_sequence_opens_in_its_own_tab_with_two_views(window):
     """View: the numbers above, and what it looks like below."""
 
     w = window
-    record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    record = w.store.index.by_path("Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb")
     w.sidebar.itemActivated.emit(record.item_id)
     window_tab = w.centre_tabs.currentWidget()
     assert w.centre_tabs.tabText(w.centre_tabs.currentIndex()) == record.name
@@ -328,7 +332,7 @@ def test_nothing_is_open_in_the_middle_until_something_is_opened(window):
     w = window
     assert w.centre_tabs.count() == 0
     assert w.centre_area.currentWidget() is w.empty_centre
-    record = w.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    record = w.store.index.by_path("Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb")
     w.sidebar.itemActivated.emit(record.item_id)
     assert w.centre_area.currentWidget() is w.centre_tabs
     w.centre_tabs.tabCloseRequested.emit(w.centre_tabs.currentIndex())
@@ -377,7 +381,9 @@ def test_the_repository_keeps_its_place_when_the_library_is_rescanned(window, li
     """A rescan must not scroll the repository back to the top or close it."""
 
     for index in range(30):
-        library.new_sequence("GFP expression in E. coli/Inserts", f"seq{index:02d}", EGFP)
+        library.new_sequence(
+            "Sequence Library/GFP expression in E. coli/Inserts", f"seq{index:02d}", EGFP
+        )
     window.refresh_library()
     window.resize(1200, 400)
     window.show()
@@ -386,14 +392,16 @@ def test_the_repository_keeps_its_place_when_the_library_is_rescanned(window, li
     assert bar.maximum() > 0  # there is something to scroll
     bar.setValue(bar.maximum())
     scrolled = bar.value()
-    folder = window.sidebar._items["GFP expression in E. coli/Vectors"]
+    folder = window.sidebar._items["Sequence Library/GFP expression in E. coli/Vectors"]
     folder.setExpanded(False)
 
     window.watcher.rescan()  # what returning to CloneOne does
 
     assert window.sidebar.tree.verticalScrollBar().value() == scrolled
-    assert not window.sidebar._items["GFP expression in E. coli/Vectors"].isExpanded()
-    assert window.sidebar._items["GFP expression in E. coli/Inserts"].isExpanded()
+    assert not window.sidebar._items[
+        "Sequence Library/GFP expression in E. coli/Vectors"
+    ].isExpanded()
+    assert window.sidebar._items["Sequence Library/GFP expression in E. coli/Inserts"].isExpanded()
 
 
 # -- what the app says about itself ----------------------------------------
@@ -461,58 +469,29 @@ def test_a_folder_can_be_renamed_duplicated_or_trashed(window):
     ]
 
 
-def test_recent_and_starred_are_cleared_not_thrown_away(window):
-    """They are ways of looking at the library, not places that hold things."""
-
-    recent = [label for _what, label in window.sidebar.folder_menu_actions("smart:recent")]
-    starred = [label for _what, label in window.sidebar.folder_menu_actions("smart:starred")]
-    assert recent == ["Clear Recent"]
-    assert starred == ["Clear Starred"]
-    for key in ("smart:recent", "smart:starred"):
-        offered = [what for what, _label in window.sidebar.folder_menu_actions(key)]
-        assert "trash" not in offered and "empty_trash" not in offered
-
-
-def test_clearing_recent_deletes_nothing(window, library):
-    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
-    assert record.item_id in {item.item_id for item in library.recent()}
-    window._on_folder_action("clear_recent", "smart:recent")
-    assert library.recent() == []
-    kept = library.index.get(record.item_id)
-    assert kept.status == "ok"
-    assert (library.root / kept.rel_path).is_file()
-    assert f"item:{record.item_id}" in list(window.sidebar.keys())
-
-
-def test_clearing_starred_unstars_and_keeps_the_files(window, library):
-    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
-    window._on_item_action("star", record.item_id)
-    assert library.starred()
-    window._on_folder_action("clear_starred", "smart:starred")
-    assert library.starred() == []
-    assert library.index.get(record.item_id).status == "ok"
-    assert (library.root / record.rel_path).is_file()
-
-
 def test_a_trashed_folder_restores_its_items_to_it(window, library):
     """Restore puts a file back where it was deleted from, folder and all."""
 
-    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
-    moved = library.trash_folder("GFP expression in E. coli/Inserts")
+    record = window.store.index.by_path(
+        "Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb"
+    )
+    moved = library.trash_folder("Sequence Library/GFP expression in E. coli/Inserts")
     assert moved == 1
-    assert not (library.root / "GFP expression in E. coli/Inserts").exists()
+    assert not (library.root / "Sequence Library/GFP expression in E. coli/Inserts").exists()
     assert library.index.get(record.item_id).status == "trashed"
     window._on_item_action("put_back", record.item_id)
     back = library.index.get(record.item_id)
     assert back.status == "ok"
-    assert back.rel_path == "GFP expression in E. coli/Inserts/EGFP CDS.gb"
+    assert back.rel_path == "Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb"
     assert (library.root / back.rel_path).is_file()
 
 
 def test_a_folder_rename_keeps_what_is_inside_it(window, library):
-    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
-    library.rename_folder("GFP expression in E. coli/Inserts", "Fragments")
+    record = window.store.index.by_path(
+        "Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb"
+    )
+    library.rename_folder("Sequence Library/GFP expression in E. coli/Inserts", "Fragments")
     window.refresh_library()
     moved = library.index.get(record.item_id)
-    assert moved.rel_path == "GFP expression in E. coli/Fragments/EGFP CDS.gb"
+    assert moved.rel_path == "Sequence Library/GFP expression in E. coli/Fragments/EGFP CDS.gb"
     assert moved.item_id == record.item_id  # the same item, in a renamed folder

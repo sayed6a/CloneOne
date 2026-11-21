@@ -69,7 +69,7 @@ def cassette_item(qtbot, library, gene_item, write_genbank):
     optimizer._finalize_cassette()
     cassette = optimizer.cassette
     write_genbank(
-        library.root / "P/RNA/cassette.gb",
+        library.root / "Sequence Library/P/RNA/cassette.gb",
         cassette.sequence,
         features=[
             (
@@ -83,12 +83,12 @@ def cassette_item(qtbot, library, gene_item, write_genbank):
         ],
     )
     library.scan()
-    return library.index.by_path("P/RNA/cassette.gb")
+    return library.index.by_path("Sequence Library/P/RNA/cassette.gb")
 
 
 @pytest.fixture
 def vector_document(library, gene_item):
-    record = library.index.by_path("P/RNA/vector.gb")
+    record = library.index.by_path("Sequence Library/P/RNA/vector.gb")
     return record, read_item(library.root / record.rel_path).documents[0]
 
 
@@ -162,7 +162,7 @@ def test_restriction_cloning_checks_the_sites_before_preparing(screen, qtbot, ve
 def test_a_single_site_vector_is_refused_with_the_engines_message(
     screen, qtbot, library, write_genbank, desktop_env
 ):
-    folder = "P/RNA"
+    folder = "Sequence Library/P/RNA"
     # Two NcoI sites: the engine cannot place a directional insert.
     write_genbank(
         library.root / folder / "twice.gb",
@@ -179,9 +179,9 @@ def test_a_single_site_vector_is_refused_with_the_engines_message(
 
 
 def test_a_linear_vector_cannot_be_ligated(screen, qtbot, library, write_genbank, desktop_env):
-    write_genbank(library.root / "P/RNA/linear.gb", VECTOR, topology="linear")
+    write_genbank(library.root / "Sequence Library/P/RNA/linear.gb", VECTOR, topology="linear")
     library.scan()
-    record = library.index.by_path("P/RNA/linear.gb")
+    record = library.index.by_path("Sequence Library/P/RNA/linear.gb")
     document = read_item(library.root / record.rel_path).documents[0]
     panel = screen.cloning_panel
     panel.set_vector(document, record.item_id, record.name)

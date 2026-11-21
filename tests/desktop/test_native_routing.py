@@ -5,7 +5,7 @@ import pytest
 from cloneone import desktop_bridge as bridge
 from cloneone.desktop.lock import LockState
 from cloneone.desktop.main_window import MainWindow
-from cloneone.desktop.tool_catalog import TOOL_GROUPS, entry_for_route
+from cloneone.desktop.tool_catalog import entry_for_route
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
 from cloneone.desktop.tools.registry import native_screen_for
 
@@ -21,7 +21,7 @@ KANR = (
     "CGATACCAGGATCTTGCCATCCTATGGAACTGCCTCGGTGAGTTTTCTCCTTCATTACAGAAACGGCTTTTTCAAAAATATGGT"
     "ATTGATAATCCTGATATGAATAAATTGCAGTTTCATTTGATGCTCGATGAGTTTTTCTAA"
 )
-INSERTS = "P/Inserts"
+INSERTS = "Sequence Library/P/Inserts"
 
 
 @pytest.fixture

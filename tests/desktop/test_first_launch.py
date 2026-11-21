@@ -36,7 +36,7 @@ def test_copy_old_projects_never_moves(old_home, library):
     copied = copy_old_projects(library, find_old_projects(old_home))
     assert copied == ["GFP project 2", "Old vectors"]
     assert (old_home / "CloneOne_projects" / "GFP project" / "EGFP.fasta").exists()
-    assert [r.name for r in library.items_in("GFP project 2")] == ["EGFP"]
+    assert [r.name for r in library.items_in("Sequence Library/GFP project 2")] == ["EGFP"]
     assert not (library.root / "GFP project 2" / ".cloneone_project.json").exists()
 
 
@@ -62,7 +62,7 @@ def test_offer_copies_on_yes_and_remembers(qtbot, library, old_home, tmp_path):
     box = w.active_dialog
     assert "CloneOne_projects" in box.informativeText()
     box.copy_button.click()
-    assert "GFP project" in list(w.sidebar.keys())
+    assert "Sequence Library/GFP project" in list(w.sidebar.keys())
     assert load_settings(settings_file).offered_old_projects is True
 
 

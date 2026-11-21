@@ -24,10 +24,13 @@ def test_open_creates_layout(tmp_path):
 
 
 def test_create_project_and_folder(library):
+    """A project is made in the Sequence Library and appears in both."""
+
     project, vectors, _ = _project(library)
-    assert project == "GFP expression in E. coli"
-    assert vectors == "GFP expression in E. coli/Vectors"
+    assert project == "Sequence Library/GFP expression in E. coli"
+    assert vectors == "Sequence Library/GFP expression in E. coli/Vectors"
     assert (library.root / vectors).is_dir()
+    assert (library.root / "Annotation Library/GFP expression in E. coli").is_dir()
     with pytest.raises(FileExistsError):
         library.create_folder(project, "Vectors")
     with pytest.raises(ValueError):
@@ -390,7 +393,8 @@ def test_folder_tree_survives_a_folder_it_may_not_read(library):
         tree = library.folder_tree()
     finally:
         locked.chmod(0o755)
-    assert [c.name for c in tree.children[0].children] == ["Inserts", "Vectors"]
+    sequences = tree.children[0]
+    assert [c.name for c in sequences.children[0].children] == ["Inserts", "Vectors"]
 
 
 def test_history_written_for_import_rename_move_trash(library, tmp_path):
@@ -415,9 +419,12 @@ def test_folder_tree_counts_and_skips_hidden_and_trash(library):
     library.new_sequence(inserts, "EGFP", EGFP_START)
     (library.root / ".hidden").mkdir()
     tree = library.folder_tree()
-    assert [child.name for child in tree.children] == [project]
-    (project_node,) = tree.children
+    assert [child.name for child in tree.children] == ["Sequence Library", "Annotation Library"]
+    sequences, annotations = tree.children
+    assert sequences.is_library and annotations.is_library
+    (project_node,) = sequences.children
     assert project_node.is_project
+    assert project_node.rel_path == project
     assert [(c.name, c.item_count) for c in project_node.children] == [
         ("Inserts", 1),
         ("Vectors", 0),
@@ -458,3 +465,70 @@ def test_a_folder_is_renamed_by_its_case_alone(library):
     # Everything inside keeps its place and its identity.
     assert [item.item_id for item in library.items_in(renamed)] == [record.item_id]
     assert library.index.get(record.item_id).rel_path.startswith(renamed)
+
+
+# -- the two libraries ------------------------------------------------------
+
+
+def test_a_sequence_goes_left_and_a_result_goes_right(library, tmp_path):
+    """The kind of file decides the library, whatever folder was chosen."""
+
+    _top, _vectors, inserts = _project(library)
+    sequence = tmp_path / "EGFP.fasta"
+    sequence.write_text(">EGFP\n" + EGFP_START + "\n")
+    picture = tmp_path / "map.png"
+    picture.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 40)
+    [kept] = library.import_files([sequence], inserts)
+    [drawn] = library.import_files([picture], inserts)
+    assert kept.rel_path == f"{inserts}/EGFP.fasta"
+    assert drawn.rel_path == "Annotation Library/GFP expression in E. coli/Inserts/map.png"
+
+
+def test_a_project_is_renamed_and_trashed_on_both_sides(library):
+    project, _vectors, inserts = _project(library)
+    library.new_sequence(inserts, "EGFP", EGFP_START)
+    renamed = library.rename_folder(project, "GFP in BL21")
+    assert renamed == "Sequence Library/GFP in BL21"
+    assert (library.root / "Annotation Library/GFP in BL21").is_dir()
+    library.trash_folder(renamed)
+    assert not (library.root / renamed).exists()
+    assert not (library.root / "Annotation Library/GFP in BL21").exists()
+
+
+def test_neither_library_can_be_renamed_duplicated_or_trashed(library):
+    for name in ("Sequence Library", "Annotation Library"):
+        with pytest.raises(ValueError):
+            library.rename_folder(name, "Something else")
+        with pytest.raises(ValueError):
+            library.duplicate_folder(name)
+        with pytest.raises(ValueError):
+            library.trash_folder(name)
+        assert (library.root / name).is_dir()
+
+
+def test_a_library_from_before_the_split_is_moved_into_it(tmp_path):
+    """Projects go left, results go right, and a copy is kept first."""
+
+    from cloneone.desktop.library_store import LibraryStore
+
+    root = tmp_path / "Old library"
+    (root / "CloneOne" / "DNA seq").mkdir(parents=True)
+    (root / "CloneOne" / "DNA seq" / "fimH.fna").write_text(">fimH\n" + EGFP_START + "\n")
+    (root / "CloneOne" / "DNA seq" / "map.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 40)
+    store = LibraryStore.open(root)
+    try:
+        assert (root / "Sequence Library/CloneOne/DNA seq/fimH.fna").is_file()
+        assert (root / "Annotation Library/CloneOne/DNA seq/map.png").is_file()
+        assert not (root / "CloneOne").exists()
+        # Everything that was there is kept, out of the way, until it is not wanted.
+        [backup] = list(root.glob(".before-library-split-*"))
+        assert (backup / "CloneOne" / "DNA seq" / "fimH.fna").is_file()
+        paths = {record.rel_path for record in store.index.all_items()}
+        assert paths == {
+            "Sequence Library/CloneOne/DNA seq/fimH.fna",
+            "Annotation Library/CloneOne/DNA seq/map.png",
+        }
+        # Running it again moves nothing.
+        assert store.split_into_libraries() == {"projects": 0, "results": 0, "backup": ""}
+    finally:
+        store.index.close()

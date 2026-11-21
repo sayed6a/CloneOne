@@ -88,8 +88,6 @@ MIN_SIDE_PANEL_WIDTH = 300
 HANDLE_WIDTH = 10
 
 SMART_TITLES = {
-    "smart:recent": ("Recent", "Smart folder · items opened or changed in the last 7 days"),
-    "smart:starred": ("Starred", "Smart folder · items you marked with a star"),
     "smart:trash": ("Trash", "Deleted items wait here until you empty the Trash"),
 }
 
@@ -664,7 +662,17 @@ class MainWindow(QMainWindow):
             if record is not None and "/" in record.rel_path and record.status == "ok":
                 default = record.rel_path.rsplit("/", 1)[0]
                 break
-        sheet = SaveResultSheet(self.store, result, self.folder_choices(), default, self)
+        # A sequence is offered the sequence side, a map or a table the
+        # annotation side; the folder it came from decides which project.
+        wanted = self.store.library_for_file(result.file_name)
+        folders = [
+            (key, label)
+            for key, label in self.folder_choices()
+            if self.store.library_of(key) == wanted
+        ]
+        if default and self.store.library_of(default) != wanted:
+            default = self.store.other_side(default)
+        sheet = SaveResultSheet(self.store, result, folders or self.folder_choices(), default, self)
         sheet.saved.connect(self._after_save)
         sheet.discarded.connect(self.pending_watcher.check_now)
         self._open_sheet(sheet)
@@ -708,8 +716,6 @@ class MainWindow(QMainWindow):
     def refresh_library(self) -> None:
         self.sidebar.refresh(
             self.store.folder_tree(),
-            recent=len(self.store.recent()),
-            starred=len(self.store.starred()),
             trash=len(self.store.trashed()),
             pending=self.pending_entries(),
             items=self.folder_items(),
@@ -727,11 +733,7 @@ class MainWindow(QMainWindow):
             records = [record for record in self.store.items_in(key) if record.status != "missing"]
             if records:
                 found[key] = records
-        for key, records in (
-            ("smart:recent", self.store.recent()),
-            ("smart:starred", self.store.starred()),
-            ("smart:trash", self.store.trashed()),
-        ):
+        for key, records in (("smart:trash", self.store.trashed()),):
             if records:
                 found[key] = records
         return found
@@ -745,9 +747,11 @@ class MainWindow(QMainWindow):
 
     def _select_first_folder(self) -> None:
         for key in self.sidebar.keys():
-            if not key.startswith(("smart:", "pending:")):
-                self.sidebar.select_key(key)
-                return
+            # A library itself holds nothing: the first project in it does.
+            if key.startswith(("smart:", "pending:")) or self.store.is_library(key):
+                continue
+            self.sidebar.select_key(key)
+            return
         # An empty library points to the one place that creates a project.
         self._update_status(0, "Welcome to CloneOne")
 
@@ -843,8 +847,6 @@ class MainWindow(QMainWindow):
             records = self.store.search(text)
             self.sidebar.refresh(
                 self.store.folder_tree(),
-                recent=len(self.store.recent()),
-                starred=len(self.store.starred()),
                 trash=len(self.store.trashed()),
                 pending=self.pending_entries(),
                 items=self.folder_items(),
@@ -879,8 +881,6 @@ class MainWindow(QMainWindow):
             self.rename_item(item_id)
         elif what == "duplicate":
             self._duplicate(item_id)
-        elif what == "star":
-            self._toggle_star(item_id, not record.starred)
         elif what == "put_back":
             self._put_back([item_id])
         elif what == "delete":
@@ -890,16 +890,6 @@ class MainWindow(QMainWindow):
         if what == "finder":
             folder = self.store.root / ("" if key.startswith("smart:") else key)
             subprocess.run(["open", str(folder)], check=False)
-            return
-        if what == "clear_recent":
-            self.store.index.clear_recent()
-            self.refresh_library()
-            self._update_status(0, "Recent")
-            return
-        if what == "clear_starred":
-            cleared = self.store.index.clear_stars()
-            self.refresh_library()
-            self._update_status(0, f"Starred — {cleared} unstarred, nothing deleted")
             return
         if self._read_only_actions:
             return
@@ -1025,12 +1015,6 @@ class MainWindow(QMainWindow):
                 written.write_text(f">{record.name}\n{document.sequence}\n", encoding="utf-8")
                 return
         shutil.copy2(source, written)
-
-    def _toggle_star(self, item_id: str, starred: bool) -> None:
-        if self.lock_state.read_only:
-            return
-        self.store.index.set_star(item_id, starred)
-        self.refresh_library()
 
     def _trash(self, item_ids: list) -> None:
         if item_ids and not self.lock_state.read_only:

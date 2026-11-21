@@ -113,8 +113,8 @@ def test_restore_user_data_after_index_loss(tmp_path):
     rebuilt = LibraryStore.open(tmp_path)
     rebuilt.scan()
     assert restore_user_data(tmp_path) is True
-    new_vector = rebuilt.index.by_path("P/vector.gb")
-    new_construct = rebuilt.index.by_path("P/construct.gb")
+    new_vector = rebuilt.index.by_path("Sequence Library/P/vector.gb")
+    new_construct = rebuilt.index.by_path("Sequence Library/P/construct.gb")
     assert (new_vector.starred, new_vector.tags, new_vector.notes) == (
         True,
         ("vector", "E. coli"),
