@@ -1,3 +1,64 @@
+## Unreleased — every tool native, and the app on its own terms (21 November 2026)
+
+- **All eighteen tools are Mac screens.** The embedded Streamlit engine, the web
+  views and the browser runtime are gone from the app: every tool is Qt, calling
+  the same science the web pages call. The bundle went from 753 MB to 280 MB and
+  the app runs as one process. The web application stays in the repository and
+  its tests still run.
+- **The window is the repository and the work.** The repository on the left
+  lists projects, folders and the sequences and files inside them, with View,
+  Download, Rename, Duplicate, Star, Move to Trash, Put back and Delete forever
+  on the item itself, and search results and the smart folders listed in the
+  same tree. The middle holds what is open: a sequence in its own tab — what it
+  is above, its bases with their translation, its restriction map and its
+  illustration below, each savable circular or linear at 360 or 600 dpi — and
+  each tool in its own tab, with loading and settings above and results below.
+  Nothing is open until something is opened, and a tool stays as it was left.
+- **A tool loads its own sequence.** Every tool carries "Load from library…" and
+  keeps what is loaded there; the repository's selection no longer reaches into
+  an open tool. Protein CDS and RNA CDS load their two molecules in their own
+  tabs: Plasmid/Vector beside Codon-optimized GOI, and Plasmid/Vector beside RNA
+  cassette.
+- **GOI Optimization and RNA Gene Optimization are their own tools**, in the
+  Sequence group, ahead of the cloning they feed. Sites to avoid and the
+  N- and C-terminal fusion components are chosen in a drop-down with a find
+  field, from the same enzymes the cloning tools can add a site for, and the
+  start codon can now be removed for a construct whose vector supplies one.
+- **The reading frame is checked after ligation, on the construct that exists.**
+  The old check ran on a predicted junction and gave the same answer for cloning
+  sites that are not alike. `cloneone/services/frame_integrity.py` reads the
+  ligated construct as a ribosome would — binding site, its spacing to the start
+  codon, the first initiator, the vector's own signal peptide or tag in that
+  frame, any stop before the gene, the gene's frame, and what follows it — and
+  verifies at protein level that the cloned gene's protein is inside what is
+  translated. Where the frame is wrong it says which bases would fix it next
+  time, chosen so they make no stop codon. **No base is ever added to a
+  construct or taken from it.**
+- **Primer3 is asked for, not carried.** It is published under the GNU GPL v2,
+  which asks that software distributed with it carry the same licence, so the
+  app no longer ships it and carries no GPL-licensed code. Primer design and
+  oligo thermodynamics say what to install, why, and the line that installs it
+  into `~/Library/Application Support/CloneOne/Extras`, which the app puts on
+  its import path. The cloning tools are unaffected: they build their primers
+  themselves and already report a Wallace-rule Tm when Primer3 is absent.
+- **A module is no longer recognised by letters inside another word.** The
+  keyword lists behind plasmid-module detection were matched as substrings, so
+  "nat" inside *terminator* made a terminator a marker, "pri" inside *primer*
+  made a primer binding site an origin, "psi" inside *trypsin* made a cleavage
+  site a packaging signal, and "lac" inside *galactosidase* made a reporter a
+  promoter. Keywords are now matched as words, and a bare system name such as
+  T7 or SV40 is read as a promoter only where nothing more exact is said. This
+  changes what the guided plasmid design asks for: a backbone whose terminator
+  was previously misread is now seen to have one.
+- **The app says what it is.** About now carries the copyright, the statement
+  that CloneOne is for research use and is not a diagnostic or clinical device,
+  the software it is built on with its licences, and what it does with your
+  sequences. `PRIVACY.md` and `SECURITY.md` describe the Mac app — a local
+  library, no account, no telemetry, no listening port, and one optional
+  organism-name lookup — separately from the web deployment, and
+  `ASSET_PROVENANCE.md` now records where every scientific parameter table
+  comes from.
+
 ## Unreleased — CloneOne for Mac (30 October 2026)
 
 A macOS app with a library window, built on the approved design

@@ -1,4 +1,7 @@
-"""Where CloneOne for Mac keeps its library, logs and settings."""
+"""Where CloneOne for Mac keeps its library and its settings.
+
+It keeps no log: there is no logs folder, because nothing is written to one.
+"""
 
 from __future__ import annotations
 
@@ -9,10 +12,6 @@ from pathlib import Path
 
 def default_library_root() -> Path:
     return Path.home() / "Documents" / "CloneOne Library"
-
-
-def logs_dir() -> Path:
-    return Path.home() / "Library" / "Logs" / "CloneOne"
 
 
 def support_dir() -> Path:

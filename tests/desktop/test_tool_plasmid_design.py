@@ -99,9 +99,14 @@ def screen(qtbot, library, backbone_item):
 
 
 def _supply_terminator(screen) -> None:
-    """Fill the one component this backbone still asks for."""
+    """Nothing to supply: this backbone carries its own terminator.
 
-    screen.editors["goi_terminator"].set_sequence(TERM)
+    It is kept as a named step so that a backbone which does lack one can be
+    put through the same tests by filling the editor here.
+    """
+
+    if screen.editors["goi_terminator"].isVisibleTo(screen.guided_group):
+        screen.editors["goi_terminator"].set_sequence(TERM)
 
 
 def _run(widget, qtbot):
@@ -151,19 +156,19 @@ def test_a_protein_item_cannot_start_a_design(qtbot, library, desktop_env):
 def test_only_the_modules_the_backbone_lacks_are_asked_for(screen):
     """What the file already carries is not asked for again.
 
-    This backbone's annotated terminator is classified as a marker by the
-    shared keyword rules, so a terminator is still requested; the web page
-    asks for it on the same file. That classification is the science's, not
-    this screen's.
+    This backbone is annotated with an origin, a marker, a promoter, an MCS,
+    an assembly linker and an rrnB terminator, so the guided design asks for
+    none of them and can run as it stands.
     """
 
-    assert not screen.editors["goi_promoter"].isVisibleTo(screen.guided_group)
-    assert not screen.editors["assembly_linker"].isVisibleTo(screen.guided_group)
-    assert screen.editors["goi_terminator"].isVisibleTo(screen.guided_group)
-    assert screen.blockers() == ["Transcription terminator is required for this design."]
-    assert not screen.run_bar.button.isEnabled()
-
-    _supply_terminator(screen)
+    assert {module["category"] for module in screen.modules} >= {
+        "origin",
+        "marker",
+        "promoter",
+        "terminator",
+    }
+    for component in ("goi_promoter", "assembly_linker", "goi_terminator"):
+        assert not screen.editors[component].isVisibleTo(screen.guided_group), component
     assert screen.blockers() == []
     assert screen.run_bar.button.isEnabled()
 
@@ -331,7 +336,6 @@ def test_both_screens_assemble_the_same_design(library, backbone_item, qtbot):
     app.query_params["item"] = backbone_item.item_id
     app.run()
     assert not app.exception
-    app.text_area(key="design_plasmid_goi_terminator_sequence_v2160").set_value(TERM).run()
     app.button(key="design_plasmid_run_v2143").click().run()
     assert not app.exception
     web = app.session_state["design_plasmid_result_v2143"]

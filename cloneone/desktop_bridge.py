@@ -1,9 +1,13 @@
-"""The link between CloneOne for Mac and the CloneOne tool screens it shows.
+"""Files a tool has made, on their way into the library.
 
-The Mac app starts CloneOne's Streamlit app with ``CLONEONE_DESKTOP=1``. Only
-then do tool screens offer library items instead of uploads and keep their
-files as pending library results. This module never imports Qt, because the
-Streamlit engine imports it.
+A tool writes what it produced into ``.cloneone/pending`` inside the library,
+and the Save sheet turns a pending file into a library item with its links and
+history. The Mac app uses this for every result its native screens save.
+
+The environment flag and token here date from the version that ran CloneOne's
+Streamlit screens inside the Mac window. That engine is gone — every tool is a
+native screen now — but the web application still reads them, so they stay.
+This module never imports Qt.
 """
 
 from __future__ import annotations

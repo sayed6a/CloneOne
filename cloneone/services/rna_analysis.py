@@ -266,7 +266,6 @@ def _sequence_properties(document: SequenceDocument) -> dict[str, Any]:
 
 def _expression_context(domain: str, call: RnaCall) -> dict[str, Any]:
     subtype = call.subtype.casefold()
-    rna_class = call.rna_class.casefold()
     if domain == PROKARYOTIC_DOMAIN:
         if "16s" in subtype or "23s" in subtype or call.rna_class == "rRNA":
             return {

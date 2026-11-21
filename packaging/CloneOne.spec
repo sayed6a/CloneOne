@@ -19,6 +19,13 @@ version = re.search(
 # Every tool is a native Qt screen, so the app ships no web server and no
 # browser: Streamlit, its data files and QtWebEngine stay out of the bundle.
 datas = collect_data_files("cloneone")
+# Qt is used under the LGPL v3, which asks that the licence text travel with
+# the program. The PySide6 wheels ship no copy, so CloneOne carries one.
+datas += [
+    (str(ROOT / "licenses" / name), "licenses")
+    for name in ("LGPL-3.0.txt", "GPL-3.0.txt", "README.md")
+]
+datas.append((str(ROOT / "THIRD_PARTY_NOTICES.md"), "licenses"))
 for package in ("Bio", "sgffp", "reportlab", "pypdf", "xlsxwriter"):
     try:
         datas += collect_data_files(package)

@@ -9,6 +9,29 @@ Use **privacy@cloneone.de** for privacy requests, **contact@cloneone.de** for
 general enquiries and **admin@cloneone.de** for operator administration. These
 addresses are public contact routes; they are not application credentials.
 
+## CloneOne for Mac
+
+The desktop application runs entirely on the person's own Mac.
+
+- It opens no network port, starts no server and accepts no connection. The
+  Streamlit engine an earlier version embedded has been removed.
+- The only outbound request is an organism-name lookup to NCBI Taxonomy, made
+  on an explicit action, carrying no sequence or file content, following no
+  redirects and bounded in time and response size.
+- Imported files are parsed by Biopython and CloneOne's own readers; a file
+  that cannot be read is reported rather than guessed at. Sequence names are
+  validated before they become file names: path separators, control
+  characters, leading dots and reserved characters are refused.
+- The library is opened read-only when another Mac holds its lock.
+- Heavy optional calculations (ViennaRNA folding, transcript matching) run in
+  a disposable subprocess with an address-space and CPU limit and a timeout,
+  and never interpolate input into code.
+- The app is ad-hoc signed for the owner's Mac. A Developer ID signature and
+  Apple notarization are required before distribution.
+- Primer3 is not bundled; the folder the app adds to its import path
+  (`~/Library/Application Support/CloneOne/Extras`) is the person's own, and
+  what they install there runs with the app's privileges.
+
 ## Public deployment controls
 
 - No login, password, account database, billing integration or advertising SDK.

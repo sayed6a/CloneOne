@@ -19,14 +19,15 @@ from cloneone.core.contracts import (
     SequenceDocument,
     SourceProvenance,
 )
-from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES, extract_feature, feature_parts
-from cloneone.services.rna_analysis import EUKARYOTIC_DOMAIN, PROKARYOTIC_DOMAIN
-from sequence_utils import reverse_complement
-from cloneone.services.expression_hosts import host_choices, resolve_host
-from cloneone.services.project_results import fasta_record_text
-from cloneone.services.sequence_operations import normalize_iupac_dna
 from cloneone.services.analysis_identity import sequence_sha256
 from cloneone.services.cloning_tables import restriction_message as _restriction_message
+from cloneone.services.expression_hosts import host_choices, resolve_host
+from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES, extract_feature, feature_parts
+from cloneone.services.keyword_match import matches_keyword
+from cloneone.services.project_results import fasta_record_text
+from cloneone.services.rna_analysis import EUKARYOTIC_DOMAIN, PROKARYOTIC_DOMAIN
+from cloneone.services.sequence_operations import normalize_iupac_dna
+from sequence_utils import reverse_complement
 
 RNA_OBJECTIVES = (
     "Produce RNA transcript",
@@ -513,8 +514,8 @@ def rna_expression_plan_csv(envelope: ResultEnvelope) -> str:
 
 def annotate_rna_cassette(cassette, source, resolved):
     """Reuse the cloning extraction projection, including minus-strand precursor flanks."""
-    from final_review_tools import payload_document_from_record
     from cloneone.services.feature_coordinates import map_insert_features
+    from final_review_tools import payload_document_from_record
     output=deepcopy(cassette)
     coordinates=resolved['source_coordinates_0b']
     selected=deepcopy(resolved.get('selected_feature'))
@@ -651,7 +652,7 @@ def vector_architecture_rows(
     for feature in vector.features or []:
         label = str(feature.get("label") or feature.get("type") or "feature")
         text = f"{feature.get('type', '')} {label}".casefold()
-        if any(term in text for term in VECTOR_ARCHITECTURE_KEYWORDS):
+        if matches_keyword(text, VECTOR_ARCHITECTURE_KEYWORDS):
             rows.append(
                 {
                     "Feature": label,

@@ -3,7 +3,6 @@ from cloneone.desktop.paths import (
     default_library_root,
     is_icloud_synced,
     load_settings,
-    logs_dir,
     save_settings,
     support_dir,
 )
@@ -14,10 +13,17 @@ def test_default_root_is_documents(monkeypatch, tmp_path):
     assert default_library_root() == tmp_path / "Documents" / "CloneOne Library"
 
 
-def test_logs_and_support_dirs(monkeypatch, tmp_path):
+def test_the_support_dir_is_where_settings_live(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
-    assert logs_dir() == tmp_path / "Library" / "Logs" / "CloneOne"
     assert support_dir() == tmp_path / "Library" / "Application Support" / "CloneOne"
+
+
+def test_cloneone_keeps_no_log_folder():
+    """The privacy statement says no log is written; there is no folder for one."""
+
+    from cloneone.desktop import paths
+
+    assert not hasattr(paths, "logs_dir")
 
 
 def test_icloud_detection(tmp_path):

@@ -332,7 +332,6 @@ def comparison_visual_image(
     bar_h = 42 * scale
     vector_color = "#2B6CB0"
     goi_color = "#2F9E67"
-    match_color = "#5D6D7E"
     mismatch_color = "#C0392B"
     indel_color = "#D68910"
 

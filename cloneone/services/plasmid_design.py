@@ -23,6 +23,7 @@ from cloneone.core.contracts import (
     SequenceDocument,
     SourceProvenance,
 )
+from cloneone.services.keyword_match import keyword_pattern
 from restriction_tools import restriction_sites
 
 HOST_CATEGORIES = (
@@ -68,7 +69,11 @@ PART_CATEGORIES = (
 VECTOR_TYPES_BY_HOST = {
     "Bacterium": ("Plasmid", "Expression plasmid", "Phagemid"),
     "Yeast": ("Plasmid", "Expression plasmid", "Shuttle vector"),
-    "Other eukaryotic expression host": ("Expression plasmid", "Shuttle vector", "Other compatible type"),
+    "Other eukaryotic expression host": (
+        "Expression plasmid",
+        "Shuttle vector",
+        "Other compatible type",
+    ),
     "Mammalian cell line": ("Expression plasmid", "Viral vector", "Other compatible type"),
     "Insect cell line": ("Expression plasmid", "Viral vector", "Other compatible type"),
     "Plant": ("Expression plasmid", "Shuttle vector", "Viral vector"),
@@ -108,7 +113,15 @@ COMMON_RESTRICTION_ENZYMES = (
 
 IUPAC_DNA = frozenset("ACGTRYSWKMBDHVN")
 CODING_CATEGORIES = frozenset(
-    {"CDS", "tag", "signal peptide", "linker", "purification tag", "solubility fusion", "protein linker"}
+    {
+        "CDS",
+        "tag",
+        "signal peptide",
+        "linker",
+        "purification tag",
+        "solubility fusion",
+        "protein linker",
+    }
 )
 HOST_ROLE_COMPONENT_CATEGORIES = frozenset({"origin", "marker", "copy-number control"})
 
@@ -296,14 +309,95 @@ _MODULE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "agrobacterium replicon",
         ),
     ),
-    ("marker", ("marker", "selection", "resistance", "ampicillin", "kanamycin", "hygromycin", "puromycin", "zeocin", "blasticidin", "nptii", "npt ii", "bla", "ampr", "kanr", "hygro", "puro", "zeo", "nat", "ura3", "leu2", "his3")),
-    ("promoter", ("promoter", "cmv", "ef1a", "ef-1a", "cag", "sv40", "t7", "tac", "lac", "gal1", "aox1", "p10", "ie1", "35s", "ubiquitin", "nos promoter")),
-    ("terminator", ("terminator", "transcription terminator", "t7term", "t7 terminator", "cyc1", "nos terminator")),
+    (
+        "marker",
+        (
+            "marker",
+            "selection",
+            "resistance",
+            "ampicillin",
+            "kanamycin",
+            "hygromycin",
+            "puromycin",
+            "zeocin",
+            "blasticidin",
+            "nptii",
+            "npt ii",
+            "bla",
+            "ampr",
+            "kanr",
+            "hygro",
+            "puro",
+            "zeo",
+            "nat",
+            "lacz",
+            "ura3",
+            "leu2",
+            "his3",
+        ),
+    ),
+    (
+        "promoter",
+        (
+            "promoter",
+            "cmv",
+            "ef1a",
+            "ef-1a",
+            "cag",
+            "sv40",
+            "t7",
+            "tac",
+            "lac",
+            "gal1",
+            "aox1",
+            "p10",
+            "ie1",
+            "35s",
+            "ubiquitin",
+            "nos promoter",
+        ),
+    ),
+    (
+        "terminator",
+        (
+            "terminator",
+            "transcription terminator",
+            "t7term",
+            "t7 terminator",
+            "cyc1",
+            "nos terminator",
+        ),
+    ),
     ("polyA", ("polya", "poly-a", "polyadenylation", "bgh", "sv40 poly", "nos poly")),
-    ("MCS/assembly", ("mcs", "multiple cloning", "polylinker", "gateway", "golden gate", "gibson", "attb", "attp")),
-    ("RBS/Kozak", ("rbs", "ribosome binding", "ribosome-binding", "shine-dalgarno", "kozak", "translation initiation")),
+    (
+        "MCS/assembly",
+        (
+            "mcs",
+            "multiple cloning",
+            "polylinker",
+            "gateway",
+            "golden gate",
+            "gibson",
+            "attb",
+            "attp",
+        ),
+    ),
+    (
+        "RBS/Kozak",
+        (
+            "rbs",
+            "ribosome binding",
+            "ribosome-binding",
+            "shine-dalgarno",
+            "kozak",
+            "translation initiation",
+        ),
+    ),
     ("linker", ("linker", "dna spacer", "assembly spacer", "inter-cassette spacer")),
-    ("T-DNA border", ("t-dna border", "tdna border", "left border", "right border", "border repeat")),
+    (
+        "T-DNA border",
+        ("t-dna border", "tdna border", "left border", "right border", "border repeat"),
+    ),
     ("packaging signal", ("packaging", "psi", "cos", "wpre", "ltr")),
     ("CRISPR component", ("guide rna", "grna", "crispr", "cas9", "sgrna")),
     ("viral-specific", ("viral", "baculovirus", "lentiviral", "aav", "adenoviral", "retroviral")),
@@ -338,10 +432,65 @@ _HOST_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "tet",
         ),
     ),
-    ("Yeast", ("2µ", "2u", "2-micron", "ars", "cen", "ura3", "leu2", "his3", "cyc1", "gal1", "aox1", "yeast ori")),
-    ("Mammalian cell line", ("cmv", "ef1a", "ef-1a", "cag", "sv40", "sv40 ori", "ebv", "orip", "bpv", "s/mar", "scaffold attachment", "bgh", "wpre", "mammalian")),
-    ("Insect cell line", ("baculovirus", "baculovirus ori", "acmnpv", "p10", "ie1", "insect ori", "insect")),
-    ("Plant", ("t-dna", "tdna", "left border", "right border", "35s", "nos", "ubiquitin", "plant", "pbin", "pbi", "pgreen", "pvs1", "psa", "plant ori")),
+    (
+        "Yeast",
+        (
+            "2µ",
+            "2u",
+            "2-micron",
+            "ars",
+            "cen",
+            "ura3",
+            "leu2",
+            "his3",
+            "cyc1",
+            "gal1",
+            "aox1",
+            "yeast ori",
+        ),
+    ),
+    (
+        "Mammalian cell line",
+        (
+            "cmv",
+            "ef1a",
+            "ef-1a",
+            "cag",
+            "sv40",
+            "sv40 ori",
+            "ebv",
+            "orip",
+            "bpv",
+            "s/mar",
+            "scaffold attachment",
+            "bgh",
+            "wpre",
+            "mammalian",
+        ),
+    ),
+    (
+        "Insect cell line",
+        ("baculovirus", "baculovirus ori", "acmnpv", "p10", "ie1", "insect ori", "insect"),
+    ),
+    (
+        "Plant",
+        (
+            "t-dna",
+            "tdna",
+            "left border",
+            "right border",
+            "35s",
+            "nos",
+            "ubiquitin",
+            "plant",
+            "pbin",
+            "pbi",
+            "pgreen",
+            "pvs1",
+            "psa",
+            "plant ori",
+        ),
+    ),
     ("Phage-related system", ("phage", "f1", "lambda", "cos", "packaging")),
 )
 
@@ -354,22 +503,52 @@ def _feature_text(feature: dict[str, Any]) -> str:
         for value in (values if isinstance(values, (list, tuple)) else [values])
     )
     return " ".join(
-        str(value or "")
-        for value in (feature.get("type"), feature.get("label"), qualifier_text)
+        str(value or "") for value in (feature.get("type"), feature.get("label"), qualifier_text)
     ).casefold()
+
+
+# "T7", "SV40" and the rest name an expression system, not an element: they
+# appear in "T7 promoter" and in "T7 terminator" alike. On their own they are
+# taken as a promoter, which is what a lone "T7" on a vector map means; beside
+# a word that names another element, they are left to that element.
+_SYSTEM_NAMES = frozenset(
+    {"cmv", "ef1a", "ef-1a", "cag", "sv40", "t7", "tac", "lac", "gal1", "aox1",
+     "p10", "ie1", "35s", "ubiquitin"}
+)  # fmt: skip
+
+_MODULE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (category, keyword_pattern(keywords)) for category, keywords in _MODULE_KEYWORDS
+)
+_HOST_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (host, keyword_pattern(keywords)) for host, keywords in _HOST_KEYWORDS
+)
+
+
+def _promoter_pattern() -> re.Pattern[str]:
+    return dict(_MODULE_PATTERNS)["promoter"]
 
 
 def _module_categories(feature: dict[str, Any]) -> list[str]:
     existing = str(feature.get("category") or "").strip()
     text = _feature_text(feature)
     categories: list[str] = [existing] if existing in PART_CATEGORIES else []
-    for category, keywords in _MODULE_KEYWORDS:
-        if any(keyword.casefold() in text for keyword in keywords) and category not in categories:
-            categories.append(category)
+    for category, pattern in _MODULE_PATTERNS:
+        found = pattern.search(text)
+        if not found or category in categories:
+            continue
+        if category == "promoter" and found.group().strip() in _SYSTEM_NAMES:
+            continue  # decided below, once the other categories are known
+        categories.append(category)
+    if "promoter" not in categories and _promoter_pattern().search(text):
+        named = "promoter" in text
+        if named or not categories:
+            categories.append("promoter")
     # ``polylinker`` is a historical MCS name, not the separate linker/spacer
     # requirement used by the guided expression workflow.
-    if "linker" in categories and "polylinker" in text and not any(
-        token in text for token in ("assembly linker", "dna linker", "linker region")
+    if (
+        "linker" in categories
+        and "polylinker" in text
+        and not any(token in text for token in ("assembly linker", "dna linker", "linker region"))
     ):
         categories.remove("linker")
     feature_type = str(feature.get("type") or "").casefold()
@@ -379,7 +558,7 @@ def _module_categories(feature: dict[str, Any]) -> list[str]:
 
 
 def _host_hints(text: str, category: str) -> tuple[str, ...]:
-    hints = [host for host, keywords in _HOST_KEYWORDS if any(keyword.casefold() in text for keyword in keywords)]
+    hints = [host for host, pattern in _HOST_PATTERNS if pattern.search(text)]
     if not hints:
         if category in {
             "promoter",
@@ -475,7 +654,13 @@ def detect_plasmid_modules(document: SequenceDocument) -> list[dict[str, Any]]:
         text = _feature_text(feature)
         if any(
             token in text
-            for token in ("unidentified", "not identified", "hypothetical", "no origin", "no marker")
+            for token in (
+                "unidentified",
+                "not identified",
+                "hypothetical",
+                "no origin",
+                "no marker",
+            )
         ):
             continue
         try:
@@ -552,7 +737,13 @@ def module_sequence(document: SequenceDocument, module: dict[str, Any]) -> str:
         strand = module.get("strand")
         sequence = document.sequence[start:end]
         return str(Seq(sequence).reverse_complement()) if strand == -1 else sequence
-    parts = feature.get("parts") or [{"start": feature.get("start", 0), "end": feature.get("end", 0), "strand": feature.get("strand")}]
+    parts = feature.get("parts") or [
+        {
+            "start": feature.get("start", 0),
+            "end": feature.get("end", 0),
+            "strand": feature.get("strand"),
+        }
+    ]
     chunks: list[str] = []
     for part in parts:
         start = max(0, int(part.get("start", 0)))
@@ -739,7 +930,9 @@ def _validate_design(
 ) -> list[DesignIssue]:
     issues: list[DesignIssue] = []
     if host not in HOST_CATEGORIES:
-        issues.append(DesignIssue("unknown-host", f"Unknown host category: {host}", FindingSeverity.ERROR))
+        issues.append(
+            DesignIssue("unknown-host", f"Unknown host category: {host}", FindingSeverity.ERROR)
+        )
     elif vector_type not in compatible_vector_types(host):
         issues.append(
             DesignIssue(
@@ -777,9 +970,7 @@ def _validate_design(
     ):
         essential.append("MCS/assembly")
     for category in essential:
-        present = category in categories or (
-            category == "terminator" and "polyA" in categories
-        )
+        present = category in categories or (category == "terminator" and "polyA" in categories)
         if not present:
             issues.append(
                 DesignIssue(
@@ -806,18 +997,14 @@ def _validate_design(
             if "origin" in _module_categories(feature)
         ]
         component_origin_hints = [
-            tuple(component.hosts)
-            for component in components
-            if component.category == "origin"
+            tuple(component.hosts) for component in components if component.category == "origin"
         ]
         origin_hints = [*source_origin_hints, *component_origin_hints]
         missing_hosts = [
             target
             for target in (propagation_host, host)
             if not any(
-                not hints
-                or "Other supported host" in hints
-                or target in hints
+                not hints or "Other supported host" in hints or target in hints
                 for hints in origin_hints
             )
         ]
@@ -884,7 +1071,9 @@ def _validate_design(
             for category in feature_categories:
                 if category in HOST_ROLE_COMPONENT_CATEGORIES:
                     target_hosts = tuple(
-                        dict.fromkeys(host_value for host_value in (propagation_host, host) if host_value)
+                        dict.fromkeys(
+                            host_value for host_value in (propagation_host, host) if host_value
+                        )
                     )
                 elif category in {
                     "promoter",
@@ -899,7 +1088,9 @@ def _validate_design(
                 else:
                     continue
                 hints = _host_hints(_feature_text(feature), category)
-                if hints == ("Other supported host",) or any(target in hints for target in target_hosts):
+                if hints == ("Other supported host",) or any(
+                    target in hints for target in target_hosts
+                ):
                     continue
                 issues.append(
                     DesignIssue(
@@ -1048,7 +1239,9 @@ def _validate_design(
                 )
             )
     if design_context.get("mcs_in_frame"):
-        mcs_components = [component for component in components if component.category == "MCS/assembly"]
+        mcs_components = [
+            component for component in components if component.category == "MCS/assembly"
+        ]
         if mcs_components and len(mcs_components[0].sequence) % 3:
             issues.append(
                 DesignIssue(
@@ -1090,9 +1283,7 @@ def assemble_plasmid(
 ) -> PlasmidDesign:
     """Insert explicitly ordered components and return a typed, auditable design."""
     if not isinstance(backbone, SequenceDocument):
-        raise TypeError(
-            "Design and Generate Plasmid/Vector requires a SequenceDocument backbone."
-        )
+        raise TypeError("Design and Generate Plasmid/Vector requires a SequenceDocument backbone.")
     if backbone.molecule_type is not MoleculeType.DNA or not backbone.is_valid:
         raise ValueError("The backbone must be a valid DNA sequence.")
     if not 0 <= int(insertion_position) <= backbone.length:
@@ -1275,7 +1466,10 @@ ORIENTATION_LABELS = ("Annotated orientation", "Reverse-complement")
 def preferred_vector_type(purpose: str, vector_options: Sequence[str]) -> str:
     """The vector type a purpose opens on, as the design page preselects it."""
 
-    if purpose in {"Protein expression", "Reporter expression"} and "Expression plasmid" in vector_options:
+    if (
+        purpose in {"Protein expression", "Reporter expression"}
+        and "Expression plasmid" in vector_options
+    ):
         return "Expression plasmid"
     return vector_options[0]
 
@@ -1384,7 +1578,9 @@ def design_metrics(design: PlasmidDesign) -> list[tuple[str, str]]:
     ]
 
 
-def module_host_role(module: Mapping[str, Any], *, propagation_host: str, expression_host: str) -> str:
+def module_host_role(
+    module: Mapping[str, Any], *, propagation_host: str, expression_host: str
+) -> str:
     """Which host an imported module is meant for: propagation or final."""
 
     if module["category"] in HOST_ROLE_COMPONENT_CATEGORIES:

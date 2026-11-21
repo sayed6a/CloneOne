@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -51,6 +52,26 @@ from cloneone.desktop.tool_catalog import TOOL_GROUPS
 from cloneone.desktop.tool_pane import ToolPane
 from cloneone.desktop.viewer import ViewerTabs
 from cloneone.desktop_bridge import list_pending
+
+# What the app says about itself: who holds the rights, what it may be used
+# for, and the software it is built on. A tool that designs experiments has to
+# be plain that its output is a calculation, not a result.
+ABOUT_TEXT = (
+    "Molecular sequence design, cloning and verification for this Mac.<br><br>"
+    "Copyright © 2026 Sayed Abdullah. All rights reserved.<br><br>"
+    "<b>For research use.</b> CloneOne's output is calculated from the sequence you give it. "
+    "It is not a diagnostic, clinical or medical device, it establishes neither expression nor "
+    "function, and every design it produces is to be confirmed at the bench before it is "
+    "relied on.<br><br>"
+    "<b>Built on other people's work.</b> Qt for Python (PySide6) under the GNU LGPL v3, "
+    "Biopython, NumPy, Pillow, ReportLab, XlsxWriter and others; restriction-enzyme data comes "
+    "from Biopython's REBASE-derived registry. Primer3 is not included: it is published under "
+    "the GNU GPL v2, and the tools that need it say how to install it. Each component keeps its "
+    "own licence. The texts CloneOne passes on, and the full list of components, are in "
+    "Help ▸ Licences.<br><br>"
+    "Your sequences stay in your library folder on this Mac. CloneOne sends nothing anywhere "
+    "unless you ask it to look up an organism name."
+)
 
 TOOL_PANE_WIDTH = 480
 # What each of the three panes may be shrunk to. They are kept small enough
@@ -186,6 +207,9 @@ class MainWindow(QMainWindow):
         about = help_menu.addAction("About CloneOne")
         about.setMenuRole(QAction.MenuRole.AboutRole)
         about.triggered.connect(self._show_about)
+        licences = help_menu.addAction("Licences…")
+        licences.triggered.connect(self.show_licences)
+        self.licences_action = licences
         settings = help_menu.addAction("Settings…")
         settings.setMenuRole(QAction.MenuRole.PreferencesRole)
         settings.setShortcut(QKeySequence.StandardKey.Preferences)
@@ -1007,13 +1031,42 @@ class MainWindow(QMainWindow):
         if widget is not None and hasattr(widget, method):
             getattr(widget, method)()
 
+    def licences_dir(self) -> Path:
+        """Where the licence texts the app must pass on are kept.
+
+        Inside the built application they travel in its Resources; running
+        from the source tree they are the repository's own folder.
+        """
+
+        inside_app = getattr(sys, "_MEIPASS", "")
+        if inside_app:
+            bundled = Path(inside_app) / "licenses"
+            if bundled.is_dir():
+                return bundled
+        return Path(__file__).resolve().parents[2] / "licenses"
+
+    def show_licences(self) -> None:
+        """Open the folder holding the licences CloneOne is passing on."""
+
+        folder = self.licences_dir()
+        if not folder.is_dir():
+            self.show_problem(
+                "CloneOne could not find its licence texts. They are listed in "
+                "THIRD_PARTY_NOTICES.md with the source."
+            )
+            return
+        subprocess.run(["open", str(folder)], check=False)
+
     def _show_about(self) -> None:
-        QMessageBox.about(
-            self,
-            "About CloneOne",
-            f"<b>CloneOne {__version__}</b><br>Molecular sequence design, cloning and "
-            "verification for this Mac.",
-        )
+        """Who made it, what it may be used for, and what it is built on."""
+
+        box = QMessageBox(self)
+        box.setWindowTitle("About CloneOne")
+        box.setTextFormat(Qt.TextFormat.RichText)
+        box.setText(f"<b>CloneOne {__version__}</b>")
+        box.setInformativeText(ABOUT_TEXT)
+        box.setWindowModality(Qt.WindowModality.WindowModal)
+        self._open_sheet(box)
 
 
 def _home():

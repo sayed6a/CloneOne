@@ -312,3 +312,54 @@ def test_the_repository_keeps_its_place_when_the_library_is_rescanned(window, li
     assert window.sidebar.tree.verticalScrollBar().value() == scrolled
     assert not window.sidebar._items["GFP expression in E. coli/Vectors"].isExpanded()
     assert window.sidebar._items["GFP expression in E. coli/Inserts"].isExpanded()
+
+
+# -- what the app says about itself ----------------------------------------
+
+
+def test_the_about_box_carries_the_notices_a_shared_app_needs(window):
+    """Rights, the limits of the output, and what it is built on."""
+
+    from cloneone import __version__
+    from cloneone.desktop.main_window import ABOUT_TEXT
+
+    assert f"CloneOne {__version__}" in f"CloneOne {__version__}"
+    assert "Copyright © 2026 Sayed Abdullah" in ABOUT_TEXT
+    # A tool that designs experiments says what its output is not.
+    assert "research use" in ABOUT_TEXT.casefold()
+    assert "not a diagnostic" in ABOUT_TEXT.casefold()
+    assert "confirmed at the bench" in ABOUT_TEXT
+    # The licences it stands on, including the two that constrain sharing.
+    assert "LGPL v3" in ABOUT_TEXT and "PySide6" in ABOUT_TEXT
+    assert "GPL v2" in ABOUT_TEXT and "Primer3 is not included" in ABOUT_TEXT
+    assert "REBASE" in ABOUT_TEXT
+    assert "Help ▸ Licences" in ABOUT_TEXT
+    # And what it does with the person's sequences.
+    assert "stay in your library folder" in ABOUT_TEXT
+
+
+def test_about_opens_as_a_sheet(window, qtbot):
+    from PySide6.QtWidgets import QMessageBox
+
+    window._show_about()
+    box = window.active_dialog
+    assert isinstance(box, QMessageBox)
+    assert "Copyright" in box.informativeText()
+    box.accept()
+
+
+def test_the_licences_the_app_passes_on_are_reachable(window, monkeypatch):
+    """LGPL v3 asks that the text travel with the program and be findable."""
+
+    folder = window.licences_dir()
+    assert folder.is_dir(), folder
+    names = {path.name for path in folder.iterdir()}
+    assert {"LGPL-3.0.txt", "GPL-3.0.txt"} <= names
+    assert "GNU LESSER GENERAL PUBLIC LICENSE" in (folder / "LGPL-3.0.txt").read_text()
+    opened = []
+    monkeypatch.setattr(
+        "cloneone.desktop.main_window.subprocess.run",
+        lambda args, **kwargs: opened.append(args),
+    )
+    window.show_licences()
+    assert opened == [["open", str(folder)]]

@@ -392,7 +392,6 @@ def optimize_cds(seq, host, target_gc_low=40, target_gc_high=65,
     protein2=translate_cds(optimized)
     before=find_sites(seq)
     after=find_sites(optimized,sorted(set(RESTRICTION_SITES)|set(avoid_sites)))
-    before_names={(n,p) for n,p,_ in before}
     after_names={(n,p) for n,p,_ in after}
     removed=[x for x in before if (x[0],x[1]) not in after_names]
     warnings=[]

@@ -1,9 +1,11 @@
-# CloneOne public beta privacy information
+# CloneOne privacy information
 
-Last reviewed: 31 August 2026
+Last reviewed: 21 November 2026
 
-This draft describes CloneOne 2.19.0 as configured for Streamlit Community
-Cloud. It requires final review and the operator address before public launch.
+This document covers two products: **CloneOne for Mac**, the desktop
+application, and the public web deployment configured for Streamlit Community
+Cloud. Each has its own section; they do not share a privacy story. Both
+require final review and the operator address before public launch.
 
 ## Operator and contact
 
@@ -15,14 +17,53 @@ Cloud. It requires final review and the operator address before public launch.
 - Operator administration: admin@cloneone.de
 - Legally serviceable address: **TO BE CONFIRMED BEFORE PUBLICATION**
 
-## Data CloneOne asks users to provide
+## CloneOne for Mac
+
+CloneOne for Mac is the desktop application; the sections after this one
+describe the separate public web deployment. The two keep data very
+differently, and nothing below this heading applies to the Mac app.
+
+**Your sequences do not leave your Mac.** The library is ordinary folders and
+files in `~/Documents/CloneOne Library`, which you can open in Finder, back up
+and delete yourself. Beside them CloneOne keeps a SQLite index of item
+identity, links, history, tags, stars and notes, with a daily copy. Settings
+live in `~/Library/Application Support/CloneOne`. Results a tool produces wait
+in `.cloneone/pending` inside the library until you save or discard them.
+CloneOne writes no log file and no crash report.
+
+**No account and no measurement.** There is no login, no licence check, no
+update check, no analytics, no telemetry and no advertising component. The app
+opens no network port and listens for no connection.
+
+**The one thing that leaves the Mac, and only when you ask.** In the host
+chooser, validating a custom strain or cell line sends *the organism name you
+typed* to NCBI's public Taxonomy service (`eutils.ncbi.nlm.nih.gov`) and reads
+back the taxonomy identifier, lineage and genetic code. No sequence, file name,
+library content or identifier of yours is sent, the request follows no
+redirects, and the tool works offline without it — it simply reports that the
+lookup needs the network. NCBI processes the request under its own terms.
+
+**Software you add yourself.** Primer design uses Primer3, which CloneOne does
+not ship because of its licence. The install command the app shows runs `pip`
+on your Mac and fetches the package from PyPI, which sees that request as it
+would any other; CloneOne sends nothing with it and learns nothing about it.
+
+**A shared library.** A library kept on a shared volume is readable by whoever
+can read that volume. CloneOne opens it read-only while another Mac has it
+open, which protects the files, not their confidentiality.
+
+## The public web deployment
+
+Everything from here to the end describes the web deployment, not the Mac app.
+
+### Data CloneOne asks users to provide
 
 CloneOne has no account, login, billing or advertising system. The application
 does not ask for an email address, billing address or password. Users may paste
 or upload biological sequence files to an analysis tool. If enabled, Support
 comments may include an optional display name and a public comment.
 
-## Processing and storage
+### Processing and storage
 
 Sequence inputs and calculated results are processed within the current
 Streamlit session. The public interface does not intentionally save them to
@@ -45,7 +86,7 @@ or personal/sensitive information in a comment. The private admin portal can lin
 to provider dashboards and moderate comments; CloneOne does not intentionally
 store raw IP addresses in its own comments or operational events.
 
-## Hosting and technical data
+### Hosting and technical data
 
 The public application is intended to run on Streamlit Community Cloud. The
 hosting platform may process connection, security, diagnostic and usage data
@@ -78,7 +119,7 @@ Do not submit identifiable human genetic information, patient information,
 clinical records, regulated health data, confidential research data, trade
 secrets, proprietary sequences or material you are not authorized to process.
 
-## File limits
+### File limits
 
 - Plasmid/vector: 1 MB per file
 - Gene of interest/insert: 1 MB per file

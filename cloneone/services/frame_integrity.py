@@ -36,6 +36,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from cloneone.services.keyword_match import matches_keyword
+
 # Initiators E. coli uses, in the order they are preferred.
 INITIATORS = ("ATG", "GTG", "TTG")
 STOPS = ("TAA", "TAG", "TGA")
@@ -270,10 +272,16 @@ def _element_name(feature: Mapping[str, object]) -> str:
 
 
 def _is_element(feature: Mapping[str, object]) -> bool:
-    text = f"{feature.get('label', '')} {feature.get('type', '')}".lower()
+    """Is this annotation a tag, a signal peptide or another coding element?
+
+    The words are matched as words: "tag" names a tag, not the middle of
+    "vintage", and "TAG" in a stop-codon note is not a fusion partner.
+    """
+
+    text = f"{feature.get('label', '')} {feature.get('type', '')}"
     if str(feature.get("type", "")).lower() == "sig_peptide":
         return True
-    return any(word in text for word in ELEMENT_WORDS)
+    return matches_keyword(text, ELEMENT_WORDS)
 
 
 def _find_gene(sequence: str, gene: str, features: Sequence[Mapping[str, object]]) -> tuple:
