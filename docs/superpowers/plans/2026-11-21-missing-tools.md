@@ -3,22 +3,85 @@
 Six entries in the toolbar say "not built yet". This is the order to build
 them in, what each one is, and what already exists to build it on.
 
-The order is not the order they appear in the toolbar. It is: what already
-has its science written, first; what needs science written, last. Each slice
-ends with the app rebuilt and the tests green, so the app is never half-way
-through two tools at once.
+The order is not the order they appear in the toolbar. It is: what the rest
+depends on, first; what already has its science written, next; what needs
+science written, last. Each slice ends with the app rebuilt and the tests
+green, so the app is never half-way through two tools at once.
 
-| # | Tool | Where it sits | What exists already | Size |
+| # | Slice | Where it sits | What exists already | Size |
 |---|---|---|---|---|
+| 0 | The two libraries | the repository itself | the library store and its index | medium |
 | 1 | Final Construct Annotation | Construct Annotation ▸ Prokaryotic expression | the whole review panel | small |
 | 2 | Sequence GC Calculator | Sequence | GC and base counting | small |
 | 3 | Sequence Alignment | Sequence | pairwise alignment | medium |
-| 4 | RNA Analysis | RNA Analysis | classification and folding | medium |
+| 4 | RNA Analysis | RNA Analysis | classification; the folding engine is ours to write | large |
 | 5 | Prokaryotic Expression Analysis | Protein Analysis ▸ Expression analysis ▸ Prokaryotic | host comparison | medium |
 | 6 | Lambda Red Recombineering | Lambda Red | nothing of its own | large |
 
-Three decisions are the owner's and are listed at the end. None of them
-blocks slice 1, 2 or 5.
+**Decided.** An annotated construct is saved beside the original, not over
+it. Multiple alignment is built, not installed. RNA structure, binding
+energy and prediction are CloneOne's own code, not a third-party program —
+which also ends the last outside licence question hanging over the app.
+
+**Still open.** One, in slice 5: how deep the prokaryotic expression tool
+goes before it repeats Protein Sequence Analysis. It does not block 0–4.
+
+---
+
+## Slice 0 — Sequence Library and Annotation Library
+
+**What it is.** The repository gains two permanent sections. A sequence —
+FASTA, GenBank, `.dna`, `.fna`, `.gbk`, a protein or a genome — belongs in
+the **Sequence Library**. A result that came out of a tool and is not a
+sequence — a map PNG, a table CSV, a report PDF — belongs in the
+**Annotation Library**. Each project appears in both, so a project's results
+sit under the project's own name.
+
+```
+ON THIS MAC
+▾ Sequence Library
+   ▾ CloneOne
+      ▾ DNA seq        fimH LF82.fna
+      ▾ Plasmids
+▾ Annotation Library
+   ▾ CloneOne
+        pET26b map.png
+        primers.csv
+
+SMART FOLDERS
+  Recent · Starred · Trash
+```
+
+**Why it comes first.** Every tool after it saves something, and each needs
+to know where its output goes. Deciding that once, here, is cheaper than
+deciding it six times.
+
+**The work.**
+
+1. `library_store`: two roots, `Sequences/` and `Annotations/`, with the
+   project folders mirrored under each. A project created in one appears in
+   the other; a project renamed in one is renamed in both.
+2. The kind of a file decides its side: the sequence extensions already
+   listed in `item_reader.SEQUENCE_EXTENSIONS` go left, everything else
+   goes right. Import puts a file on the side its kind belongs to and says
+   so.
+3. The Save sheet offers folders from the right side only, so a map cannot
+   be saved into the Sequence Library by accident.
+4. **The move of what is already there.** On first run with the new layout,
+   existing projects move under Sequence Library and any PNG, CSV or PDF
+   moves to the same project under Annotation Library. Nothing is deleted,
+   every item keeps its identity — the scanner matches by content, not by
+   path — and the old layout is left in a dated backup folder until the
+   owner says it can go.
+
+**What it must not do.** It must not split a project in two in the person's
+mind: the same project name, the same order, the same folders inside, on
+both sides.
+
+**Tests.** A project created under one side appears under the other; a
+GenBank import lands left and a PNG right; the migration moves a mixed
+project and every item keeps its id, its stars and its history; a library
+already migrated is not migrated twice.
 
 ---
 
@@ -40,23 +103,22 @@ review identities.
 
 **The work.** A `ToolScreen` that:
 
-1. takes a GenBank/SnapGene record from the library (`needs_item`),
+1. takes a GenBank/SnapGene record from the Sequence Library (`needs_item`),
 2. builds the construct with `construct_from_record`, reading topology from
    the record,
 3. hands it to `ConstructReviewPanel(rna=False)`,
-4. saves the corrected construct back as a new record, with the edit history
-   in its metadata.
+4. saves the corrected construct as **`<name> annotated`** in the Sequence
+   Library beside the original, with the edit history in its metadata, and
+   its map and feature table in the Annotation Library under the same
+   project.
 
 **What it must not do.** It must not change a base the person did not ask it
 to change, and the saved record must say it was reviewed, not that it was
 re-designed. The frame-integrity check reports; it never edits.
 
-**Open question for the owner.** Saving: a new version beside the original,
-or over it? My recommendation is a new record named `<name> annotated`, so
-the construct the cloning run produced is never lost.
-
 **Tests.** Load a construct with a known GOI; rename a feature; confirm the
-map redraws and the saved record carries the new name and the same bases.
+map redraws, the saved record carries the new name and the same bases, and
+the original is untouched.
 
 ---
 
@@ -69,22 +131,23 @@ counts, the GC skew, and a sliding-window plot of both along the sequence.
 and `base_counts`. The window that opens on a sequence already shows the
 whole-sequence figure.
 
-**The work.** A small service —
-`cloneone/services/sequence_composition.py` — holding:
+**The work.** A small service,
+`cloneone/services/sequence_composition.py`, holding:
 
 - `gc_window(sequence, width, step)` → the GC percentage of each window,
 - `gc_skew(sequence, width, step)` → (G−C)/(G+C) per window, which marks the
   replication origin and terminus in a bacterial genome,
 - `composition_rows(sequence)` → the counts and percentages as a table,
 - melting temperature for a short sequence, by the nearest-neighbour rule
-  already in `primer_thermodynamics`, with the Wallace rule named where it
-  is used instead.
+  (SantaLucia & Hicks 2004) that slice 4 brings with it, with the Wallace
+  rule named wherever it is used instead.
 
 Then a screen with a region selector, a window-size setting, the table, and
-the line chart (the chart widget exists: `LineChart` in `tools/widgets.py`).
+the line chart (`LineChart` in `tools/widgets.py` already draws one).
 
-**Tests.** A sequence of known composition; a window at the sequence end;
-an ambiguous base (N) counted as neither G nor C and said so.
+**Tests.** A sequence of known composition; a window at the sequence end; an
+ambiguous base counted as neither G nor C and said so; GC skew of a sequence
+with no G or C, which is undefined and must not be reported as zero.
 
 ---
 
@@ -96,56 +159,107 @@ alignment saved as FASTA or as a table of differences.
 
 **What exists.** `alignment_tools.compare_sequences` — Biopython's
 `PairwiseAligner` with a variant caller on top — is written, tested, and
-already used by Sequenced Construct Validation. Pairwise alignment needs no
-new science and no new software.
+already used by Sequenced Construct Validation.
 
-**The work, in two steps.**
+**Built, not installed.** Multiple alignment is CloneOne's own, by the
+progressive method every standard program is built on, so nothing has to be
+installed and nothing of anyone else's is shipped:
 
-*Step 3a, pairwise.* A screen that takes one sequence from the library as
-the reference, a second from the library or pasted, and reports identity,
-the variant table and the aligned pair in blocks with positions, as the
-sequence window already draws them. DNA and protein, with the matrix named
-(identity for DNA, BLOSUM62 for protein).
+1. all pairwise alignments, Gotoh's affine gaps (Gotoh 1982) over
+   Needleman–Wunsch (1970), which Biopython's aligner already does,
+2. a distance from each pair, and a guide tree by neighbour-joining
+   (Saitou & Nei 1987),
+3. profile-to-profile alignment up the tree (Feng & Doolittle 1987;
+   CLUSTAL W, Thompson et al. 1994), sum-of-pairs scored, BLOSUM62 for
+   protein and a match/mismatch matrix for DNA,
+4. optional iterative refinement: take one sequence out, realign it to the
+   rest, keep it if the score improves (the idea MUSCLE is built on,
+   Edgar 2004).
 
-*Step 3b, multiple.* Multiple alignment is not something to write by hand.
-It needs MUSCLE or MAFFT, which CloneOne does not carry. The pattern is the
-one Primer3 already uses: `cloneone/extras.py` names the program, the tool
-says what is missing and the line that installs it, and the tool works
-without it for pairwise. **This step waits on the owner's decision below.**
+**The work.** `cloneone/services/alignment.py` for the above, then a screen:
+the reference and the sequences chosen from the library, the alignment drawn
+in blocks with positions and the differences marked, identity and gap counts
+per pair, and the alignment saved as FASTA or Clustal.
+
+**Honesty.** A progressive alignment is a heuristic: an early mistake is
+never corrected later. The tool says so, and says which matrix and which gap
+penalties produced what is shown.
 
 **Tests.** A known substitution at a known position; an insertion at the
-start; a protein pair with a conservative substitution; the refusal message
-when no aligner is installed.
+start; three sequences where the guide tree's order changes the answer, held
+to the published order; a protein family with a conserved motif that must
+stay in one column; an alignment of one sequence, which is itself.
 
 ---
 
 ## Slice 4 — RNA Analysis
 
-**What it is.** What an RNA sequence is — its class and subtype from its
-annotation and from transparent motif and length checks — its composition,
-and its secondary structure where a folding program is installed.
+**What it is.** What an RNA sequence is, what shape it takes, and how
+strongly it binds another sequence — classification, secondary structure,
+free energy, and duplex binding energy, all computed here.
 
-**What exists.** Most of it. `cloneone/services/rna_analysis.py` (566 lines)
-holds `classify_rna_sequence`, the category and subtype catalogues per
-domain, the guardrails, and `rna_analysis_csv`.
-`cloneone/services/rna_folding.py` wraps ViennaRNA, detected at runtime and
-never required. RNA Gene Optimization already calls the classifier; nothing
-exposes it on its own.
+**What exists.** The classification: `cloneone/services/rna_analysis.py`
+(566 lines) holds `classify_rna_sequence`, the category and subtype
+catalogues per domain, the guardrails and the CSV export. RNA Gene
+Optimization already calls it; nothing exposes it on its own.
+`rna_folding.py` is a thin wrapper around ViennaRNA, which is not installed
+and is not ours to ship. **It is replaced by our own engine.**
 
-**The work.** A screen with: the sequence, the source taxon, the classifier's
-call with the evidence it rests on, the composition, and — where ViennaRNA
-is installed — the structure, its free energy, and the dot-bracket string.
-The service's own honesty must survive into the interface: it does not
-bundle Rfam, it does not match reference transcripts, and a call from a
-motif is not a call from a database.
+### Why thermodynamics, and not a learned model
 
-**Open question for the owner.** ViennaRNA's licence. It is free for
-academic use and not under a licence CloneOne can simply ship, so it would
-be an extra the person installs, like Primer3. Confirm before 4 is built.
+The 2025–26 literature is clear enough on this for a desktop tool. Deep
+learning predicts well within the families it was trained on and falls back
+to, or below, thermodynamic methods on families it has not seen: a November
+2025 benchmark built outside the training sets (Archive-NoFam) found no
+generalisation advantage, and a 2026 benchmark argues the usual splits
+overstate it. RNA language models report gains on some cross-family tasks,
+so the picture is not settled. For CloneOne the choice is easy regardless: a
+learned model means shipping weights we cannot license, cannot explain, and
+cannot defend at the bench, while the nearest-neighbour model is published,
+citable, and the same every time it runs.
 
-**Tests.** A tRNA by annotation; a tRNA by motif with no annotation; an
-mRNA; a sequence the classifier refuses to call, and the refusal read as a
-refusal rather than a negative result.
+### The engine, in three steps
+
+**4a — the energy model and the minimum free energy structure.**
+`cloneone/services/nucleic_thermodynamics.py`: the nearest-neighbour energy
+tables, from the Turner 2009 set published in the NNDB (Turner & Mathews,
+*Nucleic Acids Res* 2010) for RNA, and SantaLucia & Hicks (2004) for DNA —
+stacks, hairpin, bulge and internal loops, dangling ends, terminal
+mismatches, coaxial stacking. Then `rna_structure.py`: Zuker–Stiegler
+dynamic programming (Zuker & Stiegler, *NAR* 1981) over those tables,
+returning the structure in dot-bracket with its ΔG.
+
+The parameters come from the published tables, not from another program's
+files. **seqfold** (MIT) is a reference implementation of exactly this
+algorithm and set, and MIT lets us read it and adapt from it with
+attribution — which is the quickest honest route to a correct first version.
+
+**4b — how certain the structure is.** McCaskill's partition function
+(*Biopolymers* 1990) over the same tables, giving base-pair probabilities,
+so the view can show which stems are certain and which are one of several.
+
+**4c — binding energy.** Duplex formation between two sequences — a guide
+and its target, a probe and its transcript, a primer and its template —
+scored on the same nearest-neighbour model (RNAhybrid's formulation,
+Rehmsmeier et al., *RNA* 2004), with the DNA tables giving CloneOne a real
+nearest-neighbour melting temperature of its own, where today a missing
+Primer3 leaves only the Wallace rule.
+
+**The screen.** The sequence, the source taxon, the classifier's call with
+the evidence under it, the composition, the structure drawn with its ΔG, the
+pair probabilities, and the duplex calculator. Everything the service refuses
+to claim is refused in the interface too: no Rfam, no reference transcripts,
+and a call from a motif is not a call from a database.
+
+**How it is proved right.** Against published MFE values for sequences whose
+structures are known — tRNA-Phe, 5S rRNA, a riboswitch, a hairpin of known
+ΔG — and against the arithmetic by hand for a stack, a hairpin and a bulge,
+so that a wrong table entry fails a test rather than quietly biasing every
+fold. Where our ΔG differs from the published figure, the tolerance is
+stated in the test and the reason named.
+
+**Size.** This is the largest slice and is worth splitting across days:
+4a on its own is a week's care, because every table entry has to be right.
 
 ---
 
@@ -172,11 +286,12 @@ signal peptide if one is recognised, solubility and inclusion-body
 propensity, rare-codon and GC obstacles where a linked CDS is given, and the
 Shine–Dalgarno spacing where a 5′ context is given.
 
-**Open question for the owner.** Protein Sequence Analysis already reports
-some of this for a chosen host. Either this tool is the bacterial depth that
-tool does not go into — and Protein Sequence Analysis keeps its summary — or
-that part moves here and leaves Protein Sequence Analysis to the sequence
-alone. Say which; I would keep the summary and add the depth here.
+**The open question.** Protein Sequence Analysis already reports some of
+this for a chosen host. Either this tool is the bacterial depth that tool
+does not go into — and Protein Sequence Analysis keeps its summary — or that
+part moves here and leaves Protein Sequence Analysis to the sequence alone.
+My recommendation is the first: keep the summary where it is, add the depth
+here. I will build it that way unless told otherwise.
 
 **Tests.** A periplasmic protein with a Sec signal; a cytoplasmic protein
 with none; a protein whose aggregation propensity is high and whose
@@ -191,47 +306,34 @@ homology arms that put it where it belongs in the chromosome, the primers
 that build it, and the primers that prove it went in.
 
 **What exists.** Nothing of its own. What it can borrow: `primer_design`
-(Primer3 behind `primer3_runtime`) for the primers; the local specificity
-search already written for Design Primers, which screens a primer against a
-supplied genome; `restriction_mapping` for the cassette's sites;
-`frame_integrity` for an in-frame insertion.
+for the primers; the local specificity search already written for Design
+Primers, which screens an oligo against a supplied genome;
+`restriction_mapping` for the cassette's sites; `frame_integrity` for an
+in-frame insertion; and, after slice 4, CloneOne's own melting temperatures.
 
 **The work, in order.**
 
-1. A service, `cloneone/services/recombineering.py`:
+1. `cloneone/services/recombineering.py`:
    - the target site in a supplied genome or chromosome region,
-   - homology arms of a chosen length (35–50 nt is the usual range for
-     λ-Red; the length is the person's, with the range named),
+   - homology arms of a chosen length — 35–50 nt is the usual range for
+     λ-Red (Datsenko & Wanner, *PNAS* 2000; Murphy 1998) — the length being
+     the person's choice, with the range named,
    - the cassette: a user-supplied marker, optionally flanked by FRT or loxP
-     for later removal — CloneOne carries no marker sequence and must not
-     pretend to,
+     for later removal. CloneOne carries no marker, plasmid or strain
+     sequence and must not pretend to,
    - the long primers that add the arms to the cassette,
-   - verification primers that sit outside both arms, so a product proves
-     insertion rather than the cassette,
-   - the checks: arms unique in the supplied genome, no internal restriction
-     site needed by the design, insertion in frame where it is a fusion.
+   - verification primers outside both arms, so a product proves insertion
+     rather than the cassette,
+   - the checks: arms unique in the supplied genome, no internal site the
+     design needs, insertion in frame where it is a fusion.
 2. The screen, in the Lambda Red group.
 
-**What it must not do.** It must not supply a marker, a plasmid or a strain,
-and it must not report a recombination efficiency: that is a bench result,
-not a calculation.
+**What it must not do.** It must not report a recombination efficiency: that
+is a bench result, not a calculation.
 
 **Tests.** A known insertion point with arms of 40 nt; arms that are not
 unique, refused with the position of the second match; verification primers
 that flank the site; an in-frame fusion and an out-of-frame one.
-
----
-
-## The three decisions
-
-1. **Final Construct Annotation saving** — a new record beside the original
-   (my recommendation), or over it.
-2. **Multiple alignment** — MUSCLE or MAFFT as an installed extra, or
-   pairwise only for now.
-3. **ViennaRNA** — an installed extra for RNA structure, or RNA Analysis
-   without folding.
-
-Slices 1, 2 and 5 need none of these answered.
 
 ---
 
@@ -248,3 +350,27 @@ built:
 4. the tool's own tests beside the other tools' tests,
 5. both desktop halves and the web suite,
 6. the app rebuilt and installed, the commit on develop and main.
+
+## References the code will cite
+
+- Zuker M, Stiegler P. Optimal computer folding of large RNA sequences.
+  *Nucleic Acids Res* 9:133–148 (1981).
+- Turner DH, Mathews DH. NNDB: the nearest neighbor parameter database.
+  *Nucleic Acids Res* 38:D280–D282 (2010) — the Turner 2009 RNA set.
+- SantaLucia J, Hicks D. The thermodynamics of DNA structural motifs.
+  *Annu Rev Biophys Biomol Struct* 33:415–440 (2004).
+- McCaskill JS. The equilibrium partition function and base pair binding
+  probabilities for RNA secondary structure. *Biopolymers* 29:1105–1119
+  (1990).
+- Rehmsmeier M et al. Fast and effective prediction of microRNA/target
+  duplexes. *RNA* 10:1507–1517 (2004).
+- Needleman SB, Wunsch CD. *J Mol Biol* 48:443–453 (1970); Gotoh O.
+  *J Mol Biol* 162:705–708 (1982).
+- Feng DF, Doolittle RF. *J Mol Evol* 25:351–360 (1987); Thompson JD et al.
+  CLUSTAL W. *Nucleic Acids Res* 22:4673–4680 (1994); Edgar RC. MUSCLE.
+  *Nucleic Acids Res* 32:1792–1797 (2004); Saitou N, Nei M. *Mol Biol Evol*
+  4:406–425 (1987).
+- Datsenko KA, Wanner BL. One-step inactivation of chromosomal genes.
+  *PNAS* 97:6640–6645 (2000).
+- seqfold (MIT) — a reference implementation of Zuker over the NNDB tables,
+  read and attributed, not shipped.
