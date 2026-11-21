@@ -10,8 +10,8 @@ green, so the app is never half-way through two tools at once.
 
 | # | Slice | Where it sits | What exists already | Size |
 |---|---|---|---|---|
-| 0 | The two libraries | the repository itself | the library store and its index | medium |
-| 1 | Final Construct Annotation | Construct Annotation ▸ Prokaryotic expression | the whole review panel | small |
+| 0 | ~~The two libraries~~ **done** | the repository itself | the library store and its index | medium |
+| 1 | ~~Final Construct Annotation~~ **done** | Construct Annotation ▸ Prokaryotic expression | the whole review panel | small |
 | 2 | Sequence GC Calculator | Sequence | GC and base counting | small |
 | 3 | Sequence Alignment | Sequence | pairwise alignment | medium |
 | 4 | RNA Analysis | RNA Analysis | classification; the folding engine is ours to write | large |
@@ -28,7 +28,7 @@ goes before it repeats Protein Sequence Analysis. It does not block 0–4.
 
 ---
 
-## Slice 0 — Sequence Library and Annotation Library
+## Slice 0 — Sequence Library and Annotation Library · built 21 November 2026
 
 **What it is.** The repository gains two permanent sections. A sequence —
 FASTA, GenBank, `.dna`, `.fna`, `.gbk`, a protein or a genome — belongs in
@@ -85,7 +85,7 @@ already migrated is not migrated twice.
 
 ---
 
-## Slice 1 — Final Construct Annotation
+## Slice 1 — Final Construct Annotation · built 21 November 2026
 
 **What it is.** A finished construct is opened from the library, its
 annotation is read and corrected, its reading frame is checked, its map is

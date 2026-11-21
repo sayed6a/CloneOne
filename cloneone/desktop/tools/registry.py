@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from cloneone.desktop.tools.cds_expression import CdsExpressionScreen
 from cloneone.desktop.tools.complement_reverse import ComplementReverseScreen
+from cloneone.desktop.tools.construct_annotation import ConstructAnnotationScreen
 from cloneone.desktop.tools.crispr_guide_finder import CrisprGuideFinderScreen
 from cloneone.desktop.tools.design_primers import DesignPrimersScreen
 from cloneone.desktop.tools.eukaryotic_cassette import EukaryoticCassetteScreen
@@ -51,6 +52,7 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     CdsExpressionScreen.route: CdsExpressionScreen,
     SequencedValidationScreen.route: SequencedValidationScreen,
     GoiOptimizationScreen.route: GoiOptimizationScreen,
+    ConstructAnnotationScreen.route: ConstructAnnotationScreen,
 }
 
 

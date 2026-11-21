@@ -194,7 +194,7 @@ CONSTRUCT_ANNOTATION = ToolGroup(
                     "final_construct_annotation",
                     "Final Construct Annotation",
                     "final-construct-annotation",
-                    ready=False,
+                    "construct_annotation",
                 ),
             ),
         ),
