@@ -139,6 +139,7 @@ class PlasmidMapScreen(ToolScreen):
         self.features = normalise_features(document)
         self.edit_warnings = []
         self.feature_table.show_rows(feature_editor_rows(self.features))
+        self._follow_features()
         mcs = [feature for feature in self.features if feature.get("category") == "MCS"]
         self.mcs_only.setEnabled(bool(mcs))
         self.mcs_only.setChecked(bool(mcs))
@@ -171,6 +172,17 @@ class PlasmidMapScreen(ToolScreen):
         self.editor_note.setText(
             "\n".join(self.edit_warnings) if self.edit_warnings else "Feature edits applied."
         )
+
+    def _follow_features(self) -> None:
+        """With no feature there is nothing to edit, so say so and stand down."""
+
+        has_features = bool(self.features)
+        self.apply_button.setVisible(has_features)
+        if not has_features:
+            self.editor_note.setText(
+                "This record carries no feature, so there is nothing to edit here. "
+                "Import an annotated GenBank or SnapGene record to edit its features."
+            )
 
     # -- running -----------------------------------------------------------
 

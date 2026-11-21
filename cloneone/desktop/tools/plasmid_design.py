@@ -163,13 +163,12 @@ class PlasmidDesignScreen(ToolScreen):
         for mode in DESIGN_MODES:
             self.mode_box.addItem(mode, mode)
         self.mode_box.currentIndexChanged.connect(lambda _index: self._follow_mode())
-        group.add_row("Design mode", self.mode_box)
 
         self.purpose_box = QComboBox()
         for purpose in DESIGN_PURPOSES:
             self.purpose_box.addItem(purpose, purpose)
         self.purpose_box.currentIndexChanged.connect(lambda _index: self._follow_hosts())
-        group.add_row("Design purpose", self.purpose_box)
+        group.add_pair(("Design mode", self.mode_box), ("Design purpose", self.purpose_box))
 
         self.propagation_box = QComboBox()
         self.expression_box = QComboBox()
@@ -177,17 +176,21 @@ class PlasmidDesignScreen(ToolScreen):
             for host in HOST_CATEGORIES:
                 box.addItem(host, host)
             box.currentIndexChanged.connect(lambda _index: self._follow_hosts())
-        group.add_row("Propagation host", self.propagation_box)
-        group.add_row("Expression/final host", self.expression_box)
+        group.add_pair(
+            ("Propagation host", self.propagation_box),
+            ("Expression/final host", self.expression_box),
+        )
 
         self.topology_box = QComboBox()
         for label in TOPOLOGY_LABELS:
             self.topology_box.addItem(label, label)
-        group.add_row("Final topology", self.topology_box)
 
         self.vector_box = QComboBox()
         self.vector_box.currentIndexChanged.connect(lambda _index: self._refresh())
-        group.add_row("Compatible vector type", self.vector_box)
+        group.add_pair(
+            ("Final topology", self.topology_box),
+            ("Compatible vector type", self.vector_box),
+        )
 
         note = QLabel(HOST_NOTE)
         note.setObjectName("muted")
@@ -222,9 +225,14 @@ class PlasmidDesignScreen(ToolScreen):
         group.add_widget(row)
 
         self.sources_table = ResultTable(empty_text="No record has been read yet.")
+        self.sources_table.fit_to_rows(8)
         group.add_widget(self.sources_table)
 
-        self.modules_table = ResultTable(empty_text=NO_MODULES)
+        # The chooser below says the same thing when nothing was detected, so
+        # this table stays out of the way until there is something in it.
+        self.modules_table = ResultTable(empty_text="")
+        self.modules_table.fit_to_rows(8)
+        self.modules_table.hide()
         group.add_widget(self.modules_table)
         self.module_choices = ModuleChooser()
         self.module_choices.changed.connect(self._refresh)
@@ -586,7 +594,9 @@ class PlasmidDesignScreen(ToolScreen):
                 item = dict(module)
                 item["source_name"] = names.get(document.record_id, document.name)
                 self.modules.append(item)
-        self.modules_table.show_rows(detected_module_rows(self.modules))
+        module_rows = detected_module_rows(self.modules)
+        self.modules_table.show_rows(module_rows)
+        self.modules_table.setVisible(bool(module_rows))
         self.module_choices.show_modules(self.modules)
         self._refresh()
 

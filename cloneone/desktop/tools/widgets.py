@@ -170,20 +170,37 @@ class ResultTable(QWidget):
         self._fit_rows = int(maximum)
         self._apply_fit()
 
-    def _apply_fit(self) -> None:
-        if self._fit_rows <= 0:
-            return
+    def _fitted_height(self) -> int:
         rows = min(self.proxy.rowCount(), self._fit_rows)
-        height = (
+        return (
             self.table.horizontalHeader().sizeHint().height()
             + rows * self.table.verticalHeader().defaultSectionSize()
             + 2 * self.table.frameWidth()
             + self.table.horizontalScrollBar().sizeHint().height()
         )
-        self.table.setMaximumHeight(height)
-        self.table.setMinimumHeight(min(height, 90))
-        # The wrapper would otherwise keep the table view's default height.
-        self.setMaximumHeight(height)
+
+    def _apply_fit(self) -> None:
+        if self._fit_rows <= 0:
+            return
+        # A size policy and a size hint, not a maximum height: a maximum makes
+        # the panel above it unable to grow to the height its own text needs.
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        if not self.empty_label.text().strip():
+            # Nothing to draw and nothing to say: take up no room at all.
+            self.setVisible(self.proxy.rowCount() > 0)
+        self.updateGeometry()
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        if self._fit_rows > 0:
+            hint.setHeight(self._fitted_height())
+        return hint
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        if self._fit_rows > 0:
+            hint.setHeight(min(self._fitted_height(), hint.height()))
+        return hint
 
     def column_names(self) -> list[str]:
         return self.model.columns()
@@ -414,6 +431,10 @@ class FormGroup(QFrame):
 
         if isinstance(field, (QComboBox, QAbstractSpinBox)) and field.maximumWidth() > 10_000:
             field.setMaximumWidth(cls.COMPACT_WIDTH)
+        if isinstance(field, QComboBox):
+            # A combo filled after the screen is built kept the width it had
+            # when it was empty, which showed "Whole r" for "Whole record".
+            field.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
 
     def add_pair(self, first: tuple[str, QWidget], second: tuple[str, QWidget]) -> QWidget:
         """Two short controls on one line, instead of two lines with gaps."""
@@ -838,6 +859,8 @@ class EditableTable(QWidget):
         from PySide6.QtWidgets import QComboBox, QTableWidgetItem
 
         rows = [dict(row) for row in rows]
+        # An empty grid held 180 px of nothing while the tool waited for files.
+        self.table.setVisible(bool(rows))
         self._columns = list(rows[0]) if rows else []
         self._originals = rows
         self.table.clear()

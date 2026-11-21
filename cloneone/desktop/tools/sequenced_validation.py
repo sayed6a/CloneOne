@@ -128,6 +128,7 @@ class SequencedValidationScreen(ToolScreen):
         self.goi_notice = NoticeBar()
         group.add_widget(self.goi_notice)
         self.reference_table = ResultTable(empty_text="No reference has been read yet.")
+        self.reference_table.fit_to_rows(6)
         group.add_widget(self.reference_table)
 
     def _build_mode_group(self) -> None:
@@ -160,6 +161,7 @@ class SequencedValidationScreen(ToolScreen):
         # The clone each read belongs to is a judgement the person makes, so
         # the Clone column is theirs to edit, as the web page's editor is.
         self.read_table = EditableTable(editable=("Clone",))
+        self.read_table.show_rows([])
         group.add_widget(self.read_table)
 
         self.settings_section = Disclosure("Sanger preprocessing and calling settings")

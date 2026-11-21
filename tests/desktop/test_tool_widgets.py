@@ -423,5 +423,25 @@ def test_a_fitted_table_is_as_tall_as_its_rows(qtbot):
     table.show()
     row_height = table.table.verticalHeader().defaultSectionSize()
     header = table.table.horizontalHeader().sizeHint().height()
-    assert table.maximumHeight() <= header + 3 * row_height + 40
-    assert table.maximumHeight() >= header + 3 * row_height
+    asked = table.sizeHint().height()
+    assert header + 3 * row_height <= asked <= header + 3 * row_height + 40
+    # It asks for less, rather than forbidding more, so the panel holding it
+    # can still grow to the height its own text needs.
+    assert table.maximumHeight() > 10_000
+    table.show_rows(ROWS[:1])
+    assert table.sizeHint().height() < asked
+
+
+def test_an_empty_editable_table_takes_no_room(qtbot):
+    """It held 180 px of blank cells while a tool waited for its files."""
+
+    from cloneone.desktop.tools.widgets import EditableTable
+
+    table = EditableTable(editable=("Clone",))
+    qtbot.addWidget(table)
+    table.show()
+    table.show_rows([])
+    assert not table.table.isVisible()
+    table.show_rows([{"Read": "r1", "Clone": "A"}])
+    assert table.table.isVisible()
+    assert table.rows() == [{"Read": "r1", "Clone": "A"}]

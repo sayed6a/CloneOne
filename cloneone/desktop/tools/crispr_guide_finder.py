@@ -71,8 +71,10 @@ class CrisprGuideFinderScreen(ToolScreen):
         for box in (self.start, self.end):
             box.setRange(1, 1_000_000_000)
             box.valueChanged.connect(lambda _value: self._update_ready())
-        target.add_row("Target start (1-based)", self.start)
-        target.add_row("Target end (1-based inclusive)", self.end)
+        target.add_pair(
+            ("Target start (1-based)", self.start),
+            ("end (inclusive)", self.end),
+        )
 
         self.system_box = QComboBox()
         self.system_box.addItems(list(crispr_systems()))
@@ -97,8 +99,10 @@ class CrisprGuideFinderScreen(ToolScreen):
         self.maximum_gc.setValue(70.0)
         for box in (self.minimum_gc, self.maximum_gc):
             box.valueChanged.connect(lambda _value: self._update_ready())
-        settings.add_row("GC warning threshold, minimum (%)", self.minimum_gc)
-        settings.add_row("GC warning threshold, maximum (%)", self.maximum_gc)
+        settings.add_pair(
+            ("GC warning threshold (%), minimum", self.minimum_gc),
+            ("maximum", self.maximum_gc),
+        )
 
         screen = self.add_settings_group("4  Local off-target screen (optional)")
         caption = QLabel(
@@ -115,8 +119,10 @@ class CrisprGuideFinderScreen(ToolScreen):
         self.seed_mismatches = QSpinBox()
         self.seed_mismatches.setRange(0, 4)
         self.seed_mismatches.setValue(2)
-        screen.add_row("Maximum total mismatches", self.total_mismatches)
-        screen.add_row("Maximum PAM-proximal seed mismatches", self.seed_mismatches)
+        screen.add_pair(
+            ("Maximum mismatches, total", self.total_mismatches),
+            ("PAM-proximal seed", self.seed_mismatches),
+        )
         self.background_list = QListWidget()
         self.background_list.setMaximumHeight(70)
         screen.add_widget(self.background_list)

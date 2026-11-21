@@ -125,6 +125,22 @@ def test_the_feature_editor_starts_from_the_records_features(qtbot, library, ite
     assert "Source annotation metadata is present" in screen.annotation_note.text()
 
 
+def test_a_record_with_no_feature_says_so_instead_of_an_empty_grid(qtbot, library):
+    """An empty editor held 180 px of blank cells and an unusable button."""
+
+    project = library.create_project("Plain")
+    folder = library.create_folder(project, "DNA")
+    plain = library.new_sequence(folder, "plain", PLASMID[:400])
+    screen = PlasmidMapScreen(library, item_id=plain.item_id)
+    qtbot.addWidget(screen)
+    screen.show()
+    qtbot.wait(1)
+    assert screen.feature_table.rows() == []
+    assert not screen.feature_table.table.isVisible()
+    assert not screen.apply_button.isVisible()
+    assert "no feature" in screen.editor_note.text()
+
+
 def test_editing_a_feature_name_changes_the_drawn_map(qtbot, library, item):
     screen = PlasmidMapScreen(library, item_id=item.item_id)
     qtbot.addWidget(screen)

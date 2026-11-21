@@ -189,6 +189,7 @@ class CdsCloningPanel(QWidget):
         self.input_tabs.addTab(insert_tab, "Codon-optimized GOI")
 
         self.summary_table = ResultTable(empty_text="No sequence has been read yet.")
+        self.summary_table.fit_to_rows(4)
         group.add_widget(self.summary_table)
         self.integrity_section = Disclosure("Sequence integrity notes")
         group.add_widget(self.integrity_section)
@@ -418,8 +419,10 @@ class CdsCloningPanel(QWidget):
         self.method_note.setWordWrap(True)
         group.add_widget(self.method_note)
         self.enzyme_table = ResultTable(empty_text="Choose the restriction sites to use.")
+        self.enzyme_table.fit_to_rows(8)
         group.add_widget(self.enzyme_table)
         self.first_table = ResultTable(empty_text="")
+        self.first_table.fit_to_rows(8)
         group.add_widget(self.first_table)
         self.scan_section = Disclosure(
             "All commercially detected restriction sites in the vector and original GOI"
@@ -428,6 +431,7 @@ class CdsCloningPanel(QWidget):
         self.vector_scan = ResultTable(empty_text="No site was detected.")
         self.insert_scan = ResultTable(empty_text="No site was detected.")
         for table in (self.vector_scan, self.insert_scan):
+            table.fit_to_rows(10)
             self.scan_section.add_widget(table)
         scan_note = QLabel(SCAN_NOTE)
         scan_note.setObjectName("muted")
