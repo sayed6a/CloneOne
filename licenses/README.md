@@ -19,3 +19,7 @@ published at https://download.qt.io/official_releases/qt/ and PySide6's at
 https://code.qt.io/cgit/pyside/pyside-setup.git/.
 
 **Primer3 is not here**, because it is not shipped: see `THIRD_PARTY_NOTICES.md`.
+
+- `MIT-seqfold.txt` — the MIT licence of seqfold 0.7.18, whose encoding of the
+  Turner and SantaLucia nearest-neighbour tables CloneOne's thermodynamics module
+  takes its parameter values from. The code that uses them is CloneOne's own.

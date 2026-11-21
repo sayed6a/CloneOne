@@ -57,6 +57,23 @@ exact install command. Before the app is shared beyond the owner, obtain a
 qualified licence review covering the remaining LGPL (Qt) obligations, and add a
 Developer ID signature and Apple notarization.
 
+## Nearest-neighbour thermodynamic tables (MIT)
+
+`cloneone/services/nucleic_thermodynamics.py` carries the Turner
+nearest-neighbour parameters for RNA (Xia et al. 1998; Mathews et al. 1999;
+NNDB, Turner & Mathews 2010) and the SantaLucia & Hicks (2004) parameters
+for DNA. The values are taken from **seqfold 0.7.18**, which encodes that
+model and is published under the MIT licence: Copyright (c) 2019 Lattice
+Automation. The full notice is in [licenses/MIT-seqfold.txt](licenses/MIT-seqfold.txt),
+and the module repeats it in its own header. seqfold itself is not a
+dependency and is not distributed with CloneOne; the folding code that uses
+the tables is CloneOne's own.
+
+The set does not carry the stable-tetraloop bonuses, coaxial stacking, or a
+logarithmic multibranch term. What that costs is measured and stated in the
+module and held by a test: yeast tRNA-Phe does not fold into its cloverleaf,
+which the model scores about 8.8 kcal/mol worse than the hairpin it prefers.
+
 ## Offline interface translation
 
 German and Chinese catalogues were built with OPUS-MT models and curated corrections. Model weights are not distributed. Upstream attribution, conversion revisions, licences and review scope are recorded in [UI translation provenance](docs/UI_TRANSLATION_PROVENANCE.md). The build-only CTranslate2 and SentencePiece packages are not production dependencies.

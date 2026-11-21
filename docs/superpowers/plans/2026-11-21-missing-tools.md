@@ -220,7 +220,9 @@ citable, and the same every time it runs.
 
 ### The engine, in three steps
 
-**4a — the energy model and the minimum free energy structure.**
+**4a — the energy model and the minimum free energy structure.** *Built 21
+November 2026, with one thing outstanding: see the note at the end of this
+slice.*
 `cloneone/services/nucleic_thermodynamics.py`: the nearest-neighbour energy
 tables, from the Turner 2009 set published in the NNDB (Turner & Mathews,
 *Nucleic Acids Res* 2010) for RNA, and SantaLucia & Hicks (2004) for DNA —
@@ -374,3 +376,42 @@ built:
   *PNAS* 97:6640–6645 (2000).
 - seqfold (MIT) — a reference implementation of Zuker over the NNDB tables,
   read and attributed, not shipped.
+
+
+---
+
+## Slice 4a as built, and what it leaves open
+
+`cloneone/services/nucleic_thermodynamics.py` holds the tables and
+`cloneone/services/rna_structure.py` the fold: Zuker's recurrences over
+three matrices, no lonely pairs, hairpins, bulges, internal loops and
+multibranch junctions, for RNA and for DNA, at any temperature. `fold`
+predicts a structure; `energy_of` scores one that someone else proposes,
+so a structure known from the bench can be compared with the prediction
+rather than taken on trust.
+
+The tables are the Turner set for RNA and SantaLucia & Hicks for DNA, taken
+from seqfold 0.7.18 (MIT, attributed in THIRD_PARTY_NOTICES.md and in the
+module). Ten published RNA stacks and ten published DNA stacks are checked
+against their papers by test, and match within 0.07 kcal/mol — the rounding
+in the encoded entropies.
+
+**What is outstanding.** That set carries no stable-tetraloop bonuses, no
+coaxial stacking and no logarithmic multibranch term. Measured: yeast
+tRNA-Phe does not fold into its cloverleaf, which this model scores about
+8.8 kcal/mol worse than the long hairpin it prefers. Hairpins, stem-loops
+and duplexes are scored well; a multibranch RNA is not yet predicted
+reliably. A test holds that gap so it cannot change silently.
+
+Before the RNA Analysis screen is built on this engine, the owner should
+decide where the missing terms come from:
+
+1. transcribe the Turner 2004/2009 tetraloop and coaxial-stacking tables
+   from the NNDB, which publishes them as scientific data;
+2. take them from RNAstructure (GPL) or ViennaRNA (its own licence) —
+   either of which would put CloneOne back in the licence position the
+   November audit got it out of, and so is not recommended;
+3. ship the engine as it is, with the structure view limited to what it
+   does well and the limitation stated in the tool.
+
+My recommendation is 1, and in the meantime 3 for anything that ships.
