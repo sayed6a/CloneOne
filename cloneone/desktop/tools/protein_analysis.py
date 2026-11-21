@@ -287,8 +287,7 @@ class ProteinAnalysisScreen(ToolScreen):
 
     def _show_protein(self) -> None:
         segments = self._segments()
-        self.protein_group.label_for(self.product_box).setVisible(bool(segments))
-        self.product_box.setVisible(bool(segments))
+        self.protein_group.set_row_visible(self.product_box, bool(segments))
         if segments and self.product_box.count() != len(segments) + 1:
             self.product_box.blockSignals(True)
             self.product_box.clear()
@@ -299,7 +298,7 @@ class ProteinAnalysisScreen(ToolScreen):
         if self.protein is None:
             self.protein_metrics.show_metrics([])
             self.protein_box.set_sequence("")
-            self.product_note.setText("")
+            self._say_product("")
             return
         sequence = self.protein.sequence
         self.protein_metrics.show_metrics(
@@ -316,12 +315,18 @@ class ProteinAnalysisScreen(ToolScreen):
                 "No protein properties have been calculated yet."
             )
         if segments:
-            self.product_note.setText(
+            self._say_product(
                 "Only one terminal stop can be excluded; internal stops require selection of an "
                 "uninterrupted protein product."
             )
         else:
-            self.product_note.setText("")
+            self._say_product("")
+
+    def _say_product(self, text: str) -> None:
+        """Say this under the product chooser, and take no room when silent."""
+
+        self.product_note.setText(text)
+        self.product_note.setVisible(bool(text))
 
     def _choose_product(self) -> None:
         index = self.product_box.currentData()
@@ -339,7 +344,7 @@ class ProteinAnalysisScreen(ToolScreen):
             product.annotations["coding_dna"] = coding[start * 3 : end * 3]
         product.annotations["source_protein_interval_0b"] = [start, end]
         self.protein = product
-        self.product_note.setText(
+        self._say_product(
             f"Explicit product selection: original residues {start + 1}–{end}. Analysis "
             "coordinates restart at 1 for this selected product."
         )

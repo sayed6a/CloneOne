@@ -416,6 +416,7 @@ class FormGroup(QFrame):
     # be. Stretching a drop-down or a number across the page left a long
     # empty run beside every one of them.
     COMPACT_WIDTH = 260
+    CHOICE_WIDTH = 420
 
     def add_row(self, label: str, field: QWidget) -> QWidget:
         caption = QLabel(label)
@@ -430,7 +431,11 @@ class FormGroup(QFrame):
         from PySide6.QtWidgets import QAbstractSpinBox, QComboBox
 
         if isinstance(field, (QComboBox, QAbstractSpinBox)) and field.maximumWidth() > 10_000:
-            field.setMaximumWidth(cls.COMPACT_WIDTH)
+            # A drop-down may hold a sentence, and a cut-off choice cannot be
+            # read at all; it still only takes the width its own items need.
+            field.setMaximumWidth(
+                cls.CHOICE_WIDTH if isinstance(field, QComboBox) else cls.COMPACT_WIDTH
+            )
         if isinstance(field, QComboBox):
             # A combo filled after the screen is built kept the width it had
             # when it was empty, which showed "Whole r" for "Whole record".

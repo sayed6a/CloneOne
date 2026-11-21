@@ -146,6 +146,7 @@ class RnaCloningPanel(QWidget):
         self.architecture_table = ResultTable(
             empty_text="No promoter or terminator annotation was imported with this vector."
         )
+        self.architecture_table.fit_to_rows(6)
         vector_layout.addWidget(self.architecture_table)
         caption = QLabel(VECTOR_EVIDENCE_NOTE)
         caption.setObjectName("muted")
@@ -310,6 +311,7 @@ class RnaCloningPanel(QWidget):
         self.method_note.setWordWrap(True)
         group.add_widget(self.method_note)
         self.plan_table = ResultTable(empty_text="Choose the restriction sites to use.")
+        self.plan_table.fit_to_rows(8)
         group.add_widget(self.plan_table)
         self.notice = NoticeBar()
         group.add_widget(self.notice)
