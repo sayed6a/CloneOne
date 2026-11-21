@@ -29,6 +29,7 @@ from cloneone.desktop.tools.restriction_sites import RestrictionSitesScreen
 from cloneone.desktop.tools.rna_expression import RnaExpressionScreen
 from cloneone.desktop.tools.rna_optimization import RnaOptimizationScreen
 from cloneone.desktop.tools.screen import ToolScreen
+from cloneone.desktop.tools.sequence_alignment import SequenceAlignmentScreen
 from cloneone.desktop.tools.sequenced_validation import SequencedValidationScreen
 from cloneone.desktop.tools.translate import TranslateScreen
 
@@ -55,6 +56,7 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     GoiOptimizationScreen.route: GoiOptimizationScreen,
     ConstructAnnotationScreen.route: ConstructAnnotationScreen,
     GcCalculatorScreen.route: GcCalculatorScreen,
+    SequenceAlignmentScreen.route: SequenceAlignmentScreen,
 }
 
 

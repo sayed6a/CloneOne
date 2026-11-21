@@ -89,7 +89,9 @@ SEQUENCE = ToolGroup(
             "reverse-complement",
             "reverse_complement",
         ),
-        ToolEntry("sequence_alignment", "Sequence Alignment", "sequence-alignment", ready=False),
+        ToolEntry(
+            "sequence_alignment", "Sequence Alignment", "sequence-alignment", "sequence_alignment"
+        ),
         ToolEntry("gc_calculator", "Sequence GC Calculator", "gc-calculator", "gc_calculator"),
     ),
 )

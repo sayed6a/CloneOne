@@ -13,7 +13,7 @@ green, so the app is never half-way through two tools at once.
 | 0 | ~~The two libraries~~ **done** | the repository itself | the library store and its index | medium |
 | 1 | ~~Final Construct Annotation~~ **done** | Construct Annotation ▸ Prokaryotic expression | the whole review panel | small |
 | 2 | ~~Sequence GC Calculator~~ **done** | Sequence | GC and base counting | small |
-| 3 | Sequence Alignment | Sequence | pairwise alignment | medium |
+| 3 | ~~Sequence Alignment~~ **done** | Sequence | pairwise alignment | medium |
 | 4 | RNA Analysis | RNA Analysis | classification; the folding engine is ours to write | large |
 | 5 | Prokaryotic Expression Analysis | Protein Analysis ▸ Expression analysis ▸ Prokaryotic | host comparison | medium |
 | 6 | Lambda Red Recombineering | Lambda Red | nothing of its own | large |
@@ -151,7 +151,7 @@ with no G or C, which is undefined and must not be reported as zero.
 
 ---
 
-## Slice 3 — Sequence Alignment
+## Slice 3 — Sequence Alignment · built 21 November 2026
 
 **What it is.** Two sequences, or several, aligned and shown with their
 differences; identity, substitutions, insertions and deletions; the
