@@ -78,6 +78,8 @@ TOOL_PANE_WIDTH = 480
 # that the three of them always fit a window, rather than forcing one wider
 # than the screen.
 MIN_SIDEBAR_WIDTH = 180
+# The repository's own width, which does not change.
+SIDEBAR_WIDTH = 280
 MIN_CENTRE_WIDTH = 320
 MIN_SIDE_PANEL_WIDTH = 300
 # The bars between the panes, wide enough to take hold of.
@@ -258,15 +260,18 @@ class MainWindow(QMainWindow):
         self._item_tabs: dict[str, QWidget] = {}
         self._tool_panes: dict[str, ToolPane] = {}
 
+        # The repository keeps its width. It is a fixed list of names, not a
+        # pane to be dragged about, and a bar that could be dragged was one
+        # more thing that could be left in a state nobody wanted.
+        self.sidebar.setFixedWidth(SIDEBAR_WIDTH)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(self.sidebar)
         self.splitter.addWidget(self.centre_area)
         self.splitter.setStretchFactor(1, 1)
-        self.splitter.setHandleWidth(HANDLE_WIDTH)
-        # A pane may be made narrow, but never closed by dragging: the bar
-        # between them is always there to take hold of again.
+        self.splitter.setHandleWidth(1)
         self.splitter.setChildrenCollapsible(False)
-        self.splitter.setSizes([280, 1120])
+        self.splitter.handle(1).setEnabled(False)
+        self.splitter.setSizes([SIDEBAR_WIDTH, 1120])
         layout.addWidget(self.splitter, 1)
         self.setCentralWidget(central)
 
@@ -797,11 +802,85 @@ class MainWindow(QMainWindow):
         if what == "finder":
             folder = self.store.root / ("" if key.startswith("smart:") else key)
             subprocess.run(["open", str(folder)], check=False)
-        elif what == "empty_trash" and not self._read_only_actions:
+            return
+        if what == "clear_recent":
+            self.store.index.clear_recent()
+            self.refresh_library()
+            self._update_status(0, "Recent")
+            return
+        if what == "clear_starred":
+            cleared = self.store.index.clear_stars()
+            self.refresh_library()
+            self._update_status(0, f"Starred — {cleared} unstarred, nothing deleted")
+            return
+        if self._read_only_actions:
+            return
+        if what == "empty_trash":
             self.empty_trash()
-        elif what == "new_folder" and not self._read_only_actions:
+        elif what == "new_folder":
             self.sidebar.select_key(key)
             self.new_folder()
+        elif what == "rename":
+            self.rename_folder(key)
+        elif what == "duplicate":
+            self._duplicate_folder(key)
+        elif what == "trash":
+            self._trash_folder(key)
+
+    def rename_folder(self, key: str) -> None:
+        """Rename a project or folder, keeping everything inside it."""
+
+        current = key.rsplit("/", 1)[-1]
+        renamed: list[str] = []
+        dialog = RenameDialog(
+            self,
+            current,
+            lambda values: renamed.append(self.store.rename_folder(key, values.name)),
+        )
+        self._open_sheet(
+            dialog,
+            lambda: self.sidebar.select_key(renamed[0]) if renamed else None,
+        )
+
+    def _duplicate_folder(self, key: str) -> None:
+        try:
+            copy = self.store.duplicate_folder(key)
+        except (ValueError, OSError) as exc:
+            self.show_problem(str(exc))
+            return
+        self.refresh_library()
+        self.sidebar.select_key(copy)
+
+    def _trash_folder(self, key: str) -> None:
+        """Move a folder's contents to Trash, after saying how much that is."""
+
+        name = key.rsplit("/", 1)[-1]
+        count = len(self.store.items_under(key))
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setText(f"Move {name} to Trash?")
+        box.setInformativeText(
+            f"{count} item{'' if count == 1 else 's'} go to Trash, where each can be restored "
+            "to this folder. The folder itself is removed."
+            if count
+            else "The folder is empty, and is removed."
+        )
+        box.addButton("Keep", QMessageBox.ButtonRole.RejectRole)
+        box.trash_button = box.addButton("Move to Trash", QMessageBox.ButtonRole.DestructiveRole)
+        box.setWindowModality(Qt.WindowModality.WindowModal)
+
+        def finished(_code) -> None:
+            if box.clickedButton() is not box.trash_button:
+                return
+            try:
+                self.store.trash_folder(key)
+            except (ValueError, OSError) as exc:
+                self.show_problem(str(exc))
+                return
+            self.refresh_library()
+
+        box.finished.connect(finished)
+        self._open_sheet(box)
 
     def _delete_item(self, record) -> None:
         """Trash an item, or — if it is already in the trash — delete the file."""

@@ -245,30 +245,24 @@ def test_a_picture_follows_the_width_it_is_given(qapp):
 # -- the notes, the item picker and the sequence display -------------------
 
 
-def test_the_notes_are_closed_until_they_are_asked_for(screen):
-    """Evidence, coordinate and reference notes start folded away."""
+def test_the_notes_are_behind_a_question_mark_beside_the_tool(screen):
+    """The explanation is read before running, not found under the results."""
 
     widget, _record = screen
-    assert not widget.method_box.is_open()
-    assert not widget.method_box.label.isVisibleTo(widget.method_box)
+    assert widget.method_box.button.text() == "?"
     assert widget.method_box.text() == StubScreen.method_text
-    widget.method_box.set_open(True)
-    assert widget.method_box.label.isVisibleTo(widget.method_box)
+    # It sits in the input half, not in the output half.
+    assert widget.method_box.parentWidget() is widget.input_page
+    assert widget.method_box not in widget.results_page.findChildren(type(widget.method_box))
 
 
-def test_the_notes_take_their_own_heading_as_the_title(screen):
-    """A tool's notes name themselves; the section does not name them twice."""
+def test_a_tool_with_nothing_to_explain_shows_no_question_mark(qtbot, library):
+    class Quiet(StubScreen):
+        method_text = ""
 
-    widget, _record = screen
-    widget.method_box.setText(
-        "<b>Evidence and coordinate notes</b><br>&bull; Positions are 1-based."
-    )
-    assert widget.method_box.button.text() == "Evidence and coordinate notes"
-    assert "Evidence and coordinate notes" not in widget.method_box.text()
-    assert "1-based" in widget.method_box.text()
-    # Notes without a heading of their own still say what they are.
-    widget.method_box.setText("Counting is exact.")
-    assert widget.method_box.button.text() == widget.method_box.DEFAULT_TITLE
+    widget = Quiet(library)
+    qtbot.addWidget(widget)
+    assert not widget.method_box.isVisibleTo(widget)
 
 
 def test_a_tool_loads_its_own_sequence(screen):
@@ -298,8 +292,10 @@ def test_a_tool_is_an_input_view_above_a_results_view(screen):
     assert widget.input_group.parentWidget() is widget.input_page
     assert widget.results_area.parentWidget() is widget.results_page
     assert widget.save_row.parentWidget() is widget.results_page
-    # The notes belong with the results they explain.
-    assert widget.method_box.parentWidget() is widget.results_page
+    # The output half says what it is, and says so before there is any.
+    assert widget.output_heading.text() == "Output"
+    assert widget.output_hint.isVisibleTo(widget.results_page)
+    assert "when the tool is run" in widget.output_hint.text()
 
 
 def test_running_again_replaces_the_results(screen, qtbot):
@@ -328,3 +324,13 @@ def test_a_superseded_run_does_not_show_its_results(screen, qtbot):
     with qtbot.waitSignal(widget.runFinished, timeout=5000):
         widget.run_bar.button.click()
     assert widget.result is not None
+
+
+def test_the_hint_gives_way_to_the_output(screen, qtbot):
+    widget, _record = screen
+    assert widget.output_hint.isVisibleTo(widget.results_page)
+    with qtbot.waitSignal(widget.runFinished, timeout=5000):
+        widget.run_bar.button.click()
+    assert not widget.output_hint.isVisibleTo(widget.results_page)
+    widget.clear_results()
+    assert widget.output_hint.isVisibleTo(widget.results_page)

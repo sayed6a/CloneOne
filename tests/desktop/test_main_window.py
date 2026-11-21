@@ -288,7 +288,7 @@ def test_the_repository_offers_view_download_and_delete(window):
 
 def test_a_trashed_sequence_is_offered_put_back_and_delete_forever(window):
     labels = [label for _what, label in window.sidebar.item_menu_actions(trashed=True) if label]
-    assert labels == ["Put back", "Delete forever"]
+    assert labels == ["Restore to its folder", "Delete forever"]
 
 
 def test_the_repository_keeps_its_place_when_the_library_is_rescanned(window, library):
@@ -363,3 +363,74 @@ def test_the_licences_the_app_passes_on_are_reachable(window, monkeypatch):
     )
     window.show_licences()
     assert opened == [["open", str(folder)]]
+
+
+# -- what the repository offers for a folder -------------------------------
+
+
+def test_a_folder_can_be_renamed_duplicated_or_trashed(window):
+    labels = [label for _what, label in window.sidebar.folder_menu_actions("P/Inserts") if label]
+    assert labels == [
+        "Show in Finder",
+        "New folder inside…",
+        "Rename…",
+        "Duplicate",
+        "Move to Trash",
+    ]
+
+
+def test_recent_and_starred_are_cleared_not_thrown_away(window):
+    """They are ways of looking at the library, not places that hold things."""
+
+    recent = [label for _what, label in window.sidebar.folder_menu_actions("smart:recent")]
+    starred = [label for _what, label in window.sidebar.folder_menu_actions("smart:starred")]
+    assert recent == ["Clear Recent"]
+    assert starred == ["Clear Starred"]
+    for key in ("smart:recent", "smart:starred"):
+        offered = [what for what, _label in window.sidebar.folder_menu_actions(key)]
+        assert "trash" not in offered and "empty_trash" not in offered
+
+
+def test_clearing_recent_deletes_nothing(window, library):
+    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    assert record.item_id in {item.item_id for item in library.recent()}
+    window._on_folder_action("clear_recent", "smart:recent")
+    assert library.recent() == []
+    kept = library.index.get(record.item_id)
+    assert kept.status == "ok"
+    assert (library.root / kept.rel_path).is_file()
+    assert f"item:{record.item_id}" in list(window.sidebar.keys())
+
+
+def test_clearing_starred_unstars_and_keeps_the_files(window, library):
+    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    window._on_item_action("star", record.item_id)
+    assert library.starred()
+    window._on_folder_action("clear_starred", "smart:starred")
+    assert library.starred() == []
+    assert library.index.get(record.item_id).status == "ok"
+    assert (library.root / record.rel_path).is_file()
+
+
+def test_a_trashed_folder_restores_its_items_to_it(window, library):
+    """Restore puts a file back where it was deleted from, folder and all."""
+
+    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    moved = library.trash_folder("GFP expression in E. coli/Inserts")
+    assert moved == 1
+    assert not (library.root / "GFP expression in E. coli/Inserts").exists()
+    assert library.index.get(record.item_id).status == "trashed"
+    window._on_item_action("put_back", record.item_id)
+    back = library.index.get(record.item_id)
+    assert back.status == "ok"
+    assert back.rel_path == "GFP expression in E. coli/Inserts/EGFP CDS.gb"
+    assert (library.root / back.rel_path).is_file()
+
+
+def test_a_folder_rename_keeps_what_is_inside_it(window, library):
+    record = window.store.index.by_path("GFP expression in E. coli/Inserts/EGFP CDS.gb")
+    library.rename_folder("GFP expression in E. coli/Inserts", "Fragments")
+    window.refresh_library()
+    moved = library.index.get(record.item_id)
+    assert moved.rel_path == "GFP expression in E. coli/Fragments/EGFP CDS.gb"
+    assert moved.item_id == record.item_id  # the same item, in a renamed folder

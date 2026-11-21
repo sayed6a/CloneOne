@@ -191,7 +191,14 @@ def test_image_view_shows_a_png_and_zooms(qtbot):
     view.zoom_slider.setValue(200)
     assert view.zoom() == 2.0
     assert view.label.pixmap().width() > before
-    assert view.zoom_label.text() == "Zoom 200%"
+    assert view.zoom_label.text() == "200%"
+    # Back to fit: the whole figure in the room there is.
+    view.fit_button.click()
+    assert view.zoom() == 1.0
+    assert view.zoom_label.text() == "Fit"
+    fitted = view.label.pixmap()
+    assert fitted.width() <= view.scroll.viewport().width()
+    assert fitted.height() <= view.scroll.viewport().height()
 
 
 def test_svg_figure_keeps_the_svg_it_is_given(qtbot):
@@ -302,3 +309,50 @@ def test_an_empty_sequence_box_takes_one_line(qtbot):
     assert box.view.height() > one_line
     box.set_sequence("")
     assert box.view.height() == one_line
+
+
+def test_a_square_figure_does_not_force_the_pane_taller(qtbot):
+    """A circular map is as tall as it is wide; the layout must not follow it."""
+
+    from PySide6.QtCore import QBuffer, QByteArray
+    from PySide6.QtGui import QPixmap
+
+    from cloneone.desktop.tools.widgets import MAX_FIGURE_HEIGHT, ImageView
+
+    pixmap = QPixmap(2400, 2400)  # a 600 dpi circular map
+    pixmap.fill()
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+    pixmap.save(buffer, "PNG")
+
+    view = ImageView()
+    qtbot.addWidget(view)
+    view.resize(900, 300)
+    view.show_png(bytes(data))
+    # The drawing fits the room it was given, and asks for no more.
+    assert view.label.pixmap().height() <= view.scroll.viewport().height()
+    assert view.minimumSizeHint().height() <= MAX_FIGURE_HEIGHT
+    assert view.scroll.maximumHeight() == MAX_FIGURE_HEIGHT
+
+
+def test_an_svg_figure_fits_the_room_it_is_given(qtbot):
+    from cloneone.desktop.tools.widgets import SvgFigure
+
+    circle = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" '
+        'viewBox="0 0 1200 1200"><circle cx="600" cy="600" r="560" fill="none" '
+        'stroke="black"/></svg>'
+    )
+    figure = SvgFigure()
+    qtbot.addWidget(figure)
+    figure.resize(900, 320)
+    figure.show_svg(circle)
+    assert figure.svg() == circle
+    assert figure.natural_size().width() == 1200
+    drawn = figure.view.size()
+    assert drawn.height() <= figure.scroll.viewport().height()
+    assert abs(drawn.width() - drawn.height()) <= 2  # it stays round
+    # Zooming in makes it bigger than the viewport, which is what scrolling is for.
+    figure.zoom_slider.setValue(300)
+    assert figure.view.height() > figure.scroll.viewport().height()

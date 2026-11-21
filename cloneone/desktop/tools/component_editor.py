@@ -19,7 +19,10 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.desktop.theme import COLOURS
-from cloneone.desktop.tools.widgets import SEQUENCE_INPUT_HEIGHT
+from cloneone.desktop.tools.widgets import (
+    SECTION_HEADING_STYLE,
+    SEQUENCE_INPUT_HEIGHT,
+)
 from cloneone.services.plasmid_design import custom_component
 from cloneone.services.sequence_io import parse_single_nucleotide_input
 
@@ -52,7 +55,7 @@ class ComponentEditor(QFrame):
         )
 
         self.title_label = QLabel(f"{self.label}{' (required)' if required else ' (optional)'}")
-        self.title_label.setStyleSheet("font-size: 12px; font-weight: 700; border: 0;")
+        self.title_label.setStyleSheet(SECTION_HEADING_STYLE)
         self.name_field = QLineEdit(self.label)
         self.source_field = QLineEdit()
         self.source_field.setPlaceholderText("Source or accession")

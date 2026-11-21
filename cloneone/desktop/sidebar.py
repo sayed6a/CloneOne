@@ -143,9 +143,14 @@ class SidebarView(QWidget):
         self.tree.setIndentation(14)
         self.tree.header().setStretchLastSection(False)
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        # A long plasmid name is shortened in the middle rather than pushing
+        # the count off the end of the row.
+        self.tree.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.tree.setWordWrap(False)
         self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.currentItemChanged.connect(self._on_current_changed)
         self.tree.itemDoubleClicked.connect(self._on_double_clicked)
+        self.tree.itemClicked.connect(self._on_clicked)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._on_menu)
         self.new_project_button = QPushButton("New project")
@@ -316,6 +321,19 @@ class SidebarView(QWidget):
             return
         self.selectionChanged.emit(key)
 
+    def _on_clicked(self, item, _column) -> None:
+        """A folder opens and closes when it is clicked, wherever it is clicked.
+
+        The arrow beside the name did that already; the name itself did not,
+        so the same click opened a folder or did nothing depending on which
+        pixel it landed on.
+        """
+
+        key = str(item.data(0, KEY_ROLE) or "")
+        if key.startswith("item:") or item.childCount() == 0:
+            return
+        item.setExpanded(not item.isExpanded())
+
     def _on_double_clicked(self, item, _column) -> None:
         key = item.data(0, KEY_ROLE) if item is not None else None
         if key and str(key).startswith("item:"):
@@ -336,7 +354,10 @@ class SidebarView(QWidget):
         """What the repository offers for one of its sequences or files."""
 
         if trashed:
-            return (("put_back", "Put back"), ("delete", "Delete forever"))
+            return (
+                ("put_back", "Restore to its folder"),
+                ("delete", "Delete forever"),
+            )
         return (
             ("view", "View"),
             ("download", "Download…"),
@@ -364,13 +385,39 @@ class SidebarView(QWidget):
         self.tree.set_read_only(read_only)
         self.new_project_button.setEnabled(not read_only)
 
+    @staticmethod
+    def folder_menu_actions(key: str) -> tuple[tuple[str | None, str | None], ...]:
+        """What the repository offers for a folder or a smart folder.
+
+        Recent and Starred are ways of looking at the library, not places
+        that hold anything, so they are cleared rather than thrown away:
+        clearing deletes no file and moves nothing out of its folder.
+        """
+
+        if key == "smart:recent":
+            return (("clear_recent", "Clear Recent"),)
+        if key == "smart:starred":
+            return (("clear_starred", "Clear Starred"),)
+        if key == "smart:trash":
+            return (("finder", "Show in Finder"), ("empty_trash", "Empty Trash"))
+        return (
+            ("finder", "Show in Finder"),
+            ("new_folder", "New folder inside…"),
+            (None, None),
+            ("rename", "Rename…"),
+            ("duplicate", "Duplicate"),
+            (None, None),
+            ("trash", "Move to Trash"),
+        )
+
     def _folder_menu(self, point, key: str) -> None:
         menu = QMenu(self)
-        wanted = {menu.addAction("Show in Finder"): "finder"}
-        if key == "smart:trash":
-            wanted[menu.addAction("Empty Trash")] = "empty_trash"
-        if not key.startswith("smart:"):
-            wanted[menu.addAction("New folder inside…")] = "new_folder"
+        wanted = {}
+        for what, label in self.folder_menu_actions(key):
+            if what is None:
+                menu.addSeparator()
+                continue
+            wanted[menu.addAction(label)] = what
         chosen = menu.exec(self.tree.viewport().mapToGlobal(point))
         if chosen in wanted:
             self.folderAction.emit(wanted[chosen], key)

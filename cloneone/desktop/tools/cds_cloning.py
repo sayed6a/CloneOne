@@ -28,6 +28,7 @@ from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.desktop.item_reader import read_item
 from cloneone.desktop.tools.screen import ToolOutput
 from cloneone.desktop.tools.widgets import (
+    SECTION_HEADING_STYLE,
     SEQUENCE_INPUT_HEIGHT,
     Disclosure,
     FormGroup,
@@ -1113,7 +1114,7 @@ class SequenceEntry(QWidget):
         from PySide6.QtWidgets import QTextEdit
 
         self.caption = QLabel(label)
-        self.caption.setStyleSheet("font-size: 12px; font-weight: 700;")
+        self.caption.setStyleSheet(SECTION_HEADING_STYLE)
         self.box = QTextEdit()
         self.box.setAcceptRichText(False)
         self.box.setFixedHeight(SEQUENCE_INPUT_HEIGHT)

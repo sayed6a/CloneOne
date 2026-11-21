@@ -21,7 +21,12 @@ from PySide6.QtWidgets import (
 
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
-from cloneone.desktop.tools.widgets import ImageView, MetricRow, ResultTable
+from cloneone.desktop.tools.widgets import (
+    SECTION_HEADING_STYLE,
+    ImageView,
+    MetricRow,
+    ResultTable,
+)
 from cloneone.security import guarded_operation
 from cloneone.services.restriction_mapping import (
     available_enzymes,
@@ -243,7 +248,7 @@ class RestrictionSitesScreen(ToolScreen):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         caption = QLabel(text)
-        caption.setStyleSheet("font-size: 13px; font-weight: 700;")
+        caption.setStyleSheet(SECTION_HEADING_STYLE)
         layout.addWidget(caption)
         layout.addWidget(widget)
         return holder

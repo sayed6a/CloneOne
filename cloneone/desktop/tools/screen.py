@@ -28,13 +28,19 @@ from cloneone.desktop.item_reader import read_item
 from cloneone.desktop.library_store import LibraryStore
 from cloneone.desktop.theme import COLOURS
 from cloneone.desktop.tools.widgets import (
+    SECTION_HEADING_STYLE,
     FlowLayout,
     FormGroup,
-    NotesSection,
+    HelpNote,
     NoticeBar,
     RunBar,
 )
 from cloneone.desktop.worker import run_in_background
+
+OUTPUT_HINT = "Output appears here when the tool is run."
+# How the page is shared before anything has been run, and afterwards.
+EMPTY_OUTPUT_SIZES = [640, 160]
+OUTPUT_SIZES = [420, 420]
 
 
 @dataclass(frozen=True)
@@ -97,8 +103,12 @@ class ToolScreen(QWidget):
         # does not name it again: the header is the Reset button alone.
         self.reset_button = QPushButton("Reset tool")
         self.reset_button.clicked.connect(self.reset)
+        # What the tool does, what it does not establish and where its numbers
+        # come from: read before running, not under the results.
+        self.method_box = HelpNote(self.method_text, title=self.title or "About this tool")
         header = QHBoxLayout()
         header.addStretch(1)
+        header.addWidget(self.method_box, 0, Qt.AlignmentFlag.AlignTop)
         header.addWidget(self.reset_button, 0, Qt.AlignmentFlag.AlignTop)
 
         self.item_label = QLabel("")
@@ -134,7 +144,7 @@ class ToolScreen(QWidget):
         self._sections_layout.setContentsMargins(12, 8, 12, 8)
         self._sections_layout.setSpacing(14)
         self._sections_title = QLabel("Also show")
-        self._sections_title.setStyleSheet("font-size: 12px; font-weight: 700; border: 0;")
+        self._sections_title.setStyleSheet(SECTION_HEADING_STYLE)
         self._sections_layout.addWidget(self._sections_title, 0, Qt.AlignmentFlag.AlignTop)
         # The ticks wrap onto a second line rather than pushing the page sideways.
         self._sections_host = QWidget()
@@ -154,10 +164,6 @@ class ToolScreen(QWidget):
         self._save_layout.setSpacing(10)
         self._save_layout.addStretch(1)
 
-        # Evidence and coordinate notes, and the references under them, are
-        # closed until the person asks for them, in every tool.
-        self.method_box = NotesSection(self.method_text)
-
         self.settings_area = QWidget()
         self._settings_layout = QVBoxLayout(self.settings_area)
         self._settings_layout.setContentsMargins(0, 0, 0, 0)
@@ -166,11 +172,23 @@ class ToolScreen(QWidget):
         # A tool is two views, one above the other: what is to be run, and
         # what came back from running it. Changing a setting above and
         # running again replaces what is below; nothing accumulates.
+        self.output_heading = QLabel("Output")
+        self.output_heading.setStyleSheet("font-size: 15px; font-weight: 700;")
+        self.output_hint = QLabel(OUTPUT_HINT)
+        self.output_hint.setObjectName("muted")
+        self.output_hint.setWordWrap(True)
+
         self.input_page = self._build_view(
             [header, input_group, self.settings_area, self.run_bar, self.notice]
         )
         self.results_page = self._build_view(
-            [self.sections_bar, self.results_area, self.save_row, self.method_box]
+            [
+                self.output_heading,
+                self.output_hint,
+                self.sections_bar,
+                self.results_area,
+                self.save_row,
+            ]
         )
 
         if not self.shows_input:
@@ -193,10 +211,26 @@ class ToolScreen(QWidget):
         self.split.setHandleWidth(6)
         self.split.setChildrenCollapsible(False)
         self.split.setStretchFactor(1, 1)
-        self.split.setSizes([430, 420])
+        # The output takes the room it needs, and no room before it exists:
+        # the settings have the page until something has been run, and the
+        # two share it afterwards. Once the person drags the bar, the sizes
+        # are theirs and nothing moves them again.
+        self._split_moved = False
+        self.split.splitterMoved.connect(self._on_split_moved)
+        self.split.setSizes(EMPTY_OUTPUT_SIZES)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self.split)
+
+    def _on_split_moved(self, _position: int, _index: int) -> None:
+        self._split_moved = True
+
+    def _share_the_page(self, *, with_output: bool) -> None:
+        """Give the output half its room, unless the person has set it."""
+
+        if self._split_moved:
+            return
+        self.split.setSizes(OUTPUT_SIZES if with_output else EMPTY_OUTPUT_SIZES)
 
     @staticmethod
     def _build_view(parts) -> QWidget:
@@ -244,6 +278,8 @@ class ToolScreen(QWidget):
 
     def add_result_widget(self, widget: QWidget) -> QWidget:
         self._results_layout.addWidget(widget)
+        self.output_hint.hide()  # there is output now
+        self._share_the_page(with_output=True)
         return widget
 
     def add_result_section(self, title: str, widget: QWidget, *, shown: bool = False) -> QWidget:
@@ -258,11 +294,12 @@ class ToolScreen(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         caption = QLabel(title)
-        caption.setStyleSheet("font-size: 13px; font-weight: 700;")
+        caption.setStyleSheet(SECTION_HEADING_STYLE)
         layout.addWidget(caption)
         layout.addWidget(widget)
         self._results_layout.addWidget(holder)
         holder.setVisible(shown)
+        self.output_hint.hide()
 
         tick = QCheckBox(title)
         tick.setChecked(shown)
@@ -381,6 +418,9 @@ class ToolScreen(QWidget):
             self.result = result
             self.run_bar.set_running(False)
             self.show_results(result)
+            # Whatever shape the output took, it is here now.
+            self.output_hint.hide()
+            self._share_the_page(with_output=True)
             self.runFinished.emit()
 
         def failed(message: str) -> None:
@@ -403,6 +443,8 @@ class ToolScreen(QWidget):
 
     def clear_results(self) -> None:
         self.result = None
+        self.output_hint.show()
+        self._share_the_page(with_output=False)
         for tick in self._sections.values():
             self._sections_flow.removeWidget(tick)
             tick.setParent(None)

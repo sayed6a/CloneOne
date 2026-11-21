@@ -345,12 +345,58 @@ class LibraryIndex:
         )
 
     def recent(self, since_iso: str) -> list[ItemRecord]:
+        """What was made, changed or opened since then, and since it was cleared.
+
+        Clearing Recent moves the line forward; it touches no file and deletes
+        nothing, so an item clearing hides is still in its folder and comes
+        back to this list the next time it is opened.
+        """
+
         since_epoch = datetime.fromisoformat(since_iso).timestamp()
-        return self._records(
+        where = (
             f"{self._active_clause()} AND (mtime >= ? OR created_at >= ? OR item_id IN "
-            "(SELECT item_id FROM opened WHERE at >= ?))",
-            (since_epoch, since_iso, since_iso),
+            "(SELECT item_id FROM opened WHERE at >= ?))"
         )
+        parameters: list = [since_epoch, since_iso, since_iso]
+        cleared = self.get_meta("recent_cleared_at")
+        if cleared:
+            # Since the list was cleared, and not at the moment it was: an
+            # item has to be touched again to come back.
+            where += (
+                " AND (mtime > ? OR created_at > ? OR item_id IN "
+                "(SELECT item_id FROM opened WHERE at > ?))"
+            )
+            parameters += [datetime.fromisoformat(cleared).timestamp(), cleared, cleared]
+        return self._records(where, parameters)
+
+    def get_meta(self, key: str, default: str = "") -> str:
+        row = self._query("SELECT value FROM meta WHERE key = ?", (key,))
+        return row[0][0] if row else default
+
+    def set_meta(self, key: str, value: str) -> None:
+        self._write(
+            "INSERT INTO meta (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+
+    def clear_recent(self, when: str | None = None) -> None:
+        """Forget what has been opened, and start the list again from now.
+
+        The mark is kept to the microsecond: a file written in the same
+        second as the clear must not survive it on a rounding.
+        """
+
+        self._write("DELETE FROM opened", ())
+        moment = when or datetime.now(UTC).isoformat()
+        self.set_meta("recent_cleared_at", moment)
+
+    def clear_stars(self) -> int:
+        """Unstar everything. Returns how many were starred."""
+
+        starred = len(self.starred())
+        self._write("UPDATE items SET starred = 0 WHERE starred = 1", ())
+        return starred
 
     def search(self, text: str) -> list[ItemRecord]:
         needle = str(text or "").strip().casefold()

@@ -269,12 +269,18 @@ def test_the_panes_always_fit_the_window(window):
     assert sum(w.splitter.sizes()) <= w.splitter.width()
 
 
-def test_the_bar_between_the_panes_stays(window):
-    """A permanent handle: wide enough to take hold of, never collapsed away."""
+def test_the_repository_keeps_its_width(window):
+    """It is a list of names, not a pane to be dragged about."""
 
-    from cloneone.desktop.main_window import HANDLE_WIDTH
+    from cloneone.desktop.main_window import SIDEBAR_WIDTH
 
     w, _insert = window
-    assert w.splitter.handleWidth() == HANDLE_WIDTH
-    assert not w.splitter.childrenCollapsible()
-    assert w.splitter.handle(1) is not None
+    w.resize(1400, 880)
+    w.show()
+    assert w.sidebar.width() == SIDEBAR_WIDTH
+    assert w.sidebar.minimumWidth() == w.sidebar.maximumWidth() == SIDEBAR_WIDTH
+    assert not w.splitter.handle(1).isEnabled()
+    # Widening the window gives the room to the work, not to the repository.
+    w.resize(1700, 880)
+    w.show()
+    assert w.sidebar.width() == SIDEBAR_WIDTH

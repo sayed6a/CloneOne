@@ -187,6 +187,65 @@ class LibraryStore:
         target.mkdir()
         return self._rel(target)
 
+    # -- what can be done to a folder --------------------------------------
+
+    def rename_folder(self, rel_folder: str, new_name: str) -> str:
+        """Rename a project or folder, keeping everything inside it."""
+
+        self._writable()
+        folder = self._folder(rel_folder)
+        clean = clean_name(new_name)
+        if clean == folder.name:
+            return rel_folder
+        target = folder.parent / clean
+        if target.exists():
+            raise FileExistsError(f"A folder named {clean} already exists here.")
+        folder.rename(target)
+        # The scanner matches the files by their content, so every item keeps
+        # its identity, its links and its history at the new path.
+        self.scan()
+        return self._rel(target)
+
+    def duplicate_folder(self, rel_folder: str) -> str:
+        """Copy a folder and everything in it, beside the original."""
+
+        self._writable()
+        folder = self._folder(rel_folder)
+        target = unique_path(folder.parent / f"{folder.name} copy")
+        shutil.copytree(folder, target)
+        self.scan()
+        return self._rel(target)
+
+    def items_under(self, rel_folder: str) -> list[ItemRecord]:
+        """Every item in this folder and in the folders inside it."""
+
+        prefix = f"{rel_folder}/" if rel_folder else ""
+        return [
+            record
+            for record in self.index.all_items()
+            if record.status == "ok" and record.rel_path.startswith(prefix)
+        ]
+
+    def trash_folder(self, rel_folder: str) -> int:
+        """Move a folder's items to Trash, then take the empty folders away.
+
+        Each item is trashed in its own right, so each remembers the folder it
+        came from and Put back returns it there — the folder is made again if
+        it has to be. Returns how many items were moved.
+        """
+
+        self._writable()
+        folder = self._folder(rel_folder)
+        items = self.items_under(rel_folder)
+        self.trash_items([record.item_id for record in items])
+        for path in sorted(folder.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+            if path.is_dir() and not any(path.iterdir()):
+                path.rmdir()
+        if not any(folder.iterdir()):
+            folder.rmdir()
+        self.scan()
+        return len(items)
+
     def folder_tree(self) -> FolderNode:
         def node(folder: Path, depth: int) -> FolderNode:
             rel = "" if folder == self.root else self._rel(folder)

@@ -38,6 +38,7 @@ from cloneone.desktop.theme import COLOURS
 from cloneone.desktop.tools.screen import ToolOutput
 from cloneone.desktop.tools.sequence_track import MARGIN, SequenceTrackView
 from cloneone.desktop.tools.widgets import (
+    SECTION_HEADING_STYLE,
     FormGroup,
     ImageView,
     NoticeBar,
@@ -352,7 +353,7 @@ class ConstructReviewPanel(QWidget):
             ("GOI and junction validation", self.validation_table),
         ):
             caption = QLabel(title)
-            caption.setStyleSheet("font-size: 12px; font-weight: 700; border: 0;")
+            caption.setStyleSheet(SECTION_HEADING_STYLE)
             group.add_widget(caption)
             group.add_widget(table)
             table.setProperty("caption_widget", caption)
@@ -588,7 +589,7 @@ class ConstructReviewPanel(QWidget):
         """The frame-integrity check: run on the construct, changing nothing."""
 
         caption = QLabel("Reading-frame integrity")
-        caption.setStyleSheet("font-size: 12px; font-weight: 700; border: 0;")
+        caption.setStyleSheet(SECTION_HEADING_STYLE)
         group.add_widget(caption)
         self.integrity_button = QPushButton("Check reading-frame integrity")
         self.integrity_button.setObjectName("primary")
@@ -762,7 +763,7 @@ class ConstructReviewPanel(QWidget):
         """The construct's other annotations, and anything an edit unsettled."""
 
         caption = QLabel("Annotations on the construct")
-        caption.setStyleSheet("font-size: 12px; font-weight: 700; border: 0;")
+        caption.setStyleSheet(SECTION_HEADING_STYLE)
         group.add_widget(caption)
         self.features_table = ResultTable(empty_text="This construct carries no other annotation.")
         group.add_widget(self.features_table)

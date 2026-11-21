@@ -45,8 +45,15 @@ from PySide6.QtWidgets import (
 from cloneone.desktop.theme import COLOURS
 
 SORT_ROLE = Qt.ItemDataRole.UserRole + 11
-# A single figure never takes more than this much of a tool page.
-MAX_FIGURE_HEIGHT = 820
+# Every heading inside a tool is set in this: the group titles, the result
+# sections, the things that can be ticked open. One size, one weight.
+SECTION_HEADING_STYLE = "font-size: 13px; font-weight: 700; border: 0;"
+# A figure takes at most this much of a tool page, and at least this much of
+# it, whatever the figure's own proportions are. Neither is a size the layout
+# can be forced past: a drawing that wanted its own height used to push the
+# panes apart and squeeze everything else.
+MAX_FIGURE_HEIGHT = 620
+FIGURE_MIN_HEIGHT = 220
 # Every box a DNA, RNA or protein sequence is typed or pasted into is this
 # tall, in every tool, and stays this tall when the window is made wider.
 SEQUENCE_INPUT_HEIGHT = 64
@@ -334,7 +341,7 @@ class FormGroup(QFrame):
             f" background: {COLOURS['window']}; }}"
         )
         self.title_label = QLabel(title)
-        self.title_label.setStyleSheet("font-size: 13px; font-weight: 700; border: 0;")
+        self.title_label.setStyleSheet(SECTION_HEADING_STYLE)
         # A group can be folded away once the step it holds is behind the
         # person: the title stays, the controls go.
         self.fold_button = QPushButton("Hide")
@@ -361,12 +368,43 @@ class FormGroup(QFrame):
         layout.addWidget(self.body)
         self._labels: dict[int, QLabel] = {}
 
+    # A control that holds a short, chosen value is as wide as it needs to
+    # be. Stretching a drop-down or a number across the page left a long
+    # empty run beside every one of them.
+    COMPACT_WIDTH = 260
+
     def add_row(self, label: str, field: QWidget) -> QWidget:
         caption = QLabel(label)
         caption.setStyleSheet("border: 0; font-size: 12px;")
+        self._keep_compact(field)
         self.form.addRow(caption, field)
         self._labels[id(field)] = caption
         return field
+
+    @classmethod
+    def _keep_compact(cls, field: QWidget) -> None:
+        from PySide6.QtWidgets import QAbstractSpinBox, QComboBox
+
+        if isinstance(field, (QComboBox, QAbstractSpinBox)) and field.maximumWidth() > 10_000:
+            field.setMaximumWidth(cls.COMPACT_WIDTH)
+
+    def add_pair(self, first: tuple[str, QWidget], second: tuple[str, QWidget]) -> QWidget:
+        """Two short controls on one line, instead of two lines with gaps."""
+
+        row = QWidget()
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(16)
+        for text, field in (first, second):
+            caption = QLabel(text)
+            caption.setStyleSheet("border: 0; font-size: 12px;")
+            self._keep_compact(field)
+            line.addWidget(caption)
+            line.addWidget(field)
+            self._labels[id(field)] = caption
+        line.addStretch(1)
+        self.form.addRow(row)
+        return row
 
     def add_widget(self, widget: QWidget) -> QWidget:
         self.form.addRow(widget)
@@ -533,82 +571,144 @@ class LineChart(QWidget):
             painter.drawText(left + width // 2 - 20, top + height + 16, self._x_label)
 
 
-class ImageView(QWidget):
-    """A picture a tool produced (PNG bytes), with zoom and fit-to-width."""
+class _Figure(QWidget):
+    """What every figure in CloneOne has: a viewport, a fit, and a zoom.
+
+    A drawing is shown whole at the size its pane allows, and the pane is
+    never made to grow for it. A circular plasmid map is as tall as it is
+    wide, and a figure that insisted on its own height forced the window's
+    layout open: the panes were pushed apart, labels were squeezed and the
+    drawing was still cut in half. The figure now fits inside the room it is
+    given and the slider enlarges it, with the scrollbars that follow.
+    """
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         from PySide6.QtWidgets import QScrollArea, QSlider
 
-        self._data = b""
         self._zoom = 1.0
-        self.label = QLabel("")
-        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setWidget(self.label)
-        self.scroll.setMinimumHeight(260)
+        self.scroll.setWidgetResizable(False)
+        self.scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.scroll.setMinimumHeight(FIGURE_MIN_HEIGHT)
+        self.scroll.setMaximumHeight(MAX_FIGURE_HEIGHT)
+        self.scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.zoom_slider = QSlider(Qt.Orientation.Horizontal)
-        # A tall figure, such as a circular map with many labels, needs to be
-        # taken below 100% before the whole of it is on screen.
-        self.zoom_slider.setRange(25, 200)  # per cent
+        self.zoom_slider.setRange(25, 400)  # per cent of the fitted size
         self.zoom_slider.setValue(100)
+        self.zoom_slider.setToolTip("Enlarge the figure; the view scrolls when it is larger")
         self.zoom_slider.valueChanged.connect(self._on_zoom)
-        self.zoom_label = QLabel("Zoom 100%")
+        self.zoom_label = QLabel("Fit")
         self.zoom_label.setObjectName("muted")
+        self.fit_button = QPushButton("Fit")
+        self.fit_button.setToolTip("Show the whole figure in the space available")
+        self.fit_button.clicked.connect(lambda: self.zoom_slider.setValue(100))
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
         row.addWidget(self.zoom_label)
         row.addWidget(self.zoom_slider, 1)
+        row.addWidget(self.fit_button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         layout.addWidget(self.scroll, 1)
         layout.addLayout(row)
 
-    def show_png(self, data: bytes) -> None:
-        self._data = bytes(data or b"")
-        self._redraw()
+    # -- what the subclass provides ----------------------------------------
 
-    def data(self) -> bytes:
-        return self._data
+    def natural_size(self) -> QSize:
+        """The figure's own size, from which the fit is worked out."""
+
+        raise NotImplementedError
+
+    def draw_at(self, size: QSize) -> None:
+        """Draw the figure at this size."""
+
+        raise NotImplementedError
+
+    # -- fitting -----------------------------------------------------------
 
     def zoom(self) -> float:
         return self._zoom
 
+    def fitted_size(self) -> QSize:
+        """The size that shows the whole figure in the viewport, times the zoom."""
+
+        natural = self.natural_size()
+        if natural.width() <= 0 or natural.height() <= 0:
+            return QSize(0, 0)
+        room = self.scroll.viewport().size()
+        width = max(120, room.width() - 4)
+        height = max(120, room.height() - 4)
+        scale = min(width / natural.width(), height / natural.height())
+        return QSize(
+            max(60, round(natural.width() * scale * self._zoom)),
+            max(60, round(natural.height() * scale * self._zoom)),
+        )
+
+    def refit(self) -> None:
+        size = self.fitted_size()
+        if size.width() > 0:
+            self.draw_at(size)
+
     def _on_zoom(self, value: int) -> None:
         self._zoom = value / 100
-        self.zoom_label.setText(f"Zoom {value}%")
-        self._redraw()
+        self.zoom_label.setText("Fit" if value == 100 else f"{value}%")
+        self.refit()
 
     def resizeEvent(self, event) -> None:  # Qt's own name
         super().resizeEvent(event)
-        # The picture follows the pane's width instead of keeping the width
-        # it was first drawn at.
-        if self._data:
-            self._redraw()
+        self.refit()
 
-    def _redraw(self) -> None:
+
+class ImageView(_Figure):
+    """A picture a tool produced (PNG bytes), fitted to its pane, with zoom."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._data = b""
+        self._pixmap = None
+        self.label = QLabel("")
+        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.scroll.setWidget(self.label)
+
+    def show_png(self, data: bytes) -> None:
         from PySide6.QtGui import QPixmap
 
-        if not self._data:
-            self.label.setPixmap(QPixmap())
-            return
+        self._data = bytes(data or b"")
         pixmap = QPixmap()
-        pixmap.loadFromData(self._data)
+        if self._data:
+            pixmap.loadFromData(self._data)
         if pixmap.isNull():
-            self.label.setText("This picture could not be read.")
+            self._pixmap = None
+            self.label.setText("This picture could not be read." if self._data else "")
+            self.label.adjustSize()
             return
-        width = max(120, int(self.scroll.viewport().width() * self._zoom) or 800)
-        scaled = pixmap.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)
-        self.label.setPixmap(scaled)
-        # Give the picture the height it needs, so the whole figure is on the
-        # page instead of a letterboxed strip of it.
-        self.scroll.setMinimumHeight(min(MAX_FIGURE_HEIGHT, max(260, scaled.height() + 8)))
+        self._pixmap = pixmap
+        self.refit()
+
+    def data(self) -> bytes:
+        return self._data
+
+    def natural_size(self) -> QSize:
+        return self._pixmap.size() if self._pixmap is not None else QSize(0, 0)
+
+    def draw_at(self, size: QSize) -> None:
+        if self._pixmap is None:
+            return
+        self.label.setPixmap(
+            self._pixmap.scaled(
+                size,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+        self.label.resize(size)
 
 
-class SvgFigure(QWidget):
-    """A figure a tool produced as SVG text, scaled to the width available.
+class SvgFigure(_Figure):
+    """A figure a tool produced as SVG text, fitted to its pane, with zoom.
 
     Some figures arrive wrapped in the HTML a web page embeds them with. The
     drawing is taken out of the wrapper; a wrapper that carries only a message
@@ -622,16 +722,13 @@ class SvgFigure(QWidget):
 
         self._svg = ""
         self.view = QSvgWidget()
-        self.view.setMinimumHeight(120)
         self.message = QLabel("")
         self.message.setObjectName("muted")
         self.message.setWordWrap(True)
         self.stack = QStackedWidget()
         self.stack.addWidget(self.view)
         self.stack.addWidget(self.message)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.stack)
+        self.scroll.setWidget(self.stack)
 
     @staticmethod
     def drawing(markup: str) -> str:
@@ -650,30 +747,22 @@ class SvgFigure(QWidget):
         if drawing:
             self.view.load(drawing.encode("utf-8"))
             self.stack.setCurrentWidget(self.view)
-            self._fit()
+            self.refit()
             return
         import re
 
         self.message.setText(re.sub(r"<[^>]+>", " ", self._svg).strip())
         self.stack.setCurrentWidget(self.message)
+        self.stack.resize(max(200, self.scroll.viewport().width() - 4), 80)
 
-    def _fit(self) -> None:
-        """Give the drawing the height its own proportions ask for.
+    def natural_size(self) -> QSize:
+        if self.stack.currentWidget() is not self.view:
+            return QSize(0, 0)
+        return self.view.renderer().defaultSize()
 
-        A QSvgWidget stretches its drawing to whatever size it is given, so
-        the height is set from the width and the figure's own aspect ratio.
-        """
-
-        size = self.view.renderer().defaultSize()
-        if size.width() <= 0 or size.height() <= 0:
-            return
-        width = max(1, self.view.width())
-        self.view.setFixedHeight(max(120, round(width * size.height() / size.width())))
-
-    def resizeEvent(self, event) -> None:  # Qt's own name
-        super().resizeEvent(event)
-        if self._svg:
-            self._fit()
+    def draw_at(self, size: QSize) -> None:
+        self.view.setFixedSize(size)
+        self.stack.resize(size)
 
     def svg(self) -> str:
         return self._svg
@@ -907,19 +996,20 @@ class ReadingBlock(QLabel):
 
 
 class Disclosure(QWidget):
-    """A titled section that starts closed, as a web page's expander does."""
+    """A section that opens when its box is ticked.
+
+    It is ticked rather than twirled open: the same control the "Also show"
+    bar uses, so one gesture opens everything that can be opened, and its
+    title is set in the same type as every other heading on the page.
+    """
 
     def __init__(self, title: str, *, parent: QWidget | None = None):
         super().__init__(parent)
-        from PySide6.QtWidgets import QToolButton
+        from PySide6.QtWidgets import QCheckBox
 
-        self.button = QToolButton()
-        self.button.setText(title)
-        self.button.setCheckable(True)
+        self.button = QCheckBox(title)
         self.button.setChecked(False)
-        self.button.setArrowType(Qt.ArrowType.RightArrow)
-        self.button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.button.setStyleSheet("QToolButton { border: 0; font-size: 12px; font-weight: 700; }")
+        self.button.setStyleSheet(SECTION_HEADING_STYLE)
         self.button.toggled.connect(self._on_toggled)
 
         self.body = QWidget()
@@ -946,7 +1036,6 @@ class Disclosure(QWidget):
 
     def _on_toggled(self, opened: bool) -> None:
         self.body.setVisible(opened)
-        self.button.setArrowType(Qt.ArrowType.DownArrow if opened else Qt.ArrowType.RightArrow)
 
 
 class CheckCombo(QComboBox):
@@ -1127,6 +1216,62 @@ class MissingExtra(QWidget):
     def _copy(self) -> None:
         QApplication.clipboard().setText(self.command.text())
         self.copy_button.setText("Copied")
+
+
+class HelpNote(QWidget):
+    """A question mark that holds an explanation until it is asked for.
+
+    Every tool carries sentences about what it does and what it does not
+    establish. They belong beside the control they explain, not spread down
+    the page, so they sit behind a small round-cornered square marked "?".
+    """
+
+    def __init__(self, text: str = "", title: str = "", parent: QWidget | None = None):
+        super().__init__(parent)
+        self._text = ""
+        self._title = title or "About this tool"
+        self.button = QPushButton("?")
+        self.button.setFixedSize(22, 22)
+        self.button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.button.setStyleSheet(
+            f"QPushButton {{ border: 1px solid {COLOURS['line']}; border-radius: 6px;"
+            f" background: {COLOURS['toolbar']}; color: {COLOURS['muted']};"
+            " font-size: 12px; font-weight: 700; padding: 0; }"
+            f"QPushButton:hover {{ border-color: {COLOURS['ring']}; color: {COLOURS['ink']}; }}"
+        )
+        self.button.clicked.connect(self.show_note)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.button)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        self._text = str(text or "")
+        self.button.setToolTip(self._plain()[:600])
+        self.setVisible(bool(self._text.strip()))
+
+    def text(self) -> str:
+        return self._text
+
+    def _plain(self) -> str:
+        import re
+        from html import unescape
+
+        return unescape(re.sub(r"<[^>]+>", " ", self._text.replace("<br>", "\n"))).strip()
+
+    def show_note(self) -> None:
+        """Open the explanation in a sheet over the window."""
+
+        from PySide6.QtWidgets import QMessageBox
+
+        box = QMessageBox(self)
+        box.setWindowTitle(self._title)
+        box.setTextFormat(Qt.TextFormat.RichText)
+        box.setText(f"<b>{self._title}</b>")
+        box.setInformativeText(self._text)
+        box.setWindowModality(Qt.WindowModality.WindowModal)
+        self._box = box
+        box.open()
 
 
 class NotesSection(Disclosure):

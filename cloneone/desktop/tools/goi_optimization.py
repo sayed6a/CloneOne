@@ -172,8 +172,7 @@ class GoiOptimizationScreen(ToolScreen):
         self.gc_high = QSpinBox()
         self.gc_high.setRange(20, 80)
         self.gc_high.setValue(65)
-        group.add_row("Target GC minimum (%)", self.gc_low)
-        group.add_row("Target GC maximum (%)", self.gc_high)
+        group.add_pair(("Target GC minimum (%)", self.gc_low), ("maximum (%)", self.gc_high))
 
         # The enzymes offered here are the ones the cloning tools can add a
         # site for, so a site avoided now is a site that can be used later.

@@ -10,7 +10,10 @@ from PySide6.QtWidgets import QCheckBox, QLabel
 
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
-from cloneone.desktop.tools.widgets import SequenceBox
+from cloneone.desktop.tools.widgets import (
+    SECTION_HEADING_STYLE,
+    SequenceBox,
+)
 from cloneone.services.sequence_operations import (
     SequenceOperation,
     fasta_export,
@@ -80,7 +83,7 @@ class ComplementReverseScreen(ToolScreen):
         for row in envelope.results["operations"]:
             operation = SequenceOperation(row["operation"])
             heading = QLabel(f"{operation.value} · {len(row['output_sequence']):,} nt")
-            heading.setStyleSheet("font-size: 13px; font-weight: 700;")
+            heading.setStyleSheet(SECTION_HEADING_STYLE)
             self.add_result_widget(heading)
             box = SequenceBox()
             box.set_sequence(row["output_sequence"])

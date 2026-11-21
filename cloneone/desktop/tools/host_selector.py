@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cloneone.desktop.tools.widgets import FormGroup
 from cloneone.services.expression_hosts import host_choices, lookup_host_taxonomy, resolve_host
 
 CUSTOM = "Custom expression host"
@@ -52,6 +53,7 @@ class HostSelector(QWidget):
         form.addRow(QLabel("Recipient / expression host category"), system_row)
 
         self.host_box = QComboBox()
+        self.host_box.setMaximumWidth(FormGroup.COMPACT_WIDTH)
         form.addRow(QLabel("Expression host"), self.host_box)
 
         self.custom_name = QLineEdit()
