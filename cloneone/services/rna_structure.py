@@ -27,16 +27,13 @@ dynamic programme cannot carry it), and dangling ends on every helix that
 opens into a multibranch or exterior loop — counted whether or not the
 neighbouring base is paired, the approximation ViennaRNA calls d2.
 
-**What is left, measured.** Folded here, yeast tRNA-Phe still does not come
-out as its cloverleaf: the structure the model prefers scores 4.5 kcal/mol
-better than the one the molecule takes. That gap was 8.8 before the
-measured hairpin table, Turner's multibranch form, the dangling ends, the
-terminal penalties and flush coaxial stacking went in. What remains is
-coaxial stacking across a mismatch — in a tRNA the D-arm and the anticodon
-arm are parted by one base, and that stack is not counted. A hairpin, a
-stem-loop and a duplex are scored well; a multibranch RNA is predicted
-with that caveat, and ``energy_of`` is there so a structure known from the
-bench can be scored against the one predicted rather than taken on trust.
+**How it is checked.** Yeast tRNA-Phe folds into its cloverleaf, all 21
+base pairs in the right place, at −23.4 kcal/mol against the −22.3 mfold
+3.0 publishes for the same molecule. The acceptor stem is scored stack by
+stack exactly as mfold prints its own working: −3.4, −2.4, −1.5, −1.3,
+−1.1, totalling −9.7. Both are held by tests. ``energy_of`` scores a
+structure someone else proposes, so one known from the bench can be
+compared with the prediction rather than taken on trust.
 
 ``fold`` reports what the full energy function makes of the structure it
 found, not what its own recurrences scored on the way — the two differ on
@@ -57,11 +54,17 @@ from cloneone.services.nucleic_thermodynamics import (
     HAIRPIN_POLY_C_INTERCEPT,
     HAIRPIN_POLY_C_SLOPE,
     HAIRPIN_UU_GA_BONUS,
+    INTERNAL_ASYMMETRY,
+    INTERNAL_AU_GU,
     TERMINAL_AU_GU_PENALTY,
     EnergyModel,
     free_energy,
+    internal_first_pair,
+    internal_initiation,
+    internal_loop_kind,
     loop_free_energy,
     special_hairpin,
+    term_free_energy,
 )
 
 INFINITY = math.inf
@@ -266,24 +269,47 @@ def _internal(
     model,
     temperature: float,
 ) -> float:
-    """A loop with unpaired bases on both sides, closed by two pairs."""
+    """A loop with unpaired bases on both sides, closed by two pairs.
 
-    if left == 1 and right == 1:
-        # One base against one base is not a loop but two mismatched stacks.
-        return _stack(text, i, i + 1, j, j - 1, model, temperature) + _stack(
-            text, k - 1, k, ell + 1, ell, model, temperature
-        )
-    energy = loop_free_energy(model.internal, left + right, temperature)
-    # A lopsided loop pays for its asymmetry (Turner's 0.3 per base).
-    energy += 0.3 * abs(left - right)
-    # The mismatch where each closing pair meets the loop.
-    for key in (
-        _pair_key(text, i, i + 1, j, j - 1),
-        _pair_key(text, k - 1, k, ell + 1, ell),
+    Turner's approximation, as updated by Lu, Turner & Mathews (2006):
+    an initiation that depends on the size, a penalty for lopsidedness, a
+    penalty for each A·U or G·U closing the loop, and the bonus the first
+    non-canonical pair earns at each end. A 2×2 loop has a measured table
+    of its own that CloneOne does not carry, so it is scored by the
+    "others" row and will read less stable than it is where it holds a
+    tandem G·A pair.
+    """
+
+    if model.molecule != "rna":
+        # The DNA tables carry loop initiations of their own.
+        energy = loop_free_energy(model.internal, left + right, temperature)
+        energy += 0.3 * abs(left - right)
+        for key in (
+            _pair_key(text, i, i + 1, j, j - 1),
+            _pair_key(text, k - 1, k, ell + 1, ell),
+        ):
+            mismatch = model.terminal_mismatch.get(key)
+            if mismatch:
+                energy += free_energy(*mismatch, temperature)
+        return energy
+
+    size = left + right
+    kind = internal_loop_kind(left, right)
+    energy = internal_initiation(2 if kind == "1x1" else size, temperature)
+    if left != right:
+        energy += term_free_energy(*INTERNAL_ASYMMETRY, temperature) * abs(left - right)
+    for closing in ((i, j), (ell, k)):
+        if not (text[closing[0]] in "GC" and text[closing[1]] in "GC"):
+            energy += term_free_energy(*INTERNAL_AU_GU, temperature)
+    # The first non-canonical pair at each end of the loop. Reading into
+    # the loop, that is (i+1, j-1) at one end and (ell+1, k-1) at the other.
+    for closing_base, mismatch5, mismatch3 in (
+        (text[i], text[i + 1], text[j - 1]),
+        (text[ell], text[ell + 1], text[k - 1]),
     ):
-        mismatch = model.terminal_mismatch.get(key)
-        if mismatch:
-            energy += free_energy(*mismatch, temperature)
+        bonus = internal_first_pair(kind, closing_base, mismatch5, mismatch3)
+        if bonus:
+            energy += term_free_energy(*bonus, temperature)
     return energy
 
 

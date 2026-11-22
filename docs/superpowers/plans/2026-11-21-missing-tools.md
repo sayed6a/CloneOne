@@ -507,3 +507,32 @@ the optimistic one.
 Measured on yeast tRNA-Phe, across the day: **8.8 → 5.3 → 4.5 kcal/mol**
 between the predicted structure and the cloverleaf. What is left is the
 mismatch-mediated stack between the D-arm and the anticodon arm.
+
+
+## The engine, finished (22 November 2026)
+
+The owner supplied Zuker, Mathews & Turner's practical guide (1999) and the
+Lu/Turner/Mathews enthalpy paper with its supplement. Two things came out
+of them that finished the job.
+
+**The real bug.** Scored with the loop tables as they were encoded, a 1×1
+internal loop cost nothing, and a 1×2 or 2×2 loop *paid* — −1.99 and −0.97
+kcal/mol. A long helix broken by small loops was therefore cheaper than a
+cloverleaf, which is why tRNA-Phe would not fold. Lu et al. (2006) Table 6
+gives Turner's own approximation and Table 5 the matching enthalpies, and
+both are now implemented: initiation by size, 0.6 per base of asymmetry,
+0.7 for each A·U or G·U closing the loop, and the bonus the first
+non-canonical pair earns at each end. Those same loops now cost +0.5, +3.0
+and +1.1.
+
+**The result.** Yeast tRNA-Phe folds into its cloverleaf — all 21 base
+pairs, 100% agreement — at −23.4 kcal/mol against the −22.3 mfold 3.0
+publishes for the same molecule. The acceptor stem is scored stack by
+stack exactly as mfold prints its own working: −3.4, −2.4, −1.5, −1.3,
+−1.1, helix −9.7. Tests hold both.
+
+Still absent, and stated in the module: coaxial stacking across a single
+mismatch (its tables are in neither paper), and the measured 2×2 table,
+so a tandem G·A loop reads less stable than it is. The 2×2 periodic table
+is in Mathews 2004 Table 6 and Lu 2006 Table 4, both as scans — a day's
+careful transcription if the owner wants it.

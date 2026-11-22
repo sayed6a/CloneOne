@@ -56,21 +56,38 @@ def test_warmth_costs_a_structure_its_stability():
     assert fold(weak, temperature_c=75.0).pairs == []
 
 
-def test_what_the_model_cannot_do_yet_is_measured_not_hidden():
-    """tRNA-Phe still does not fold into its cloverleaf, and by how much.
+def test_a_trna_folds_into_its_cloverleaf():
+    """The structure yeast tRNA-Phe actually takes, found by this model.
 
-    The measured hairpin table, Turner's multibranch approximation and the
-    dangling ends took this gap from 8.8 to 5.3 kcal/mol. What is left is
-    coaxial stacking: in a tRNA the acceptor stem stacks on the T-arm and
-    the D-arm on the anticodon arm, and this model scores neither. The test
-    holds the gap so that adding it has to change this line too.
+    mfold 3.0 publishes its own folding of this sequence at −22.3 kcal/mol
+    (Zuker, Mathews & Turner 1999, Table 4). Ours is within about a
+    kilocalorie of that, with every base pair in the same place.
     """
 
     predicted = fold(TRNA)
-    known = energy_of(TRNA, CLOVERLEAF)
-    gap = known - predicted.free_energy
-    assert 4.0 < gap < 7.0, gap
-    assert predicted.dot_bracket != CLOVERLEAF
+    assert predicted.dot_bracket == CLOVERLEAF
+    assert -25.0 < predicted.free_energy < -21.0
+    assert energy_of(TRNA, CLOVERLEAF) == predicted.free_energy
+    assert predicted.stems == 4  # acceptor, D, anticodon and T arms
+
+
+def test_small_internal_loops_cost_rather_than_pay():
+    """A 1×1, a 1×2 and a 2×2 loop all destabilise a helix.
+
+    They were free or better than free when the loop tables were read
+    without Turner's own approximation, and a chain of lonely-ish helices
+    beat the cloverleaf as a result.
+    """
+
+    from cloneone.services.nucleic_thermodynamics import EnergyModel
+    from cloneone.services.rna_structure import _internal
+
+    model = EnergyModel("rna")
+    one_by_one = "GAC" + "GGGGAAAACCCC" + "CUG"
+    assert _internal(one_by_one, 0, 17, 2, 15, 1, 1, model, 37.0) > 0
+    text = "GAACC" + "GGGGAAAACCCC" + "GGUUC"
+    assert _internal(text, 0, len(text) - 1, 3, len(text) - 4, 2, 2, model, 37.0) > 0
+    assert _internal(text, 0, len(text) - 1, 2, len(text) - 4, 1, 2, model, 37.0) > 0
 
 
 def test_a_structure_can_be_scored_as_well_as_predicted():
@@ -172,3 +189,22 @@ def test_the_search_never_claims_better_than_the_full_score():
     # search and found by the scorer. It should stay rare and small.
     assert len(differences) <= 6
     assert all(difference < 3.0 for difference in differences)
+
+
+def test_our_stacks_match_mfolds_published_decomposition():
+    """mfold 3.0 printed its own working for this helix; ours is the same.
+
+    Zuker, Mathews & Turner (1999), Table 4: the acceptor stem of yeast
+    tRNA-Phe, stack by stack, with the helix totalling −9.7 kcal/mol.
+    """
+
+    from cloneone.services.nucleic_thermodynamics import EnergyModel
+    from cloneone.services.rna_structure import _stack
+
+    model = EnergyModel("rna")
+    published = [-3.4, -2.4, -1.5, -1.3, -1.1]
+    pairs = [(0, 71), (1, 70), (2, 69), (3, 68), (4, 67)]
+    ours = [_stack(TRNA, i, i + 1, j, j - 1, model, 37.0) for i, j in pairs]
+    for mine, theirs in zip(ours, published, strict=True):
+        assert abs(mine - theirs) < 0.05, (mine, theirs)
+    assert abs(sum(ours) - (-9.7)) < 0.05

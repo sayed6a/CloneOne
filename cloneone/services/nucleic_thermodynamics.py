@@ -1509,3 +1509,121 @@ def special_hairpin(sequence: str, temperature_c: float = 37.0) -> float | None:
         return dg37
     entropy = (dh - dg37) / (37.0 + CELSIUS) * 1000.0
     return free_energy(dh, entropy, temperature_c)
+
+
+# -- internal loops, by Turner's own approximation --------------------------
+#
+# ΔG°37 from Lu, Turner & Mathews (*Nucleic Acids Res* 34:4912–4924, 2006),
+# Table 6 — their update of Mathews et al. (2004), Table 3 — and the
+# matching enthalpies from Table 5 of the same paper. Both transcribed
+# from the papers.
+#
+#   ΔG(loop) = initiation(n)
+#            + asymmetry × |n₁ − n₂|
+#            + 0.7 for each closing pair that is A·U or G·U
+#            + the bonus the first non-canonical pair earns at each end
+#
+# A 1×1 loop takes the initiation for n = 2. A 2×2 loop has a measured
+# table of its own (Mathews 2004, Table 6; Lu 2006, Table 4) which CloneOne
+# does not carry, so it is scored by the "others" row — stated where it is
+# used, because a tandem G·A pair is far more stable than that row says.
+
+# (ΔG°37, ΔH°) in kcal/mol, by the number of unpaired bases in the loop.
+INTERNAL_INITIATION = {
+    2: (0.5, -10.5),
+    3: (1.7, 0.3),
+    4: (1.1, -7.2),
+    5: (2.0, -6.8),
+    6: (2.0, -1.3),
+}
+# Beyond six: ΔG = 2.0 + 1.08·ln(n/6), with the enthalpy held at n = 6.
+INTERNAL_LARGE_SLOPE = 1.08
+INTERNAL_AU_GU = (0.7, 5.0)
+INTERNAL_ASYMMETRY = (0.6, 3.2)
+
+# The first non-canonical pair of the loop, by the kind of loop and what
+# that pair is. R is a purine and Y a pyrimidine, naming the 5′ base of the
+# closing pair; "RU/YU" is a U·U mismatch on a purine-pyrimidine closure.
+INTERNAL_FIRST_PAIR: dict[str, dict[str, tuple[float, float]]] = {
+    "1x1": {"GG": (-2.6, -7.9), "RU/YU": (-0.4, -3.4)},
+    "1x2": {
+        "RA/YG": (0.0, 0.0),
+        "YA/RG": (-1.2, -5.8),
+        "RG/YA": (-1.2, -5.8),
+        "YG/RA": (-1.2, -5.8),
+        "GG": (-1.2, -5.8),
+        "UU": (-0.8, -10.1),
+    },
+    "1xn": {},
+    "2x3": {
+        "RA/YG": (0.0, 0.0),
+        "YA/RG": (-0.5, -5.7),
+        "RG/YA": (-1.2, -10.9),
+        "YG/RA": (-1.1, -8.6),
+        "GG": (-0.7, -9.0),
+        "UU": (-0.4, -6.4),
+    },
+    "other": {
+        "RA/YG": (-0.8, -3.4),
+        "YA/RG": (-0.8, -3.4),
+        "RG/YA": (-1.0, -7.6),
+        "YG/RA": (-1.0, -7.6),
+        "GG": (-1.0, 2.8),
+        "UU": (-0.6, -5.8),
+    },
+}
+PURINES = "AG"
+
+
+def term_free_energy(dg37: float, enthalpy: float, temperature_c: float = 37.0) -> float:
+    """A term published as ΔG°37 and ΔH°, at another temperature."""
+
+    if temperature_c == 37.0:
+        return dg37
+    entropy = (enthalpy - dg37) / (37.0 + CELSIUS) * 1000.0
+    return free_energy(enthalpy, entropy, temperature_c)
+
+
+def internal_loop_kind(left: int, right: int) -> str:
+    """Which row of Turner's table this loop belongs to."""
+
+    small, large = sorted((int(left), int(right)))
+    if (small, large) == (1, 1):
+        return "1x1"
+    if (small, large) == (1, 2):
+        return "1x2"
+    if small == 1:
+        return "1xn"
+    if (small, large) == (2, 3):
+        return "2x3"
+    return "other"
+
+
+def internal_first_pair(kind: str, closing_base: str, mismatch5: str, mismatch3: str):
+    """The bonus the first non-canonical pair of a loop earns, or None."""
+
+    table = INTERNAL_FIRST_PAIR.get(kind, {})
+    if not table:
+        return None
+    purine = closing_base in PURINES
+    pair = f"{mismatch5}{mismatch3}"
+    if pair == "GG":
+        return table.get("GG")
+    if pair == "UU":
+        return table.get("RU/YU") if kind == "1x1" and purine else table.get("UU")
+    if pair == "AG":
+        return table.get("RA/YG" if purine else "YA/RG")
+    if pair == "GA":
+        return table.get("RG/YA" if purine else "YG/RA")
+    return None
+
+
+def internal_initiation(length: int, temperature_c: float = 37.0) -> float:
+    """What it costs to open an internal loop of this many unpaired bases."""
+
+    if length in INTERNAL_INITIATION:
+        return term_free_energy(*INTERNAL_INITIATION[length], temperature_c)
+    dg37, enthalpy = INTERNAL_INITIATION[6]
+    return term_free_energy(
+        dg37 + INTERNAL_LARGE_SLOPE * math.log(length / 6.0), enthalpy, temperature_c
+    )
