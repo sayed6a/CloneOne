@@ -129,12 +129,52 @@ def test_the_accent_marks_the_row_under_the_pointer_not_every_open_heading(panel
     heading = panel._find("Expression analysis")
     assert heading.expanded
     assert COLOURS["ink"] in heading.caption.styleSheet()
-    assert "600" in heading.caption.styleSheet()  # a heading is semibold
+    assert "700" in heading.caption.styleSheet()  # a heading is bold
     leaf = panel._find("Protein Sequence Analysis")
     assert "400" in leaf.caption.styleSheet()
     panel._set_current(heading)
     assert COLOURS["teal"] in heading.caption.styleSheet()
     assert COLOURS["ink"] in leaf.caption.styleSheet()
+
+
+def test_a_heading_is_bold_and_a_tool_is_not(panel):
+    heading = panel._find("Expression analysis")
+    tool = panel._find("Protein Sequence Analysis")
+    assert heading.caption.font().bold()
+    assert not tool.caption.font().bold()
+    assert "700" in heading.caption.styleSheet()
+    assert "400" in tool.caption.styleSheet()
+
+
+def test_the_panel_is_narrow_and_a_long_name_is_cut_rather_than_widening_it(panel, qtbot):
+    """One long tool name used to set the width of the whole list."""
+
+    from cloneone.desktop.tool_menu import MAX_WIDTH
+
+    panel.show()
+    qtbot.waitExposed(panel)
+    assert panel.width() <= MAX_WIDTH
+    long_name = panel._find("Protein Targeting & Secretion Analysis")
+    assert long_name.is_elided
+    assert long_name.caption.text().endswith("…")
+    # The name is still there in full for anyone who needs it.
+    assert long_name.toolTip() == "Protein Targeting & Secretion Analysis"
+    # A name that fits is left alone.
+    short = panel._find("Prokaryotic")
+    assert not short.is_elided
+    assert short.caption.text() == "Prokaryotic"
+
+
+def test_no_group_panel_is_wider_than_the_cap(window):
+    from cloneone.desktop.tool_catalog import TOOL_SECTIONS
+    from cloneone.desktop.tool_menu import MAX_WIDTH, MIN_WIDTH
+
+    for section in TOOL_SECTIONS:
+        for group in section.groups:
+            panel = window.group_menu(group.key)
+            if panel is None:
+                continue
+            assert MIN_WIDTH <= panel.width() <= MAX_WIDTH, group.key
 
 
 def test_a_tool_is_one_click_and_the_panel_closes(panel, qtbot):

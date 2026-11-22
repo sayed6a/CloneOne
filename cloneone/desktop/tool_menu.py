@@ -39,8 +39,12 @@ from cloneone.desktop.theme import COLOURS
 ROW_HEIGHT = 34
 INDENT = 20
 LEFT_PADDING = 14
-MIN_WIDTH = 260
-MAX_WIDTH = 460
+MIN_WIDTH = 236
+# A narrow panel, the same width wherever it can be: a long tool name is
+# cut with an ellipsis rather than widening the whole list for one row.
+MAX_WIDTH = 288
+# What a row needs beside its text: the chevron, its gap, the right margin.
+TRAILING = 38
 # Beyond this the panel scrolls rather than growing past the window.
 MAX_VISIBLE_ROWS = 14
 
@@ -80,7 +84,13 @@ class _Row(QWidget):
         self.caption.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         font = QFont()
         font.setPointSize(13)
+        font.setBold(heading)
         self.caption.setFont(font)
+        # The label must be allowed to be narrower than its text, or it
+        # would hold the panel open at the width of the longest name.
+        self.caption.setMinimumWidth(0)
+        self.caption.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setToolTip(label)
         row.addWidget(self.caption, 1)
         self.chevron = QLabel()
         self.chevron.setFixedSize(18, 18)
@@ -100,7 +110,7 @@ class _Row(QWidget):
         """
 
         colour = COLOURS["teal"] if self._hovered else COLOURS["ink"]
-        weight = "600" if self.is_heading else "400"
+        weight = "700" if self.is_heading else "400"
         background = COLOURS["line_soft"] if self._hovered else "transparent"
         self.setStyleSheet(f"background: {background};")
         self.caption.setStyleSheet(f"color: {colour}; font-weight: {weight}; background: none;")
@@ -108,6 +118,28 @@ class _Row(QWidget):
             name = "expand_less" if self.expanded else "expand_more"
             tint = COLOURS["teal"] if self._hovered else COLOURS["muted"]
             self.chevron.setPixmap(icon(name, tint, 18).pixmap(18, 18))
+
+    def text_width(self) -> int:
+        """What is left for the name once the row's furniture is paid for."""
+
+        return max(0, self.width() - (LEFT_PADDING + self.depth * INDENT) - TRAILING)
+
+    def apply_elide(self) -> None:
+        """Cut a name that will not fit, and keep the whole of it on hover."""
+
+        room = self.text_width()
+        metrics = self.caption.fontMetrics()
+        if room <= 0:  # pragma: no cover - the row always has some width
+            return
+        self.caption.setText(metrics.elidedText(self.label_text, Qt.TextElideMode.ElideRight, room))
+
+    @property
+    def is_elided(self) -> bool:
+        return self.caption.text() != self.label_text
+
+    def resizeEvent(self, event) -> None:  # Qt's own name
+        self.apply_elide()
+        super().resizeEvent(event)
 
     def set_expanded(self, expanded: bool) -> None:
         if not self.is_heading:
@@ -221,7 +253,7 @@ class ToolMenu(QFrame):
                 row.caption.fontMetrics().horizontalAdvance(row.label_text)
                 + LEFT_PADDING
                 + row.depth * INDENT
-                + 46
+                + TRAILING
                 for row in self.rows_in_order
             ),
             default=MIN_WIDTH,
