@@ -15,7 +15,10 @@ What this does and does not do:
 - it does not model pseudoknots, which the recurrences cannot express;
 - it models coaxial stacking only where two helices sit flush against each
   other. Stacking across a single intervening mismatch needs tables of its
-  own, which are not in the papers the parameters came from;
+  own, which are not in the papers the parameters came from, and the 2×2
+  internal loop is scored by the general row rather than its measured
+  table. Both are recorded in ``docs/SCIENTIFIC_LIMITS.md``, which is where
+  an audit should look for what this model does not do;
 - a predicted structure is a hypothesis about a molecule. The free energy
   is what this model says, not what the molecule is doing.
 

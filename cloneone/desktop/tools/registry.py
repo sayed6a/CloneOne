@@ -26,6 +26,7 @@ from cloneone.desktop.tools.plasmid_map import PlasmidMapScreen
 from cloneone.desktop.tools.protein_analysis import ProteinAnalysisScreen
 from cloneone.desktop.tools.protein_targeting import ProteinTargetingScreen
 from cloneone.desktop.tools.restriction_sites import RestrictionSitesScreen
+from cloneone.desktop.tools.rna_analysis import RnaAnalysisScreen
 from cloneone.desktop.tools.rna_expression import RnaExpressionScreen
 from cloneone.desktop.tools.rna_optimization import RnaOptimizationScreen
 from cloneone.desktop.tools.screen import ToolScreen
@@ -57,6 +58,7 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     ConstructAnnotationScreen.route: ConstructAnnotationScreen,
     GcCalculatorScreen.route: GcCalculatorScreen,
     SequenceAlignmentScreen.route: SequenceAlignmentScreen,
+    RnaAnalysisScreen.route: RnaAnalysisScreen,
 }
 
 

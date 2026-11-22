@@ -280,7 +280,7 @@ PROTEIN_ANALYSIS = ToolGroup(
 RNA_ANALYSIS = ToolGroup(
     "rna_analysis",
     "RNA Analysis",
-    (ToolEntry("rna_analysis", "RNA Analysis", "rna-analysis", ready=False),),
+    (ToolEntry("rna_analysis", "RNA Analysis", "rna-analysis", "rna_analysis"),),
 )
 
 CRISPR = ToolGroup(

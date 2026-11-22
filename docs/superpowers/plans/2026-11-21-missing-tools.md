@@ -14,7 +14,7 @@ green, so the app is never half-way through two tools at once.
 | 1 | ~~Final Construct Annotation~~ **done** | Construct Annotation ▸ Prokaryotic expression | the whole review panel | small |
 | 2 | ~~Sequence GC Calculator~~ **done** | Sequence | GC and base counting | small |
 | 3 | ~~Sequence Alignment~~ **done** | Sequence | pairwise alignment | medium |
-| 4 | RNA Analysis | RNA Analysis | classification; the folding engine is ours to write | large |
+| 4 | ~~RNA Analysis~~ **done** | RNA Analysis | classification; the folding engine is ours to write | large |
 | 5 | Prokaryotic Expression Analysis | Protein Analysis ▸ Expression analysis ▸ Prokaryotic | host comparison | medium |
 | 6 | Lambda Red Recombineering | Lambda Red | nothing of its own | large |
 
@@ -536,3 +536,23 @@ mismatch (its tables are in neither paper), and the measured 2×2 table,
 so a tandem G·A loop reads less stable than it is. The 2×2 periodic table
 is in Mathews 2004 Table 6 and Lu 2006 Table 4, both as scans — a day's
 careful transcription if the owner wants it.
+
+
+## Slice 4 finished: the RNA Analysis screen (22 November 2026)
+
+The screen asks the three questions the engine can answer: what the RNA is
+(the classifier, with the basis of its call beside it), what it is made of
+(the composition, in RNA letters), what shape it takes (the fold, drawn
+over the sequence in blocks, with its ΔG and the number of stems), and —
+where a second strand is given — what it would take to pull the two apart.
+
+The classifier's own honesty carries into the interface: no Rfam, no tRNA
+database, no reference transcripts, and a call from a motif is reported as
+a call from a motif.
+
+Coaxial stacking across a mismatch and the measured 2×2 table are left for
+later and are registered in `docs/SCIENTIFIC_LIMITS.md`, which the audit
+now names as the first place to look.
+
+Remaining from the original six: Prokaryotic Expression Analysis (slice 5)
+and Lambda Red Recombineering (slice 6).

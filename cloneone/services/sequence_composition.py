@@ -80,13 +80,17 @@ def composition(sequence: str) -> Composition:
     )
 
 
-def composition_rows(sequence: str) -> list[dict]:
-    """One row per base, for the results table."""
+def composition_rows(sequence: str, *, rna: bool = False) -> list[dict]:
+    """One row per base, for the results table.
+
+    ``rna`` names the fourth base U rather than T. The counting is the
+    same either way: U is counted as T throughout.
+    """
 
     found = composition(sequence)
     rows = [
         {
-            "Base": base,
+            "Base": "U" if rna and base == "T" else base,
             "Count": found.counts[base],
             "Share (%)": round(100.0 * found.counts[base] / found.length, 2)
             if found.length
