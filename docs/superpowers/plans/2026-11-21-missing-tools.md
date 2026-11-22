@@ -450,3 +450,32 @@ What that leaves for the owner to decide:
   exactly this use; or
 - leave the structure view scoped to hairpins, stems and duplexes, where
   this model is sound, and say so in the tool.
+
+
+## The hairpin tables, obtained from the papers (22 November 2026)
+
+The owner supplied Mathews et al. (*PNAS* 101:7287–7292, 2004) with its
+supplementary files and Lu, Turner & Mathews (*Nucleic Acids Res*
+34:4912–4924, 2006) with its supplement. Table 2 of each was transcribed
+directly from the paper: the free energies from 2004, the enthalpies from
+2006. Two sequences do not line up between the two tables — 2004 lists
+ACAGUUCU where 2006 lists ACAGUGUU, and 2006 alone carries CUUUGG — so the
+unmatched enthalpies are left out and ACAGUUCU keeps its 37 °C value at
+every temperature, which the module says where it applies it.
+
+The same paper gave three more things the model was missing, all now in:
+
+- the rest of Turner's hairpin equation — the UU/GA and GG first-mismatch
+  bonuses, the special G·U closure bonus, the oligo-C penalties and the
+  A·U / G·U terminal penalty;
+- the multibranch approximation CloneOne should be using: a + c·helices
+  with a = 9.3 and c = −0.9, no term for the unpaired bases, in place of
+  the per-unpaired charge the encoded tables came with;
+- dangling ends on helices that open into a multibranch or exterior loop.
+
+Measured on yeast tRNA-Phe, the gap between what the model predicts and
+the cloverleaf the molecule takes went from **8.8 to 5.3 kcal/mol**. What
+remains is coaxial stacking, which the 2004 paper adds to RNAstructure's
+dynamic programme and which needs matrices this implementation does not
+have. It is deliberately absent from both the fold and the scoring, so
+that the two never disagree about the same structure.

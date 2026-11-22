@@ -13,19 +13,26 @@ What this does and does not do:
 - it folds one strand on itself, at one temperature, and returns one
   structure: the one of least free energy under this model;
 - it does not model pseudoknots, which the recurrences cannot express;
-- it does not add a bonus for the stable tetraloops, model coaxial
-  stacking, or use the logarithmic multibranch form, because the parameter
-  set in hand does not carry those terms;
+- it does not model coaxial stacking, where two helices meeting at a
+  junction stack on one another as though they were one;
 - a predicted structure is a hypothesis about a molecule. The free energy
   is what this model says, not what the molecule is doing.
 
-**What those missing terms cost, measured.** Folded here, yeast tRNA-Phe
-does not come out as its cloverleaf: the long hairpin the model prefers
-scores about 8.8 kcal/mol better than the structure the molecule actually
-takes. Coaxial stacking between the helices that meet at the junction, and
-the bonus the stable tetraloops carry, are worth about that much, and
-neither is in this set. A hairpin, a stem-loop and a duplex are scored
-well; a multibranch RNA — a tRNA, a riboswitch, an rRNA domain — is not yet
+**What it does carry**, from the papers themselves: Turner's hairpin
+equation with the measured lookup table of unstable triloops and stable
+tetraloops and hexaloops, his multibranch approximation (a + c·helices,
+a = 9.3, c = −0.9, the asymmetry of the unpaired bases neglected because a
+dynamic programme cannot carry it), and dangling ends on every helix that
+opens into a multibranch or exterior loop — counted whether or not the
+neighbouring base is paired, the approximation ViennaRNA calls d2.
+
+**What the one missing term costs, measured.** Folded here, yeast tRNA-Phe
+still does not come out as its cloverleaf: the structure the model prefers
+scores 5.3 kcal/mol better than the one the molecule takes. That was 8.8
+before the hairpin table, the multibranch form and the dangling ends went
+in; what is left is coaxial stacking, which in a tRNA holds the acceptor
+stem against the T-arm and the D-arm against the anticodon arm. A hairpin,
+a stem-loop and a duplex are scored well; a multibranch RNA is not yet
 predicted reliably, and ``energy_of`` is there so a structure known from
 the bench can be scored against the one predicted rather than taken on
 trust.
@@ -37,9 +44,17 @@ import math
 from dataclasses import dataclass, field
 
 from cloneone.services.nucleic_thermodynamics import (
+    HAIRPIN_C3_PENALTY,
+    HAIRPIN_GG_BONUS,
+    HAIRPIN_GU_CLOSURE_BONUS,
+    HAIRPIN_POLY_C_INTERCEPT,
+    HAIRPIN_POLY_C_SLOPE,
+    HAIRPIN_UU_GA_BONUS,
+    TERMINAL_AU_GU_PENALTY,
     EnergyModel,
     free_energy,
     loop_free_energy,
+    special_hairpin,
 )
 
 INFINITY = math.inf
@@ -124,22 +139,72 @@ def _stack(text: str, i: int, i1: int, j: int, j1: int, model, temperature: floa
     return free_energy(*found, temperature) if found else 0.0
 
 
+def _dangles(text: str, i: int, j: int, model, temperature: float) -> float:
+    """What the bases either side of a helix end are worth, stacked on it.
+
+    Both are counted wherever a helix opens into a multibranch or exterior
+    loop, whether or not the neighbouring base is itself paired — the
+    approximation ViennaRNA calls d2, and the one that keeps the
+    recurrences O(N³).
+    """
+
+    energy = 0.0
+    if i > 0:
+        found = model.dangling.get(f"{text[i - 1]}{text[i]}/.{text[j]}")
+        if found:
+            energy += free_energy(*found, temperature)
+    if j + 1 < len(text):
+        found = model.dangling.get(f".{text[i]}/{text[j + 1]}{text[j]}")
+        if found:
+            energy += free_energy(*found, temperature)
+    return energy
+
+
 def _hairpin(text: str, i: int, j: int, model, temperature: float) -> float:
+    """Turner's hairpin equation (Mathews et al. 2004, Table 1).
+
+    initiation(n) + the first mismatch stacking + the bonuses a UU, GA or
+    GG first mismatch earns + the bonus for a G·U closure with two Gs
+    before it + the penalty an all-C loop pays, and the A·U or G·U terminal
+    penalty on the pair that closes it. Where the whole hairpin appears in
+    the measured lookup table, that value is used instead of all of it.
+    """
+
     size = j - i - 1
     if size < MIN_HAIRPIN:
         return INFINITY
-    energy = loop_free_energy(model.hairpin, size, temperature)
     whole = text[i : j + 1]
+    penalty = TERMINAL_AU_GU_PENALTY if not (text[i] in "GC" and text[j] in "GC") else 0.0
+    if model.molecule == "rna":
+        measured = special_hairpin(whole, temperature)
+        if measured is not None:
+            return measured + penalty
     if model.known_loops and whole in model.known_loops:
-        energy += free_energy(*model.known_loops[whole], temperature)
-    if size > 3:
-        key = _pair_key(text, i, i + 1, j, j - 1)
-        mismatch = model.terminal_mismatch.get(key)
-        if mismatch:
-            energy += free_energy(*mismatch, temperature)
-    elif text[i] == "A" or text[j] == "A":
-        # A helix closed by A·U pays for it (SantaLucia & Hicks 2004).
-        energy += 0.5
+        return free_energy(*model.known_loops[whole], temperature) + penalty
+
+    energy = loop_free_energy(model.hairpin, size, temperature) + penalty
+    loop = text[i + 1 : j]
+    if set(loop) == {"C"}:
+        energy += (
+            HAIRPIN_C3_PENALTY
+            if size == 3
+            else HAIRPIN_POLY_C_SLOPE * size + HAIRPIN_POLY_C_INTERCEPT
+        )
+    if size == 3:
+        # A loop of three has no room for a first mismatch to stack in.
+        return energy
+    mismatch = model.terminal_mismatch.get(_pair_key(text, i, i + 1, j, j - 1))
+    if mismatch:
+        energy += free_energy(*mismatch, temperature)
+    first = f"{text[i + 1]}{text[j - 1]}"
+    if model.molecule == "rna":
+        if first in ("UU", "GA"):
+            energy += HAIRPIN_UU_GA_BONUS
+        elif first == "GG":
+            energy += HAIRPIN_GG_BONUS
+        # A G·U closed hairpin whose 5′ G is preceded by two more.
+        if text[i] == "G" and text[j] == "U" and i >= 2 and text[i - 2 : i] == "GG":
+            energy += HAIRPIN_GU_CLOSURE_BONUS
     return energy
 
 
@@ -254,7 +319,7 @@ def _fold(text: str, model, temperature: float) -> Structure:
             best_wm = INFINITY
             choice_wm: tuple = ()
             if vs[i][j] < INFINITY:
-                best_wm = vs[i][j] + per_branch
+                best_wm = vs[i][j] + per_branch + _dangles(text, i, j, model, temperature)
                 choice_wm = ("branch",)
             if i + 1 <= j and wm[i + 1][j] + per_unpaired < best_wm:
                 best_wm = wm[i + 1][j] + per_unpaired
@@ -276,8 +341,9 @@ def _fold(text: str, model, temperature: float) -> Structure:
             choice_w: tuple = ("skip_left",)
             if j - 1 >= i and w[i][j - 1] < best_w:
                 best_w, choice_w = w[i][j - 1], ("skip_right",)
-            if vs[i][j] < best_w:
-                best_w, choice_w = vs[i][j], ("pair",)
+            outside = vs[i][j] + _dangles(text, i, j, model, temperature)
+            if outside < best_w:
+                best_w, choice_w = outside, ("pair",)
             for middle in range(i + 1, j):
                 total = w[i][middle] + w[middle + 1][j]
                 if total < best_w:
@@ -429,13 +495,16 @@ def energy_of(
             return cost + score(k, ell)
         unpaired = (j - i - 1) - sum(ell - k + 1 for k, ell in branches)
         cost = offset + per_branch * (len(branches) + 1) + per_unpaired * unpaired
+        cost += sum(_dangles(text, k, ell, model, temperature_c) for k, ell in branches)
         return cost + sum(score(k, ell) for k, ell in branches)
 
     position = 0
     while position < len(text):
         if partner[position] > position:
-            total += score(position, partner[position])
-            position = partner[position] + 1
+            close = partner[position]
+            total += score(position, close)
+            total += _dangles(text, position, close, model, temperature_c)
+            position = close + 1
         else:
             position += 1
     return round(total, 2)

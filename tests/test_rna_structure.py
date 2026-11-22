@@ -57,17 +57,19 @@ def test_warmth_costs_a_structure_its_stability():
 
 
 def test_what_the_model_cannot_do_yet_is_measured_not_hidden():
-    """tRNA-Phe does not fold into its cloverleaf under this parameter set.
+    """tRNA-Phe still does not fold into its cloverleaf, and by how much.
 
-    Coaxial stacking and the stable-tetraloop bonuses are not in the tables
-    this model carries, and they are worth roughly the gap below. The test
-    holds the gap so that adding those terms has to change it here too.
+    The measured hairpin table, Turner's multibranch approximation and the
+    dangling ends took this gap from 8.8 to 5.3 kcal/mol. What is left is
+    coaxial stacking: in a tRNA the acceptor stem stacks on the T-arm and
+    the D-arm on the anticodon arm, and this model scores neither. The test
+    holds the gap so that adding it has to change this line too.
     """
 
     predicted = fold(TRNA)
     known = energy_of(TRNA, CLOVERLEAF)
     gap = known - predicted.free_energy
-    assert 6.0 < gap < 12.0, gap
+    assert 4.0 < gap < 7.0, gap
     assert predicted.dot_bracket != CLOVERLEAF
 
 
@@ -94,3 +96,29 @@ def test_dna_folds_too_and_pairs_no_wobble():
     assert found.molecule == "dna"
     assert found.dot_bracket == "((((....))))"
     assert "U" not in found.sequence
+
+
+def test_a_measured_tetraloop_is_scored_from_the_table_not_the_equation():
+    """A UUCG loop closed by C·G is one Turner measured: 3.7 kcal/mol."""
+
+    from cloneone.services.nucleic_thermodynamics import special_hairpin
+
+    assert abs(special_hairpin("CUUCGG") - 3.7) < 1e-9
+    # Stem stacks of −3.29 and −3.39, plus that loop, and nothing else.
+    found = fold("GGCUUCGGCC")
+    assert found.dot_bracket == "(((....)))"
+    assert abs(found.free_energy - (-3.29 - 3.39 + 3.7)) < 0.05
+
+
+def test_an_all_c_loop_and_an_au_closure_each_pay_their_penalty():
+    from cloneone.services.nucleic_thermodynamics import (
+        HAIRPIN_C3_PENALTY,
+        TERMINAL_AU_GU_PENALTY,
+    )
+
+    assert HAIRPIN_C3_PENALTY == 1.5
+    assert TERMINAL_AU_GU_PENALTY == 0.5
+    # The same stem and loop size, closed by G·C and by A·U.
+    strong = fold("GGGGAAAACCCC").free_energy
+    weak = fold("GGGAAAAACCCU").free_energy
+    assert weak > strong

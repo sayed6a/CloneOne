@@ -65,8 +65,14 @@ RNA_COMPLEMENT = {
     "N": "N",
 }
 
-# Multibranch loop: a + b per unpaired base + c per branch, and d per helix end.
-RNA_MULTIBRANCH = (2.5, 0.1, 0.4, 2.0)
+# A multibranch loop, by Turner's own approximation rather than the one the
+# tables were encoded with: ΔG°37 initiation = a + c·(branching helices),
+# with a = 9.3 and c = −0.9 kcal/mol, and no term for the unpaired bases —
+# their asymmetry cannot be carried through a dynamic programme, so it is
+# neglected (Mathews et al., *PNAS* 101:7287–7292, 2004).
+#
+# Read as (offset, per branch, per unpaired base, closed with none unpaired).
+RNA_MULTIBRANCH = (9.3, -0.9, 0.0, 0.0)
 
 # Watson–Crick and wobble stacks (ΔH kcal/mol, ΔS cal/mol·K)
 RNA_STACKS = {
@@ -1431,3 +1437,75 @@ def melting_temperature(sequence: str, **settings) -> float:
     """The nearest-neighbour melting temperature of a perfect duplex, in °C."""
 
     return duplex(sequence, **settings).melting_c
+
+
+# -- hairpins that do not follow the rule -----------------------------------
+#
+# Turner's lookup table of unstable triloops and stable tetraloops and
+# hexaloops. Where a hairpin's closing pair and loop appear here, the
+# tabulated loop energy is used instead of the one the general equation
+# gives, because these loops were measured rather than fitted.
+#
+#   ΔG°37: Mathews et al., *PNAS* 101:7287–7292 (2004), Table 2.
+#   ΔH°:   Lu, Turner & Mathews, *Nucleic Acids Res* 34:4912–4924 (2006),
+#          Table 2.
+#
+# Both tables are transcribed from the papers themselves. Two sequences do
+# not line up between them — the 2004 table lists ACAGUUCU where the 2006
+# table lists ACAGUGUU, and the 2006 table alone carries CUUUGG — so the
+# two unmatched enthalpies are left out rather than guessed at, and
+# ACAGUUCU carries no enthalpy: its measured 37 °C value is used at every
+# temperature, which is noted where it is applied.
+RNA_SPECIAL_HAIRPINS: dict[str, tuple[float, float | None]] = {
+    # sequence: (ΔG°37 kcal/mol, ΔH° kcal/mol or None)
+    "CAACG": (6.8, 23.7),
+    "GUUAC": (6.9, 10.8),
+    "CAACGG": (5.5, 6.9),
+    "CCAAGG": (3.3, -10.3),
+    "CCACGG": (3.7, -3.3),
+    "CCCAGG": (3.4, -8.9),
+    "CCGAGG": (3.5, -6.6),
+    "CCGCGG": (3.6, -7.5),
+    "CCUAGG": (3.7, -3.5),
+    "CCUCGG": (2.5, -13.9),
+    "CUAAGG": (3.6, -7.6),
+    "CUACGG": (2.8, -10.7),
+    "CUCAGG": (3.7, -6.6),
+    "CUCCGG": (2.7, -12.9),
+    "CUGCGG": (2.8, -10.7),
+    "CUUAGG": (3.5, -6.2),
+    "CUUCGG": (3.7, -15.3),
+    "ACAGUACU": (2.8, -16.8),
+    "ACAGUGCU": (2.9, -12.8),
+    "ACAGUGAU": (3.6, -11.4),
+    "ACAGUUCU": (1.8, None),
+}
+
+# The rest of Turner's hairpin equation (Mathews et al. 2004, Table 1), in
+# kcal/mol at 37 °C.
+HAIRPIN_UU_GA_BONUS = -0.9  # a UU or GA first mismatch, but not AG
+HAIRPIN_GG_BONUS = -0.8  # a GG first mismatch
+HAIRPIN_GU_CLOSURE_BONUS = -2.2  # a 5′ closing G with two Gs before it
+HAIRPIN_C3_PENALTY = 1.5  # a loop of three C
+HAIRPIN_POLY_C_SLOPE = 0.3  # a longer all-C loop: 0.3n + 1.6
+HAIRPIN_POLY_C_INTERCEPT = 1.6
+# An A·U or G·U pair at the end of a helix costs this much.
+TERMINAL_AU_GU_PENALTY = 0.5
+
+
+def special_hairpin(sequence: str, temperature_c: float = 37.0) -> float | None:
+    """The measured loop energy for this hairpin, where there is one.
+
+    ``sequence`` is the closing pair with the loop between it. An entry
+    without a measured enthalpy keeps its 37 °C value at every temperature,
+    because nothing published says how it changes.
+    """
+
+    found = RNA_SPECIAL_HAIRPINS.get(str(sequence).upper())
+    if found is None:
+        return None
+    dg37, dh = found
+    if dh is None:
+        return dg37
+    entropy = (dh - dg37) / (37.0 + CELSIUS) * 1000.0
+    return free_energy(dh, entropy, temperature_c)
