@@ -49,6 +49,7 @@ from cloneone.desktop.settings_dialog import SettingsDialog
 from cloneone.desktop.sidebar import SidebarView
 from cloneone.desktop.theme import COLOURS, stylesheet
 from cloneone.desktop.tool_catalog import TOOL_SECTIONS
+from cloneone.desktop.tool_menu import ToolMenu
 from cloneone.desktop.tool_pane import ToolPane
 from cloneone.desktop.viewer import ViewerTabs
 from cloneone.desktop_bridge import list_pending
@@ -102,6 +103,7 @@ class MainWindow(QMainWindow):
         self.store = store
         self.lock_state = lock_state
         self.toolbar_actions: dict[str, QAction] = {}
+        self.group_menus: dict[str, ToolMenu] = {}
         self._current_key: str | None = None
         self._current_title = ""
         self._selected_item_id: str | None = None
@@ -125,6 +127,15 @@ class MainWindow(QMainWindow):
         toolbar = QToolBar("CloneOne")
         toolbar.setObjectName("mainToolbar")
         toolbar.setMovable(False)
+        # The toolbar is the way into every tool, so it is not something to
+        # put away. Qt offers its own right-click menu with one entry — the
+        # toolbar's name — that hides it, and once it is hidden there is
+        # nothing left to right-click to bring it back. Both the menu and
+        # the action behind it are refused here; createPopupMenu below
+        # refuses the window's copy of the same menu.
+        toolbar.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
+        toolbar.toggleViewAction().setEnabled(False)
+        toolbar.toggleViewAction().setVisible(False)
         toolbar.setIconSize(QSize(20, 20))
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         self.addToolBar(toolbar)
@@ -208,6 +219,10 @@ class MainWindow(QMainWindow):
         self.toolbar_actions["help"] = action
 
     def _build_group_button(self, toolbar: QToolBar, group) -> None:
+        """One button. A group of one tool opens it; a group of several
+        opens the panel that lists them, which expands where it stands
+        rather than sideways into further menus."""
+
         action = QAction(icon(group.key), group.label, self)
         single = len(group.entries) == 1 and not group.entries[0].is_menu
         if single:
@@ -215,35 +230,38 @@ class MainWindow(QMainWindow):
             action.setToolTip(entry.label)
             action.triggered.connect(lambda _checked=False, e=entry: self.toolRequested.emit(e))
         else:
-            menu = QMenu(group.label, self)
-            self._fill_menu(menu, group.entries)
-            action.setMenu(menu)
+            panel = ToolMenu(group, self)
+            panel.toolChosen.connect(self._tool_chosen)
+            self.group_menus[group.key] = panel
+            action.triggered.connect(lambda _checked=False, k=group.key: self.open_group(k))
         toolbar.addAction(action)
-        if not single:
-            button = toolbar.widgetForAction(action)
-            if isinstance(button, QToolButton):
-                button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.toolbar_actions[group.key] = action
 
-    def _fill_menu(self, menu: QMenu, entries) -> None:
-        """A menu of tools, of the menus a tool opens into, or of strategies."""
+    def group_menu(self, key: str):
+        """The expanding panel a toolbar group opens, or None for a single tool."""
 
-        for entry in entries:
-            if entry.is_menu:
-                self._fill_menu(menu.addMenu(entry.label), entry.children)
-                continue
-            if entry.methods:
-                # A cloning tool is opened on a strategy, never without one:
-                # the strategies are all the submenu offers.
-                submenu = menu.addMenu(entry.label)
-                for method in entry.methods:
-                    choice = submenu.addAction(method)
-                    choice.triggered.connect(
-                        lambda _checked=False, e=entry, m=method: self.open_tool(e, m)
-                    )
-                continue
-            item = menu.addAction(entry.label)
-            item.triggered.connect(lambda _checked=False, e=entry: self.toolRequested.emit(e))
+        return self.group_menus.get(key)
+
+    def open_group(self, key: str) -> None:
+        """Show a group's panel under its button."""
+
+        panel = self.group_menus.get(key)
+        if panel is None:
+            return
+        button = self.toolbar.widgetForAction(self.toolbar_actions[key])
+        panel.open_under(button if button is not None else self.toolbar)
+
+    def _tool_chosen(self, entry, method: str) -> None:
+        if method:
+            # A cloning tool is opened on a strategy, never without one.
+            self.open_tool(entry, method)
+            return
+        self.toolRequested.emit(entry)
+
+    def createPopupMenu(self):
+        """No menu. Qt offers one here that hides the toolbar for good."""
+
+        return
 
     def _build_menus(self) -> None:
         bar = self.menuBar()

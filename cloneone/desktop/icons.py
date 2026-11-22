@@ -65,6 +65,10 @@ ICONS = {
     ' 1.5 3 3 3"/>',
     "attachment": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
     "search": '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+    # The expand/collapse chevrons: a list that opens downwards points down
+    # when there is more to see, and up when it is already open.
+    "expand_more": '<path d="M6 9.5l6 6 6-6"/>',
+    "expand_less": '<path d="M6 14.5l6-6 6 6"/>',
 }
 
 

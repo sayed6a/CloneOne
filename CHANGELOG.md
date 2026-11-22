@@ -8,6 +8,27 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### The top bar stays, and a group opens one list (22 November 2026)
+
+Both reported by the owner from using the app.
+
+- **The top bar can no longer be lost.** Qt puts its own menu on a
+  right-click, holding one entry — the toolbar's name, "CloneOne" — that hides
+  the toolbar. Once it was hidden there was nothing left to right-click to
+  bring it back, and the way into every tool was gone until the app was
+  reinstalled. That menu is refused now, on the toolbar and on the window, and
+  the action behind it is disabled: the bar is permanent.
+- **A group opens one list that expands where it stands.** "Protein Analysis ▸
+  Expression analysis ▸ Prokaryotic ▸ Prokaryotic Expression Analysis" was four
+  targets, each opening sideways into the next, the last of them a long name in
+  a strip of its own. A group now opens a single panel, headed by the group's
+  name, holding every heading and every tool indented under the one above. A
+  heading expands and collapses in place — the list grows downwards, nothing
+  opens to the side, and nothing moves out from under the pointer. The panel
+  opens with everything already open, because the largest group is ten rows, so
+  every tool in a group is visible and one click away. The arrow keys walk it
+  and Esc closes it.
+
 ### Six tools built, and the library split in two (22 November 2026)
 
 - **The repository has two permanent sections.** A sequence — FASTA, GenBank,

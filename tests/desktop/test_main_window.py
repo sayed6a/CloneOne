@@ -101,17 +101,8 @@ def test_the_repository_can_be_put_away_and_brought_back(window):
     assert window.library_strip.isHidden()
 
 
-def test_group_menus_hold_each_tool_once(window):
+def test_group_panels_hold_each_tool_once(window):
     from cloneone.desktop.tool_catalog import all_entries
-
-    def tools_in(menu):
-        found = []
-        for action in menu.actions():
-            if action.menu() is not None and not action.text().startswith("CDS ("):
-                found += tools_in(action.menu())
-            elif action.text():
-                found.append(action.text())
-        return found
 
     menu_labels = []
     for key in (
@@ -123,14 +114,16 @@ def test_group_menus_hold_each_tool_once(window):
         "protein_analysis",
         "guides",
     ):
-        in_group = tools_in(window.toolbar_actions[key].menu())
+        in_group = window.group_menu(key).tool_labels()
         # Inside one group every tool is named once. "CDS (protein)" names
         # the gene design under GOI Optimization and the cloning under
         # Cloning: two tools, two groups, one bench word for both.
         assert len(in_group) == len(set(in_group)), key
         menu_labels += in_group
     for key in ("primers", "digest", "crispr", "verify", "rna_analysis", "lambda_red"):
+        # A group of one tool opens it; there is no panel to open first.
         assert window.toolbar_actions[key].menu() is None
+        assert window.group_menu(key) is None
     # Every tool the catalogue holds is reachable from the toolbar.
     singles = {"Design Primers", "Find Restriction Sites & Map", "RNA Analysis"}
     assert singles.issubset({entry.label for entry in all_entries()})
@@ -138,21 +131,25 @@ def test_group_menus_hold_each_tool_once(window):
     assert "Sequence Alignment" in menu_labels
 
 
-def test_a_cloning_tool_opens_on_the_strategy_chosen_from_its_menu(window):
-    """Cloning → Protein CDS → Golden Gate opens on Golden Gate.
+def test_a_cloning_tool_opens_on_the_strategy_chosen_from_its_panel(window, qtbot):
+    """Cloning → CDS (protein) → Golden Gate opens on Golden Gate.
 
-    A cloning tool is only ever opened on a strategy, so the submenu offers
-    the strategies and nothing else.
+    A cloning tool is only ever opened on a strategy, so the strategies are
+    what its heading opens into, indented under it in the same panel.
     """
 
     from cloneone.desktop.tool_catalog import CLONING_METHODS
 
-    cloning = window.toolbar_actions["cloning"].menu()
-    submenu = next(
-        action.menu() for action in cloning.actions() if action.text() == "CDS (protein)"
-    )
-    labels = [action.text() for action in submenu.actions() if action.text()]
-    assert labels == list(CLONING_METHODS)
+    panel = window.group_menu("cloning")
+    rows = panel.rows()
+    heading = next(row for row in rows if row.label == "CDS (protein)")
+    assert heading.is_heading
+    under = [
+        row.label
+        for row in rows
+        if row.depth == heading.depth + 1 and rows.index(row) > rows.index(heading)
+    ][: len(CLONING_METHODS)]
+    assert under == list(CLONING_METHODS)
 
 
 def test_tool_action_emits_tool_requested(window, qtbot):
