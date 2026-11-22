@@ -1,6 +1,6 @@
 import sqlite3
-import time
 from contextlib import closing
+from datetime import UTC
 
 import pytest
 
@@ -168,16 +168,22 @@ def test_star_tags_and_notes_round_trip(index):
 
 
 def test_recent_includes_opened_and_modified(index):
-    old = time.time() - 30 * 86400
-    index.upsert_item(_item("old", "old.gb", mtime=old, created_at="2026-01-01T00:00:00+00:00"))
-    index.upsert_item(
-        _item("opened", "opened.gb", mtime=old, created_at="2026-01-01T00:00:00+00:00")
-    )
-    index.upsert_item(
-        _item("changed", "changed.gb", mtime=time.time(), created_at="2026-01-01T00:00:00+00:00")
-    )
-    index.record_opened("opened", "2026-10-30T09:00:00+00:00")
-    since = "2026-10-23T00:00:00+00:00"
+    """Every time here is relative to now: a fixed date would age badly.
+
+    The cutoff was once written as a date, and the item meant to be too
+    old to list drifted onto it as the calendar moved.
+    """
+
+    from datetime import datetime, timedelta
+
+    now = datetime.now(UTC)
+    old = (now - timedelta(days=30)).timestamp()
+    born = (now - timedelta(days=300)).isoformat()
+    index.upsert_item(_item("old", "old.gb", mtime=old, created_at=born))
+    index.upsert_item(_item("opened", "opened.gb", mtime=old, created_at=born))
+    index.upsert_item(_item("changed", "changed.gb", mtime=now.timestamp(), created_at=born))
+    index.record_opened("opened", (now - timedelta(days=2)).isoformat())
+    since = (now - timedelta(days=7)).isoformat()
     assert sorted(r.item_id for r in index.recent(since)) == ["changed", "opened"]
 
 

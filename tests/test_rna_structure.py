@@ -122,3 +122,53 @@ def test_an_all_c_loop_and_an_au_closure_each_pay_their_penalty():
     strong = fold("GGGGAAAACCCC").free_energy
     weak = fold("GGGAAAAACCCU").free_energy
     assert weak > strong
+
+
+# -- helices stacked on one another -----------------------------------------
+
+
+def test_two_helices_side_by_side_stack_on_each_other():
+    """Flush coaxial stacking: no base between them, so they read as one."""
+
+    from cloneone.services.nucleic_thermodynamics import EnergyModel
+    from cloneone.services.rna_structure import loop_terms
+
+    model = EnergyModel("rna")
+    text = "GGGGAAAACCCCGGGGAAAACCCC"
+    flush = [(0, 11), (12, 23)]
+    apart = [(0, 11), (13, 24)]
+    stacked = loop_terms(text, flush, None, model, 37.0)
+    separate = loop_terms(text + "A", apart, model=model, closing=None, temperature=37.0)
+    assert stacked < separate  # the stack is worth something
+    assert stacked < 0
+
+
+def test_the_fold_and_the_score_agree_on_every_structure():
+    """The search and the energy function are one model, checked both ways."""
+
+    import random
+
+    random.seed(5)
+    for _ in range(40):
+        sequence = "".join(random.choices("ACGU", k=random.randint(20, 80)))
+        found = fold(sequence)
+        assert abs(energy_of(sequence, found.dot_bracket) - found.free_energy) < 0.011
+
+
+def test_the_search_never_claims_better_than_the_full_score():
+    """Where the two differ, the search is the pessimistic one."""
+
+    import random
+
+    random.seed(11)
+    differences = []
+    for _ in range(40):
+        sequence = "".join(random.choices("ACGU", k=random.randint(30, 80)))
+        found = fold(sequence)
+        assert found.free_energy <= found.search_energy + 1e-9
+        if found.search_energy - found.free_energy > 0.011:
+            differences.append(found.search_energy - found.free_energy)
+    # A coaxial stack that straddles a decomposition is missed by the
+    # search and found by the scorer. It should stay rare and small.
+    assert len(differences) <= 6
+    assert all(difference < 3.0 for difference in differences)

@@ -479,3 +479,31 @@ remains is coaxial stacking, which the 2004 paper adds to RNAstructure's
 dynamic programme and which needs matrices this implementation does not
 have. It is deliberately absent from both the fold and the scoring, so
 that the two never disagree about the same structure.
+
+
+## Coaxial stacking, as far as the papers reach (22 November 2026)
+
+The supporting information to Mathews et al. (2004) prints the recursions
+RNAstructure uses for coaxial stacking, and those are now implemented for
+the case the parameters in hand support: **flush** stacking, where two
+helices sit against each other with no base between them. It is in the
+search and in the scoring — in a multibranch loop between two branches and
+between the closing pair and the branch beside it, and in the exterior
+loop between neighbouring helices — along with the terminal A·U / G·U
+penalty the same recursions apply at every helix end.
+
+Stacking across a single intervening mismatch is not implemented. It needs
+RNAstructure's coaxstack and tstackcoax tables, which are in neither
+paper, and inventing them from the ordinary mismatch table would be
+making numbers up.
+
+`fold` now reports what the full energy function makes of the structure it
+found, rather than what the recurrences scored on the way. The two agree
+on about twenty-nine sequences in thirty; where they differ, by up to 2
+kcal/mol, a coaxial stack straddles a split the search had to make. Both
+numbers are on the `Structure`, and tests hold that the search is never
+the optimistic one.
+
+Measured on yeast tRNA-Phe, across the day: **8.8 → 5.3 → 4.5 kcal/mol**
+between the predicted structure and the cloverleaf. What is left is the
+mismatch-mediated stack between the D-arm and the anticodon arm.

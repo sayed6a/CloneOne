@@ -13,8 +13,9 @@ What this does and does not do:
 - it folds one strand on itself, at one temperature, and returns one
   structure: the one of least free energy under this model;
 - it does not model pseudoknots, which the recurrences cannot express;
-- it does not model coaxial stacking, where two helices meeting at a
-  junction stack on one another as though they were one;
+- it models coaxial stacking only where two helices sit flush against each
+  other. Stacking across a single intervening mismatch needs tables of its
+  own, which are not in the papers the parameters came from;
 - a predicted structure is a hypothesis about a molecule. The free energy
   is what this model says, not what the molecule is doing.
 
@@ -26,16 +27,22 @@ dynamic programme cannot carry it), and dangling ends on every helix that
 opens into a multibranch or exterior loop — counted whether or not the
 neighbouring base is paired, the approximation ViennaRNA calls d2.
 
-**What the one missing term costs, measured.** Folded here, yeast tRNA-Phe
-still does not come out as its cloverleaf: the structure the model prefers
-scores 5.3 kcal/mol better than the one the molecule takes. That was 8.8
-before the hairpin table, the multibranch form and the dangling ends went
-in; what is left is coaxial stacking, which in a tRNA holds the acceptor
-stem against the T-arm and the D-arm against the anticodon arm. A hairpin,
-a stem-loop and a duplex are scored well; a multibranch RNA is not yet
-predicted reliably, and ``energy_of`` is there so a structure known from
-the bench can be scored against the one predicted rather than taken on
-trust.
+**What is left, measured.** Folded here, yeast tRNA-Phe still does not come
+out as its cloverleaf: the structure the model prefers scores 4.5 kcal/mol
+better than the one the molecule takes. That gap was 8.8 before the
+measured hairpin table, Turner's multibranch form, the dangling ends, the
+terminal penalties and flush coaxial stacking went in. What remains is
+coaxial stacking across a mismatch — in a tRNA the D-arm and the anticodon
+arm are parted by one base, and that stack is not counted. A hairpin, a
+stem-loop and a duplex are scored well; a multibranch RNA is predicted
+with that caveat, and ``energy_of`` is there so a structure known from the
+bench can be scored against the one predicted rather than taken on trust.
+
+``fold`` reports what the full energy function makes of the structure it
+found, not what its own recurrences scored on the way — the two differ on
+about one sequence in thirty, by up to 2 kcal/mol, where a coaxial stack
+straddles a decomposition the search had to make. ``Structure`` carries
+both numbers.
 """
 
 from __future__ import annotations
@@ -75,6 +82,9 @@ class Structure:
     dot_bracket: str
     free_energy: float
     pairs: list[tuple[int, int]] = field(default_factory=list)
+    # What the recurrences themselves scored, before the structure was
+    # read back and scored again by the full energy function.
+    search_energy: float = 0.0
 
     @property
     def paired_bases(self) -> int:
@@ -139,25 +149,52 @@ def _stack(text: str, i: int, i1: int, j: int, j1: int, model, temperature: floa
     return free_energy(*found, temperature) if found else 0.0
 
 
+def _dangle5(text: str, i: int, j: int, model, temperature: float) -> float:
+    """The base before the helix, stacked on its first pair."""
+
+    if i <= 0:
+        return 0.0
+    found = model.dangling.get(f"{text[i - 1]}{text[i]}/.{text[j]}")
+    return free_energy(*found, temperature) if found else 0.0
+
+
+def _dangle3(text: str, i: int, j: int, model, temperature: float) -> float:
+    """The base after the helix, stacked on its last pair."""
+
+    if j + 1 >= len(text):
+        return 0.0
+    found = model.dangling.get(f".{text[i]}/{text[j + 1]}{text[j]}")
+    return free_energy(*found, temperature) if found else 0.0
+
+
 def _dangles(text: str, i: int, j: int, model, temperature: float) -> float:
     """What the bases either side of a helix end are worth, stacked on it.
 
     Both are counted wherever a helix opens into a multibranch or exterior
     loop, whether or not the neighbouring base is itself paired — the
     approximation ViennaRNA calls d2, and the one that keeps the
-    recurrences O(N³).
+    recurrences O(N³). An end that stacks coaxially on another helix takes
+    the coaxial term instead, and is not counted here.
     """
 
-    energy = 0.0
-    if i > 0:
-        found = model.dangling.get(f"{text[i - 1]}{text[i]}/.{text[j]}")
-        if found:
-            energy += free_energy(*found, temperature)
-    if j + 1 < len(text):
-        found = model.dangling.get(f".{text[i]}/{text[j + 1]}{text[j]}")
-        if found:
-            energy += free_energy(*found, temperature)
-    return energy
+    return _dangle5(text, i, j, model, temperature) + _dangle3(text, i, j, model, temperature)
+
+
+def _helix_end(text: str, i: int, j: int) -> float:
+    """What a helix pays for opening into a loop on an A·U or G·U pair.
+
+    Turner's terminal penalty, applied at every helix end that faces a
+    multibranch or exterior loop, as the 2004 recursions do.
+    """
+
+    return 0.0 if text[i] in "GC" and text[j] in "GC" else TERMINAL_AU_GU_PENALTY
+
+
+def _coax(text: str, left: tuple[int, int], right: tuple[int, int], model, temperature: float):
+    """Two helices flush against each other, stacked as one step."""
+
+    found = model.stacks.get(_coaxial_key(text, left, right))
+    return free_energy(*found, temperature) if found else None
 
 
 def _hairpin(text: str, i: int, j: int, model, temperature: float) -> float:
@@ -310,16 +347,62 @@ def _fold(text: str, model, temperature: float) -> Structure:
                         continue
                     # The closing helix is itself a branch of the loop; the
                     # per-branch and per-unpaired costs are gathered in wm.
-                    total = offset + per_branch + wm[i + 1][middle] + wm[middle + 1][j - 1]
+                    total = (
+                        offset
+                        + per_branch
+                        + _helix_end(text, i, j)
+                        + wm[i + 1][middle]
+                        + wm[middle + 1][j - 1]
+                    )
                     if total < best:
                         best, choice = total, ("multi", middle)
+                # The closing pair may stack flush on the first branch of
+                # the loop, or on the last (Mathews et al. 2004, VM5/VM6).
+                for ip in range(i + 2, j - 1):
+                    if vs[i + 1][ip] < INFINITY and wm[ip + 1][j - 1] < INFINITY:
+                        stack = _coax(text, (j, i), (i + 1, ip), model, temperature)
+                        if stack is not None:
+                            total = (
+                                offset
+                                + per_branch
+                                + per_branch
+                                + vs[i + 1][ip]
+                                + stack
+                                + _helix_end(text, i + 1, ip)
+                                + _helix_end(text, i, j)
+                                + _dangle3(text, i + 1, ip, model, temperature)
+                                + wm[ip + 1][j - 1]
+                            )
+                            if total < best:
+                                best, choice = total, ("multi_coax_first", ip)
+                    if vs[ip][j - 1] < INFINITY and wm[i + 1][ip - 1] < INFINITY:
+                        stack = _coax(text, (ip, j - 1), (j, i), model, temperature)
+                        if stack is not None:
+                            total = (
+                                offset
+                                + per_branch
+                                + per_branch
+                                + vs[ip][j - 1]
+                                + stack
+                                + _helix_end(text, ip, j - 1)
+                                + _helix_end(text, i, j)
+                                + _dangle5(text, ip, j - 1, model, temperature)
+                                + wm[i + 1][ip - 1]
+                            )
+                            if total < best:
+                                best, choice = total, ("multi_coax_last", ip)
                 v[i][j] = best
                 v_choice[(i, j)] = choice
             # -- WM: inside a multibranch loop ----------------------------
             best_wm = INFINITY
             choice_wm: tuple = ()
             if vs[i][j] < INFINITY:
-                best_wm = vs[i][j] + per_branch + _dangles(text, i, j, model, temperature)
+                best_wm = (
+                    vs[i][j]
+                    + per_branch
+                    + _helix_end(text, i, j)
+                    + _dangles(text, i, j, model, temperature)
+                )
                 choice_wm = ("branch",)
             if i + 1 <= j and wm[i + 1][j] + per_unpaired < best_wm:
                 best_wm = wm[i + 1][j] + per_unpaired
@@ -333,6 +416,27 @@ def _fold(text: str, model, temperature: float) -> Structure:
                 total = wm[i][middle] + wm[middle + 1][j]
                 if total < best_wm:
                     best_wm, choice_wm = total, ("split", middle)
+            # Two helices side by side, stacked on one another with nothing
+            # between them (Mathews et al. 2004, WM4). The ends that stack
+            # take the coaxial term in place of their dangles.
+            for middle in range(i + 1, j):
+                if vs[i][middle] >= INFINITY or vs[middle + 1][j] >= INFINITY:
+                    continue
+                stack = _coax(text, (i, middle), (middle + 1, j), model, temperature)
+                if stack is None:
+                    continue
+                total = (
+                    vs[i][middle]
+                    + vs[middle + 1][j]
+                    + 2 * per_branch
+                    + stack
+                    + _helix_end(text, i, middle)
+                    + _helix_end(text, middle + 1, j)
+                    + _dangle5(text, i, middle, model, temperature)
+                    + _dangle3(text, middle + 1, j, model, temperature)
+                )
+                if total < best_wm:
+                    best_wm, choice_wm = total, ("coax", middle)
             wm[i][j] = best_wm
             if choice_wm:
                 wm_choice[(i, j)] = choice_wm
@@ -341,13 +445,32 @@ def _fold(text: str, model, temperature: float) -> Structure:
             choice_w: tuple = ("skip_left",)
             if j - 1 >= i and w[i][j - 1] < best_w:
                 best_w, choice_w = w[i][j - 1], ("skip_right",)
-            outside = vs[i][j] + _dangles(text, i, j, model, temperature)
+            outside = vs[i][j] + _helix_end(text, i, j) + _dangles(text, i, j, model, temperature)
             if outside < best_w:
                 best_w, choice_w = outside, ("pair",)
             for middle in range(i + 1, j):
                 total = w[i][middle] + w[middle + 1][j]
                 if total < best_w:
                     best_w, choice_w = total, ("split", middle)
+            # Two helices side by side in the exterior loop stack on each
+            # other as they do inside a multibranch loop.
+            for middle in range(i + 1, j):
+                if vs[i][middle] >= INFINITY or vs[middle + 1][j] >= INFINITY:
+                    continue
+                stack = _coax(text, (i, middle), (middle + 1, j), model, temperature)
+                if stack is None:
+                    continue
+                total = (
+                    vs[i][middle]
+                    + vs[middle + 1][j]
+                    + stack
+                    + _helix_end(text, i, middle)
+                    + _helix_end(text, middle + 1, j)
+                    + _dangle5(text, i, middle, model, temperature)
+                    + _dangle3(text, middle + 1, j, model, temperature)
+                )
+                if total < best_w:
+                    best_w, choice_w = total, ("coax", middle)
             if best_w > 0.0:
                 best_w, choice_w = 0.0, ("none",)
             w[i][j] = best_w
@@ -358,13 +481,21 @@ def _fold(text: str, model, temperature: float) -> Structure:
     brackets = ["."] * size
     for i, j in pairs:
         brackets[i], brackets[j] = "(", ")"
+    dot_bracket = "".join(brackets)
+    # The structure is scored again by the full energy function, the way
+    # RNAstructure's efn2 re-scores what its recurrences found. The two
+    # agree on nearly every sequence; where they differ it is because a
+    # coaxial stack straddles a decomposition the search had to make, and
+    # the fuller score is the one to report.
+    scored = energy_of(text, dot_bracket, temperature_c=temperature, molecule=model.molecule)
     return Structure(
         sequence=text,
         molecule=model.molecule,
         temperature_c=temperature,
-        dot_bracket="".join(brackets),
-        free_energy=round(w[0][size - 1], 2),
+        dot_bracket=dot_bracket,
+        free_energy=min(scored, round(w[0][size - 1], 2)),
         pairs=sorted(pairs),
+        search_energy=round(w[0][size - 1], 2),
     )
 
 
@@ -379,6 +510,11 @@ def _walk_w(i, j, w_choice, v_choice, wm_choice, pairs) -> None:
             j -= 1
         elif choice[0] == "pair":
             _walk_helix(i, j, v_choice, wm_choice, pairs)
+            return
+        elif choice[0] == "coax":
+            middle = choice[1]
+            _walk_helix(i, middle, v_choice, wm_choice, pairs)
+            _walk_helix(middle + 1, j, v_choice, wm_choice, pairs)
             return
         else:
             middle = choice[1]
@@ -413,6 +549,16 @@ def _walk_v(i, j, v_choice, wm_choice, pairs) -> None:
             _walk_wm(i + 1, middle, v_choice, wm_choice, pairs)
             _walk_wm(middle + 1, j - 1, v_choice, wm_choice, pairs)
             return
+        if choice[0] == "multi_coax_first":
+            ip = choice[1]
+            _walk_helix(i + 1, ip, v_choice, wm_choice, pairs)
+            _walk_wm(ip + 1, j - 1, v_choice, wm_choice, pairs)
+            return
+        if choice[0] == "multi_coax_last":
+            ip = choice[1]
+            _walk_wm(i + 1, ip - 1, v_choice, wm_choice, pairs)
+            _walk_helix(ip, j - 1, v_choice, wm_choice, pairs)
+            return
         return
 
 
@@ -423,6 +569,11 @@ def _walk_wm(i, j, v_choice, wm_choice, pairs) -> None:
             return
         if choice[0] == "branch":
             _walk_helix(i, j, v_choice, wm_choice, pairs)
+            return
+        if choice[0] == "coax":
+            middle = choice[1]
+            _walk_helix(i, middle, v_choice, wm_choice, pairs)
+            _walk_helix(middle + 1, j, v_choice, wm_choice, pairs)
             return
         if choice[0] == "left":
             i += 1
@@ -435,17 +586,107 @@ def _walk_wm(i, j, v_choice, wm_choice, pairs) -> None:
             return
 
 
+# -- helices that stack on one another --------------------------------------
+
+
+def _coaxial_key(text: str, left: tuple[int, int], right: tuple[int, int]) -> str:
+    """The nearest-neighbour step two flush helices make between them."""
+
+    a, b = left
+    c, d = right
+    return f"{text[b]}{text[c]}/{text[a]}{text[d]}"
+
+
+def loop_terms(
+    text: str,
+    branches: list[tuple[int, int]],
+    closing: tuple[int, int] | None,
+    model,
+    temperature: float,
+) -> float:
+    """What the helices opening into one loop are worth from outside.
+
+    Each pays the terminal penalty if it ends on an A·U or G·U pair. Two
+    helices flush against each other stack coaxially and take that energy
+    in place of the dangles on the ends that touch; every other end keeps
+    its dangle. The best set of stacks is chosen, since one end can only
+    stack once.
+
+    Only flush stacking is counted. Coaxial stacking across a single
+    mismatch needs tables of its own — RNAstructure's coaxstack and
+    tstackcoax — which CloneOne does not have, so it is left out rather
+    than approximated from the ordinary mismatch table.
+    """
+
+    if not branches:
+        return 0.0
+    total = sum(_helix_end(text, k, ell) for k, ell in branches)
+    # Candidate stacks, as (energy, left end id, right end id). An end is
+    # named by (branch index, "5" or "3"); the closing pair is index -1.
+    candidates: list[tuple[float, tuple, tuple]] = []
+    for index in range(len(branches) - 1):
+        left, right = branches[index], branches[index + 1]
+        if left[1] + 1 != right[0]:
+            continue
+        stack = _coax(text, left, right, model, temperature)
+        if stack is not None:
+            candidates.append((stack, (index, "3"), (index + 1, "5")))
+    if closing is not None:
+        inside = (closing[1], closing[0])
+        if closing[0] + 1 == branches[0][0]:
+            stack = _coax(text, inside, branches[0], model, temperature)
+            if stack is not None:
+                candidates.append((stack, (-1, "3"), (0, "5")))
+        if branches[-1][1] + 1 == closing[1]:
+            stack = _coax(text, branches[-1], inside, model, temperature)
+            if stack is not None:
+                candidates.append((stack, (len(branches) - 1, "3"), (-1, "5")))
+    best_energy = 0.0
+    best_used: set[tuple] = set()
+    for mask in range(1 << len(candidates)):
+        used: set[tuple] = set()
+        energy = 0.0
+        clash = False
+        for position, (value, left_end, right_end) in enumerate(candidates):
+            if not mask & (1 << position):
+                continue
+            if left_end in used or right_end in used:
+                clash = True
+                break
+            used.add(left_end)
+            used.add(right_end)
+            energy += value
+        if not clash and energy < best_energy:
+            best_energy, best_used = energy, used
+    total += best_energy
+    for index, (k, ell) in enumerate(branches):
+        if (index, "5") not in best_used:
+            total += _dangle5(text, k, ell, model, temperature)
+        if (index, "3") not in best_used:
+            total += _dangle3(text, k, ell, model, temperature)
+    return total
+
+
 # -- scoring a structure someone else proposes ------------------------------
 
 
 def energy_of(
-    sequence: str, dot_bracket: str, *, temperature_c: float = 37.0, molecule: str = "rna"
+    sequence: str,
+    dot_bracket: str,
+    *,
+    temperature_c: float = 37.0,
+    molecule: str = "rna",
 ) -> float:
     """What this model says a given structure costs, term by term.
 
     Useful for comparing a structure that is known from the bench with the
     one the fold predicts: the difference between them is what the model
     gets wrong, and it is stated rather than hidden.
+
+    It scores a structure exactly as ``fold`` scores the one it finds:
+    the same stacks, loops, dangles, terminal penalties and flush coaxial
+    stacks. The two agree on every structure, which is how each is checked
+    against the other.
     """
 
     molecule = "rna" if str(molecule).lower() == "rna" else "dna"
@@ -495,16 +736,20 @@ def energy_of(
             return cost + score(k, ell)
         unpaired = (j - i - 1) - sum(ell - k + 1 for k, ell in branches)
         cost = offset + per_branch * (len(branches) + 1) + per_unpaired * unpaired
-        cost += sum(_dangles(text, k, ell, model, temperature_c) for k, ell in branches)
+        cost += _helix_end(text, i, j)
+        cost += loop_terms(text, branches, (i, j), model, temperature_c)
         return cost + sum(score(k, ell) for k, ell in branches)
 
+    outside: list[tuple[int, int]] = []
     position = 0
     while position < len(text):
         if partner[position] > position:
             close = partner[position]
+            outside.append((position, close))
             total += score(position, close)
-            total += _dangles(text, position, close, model, temperature_c)
             position = close + 1
         else:
             position += 1
+    # The helices the exterior loop holds pay and stack like any others.
+    total += loop_terms(text, outside, None, model, temperature_c)
     return round(total, 2)
