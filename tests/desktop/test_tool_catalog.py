@@ -86,26 +86,27 @@ def test_catalogue_lists_each_tool_once():
 
     routes = [entry.route for entry in all_entries() if not entry.alias]
     assert len(routes) == len(set(routes))
-    assert len(ready_entries()) == 25
+    assert len(ready_entries()) == 26
     assert "codon-optimization" not in routes
     assert "rna-final-construct-validation" not in routes
 
 
-def test_the_places_kept_for_tools_that_are_not_built_yet():
-    """Named in the toolbar, with nothing behind them until they are built."""
+def test_every_place_kept_in_the_toolbar_is_now_built():
+    """The six tools planned in November 2026 are all behind their routes."""
 
-    assert PLANNED_ROUTES == ("lambda-red",)
+    assert PLANNED_ROUTES == ()
     for built in (
         "final-construct-annotation",
         "gc-calculator",
         "sequence-alignment",
         "rna-analysis",
         "prokaryotic-expression-analysis",
+        "lambda-red",
     ):
         assert entry_for_route(built).ready
-    for route in PLANNED_ROUTES:
+        assert built in DESKTOP_ONLY_ROUTES
+    for route in PLANNED_ROUTES:  # pragma: no cover - nothing is planned now
         assert not entry_for_route(route).ready
-        assert route in DESKTOP_ONLY_ROUTES
 
 
 def test_routes_exist_on_the_web_or_are_desktop_only():

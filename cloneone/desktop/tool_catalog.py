@@ -299,7 +299,7 @@ CRISPR = ToolGroup(
 LAMBDA_RED = ToolGroup(
     "lambda_red",
     "Lambda Red",
-    (ToolEntry("lambda_red", "Lambda Red Recombineering", "lambda-red", ready=False),),
+    (ToolEntry("lambda_red", "Lambda Red Recombineering", "lambda-red"),),
 )
 
 GUIDES = ToolGroup(
@@ -356,7 +356,8 @@ DESKTOP_ONLY_ROUTES = (
     "guide-cloning-strategy",
     "guide-genome-integration",
     "guide-crispr-systems",
-    # A place kept in the interface; the tool is not built yet.
+    # Built for the desktop app in the November 2026 slices; these have
+    # no counterpart in the web pages.
     "sequence-alignment",
     "gc-calculator",
     "final-construct-annotation",

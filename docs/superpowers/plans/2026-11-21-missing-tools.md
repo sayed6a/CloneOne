@@ -574,3 +574,41 @@ end is given, whether a Shine-Dalgarno core sits in the 4–14 nt window
 before the start codon.
 
 One tool remains from the original six: Lambda Red Recombineering.
+
+
+## Slice 6 built — the six are done (22 November 2026)
+
+Lambda Red Recombineering designs the experiment the plan asked for:
+`cloneone/services/recombineering.py` cuts the homology arms out of the
+record either side of the target, builds the linear fragment — arm, an
+optional FRT or loxP site, the person's cassette, the site, arm — writes
+the two long primers that make that fragment from the cassette in one PCR,
+and places the two verification primers outside both arms, clear of them
+by 50 bases, so the junction falls inside the product and a band proves
+the chromosome changed rather than proving the cassette exists.
+
+Three operations, each with what it actually needs: a replacement, a
+deletion, and an insertion at a point. A deletion carries no cassette, so
+the screen puts the cassette away and the fragment — the two arms joined —
+comes back as an oligo to order on either strand, which is the oligo-only
+route that needs Beta alone (Ellis, Yu & Court, *PNAS* 98:6742, 2001). The
+bottom-strand oligo says why it is there: a single-stranded oligo
+recombineers far better in the lagging-strand orientation, and which
+strand that is depends on where the locus sits relative to the origin,
+which a piece of sequence does not say.
+
+What the design can vouch for is reported as checks, not as confidence:
+each arm unique in the record, the cassette foreign to the locus, how many
+bases leave, the reading frame across the junction where the gene's start
+was given, both primer pairs sharing one annealing temperature, each
+verification primer unique and clear of its arm, and the two expected
+product sizes with the difference between them. Against all of that sits
+one row that is always there: **Recombination efficiency — Not
+calculated.** Nothing in a sequence predicts how often the event happens.
+
+CloneOne carries no marker, no plasmid and no strain; the FRT and loxP
+sequences are carried as published recognition sites, the way restriction
+sites are.
+
+That closes the six tools planned on 21 November. `PLANNED_ROUTES` is now
+empty and the catalogue holds 26 ready tools.

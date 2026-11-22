@@ -20,6 +20,7 @@ from cloneone.desktop.tools.guides import (
     CrisprSystemGuideScreen,
     GenomeIntegrationGuideScreen,
 )
+from cloneone.desktop.tools.lambda_red import LambdaRedScreen
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
 from cloneone.desktop.tools.plasmid_design import PlasmidDesignScreen
 from cloneone.desktop.tools.plasmid_map import PlasmidMapScreen
@@ -61,6 +62,7 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     SequenceAlignmentScreen.route: SequenceAlignmentScreen,
     RnaAnalysisScreen.route: RnaAnalysisScreen,
     ProkaryoticExpressionScreen.route: ProkaryoticExpressionScreen,
+    LambdaRedScreen.route: LambdaRedScreen,
 }
 
 

@@ -10,6 +10,7 @@ a limit; one that is not listed is a bug.
 
 | Added | Area | What is missing | What it costs |
 |---|---|---|---|
+| 2026-11-22 | Recombineering | arm uniqueness is checked in the loaded record only | a 3 kb locus cannot show that an arm is unique in a 4.6 Mb chromosome |
 | 2026-11-22 | RNA folding | coaxial stacking across a single mismatch | unquantified; flush stacking is implemented |
 | 2026-11-22 | RNA folding | the measured 2×2 internal loop table | a tandem G·A loop reads less stable than it is |
 | 2026-11-21 | Codon optimization | a documented host codon-frequency table | the preferred-codon map is CloneOne's own heuristic |
@@ -89,3 +90,29 @@ three letters inside another word cannot be seen, while a missed one is
 reported as missing and can be added by hand.
 
 **To close it.** Add the longer forms to the keyword lists as they come up.
+
+## Recombineering: uniqueness is only as wide as the record
+
+**Where.** `cloneone/services/recombineering.py`, `occurrences` and the
+arm and verification-primer checks in `_check`.
+
+**What is there.** Every arm and every verification primer is counted
+against the record the design was made from, on both strands, and a second
+match is reported as a warning.
+
+**What is missing.** A search against the whole chromosome. The record
+loaded is usually a locus of a few kilobases, and an arm unique in 3 kb is
+not thereby unique in 4.6 Mb. CloneOne ships no genome and sends nothing
+to a server, so there is nothing wider to search.
+
+**What it costs.** A repeated element just outside the loaded window —
+an IS element, a paralogue, a ribosomal operon — is not seen, and the
+fragment could recombine somewhere else. The checks say "in this record"
+in those words, so the scope is never overstated, but a design taken from
+a short locus has had a correspondingly short check.
+
+**To close it.** Load the whole chromosome as the record: the same checks
+then run against all of it, and the arithmetic does not change. A
+convenience for searching one design against a second, separately chosen
+genome record would make that easier and has not been built.
+

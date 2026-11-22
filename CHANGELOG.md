@@ -8,6 +8,45 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Six tools built, and the library split in two (22 November 2026)
+
+- **The repository has two permanent sections.** A sequence — FASTA, GenBank,
+  `.dna`, `.fna`, `.gbk`, a protein or a genome — belongs in the **Sequence
+  Library**; a result that came out of a tool and is not a sequence — a map
+  PNG, a table CSV, a report PDF — belongs in the **Annotation Library**. Each
+  project appears in both, under its own name. Existing libraries are migrated
+  on first launch, with the previous layout kept as a hidden backup.
+- **Final Construct Annotation** names what is in a finished construct and
+  saves the annotated record beside the original rather than over it.
+- **Sequence GC Calculator** counts GC over a region, plots the share and the
+  skew along it, and reports where the cumulative skew turns — in the record's
+  own coordinates, not the region's.
+- **Sequence Alignment** aligns two sequences by Needleman-Wunsch with Gotoh's
+  affine gaps, or several progressively over a neighbour-joining guide tree,
+  with an iterative refinement pass. Nothing is installed and nothing is sent
+  anywhere.
+- **RNA Analysis** folds RNA with CloneOne's own implementation of the Zuker
+  and Stiegler algorithm under Turner nearest-neighbour parameters transcribed
+  from the published papers — Xia 1998, Mathews 2004 and Lu, Turner & Mathews
+  2006 — not from any GPL distribution. Yeast tRNA-Phe folds to its cloverleaf,
+  21 pairs out of 21. What the model does not do is written down in
+  `docs/SCIENTIFIC_LIMITS.md`.
+- **Prokaryotic Expression Analysis** reports, for a protein and a bacterial
+  host, where the sequence points and on what evidence, how the three bacterial
+  contexts compare, both solubility rules — saying so when they disagree — the
+  AGGRESCAN hot spots, and whether a Shine-Dalgarno core sits in the window
+  before the start codon.
+- **Lambda Red Recombineering** designs a chromosomal replacement, deletion or
+  insertion: the homology arms cut from the record, the linear fragment, the
+  two long primers that build it in one PCR, and the verification primers
+  outside both arms. It reports what the sequence can vouch for — arm
+  uniqueness, reading frame, primer pairs that share an annealing temperature,
+  the two expected product sizes — and reports no recombination efficiency,
+  because nothing in a sequence predicts one. CloneOne carries no marker, no
+  plasmid and no strain.
+- **Twenty-six tools** are now behind their routes; nothing is left named in
+  the toolbar with nothing behind it.
+
 ### Every tool native, and the app on its own terms (21 November 2026)
 
 - **All eighteen tools are Mac screens.** The embedded Streamlit engine, the web
