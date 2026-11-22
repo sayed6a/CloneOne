@@ -37,14 +37,19 @@ from cloneone.desktop.icons import icon
 from cloneone.desktop.theme import COLOURS
 
 ROW_HEIGHT = 34
-INDENT = 20
-LEFT_PADDING = 14
-MIN_WIDTH = 236
+# At this width every pixel spent on furniture is a pixel taken off the
+# names, so the step between levels and the margins are kept tight. The
+# bold heading against the plain tool carries the hierarchy as much as
+# the indent does.
+INDENT = 12
+LEFT_PADDING = 10
+MIN_WIDTH = 158
 # A narrow panel, the same width wherever it can be: a long tool name is
 # cut with an ellipsis rather than widening the whole list for one row.
-MAX_WIDTH = 288
+MAX_WIDTH = 192
 # What a row needs beside its text: the chevron, its gap, the right margin.
-TRAILING = 38
+CHEVRON = 16
+TRAILING = CHEVRON + 4 + 8
 # Beyond this the panel scrolls rather than growing past the window.
 MAX_VISIBLE_ROWS = 14
 
@@ -78,8 +83,8 @@ class _Row(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         row = QHBoxLayout(self)
-        row.setContentsMargins(LEFT_PADDING + depth * INDENT, 0, 12, 0)
-        row.setSpacing(8)
+        row.setContentsMargins(LEFT_PADDING + depth * INDENT, 0, 8, 0)
+        row.setSpacing(4)
         self.caption = QLabel(label)
         self.caption.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         font = QFont()
@@ -93,7 +98,7 @@ class _Row(QWidget):
         self.setToolTip(label)
         row.addWidget(self.caption, 1)
         self.chevron = QLabel()
-        self.chevron.setFixedSize(18, 18)
+        self.chevron.setFixedSize(CHEVRON, CHEVRON)
         row.addWidget(self.chevron, 0, Qt.AlignmentFlag.AlignVCenter)
         self.chevron.setVisible(heading)
         self._paint()
@@ -117,7 +122,7 @@ class _Row(QWidget):
         if self.is_heading:
             name = "expand_less" if self.expanded else "expand_more"
             tint = COLOURS["teal"] if self._hovered else COLOURS["muted"]
-            self.chevron.setPixmap(icon(name, tint, 18).pixmap(18, 18))
+            self.chevron.setPixmap(icon(name, tint, CHEVRON).pixmap(CHEVRON, CHEVRON))
 
     def text_width(self) -> int:
         """What is left for the name once the row's furniture is paid for."""
@@ -192,7 +197,7 @@ class ToolMenu(QFrame):
         heading_font.setBold(True)
         heading.setFont(heading_font)
         heading.setStyleSheet(
-            f"color: {COLOURS['muted']}; padding: 10px {LEFT_PADDING}px 8px {LEFT_PADDING}px;"
+            f"color: {COLOURS['muted']}; padding: 9px {LEFT_PADDING}px 7px {LEFT_PADDING}px;"
             f" border-bottom: 1px solid {COLOURS['line_soft']};"
         )
         outer.addWidget(heading)

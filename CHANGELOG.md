@@ -28,10 +28,12 @@ Both reported by the owner from using the app.
   opens with everything already open, because the largest group is ten rows, so
   every tool in a group is visible and one click away. The arrow keys walk it
   and Esc closes it.
-- **The panel is narrow.** It keeps to 288 pixels at the widest, in the fonts
-  the rest of the window uses. A tool name too long for that is cut with an
-  ellipsis rather than widening the whole list for one row, and hovering the
-  row shows the name in full. A heading is bold; a tool is not.
+- **The panel is narrow.** It keeps to 192 pixels at the widest, in the fonts
+  the rest of the window uses. A name too long for that is cut with an
+  ellipsis rather than widening the whole list for one row, and hovering any
+  row shows its name in full. A heading is bold; a tool is not. At this width
+  most tool names are cut: every heading would read in full at 225 pixels, and
+  every tool name at about 290.
 
 ### Six tools built, and the library split in two (22 November 2026)
 
