@@ -256,7 +256,7 @@ PROTEIN_ANALYSIS = ToolGroup(
                             "prokaryotic_expression_analysis",
                             "Prokaryotic Expression Analysis",
                             "prokaryotic-expression-analysis",
-                            ready=False,
+                            "prokaryotic_expression",
                         ),
                     ),
                 ),

@@ -23,6 +23,7 @@ from cloneone.desktop.tools.guides import (
 from cloneone.desktop.tools.orf_finder import OrfFinderScreen
 from cloneone.desktop.tools.plasmid_design import PlasmidDesignScreen
 from cloneone.desktop.tools.plasmid_map import PlasmidMapScreen
+from cloneone.desktop.tools.prokaryotic_expression import ProkaryoticExpressionScreen
 from cloneone.desktop.tools.protein_analysis import ProteinAnalysisScreen
 from cloneone.desktop.tools.protein_targeting import ProteinTargetingScreen
 from cloneone.desktop.tools.restriction_sites import RestrictionSitesScreen
@@ -59,6 +60,7 @@ NATIVE_SCREENS: dict[str, type[ToolScreen]] = {
     GcCalculatorScreen.route: GcCalculatorScreen,
     SequenceAlignmentScreen.route: SequenceAlignmentScreen,
     RnaAnalysisScreen.route: RnaAnalysisScreen,
+    ProkaryoticExpressionScreen.route: ProkaryoticExpressionScreen,
 }
 
 

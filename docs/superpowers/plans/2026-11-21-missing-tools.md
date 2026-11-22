@@ -15,7 +15,7 @@ green, so the app is never half-way through two tools at once.
 | 2 | ~~Sequence GC Calculator~~ **done** | Sequence | GC and base counting | small |
 | 3 | ~~Sequence Alignment~~ **done** | Sequence | pairwise alignment | medium |
 | 4 | ~~RNA Analysis~~ **done** | RNA Analysis | classification; the folding engine is ours to write | large |
-| 5 | Prokaryotic Expression Analysis | Protein Analysis ▸ Expression analysis ▸ Prokaryotic | host comparison | medium |
+| 5 | ~~Prokaryotic Expression Analysis~~ **done** | Protein Analysis ▸ Expression analysis ▸ Prokaryotic | host comparison | medium |
 | 6 | Lambda Red Recombineering | Lambda Red | nothing of its own | large |
 
 **Decided.** An annotated construct is saved beside the original, not over
@@ -556,3 +556,21 @@ now names as the first place to look.
 
 Remaining from the original six: Prokaryotic Expression Analysis (slice 5)
 and Lambda Red Recombineering (slice 6).
+
+
+## Slice 5 built (22 November 2026)
+
+Prokaryotic Expression Analysis sits where the plan put it, under Protein
+Analysis ▸ Expression analysis ▸ Prokaryotic, and adds the bacterial depth
+rather than taking anything away from Protein Sequence Analysis, which was
+the owner's decision.
+
+It reads a protein as it stands or translates a gene with the bacterial
+code, keeping the coding DNA. For the chosen host and objective it reports
+where the sequence points and on what evidence, how the three bacterial
+contexts compare, the sequence liabilities, both solubility rules — saying
+so plainly when they disagree — the AGGRESCAN hot spots, and, where a 5′
+end is given, whether a Shine-Dalgarno core sits in the 4–14 nt window
+before the start codon.
+
+One tool remains from the original six: Lambda Red Recombineering.
