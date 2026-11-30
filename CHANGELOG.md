@@ -8,6 +8,97 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Loading a sequence starts at the folder, and a cloning run reads in the output (29 November 2026)
+
+All reported by the owner from using the app.
+
+- **A search drops its matches out of the search box.** They used to be
+  added to the end of the repository tree, under the Trash, and the tree did
+  not scroll down to them: a search could find something and leave it out of
+  sight. The repository is now left as it is and the matches appear under
+  the box they were typed into — the name and the folder it is in, twelve at
+  a time with a line saying how many more there are. Down and Up walk the
+  list while the typing stays in the box, Return opens the row, Escape
+  closes the list and keeps the text, and choosing a folder ends the search.
+  A window too narrow for the toolbar to show the search box drops the list
+  from the top right instead, where the box sits when there is room.
+
+- **A sequence reads across the box, not down a column.** A sequence or a
+  finished construct was drawn sixty bases to a line with a position number
+  down the left and a space every ten, in a narrow column with the page
+  empty to the right of it. The bases now run unbroken and wrap at the edge
+  of the box, so a wide window holds a construct in a few long lines, and
+  what is on the screen is what would be pasted into another tool.
+- **The tables are ruled.** Without a line between the columns a value in a
+  wide cell read as if it belonged to the column beside it. Every table in
+  the app — in the settings and in the output of every tool — now has lines
+  between its columns and a border, and is only as tall as the rows it
+  holds rather than ending in a field of empty space.
+- **The cloning primers are shown once.** They were under the cloned vector
+  and again in Suggested Cloning Primers. Only the section remains, which is
+  the one that can design from them.
+- **A file in the load dialog is its name alone.** Every row read
+  "EGFP — GFP expression in E. coli › Inserts": the same path repeated down
+  the list, beside the tree that already says it. The row is the name now.
+  The folder is on the row's tooltip, and a search still matches it, so
+  typing a project or folder name finds what is in it. In the All folders
+  view, where the tree says nothing about where a row came from and two
+  files may share a name, the folder is drawn in grey at the other end of
+  the row.
+- **Import asks where, every time, in the repository's own tree.** It used
+  to take whatever the sidebar happened to be pointing at, silently: with
+  nothing selected that was the top of the library, so the files landed
+  outside every project and nothing said where they had gone. Choosing the
+  folder is now the first step — the folder tree, the library shown in grey
+  because a file cannot go there, the annotation side left out, and the
+  destination named under the tree before the file chooser opens. The folder
+  the sidebar is on is pre-selected, so the common case is still one
+  keystroke.
+- **A file that failed to read is tried again.** A parse failure was cached
+  against the file's checksum, and the file does not change, so nothing ever
+  prompted another try: the record stayed listed as unreadable even after
+  the reader that rejected it was fixed or a missing extra was installed.
+  Unreadable files are excluded from every tool's load dialog, so each one
+  was a file lost from the library. A scan now re-reads them.
+
+- **A sequence is chosen where it lives.** "Load plasmid/vector", "Load GOI"
+  and every other load in the app opened one flat list of everything readable
+  in the repository, searchable and nothing else: the folder a sequence sits
+  in could not be used to find it. The dialog is now the repository — the
+  folder tree on the left, the sequence files inside the selected folder on
+  the right, "All folders" at the top for the old behaviour. A folder holding
+  nothing the tool can read is not offered, and a CSV, an image or a report is
+  never listed, whichever folder it is in. A search that misses in the chosen
+  folder says how many matches are elsewhere. Every tool that loads a GOI, a
+  plasmid, a protein or a trace gets this, because they all go through the one
+  dialog.
+- **Import asks which folder rather than refusing.** File ▸ Import sequence
+  files stopped at "select a project folder first" when nothing was selected
+  in the sidebar, which is how the window opens. It now asks for the
+  destination the way the Save sheet does, and then opens the file chooser.
+- **The final construct map no longer draws a crossed box.** A feature labelled
+  outside the circle carries its strand as an arrow, and Pillow's bundled font
+  has no arrow glyph, so the map printed the font's missing-glyph box before
+  the name. Every raster label now goes through a filter that writes the
+  common scientific marks — arrows, primes, times, Greek letters — in letters
+  the font does have, and drops anything it still cannot draw.
+- **A cloning run reads in the output pane.** The settings pane holds what is
+  to be run — the two sequences and the method — and everything the run
+  produces is now a section of the output with its own tick, in the order the
+  run made them: the prepared GOI, the digested sequences, the cloned vector,
+  the final construct map, the suggested cloning primers and the AI review.
+  When the construct exists the working is unticked rather than folded; it
+  comes back on its tick. This is both cloning tools, CDS (protein) and
+  CDS (RNA).
+- **Final Construct Validation is not repeated inside the cloning tools.** It
+  is Final Construct Annotation's own tab, in the Construct Annotation group,
+  and that is where the finished construct is read base by base. The cloning
+  tools point there when the construct is ligated.
+- **Three names.** Sequenced Construct Validation's "1 Expected construct" and
+  "2 Expected construct region" are "1 Reference Construct" and "2 Reference
+  Construct region"; Final Construct Annotation's "1 Sequence" is "1 Final
+  construct".
+
 ### The top bar stays, and a group opens one list (22 November 2026)
 
 Both reported by the owner from using the app.

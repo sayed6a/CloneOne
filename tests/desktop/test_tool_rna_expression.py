@@ -111,6 +111,27 @@ def _clone(widget, vector_document):
     return panel
 
 
+# Reading the finished construct is Final Construct Annotation's work, so the
+# cloning screen does not show the review panel. What a cloning run produces
+# must still stand up to that reading, so these tests load the panel on the
+# construct exactly as that tool does.
+_PANELS = []
+
+
+def _review(screen):
+    from cloneone.desktop.tools.construct_review import ConstructReviewPanel
+
+    construct = screen.cloning_panel.construct
+    assert construct is not None and construct.success
+    panel = ConstructReviewPanel(rna=True)
+    panel.saveRequested.connect(
+        lambda output: screen.resultProduced.emit(output, screen.input_ids())
+    )
+    _PANELS.append(panel)
+    panel.load(construct, circular=(construct.metadata or {}).get("topology") == "circular")
+    return panel
+
+
 # -- the cassette this tool starts from ------------------------------------
 
 
@@ -239,9 +260,9 @@ def test_gibson_assembly_prepares_its_own_product(screen, qtbot, vector_document
 # -- the review stage ------------------------------------------------------
 
 
-def test_the_review_stage_opens_on_the_finished_construct(screen, qtbot, vector_document):
+def test_the_finished_construct_is_read_the_way_annotation_reads_it(screen, qtbot, vector_document):
     panel = _clone(screen, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     assert review is not None and review.rna
     assert review.construct.sequence == panel.construct.sequence
     assert not review.stale and review.ready()
@@ -256,7 +277,7 @@ def test_editing_the_dna_holds_the_findings_back_until_it_is_rechecked(
     screen, qtbot, vector_document
 ):
     _clone(screen, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     before = review.checks_table.row_count()
     review.editor.setPlainText(review.editor.toPlainText() + "\nAAAA")
     assert review.stale
@@ -264,7 +285,7 @@ def test_editing_the_dna_holds_the_findings_back_until_it_is_rechecked(
     assert not review.map_button.isEnabled()
     review.refresh_translation()
     assert not review.stale
-    assert len(review.construct.sequence) == len(screen.review_panel.original.sequence) + 4
+    assert len(review.construct.sequence) == len(review.original.sequence) + 4
     assert review.checks_table.row_count() == before
     # The edit can be taken back.
     review.undo_button.click()
@@ -273,7 +294,7 @@ def test_editing_the_dna_holds_the_findings_back_until_it_is_rechecked(
 
 def test_unreadable_dna_is_refused_in_the_engines_words(screen, qtbot, vector_document):
     _clone(screen, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     review.editor.setPlainText("ACGT ZZZZ")
     review.refresh_translation()
     assert review.editor_error
@@ -283,7 +304,7 @@ def test_unreadable_dna_is_refused_in_the_engines_words(screen, qtbot, vector_do
 
 def test_an_added_feature_appears_in_the_annotation_table(screen, qtbot, vector_document):
     _clone(screen, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     before = review.features_table.row_count()
     review.new_label.setText("test marker")
     review.new_start.setValue(5)
@@ -299,7 +320,7 @@ def test_an_added_feature_appears_in_the_annotation_table(screen, qtbot, vector_
 
 def test_the_exports_need_the_acknowledgement(screen, qtbot, vector_document):
     _clone(screen, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     assert not review.map_button.isEnabled()
     assert not review.export_buttons["fasta"].isEnabled()
     review.ack_check.setChecked(True)
@@ -311,7 +332,7 @@ def test_the_exports_need_the_acknowledgement(screen, qtbot, vector_document):
 
 def test_the_three_exports_are_the_service_exports(screen, qtbot, vector_document):
     _clone(screen, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     review.ack_check.setChecked(True)
     saved = []
     screen.resultProduced.connect(lambda output, ids: saved.append(output))

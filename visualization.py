@@ -572,6 +572,78 @@ def _raster_title_font_px(base_size, *, scale):
     return max(48, int(round(base_size * scale)))
 
 
+# Pillow draws with its own bundled font, which carries Latin text and little
+# else: an arrow, a prime, a times sign or a Greek letter comes out as a
+# crossed box. Every raster label goes through _raster_text first, which
+# writes the common scientific marks in letters the font does have and drops
+# anything it still cannot draw, so a map never shows a box.
+_RASTER_GLYPHS = {
+    "\u2192": ">",
+    "\u2190": "<",
+    "\u2191": "^",
+    "\u2193": "v",
+    "\u2032": "'",
+    "\u2033": '"',
+    "\u2013": "-",
+    "\u2014": "-",
+    "\u2022": "-",
+    "\u00d7": "x",
+    "\u2265": ">=",
+    "\u2264": "<=",
+    "\u03bc": "u",
+    "\u00b5": "u",
+    "\u0394": "delta ",
+    "\u03b1": "alpha",
+    "\u03b2": "beta",
+    "\u03b3": "gamma",
+    "\u03bb": "lambda",
+    "\u00a0": " ",
+    "\u2009": " ",
+    "\u202f": " ",
+}
+# A character no Latin font carries: what the font's "missing glyph" box
+# looks like, which is how a glyph it does have is told apart from one it
+# does not.
+_TOFU = "\u4e00"
+_GLYPH_CACHE: dict = {}
+
+
+def _glyph_pixels(font, char):
+    from PIL import Image, ImageDraw
+
+    size = max(16, int(getattr(font, "size", 16) or 16) * 2)
+    probe = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(probe).text((size / 2, size / 2), char, font=font, fill=255, anchor="mm")
+    return probe.tobytes()
+
+
+def _font_draws(font, char) -> bool:
+    key = (str(getattr(font, "path", "")), int(getattr(font, "size", 0) or 0))
+    known = _GLYPH_CACHE.get(key)
+    if known is None:
+        known = (_glyph_pixels(font, _TOFU), {})
+        _GLYPH_CACHE[key] = known
+    tofu, seen = known
+    if char not in seen:
+        seen[char] = _glyph_pixels(font, char) != tofu
+    return seen[char]
+
+
+def _raster_text(text, font=None):
+    """A label the raster font can actually draw."""
+
+    out = []
+    for char in str(text or ""):
+        replacement = _RASTER_GLYPHS.get(char)
+        if replacement is not None:
+            out.append(replacement)
+        elif char in "\n\t" or char < "\u0080":
+            out.append(char)
+        elif font is None or _font_draws(font, char):
+            out.append(char)
+    return "".join(out)
+
+
 def _load_font(size):
     from PIL import ImageFont
 
@@ -581,6 +653,7 @@ def _load_font(size):
 def _rotated_text(image, position, text, *, angle, font, fill):
     from PIL import Image, ImageDraw
 
+    text = _raster_text(text, font)
     probe = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
     box = probe.textbbox((0, 0), text, font=font)
     width = max(1, box[2] - box[0] + 12)
@@ -753,7 +826,7 @@ def plasmid_raster(
         anchor = "lm" if item["side"] == "right" else "rm"
         draw.text(
             (item["label_x"] * scale, item["label_y"] * scale),
-            item["label"],
+            _raster_text(item["label"], external_font),
             fill="#38464B",
             font=external_font,
             anchor=anchor,
@@ -781,7 +854,7 @@ def plasmid_raster(
     title_y = cy - 14 * scale
     draw.multiline_text(
         (cx, title_y),
-        "\n".join(title_lines),
+        _raster_text("\n".join(title_lines), title_font),
         fill="#203038",
         font=title_font,
         anchor="mm",
@@ -1227,7 +1300,7 @@ def linear_map_raster(
     tick_font = _load_font(12 * scale)
     draw.multiline_text(
         (width * scale / 2, (24 + title_extra / 2) * scale),
-        "\n".join(title_lines),
+        _raster_text("\n".join(title_lines), title_font),
         fill="#203038",
         font=title_font,
         anchor="mm",
@@ -1300,7 +1373,7 @@ def linear_map_raster(
         )
         draw.text(
             (entry["midpoint"] * scale, label_y * scale),
-            entry["label"],
+            _raster_text(entry["label"], label_font),
             fill="#30343B",
             font=label_font,
             anchor="mm",

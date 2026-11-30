@@ -52,6 +52,34 @@ def screen(qtbot, library, goi_item):
     return widget
 
 
+# Reading the finished construct base by base is Final Construct Annotation's
+# work, so the cloning screen does not show the review panel. What a cloning
+# run produces must still stand up to that reading, so these tests load the
+# panel on the construct exactly as that tool does.
+_PANELS = []
+
+
+def _review(screen):
+    from cloneone.desktop.tools.construct_review import ConstructReviewPanel
+
+    construct = screen.cloning_panel.construct
+    assert construct is not None and construct.success
+    gene = screen.document.sequence if screen.document else ""
+    found = construct.sequence.upper().find(gene[:30].upper()) if gene else -1
+    panel = ConstructReviewPanel(rna=False)
+    panel.saveRequested.connect(
+        lambda output: screen.resultProduced.emit(output, screen.input_ids())
+    )
+    _PANELS.append(panel)
+    panel.load(
+        construct,
+        circular=(construct.metadata or {}).get("topology") == "circular",
+        frame_anchor=found if found >= 0 else None,
+        gene_sequence=gene,
+    )
+    return panel
+
+
 # -- the GOI Cloning stage -------------------------------------------------
 
 # NcoI and HindIII, each once; KanR carries neither, but it does carry XhoI,
@@ -211,11 +239,11 @@ def test_homology_recombination_joins_the_supplied_arms(screen, qtbot):
     assert panel.primer_rows
 
 
-def test_the_cloned_construct_opens_in_the_validation_stage(screen, qtbot, vector_document):
+def test_the_cloned_construct_is_read_the_way_annotation_reads_it(screen, qtbot, vector_document):
     panel = _cloning(screen, qtbot, vector_document)
     panel.action_button.click()
     panel.digest_button.click()
-    review = screen.review_panel
+    review = _review(screen)
     assert review is not None and not review.rna
     assert review.construct.sequence == panel.construct.sequence
     assert review.ready()
@@ -346,13 +374,23 @@ def test_ai_review_refuses_an_empty_request_and_sends_nothing(screen, qtbot, vec
     assert saved[-1].mime == "application/json"
 
 
-def test_every_stage_is_on_the_screen_once_the_workflow_is_run(screen, qtbot, vector_document):
-    """The stages, with only the main result of each opened."""
+def test_every_stage_is_in_the_output_once_the_workflow_is_run(screen, qtbot, vector_document):
+    """Each step of the run is a section of the output, with its own tick."""
 
     _full_workflow(screen, qtbot, vector_document)
-    for title in ("Final Construct Validation", "Suggested Cloning Primers", "AI Review"):
+    for title in (
+        "3  Prepared GOI",
+        "4  Digested sequences",
+        "5  Cloned vector",
+        "6  Final construct map",
+        "Suggested Cloning Primers",
+        "AI Review",
+    ):
         assert title in screen._sections
-    assert screen.shown_sections() == ["Final Construct Validation"]
+    # Validation is not repeated here: it is Final Construct Annotation's tab.
+    assert "Final Construct Validation" not in screen._sections
+    # What is left open is the construct and its map; the working is a tick away.
+    assert screen.shown_sections() == ["5  Cloned vector", "6  Final construct map"]
 
 
 # -- the reading frame at the junction ------------------------------------
@@ -421,7 +459,7 @@ def test_the_integrity_check_reads_the_finished_construct(screen, leader_vector)
 
     panel = _prepare_against_leader(screen, leader_vector)
     panel.digest_button.click()
-    review = screen.review_panel
+    review = _review(screen)
     assert review.integrity is None
     before = review.construct.sequence
     review.integrity_button.click()
@@ -445,7 +483,7 @@ def test_the_check_moves_the_view_to_the_frame_it_found(screen, leader_vector):
 
     panel = _prepare_against_leader(screen, leader_vector)
     panel.digest_button.click()
-    review = screen.review_panel
+    review = _review(screen)
     review.integrity_button.click()
     check = review.integrity
     assert review.track.frame() == f"+{check.start % 3 + 1}"
@@ -470,7 +508,7 @@ def test_a_gene_in_frame_passes_the_check(screen, library, write_genbank):
     document = read_item(library.root / record.rel_path).documents[0]
     panel = _prepare_against_leader(screen, (record, document))
     panel.digest_button.click()
-    review = screen.review_panel
+    review = _review(screen)
     review.integrity_button.click()
     assert review.integrity.status == INTACT
     assert review.integrity.ok
@@ -505,7 +543,7 @@ def test_the_cloning_stage_draws_the_final_map(screen, qtbot, vector_document, l
     assert panel.map_artifacts is None
     panel.map_button.click()
     assert panel.map_artifacts is not None
-    assert panel.map_view.isVisibleTo(panel)
+    assert panel.map_view.isVisibleTo(panel.map_group)
     assert f"{len(panel.construct.sequence):,} bp" in panel.map_caption.text()
     assert panel.map_button.text() == "Regenerate final map"
     buttons = [
@@ -519,12 +557,18 @@ def test_the_cloning_stage_draws_the_final_map(screen, qtbot, vector_document, l
     assert saved[-1].file_name.endswith(".tiff")
 
 
-def test_validation_is_the_last_step(screen, qtbot, vector_document):
-    """Digested sequences, ligation, map, primers, AI review, then validation."""
+def test_the_output_follows_the_order_of_the_run(screen, qtbot, vector_document):
+    """Prepared GOI, digested sequences, cloned vector, map, primers, review."""
 
     _full_workflow(screen, qtbot, vector_document)
-    assert list(screen._sections)[-1] == "Final Construct Validation"
-    assert list(screen._sections).index("Suggested Cloning Primers") < len(screen._sections) - 1
+    assert list(screen._sections) == [
+        "3  Prepared GOI",
+        "4  Digested sequences",
+        "5  Cloned vector",
+        "6  Final construct map",
+        "Suggested Cloning Primers",
+        "AI Review",
+    ]
 
 
 # -- the construct reading view --------------------------------------------
@@ -536,7 +580,7 @@ def test_the_validation_view_opens_on_the_insert(screen, qtbot, vector_document)
     from cloneone.desktop.tools.sequence_track import MARGIN
 
     _full_workflow(screen, qtbot, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     track = review.track
     assert track is not None and review.editor is None
     goi = next(f for f in review.construct.features if f.get("cloneone_goi"))
@@ -554,7 +598,8 @@ def test_the_validation_view_opens_on_the_insert(screen, qtbot, vector_document)
 
 def test_the_view_can_be_moved_and_zoomed(screen, qtbot, vector_document):
     _full_workflow(screen, qtbot, vector_document)
-    track = screen.review_panel.track
+    review = _review(screen)
+    track = review.track
     track.band.resize(880, 260)
     track.zoom.setValue(track.zoom.minimum())
     track._sync()
@@ -564,14 +609,14 @@ def test_the_view_can_be_moved_and_zoomed(screen, qtbot, vector_document):
     track.set_offset(0)
     assert track.first_visible_base() == 0
     # Moving and zooming change the window, never the construct.
-    assert track.sequence() == screen.review_panel.construct.sequence.upper()
+    assert track.sequence() == review.construct.sequence.upper()
 
 
 def test_a_base_typed_in_the_view_changes_the_construct(screen, qtbot, vector_document):
     """The view is the editor: a typed base goes through the same review."""
 
     _full_workflow(screen, qtbot, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     length = len(review.construct.sequence)
     assert review.ready()
     review.track.set_caret(0)
@@ -588,7 +633,7 @@ def test_validation_drops_the_annotation_editor_and_the_map(screen, qtbot, vecto
     """Features are not added here, and the map was drawn in the cloning stage."""
 
     _full_workflow(screen, qtbot, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     assert review.goi_name_field is None
     assert not hasattr(review, "new_label")
     assert review.map_button is None
@@ -606,7 +651,7 @@ def test_the_sequence_exports_still_need_the_acknowledgement(screen, qtbot, vect
     saved = []
     screen.resultProduced.connect(lambda output, _ids: saved.append(output))
     _full_workflow(screen, qtbot, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     assert not review.export_buttons["fasta"].isEnabled()
     review.ack_check.setChecked(True)
     assert review.export_buttons["fasta"].isEnabled()
@@ -634,7 +679,7 @@ def test_the_frame_choice_changes_what_the_codon_view_reads(screen, qtbot, vecto
     """+1 to +3 and the reverse frames move the codons, not the construct."""
 
     _full_workflow(screen, qtbot, vector_document)
-    review = screen.review_panel
+    review = _review(screen)
     track = review.track
     sequence = track.sequence()
     review.frame_box.setCurrentIndex(review.frame_box.findData("+1"))
@@ -660,7 +705,7 @@ def test_the_view_marks_the_rbs_and_the_first_atg(screen, leader_vector):
 
     panel = _prepare_against_leader(screen, leader_vector)
     panel.digest_button.click()
-    review = screen.review_panel
+    review = _review(screen)
     labels = [mark["label"] for mark in review.track.marks()]
     assert any(label.startswith("RBS") for label in labels)
     assert any(label.startswith("first ATG") for label in labels)
@@ -671,23 +716,20 @@ def test_the_view_marks_the_rbs_and_the_first_atg(screen, leader_vector):
     assert (review.track.marks()[0]["start"], review.track.marks()[0]["end"]) == expected[:2]
 
 
-def test_the_working_folds_away_once_the_construct_exists(screen, qtbot, vector_document):
-    """The cloning results are the construct; the steps to it fold behind it."""
+def test_the_working_is_put_away_once_the_construct_exists(screen, qtbot, vector_document):
+    """The cloning result is the construct; the steps to it are a tick away."""
 
     panel = _cloning(screen, qtbot, vector_document)
     panel.action_button.click()
-    assert not any(group.is_folded() for group in panel.step_groups)
+    assert screen.shown_sections() == ["3  Prepared GOI"]
     panel.digest_button.click()
-    folded = [group.title_label.text() for group in panel.step_groups if group.is_folded()]
-    assert "3  Prepared GOI" in folded
-    assert "4  Digested sequences" in folded
-    # The construct and its map stay open.
-    assert not panel.construct_group.is_folded()
-    assert not panel.map_group.is_folded()
-    # Nothing is lost: a folded step opens again.
-    step = next(group for group in panel.step_groups if group.is_folded())
-    step.fold_button.click()
-    assert not step.is_folded()
+    # The construct and its map stay open; the working is unticked.
+    assert screen.shown_sections() == ["5  Cloned vector", "6  Final construct map"]
+    for title in ("3  Prepared GOI", "4  Digested sequences"):
+        assert title in screen._sections
+    # Nothing is lost: a step comes back on its tick.
+    screen.section_tick("3  Prepared GOI").setChecked(True)
+    assert "3  Prepared GOI" in screen.shown_sections()
 
 
 def test_the_plasmid_and_the_gene_are_loaded_in_their_own_tabs(screen):
@@ -721,3 +763,18 @@ def test_the_suggested_primers_wait_for_primer3(screen, qtbot, vector_document, 
     cloning = _full_workflow(screen, qtbot, vector_document)
     assert cloning.construct is not None and cloning.construct.success
     assert cloning.primer_rows  # the cloning primers themselves are built without it
+
+
+def test_the_cloning_primers_are_shown_once(screen, qtbot, vector_document):
+    """In their own section, not again under the construct they came with."""
+
+    from cloneone.desktop.tools.widgets import ResultTable
+
+    panel = _full_workflow(screen, qtbot, vector_document)
+    assert [row["Primer"] for row in panel.primer_rows] == ["C-For", "C-Rev"]
+    # The cloned vector holds the construct, not a copy of the primer table.
+    tables = panel.construct_group.findChildren(ResultTable)
+    assert tables == []
+    # They are in the section that can work on them, carried in whole.
+    assert screen.primers_panel.transferred_rows == panel.primer_rows
+    assert "Suggested Cloning Primers" in screen._sections

@@ -71,10 +71,14 @@ QTreeWidget#sidebarTree QScrollBar::add-page:vertical,
 QTreeWidget#sidebarTree QScrollBar::sub-page:vertical {{ background: transparent; }}
 QLabel#folderTitle {{ font-size: 17px; font-weight: 700; color: {c["ink"]}; }}
 QLabel#folderPath, QLabel#muted {{ font-size: 12px; color: {c["muted"]}; }}
-QTableView {{ border: 0; gridline-color: {c["line_soft"]}; font-size: 13px;
+QTableView {{ border: 1px solid {c["line"]}; border-radius: 6px;
+    gridline-color: {c["line"]}; font-size: 13px;
     selection-background-color: {c["selection"]}; selection-color: white; }}
-QHeaderView::section {{ background: #F8F9FA; border: 0; border-bottom: 1px solid {c["line"]};
+QTableView::item {{ padding: 2px 8px; }}
+QHeaderView::section {{ background: #F8F9FA; border: 0;
+    border-right: 1px solid {c["line"]}; border-bottom: 1px solid {c["line"]};
     padding: 5px 8px; font-size: 12px; font-weight: 600; color: {c["ink2"]}; }}
+QHeaderView::section:last {{ border-right: 0; }}
 QLabel#readOnlyBanner {{ background: {c["banner"]}; color: {c["banner_ink"]}; padding: 6px 16px;
     border-bottom: 1px solid #E8D9A8; }}
 QStatusBar {{ background: {c["toolbar"]}; border-top: 1px solid {c["line"]}; color: {c["ink2"]};

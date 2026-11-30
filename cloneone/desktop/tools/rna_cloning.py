@@ -111,6 +111,10 @@ class RnaCloningPanel(QWidget):
         # The workflow's step groups, folded away once the construct exists.
         self.step_groups: list[FormGroup] = []
         self.construct_group: FormGroup | None = None
+        # Where a step's result is shown. A screen that offers an output
+        # pane takes them; without one they stay under the settings.
+        self._output = None
+        self._hosted: list[tuple[str, FormGroup]] = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -481,7 +485,26 @@ class RnaCloningPanel(QWidget):
         self._results_layout.setSpacing(12)
         layout.addWidget(self.results_area)
 
+    def set_output(self, screen) -> None:
+        """Show each step of the run in the screen's output pane.
+
+        The settings pane keeps what is to be run — the cassette, the vector
+        and the method — and everything the run produces goes below, each
+        step its own section with its own tick.
+        """
+
+        self._output = screen
+
+    def forget_output_sections(self) -> None:
+        """The screen emptied its output, so the step groups went with it."""
+
+        self._hosted = []
+        self._clear_downstream()
+
     def _clear_downstream(self) -> None:
+        for title, _group in self._hosted:
+            self._output.remove_result_section(title)
+        self._hosted = []
         self.step_groups = []
         self.construct_group = None
         self.prepared = ""
@@ -497,13 +520,27 @@ class RnaCloningPanel(QWidget):
 
     def _add_group(self, title: str) -> FormGroup:
         group = FormGroup(title)
-        self._results_layout.addWidget(group)
+        if self._output is not None:
+            # The group names itself, so the section does not name it again.
+            self._output.add_result_section(title, group, shown=True, heading=False)
+            self._hosted.append((title, group))
+        else:
+            self._results_layout.addWidget(group)
         self.step_groups.append(group)
         return group
 
     def _fold_steps(self) -> None:
-        """The steps that led to the construct fold away behind their titles."""
+        """The steps that led to the construct are put out of the way.
 
+        In the output pane each one is a tick away; under the settings each
+        group folds behind its own title. Nothing is lost either way.
+        """
+
+        for title, group in self._hosted:
+            if group is not self.construct_group:
+                self._output.set_section_shown(title, False)
+        if self._output is not None:
+            return
         for group in self.step_groups:
             if group is not self.construct_group:
                 group.set_folded(True)
@@ -844,6 +881,8 @@ class RnaCloningPanel(QWidget):
             self.map_caption.hide()
             group.add_widget(self.map_caption)
         self._fold_steps()
+        # Last, so that whatever a screen adds from the construct comes
+        # after the construct itself.
         self.constructReady.emit(result)
 
     def _draw_rough_map(self, name: str) -> None:

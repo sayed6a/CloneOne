@@ -245,7 +245,6 @@ class SidebarView(QWidget):
         trash: int = 0,
         pending: Sequence[tuple[str, str]] = (),
         items: Mapping[str, Sequence[object]] | None = None,
-        search: Sequence[object] = (),
     ) -> None:
         """Rebuild the tree.
 
@@ -273,10 +272,6 @@ class SidebarView(QWidget):
         self.tree.addTopLevelItem(library)
         for child in tree.children:
             self._add_folder(library, child, items)
-        if search:
-            self._heading("Search results")
-            for record in search:
-                self._add_item(None, record)
         if pending:
             self._heading("Unsaved results")
             for result_id, label in pending:

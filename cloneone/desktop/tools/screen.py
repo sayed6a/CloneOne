@@ -188,6 +188,7 @@ class ToolScreen(QWidget):
         self._sections_layout.addWidget(self._sections_host, 1)
         self.sections_bar.hide()
         self._sections: dict[str, QCheckBox] = {}
+        self._section_holders: dict[str, QWidget] = {}
 
         self.results_area = QWidget()
         self._results_layout = QVBoxLayout(self.results_area)
@@ -343,32 +344,70 @@ class ToolScreen(QWidget):
         self._share_the_page(with_output=True)
         return widget
 
-    def add_result_section(self, title: str, widget: QWidget, *, shown: bool = False) -> QWidget:
+    def add_result_section(
+        self, title: str, widget: QWidget, *, shown: bool = False, heading: bool = True
+    ) -> QWidget:
         """A part of the results the person can tick on, off by default.
 
         The main result of a tool passes ``shown=True``; everything else stays
         out of the way until it is asked for, so a screen does not open with
-        every table at once.
+        every table at once. A widget that already carries its own title —
+        a step of a cloning run, say — passes ``heading=False``, so the name
+        is not written twice.
         """
         holder = QWidget()
         layout = QVBoxLayout(holder)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
-        caption = QLabel(title)
-        caption.setStyleSheet(SECTION_HEADING_STYLE)
-        layout.addWidget(caption)
+        if heading:
+            caption = QLabel(title)
+            caption.setStyleSheet(SECTION_HEADING_STYLE)
+            layout.addWidget(caption)
         layout.addWidget(widget)
         self._results_layout.addWidget(holder)
         holder.setVisible(shown)
         self.output_hint.hide()
+        self._share_the_page(with_output=True)
 
         tick = QCheckBox(title)
         tick.setChecked(shown)
         tick.toggled.connect(holder.setVisible)
         self._sections_flow.addWidget(tick)
         self._sections[title] = tick
+        self._section_holders[title] = holder
         self.sections_bar.show()
         return holder
+
+    def remove_result_section(self, title: str) -> None:
+        """Take a section away again, tick and all.
+
+        A tool whose steps are run more than once replaces them rather than
+        stacking a second copy under the same name. A title that is not
+        there is not an error: the output may already have been cleared.
+        """
+
+        tick = self._sections.pop(title, None)
+        if tick is not None:
+            self._sections_flow.removeWidget(tick)
+            tick.setParent(None)
+            tick.deleteLater()
+        holder = self._section_holders.pop(title, None)
+        if holder is not None:
+            self._results_layout.removeWidget(holder)
+            holder.setParent(None)
+            holder.deleteLater()
+        if not self._sections:
+            self.sections_bar.hide()
+
+    def set_section_shown(self, title: str, on: bool) -> None:
+        """Tick a section on or off as the tool itself would."""
+
+        tick = self._sections.get(title)
+        if tick is not None:
+            tick.setChecked(bool(on))
+
+    def has_result_section(self, title: str) -> bool:
+        return title in self._sections
 
     def section_tick(self, title: str) -> QCheckBox:
         return self._sections[title]
@@ -511,6 +550,7 @@ class ToolScreen(QWidget):
             tick.setParent(None)
             tick.deleteLater()
         self._sections = {}
+        self._section_holders = {}
         self.sections_bar.hide()
         while self._results_layout.count():
             item = self._results_layout.takeAt(0)
@@ -520,6 +560,14 @@ class ToolScreen(QWidget):
             self._save_layout.removeWidget(button)
             button.deleteLater()
         self._save_buttons = {}
+        self.on_results_cleared()
+
+    def on_results_cleared(self) -> None:
+        """The output has been emptied: every widget in it is gone.
+
+        A screen that keeps a reference to a panel it put in the output
+        drops it here, so nothing points at a widget Qt has deleted.
+        """
 
     def reset(self) -> None:
         self.clear_results()

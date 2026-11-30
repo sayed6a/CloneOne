@@ -45,6 +45,7 @@ from cloneone.desktop.old_projects import copy_old_projects
 from cloneone.desktop.paths import DesktopSettings, load_settings, save_settings
 from cloneone.desktop.pending_watcher import PendingWatcher
 from cloneone.desktop.save_sheet import SaveResultSheet
+from cloneone.desktop.search_results import SearchResults
 from cloneone.desktop.settings_dialog import SettingsDialog
 from cloneone.desktop.sidebar import SidebarView
 from cloneone.desktop.theme import COLOURS, stylesheet
@@ -394,6 +395,12 @@ class MainWindow(QMainWindow):
     def _connect(self) -> None:
         self.sidebar.selectionChanged.connect(self.show_key)
         self.search_field.textChanged.connect(self._on_search)
+        # The matches drop down from the box they were typed into, so the
+        # arrow keys and Return have to reach the list without the typing
+        # leaving the box.
+        self.search_results = SearchResults(self)
+        self.search_results.chosen.connect(self._open_search_result)
+        self.search_field.installEventFilter(self)
         self.sidebar.filesDropped.connect(self.import_paths)
         self.sidebar.itemsDropped.connect(self.move_items)
         self.sidebar.hideRequested.connect(self.hide_library)
@@ -841,9 +848,12 @@ class MainWindow(QMainWindow):
             return
         self._current_key = key
         if self.search_field.text():
+            # Choosing a folder is the end of a search: the box empties and
+            # the matches that dropped out of it close with it.
             self.search_field.blockSignals(True)
             self.search_field.clear()
             self.search_field.blockSignals(False)
+            self.search_results.hide()
         trash = key == "smart:trash"
         if key == "smart:recent":
             records = self.store.recent()
@@ -859,20 +869,52 @@ class MainWindow(QMainWindow):
         self._update_status(len(records), title)
 
     def _on_search(self, text: str) -> None:
-        """What matches is listed in the repository, under Search results."""
+        """What matches drops down from the search box.
 
-        if text.strip():
-            records = self.store.search(text)
-            self.sidebar.refresh(
-                self.store.folder_tree(),
-                trash=len(self.store.trashed()),
-                pending=self.pending_entries(),
-                items=self.folder_items(),
-                search=records,
-            )
-            self._update_status(len(records), "search results")
-        elif self._current_key:
-            self.refresh_library()
+        The matches used to be added to the end of the repository tree,
+        under the Trash, which the tree did not scroll to: a search could
+        find something and leave it out of sight. The repository is left
+        as it is and the results are shown where they were asked for.
+        """
+
+        if not text.strip():
+            self.search_results.hide()
+            if self._current_key:
+                self._update_status(len(self.store.items_in(self._current_key)), self._current_key)
+            return
+        records = self.store.search(text)
+        self.search_results.show_for(records, self.search_field)
+        self._update_status(len(records), "search results")
+
+    def _open_search_result(self, item_id: str) -> None:
+        """A match that was clicked or chosen with Return."""
+
+        self.search_field.clear()
+        self.open_item(item_id)
+
+    def eventFilter(self, watched, event):
+        """Drive the results list from the search box's own keystrokes."""
+
+        from PySide6.QtCore import QEvent
+
+        if (
+            watched is self.search_field
+            and event.type() == QEvent.Type.KeyPress
+            and self.search_results.is_open()
+        ):
+            key = event.key()
+            if key == Qt.Key.Key_Down:
+                self.search_results.step(1)
+                return True
+            if key == Qt.Key.Key_Up:
+                self.search_results.step(-1)
+                return True
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                return self.search_results.activate()
+            if key == Qt.Key.Key_Escape:
+                self.search_results.hide()
+                return True
+        return super().eventFilter(watched, event)
 
     def _update_status(self, count: int, title: str) -> None:
         self._current_title = title
@@ -1158,10 +1200,52 @@ class MainWindow(QMainWindow):
         )
         self._open_sheet(dialog, self.refresh_library)
 
+    def import_folder_choices(self) -> list[tuple[str, str]]:
+        """The folders a sequence can be imported into.
+
+        A project, or a folder inside one — never a library itself. A file
+        copied to the top of the Sequence Library sits outside every
+        project, which is not somewhere anyone means to put it. The
+        annotation side is not offered either: a sequence belongs on the
+        sequence side and would be moved there anyway.
+        """
+
+        choices = []
+        for rel_path, label in self.folder_choices():
+            if rel_path in LibraryStore.LIBRARIES:
+                continue
+            if rel_path.split("/", 1)[0] == LibraryStore.ANNOTATION_LIBRARY:
+                continue
+            choices.append((rel_path, label))
+        return choices
+
     def import_files(self) -> None:
-        folder = self.current_folder()
-        if folder is None:
-            self._tell("Select a project folder in the sidebar first, then choose Import.")
+        """Choose the folder to import into, then the files.
+
+        The destination is always asked for, in the repository's own tree.
+        Taking the sidebar's selection silently put files wherever the
+        window happened to be pointing — at the top of the library as often
+        as in the project they were meant for — and never said where they
+        had gone. The folder the sidebar is on is pre-selected, so the
+        common case is still one keystroke.
+        """
+
+        from cloneone.desktop.tools.item_picker import FolderPickerDialog
+
+        dialog = FolderPickerDialog(
+            self.store,
+            title="Import sequence files",
+            prompt="Choose the folder to import into. The files are copied; the originals stay "
+            "where they are.",
+            ok_text="Choose files…",
+            default=self.current_folder(),
+            library=LibraryStore.SEQUENCE_LIBRARY,
+            parent=self,
+        )
+        self._open_sheet(dialog, lambda: self._choose_files_to_import(dialog.chosen_folder))
+
+    def _choose_files_to_import(self, folder: str | None) -> None:
+        if not folder:
             return
         patterns = " ".join(f"*{ext}" for ext in SEQUENCE_EXTENSIONS + TRACE_EXTENSIONS)
         paths, _ = QFileDialog.getOpenFileNames(

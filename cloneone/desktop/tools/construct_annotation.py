@@ -42,6 +42,7 @@ class ConstructAnnotationScreen(ToolScreen):
     )
     run_label = "Read this construct"
     method_text = METHOD
+    input_title = "1  Final construct"
 
     def __init__(self, store, item_id=None, parent=None):
         self.review_panel: ConstructReviewPanel | None = None

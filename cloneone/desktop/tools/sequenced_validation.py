@@ -97,7 +97,7 @@ class SequencedValidationScreen(ToolScreen):
     )
     run_label = "Align and verify"
     method_text = METHOD
-    input_title = "1  Expected construct"
+    input_title = "1  Reference Construct"
 
     def __init__(self, store, item_id=None, parent=None):
         self.reads: list[dict] = []
@@ -121,7 +121,7 @@ class SequencedValidationScreen(ToolScreen):
         self._follow_mode()
 
     def _build_reference_group(self) -> None:
-        group = self.add_settings_group("2  Expected construct region")
+        group = self.add_settings_group("2  Reference Construct region")
         self.goi_box = QComboBox()
         self.goi_box.currentIndexChanged.connect(lambda _index: self._follow_goi())
         group.add_row("GOI annotation in the expected vector", self.goi_box)

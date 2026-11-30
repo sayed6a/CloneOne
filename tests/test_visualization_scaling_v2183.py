@@ -154,3 +154,35 @@ def test_dense_linear_plasmid_export_expands_label_lanes():
         assert image.info["dpi"][0] >= 299
         assert image.width == 1100 * 3
         assert image.height > 300 * 3
+
+
+def test_the_raster_map_never_draws_a_missing_glyph_box():
+    """Pillow's bundled font has no arrow: a label that wants one is rewritten.
+
+    A strand arrow in an external feature label came out as a crossed box on
+    the final construct map, which read as a missing locus number.
+    """
+
+    from PIL import ImageDraw, ImageFont
+
+    from visualization import _font_draws, _raster_text
+
+    assert _raster_text("→ T7 promoter") == "> T7 promoter"
+    assert _raster_text("← lacI") == "< lacI"
+    # The substitutions are only for what the font cannot draw.
+    assert _raster_text("5'-AmpR (2,350 bp)") == "5'-AmpR (2,350 bp)"
+
+    font = ImageFont.load_default(size=40)
+    assert not _font_draws(font, "→")
+    assert _font_draws(font, "A")
+
+    # Nothing the renderer draws is a box: compare every glyph against one no
+    # Latin font carries.
+    def pixels(text):
+        probe = Image.new("L", (96, 96), 0)
+        ImageDraw.Draw(probe).text((48, 48), text, font=font, fill=255, anchor="mm")
+        return probe.tobytes()
+
+    tofu = pixels("一")
+    drawn = _raster_text("→ T7 promoter β 25 °C", font)
+    assert all(pixels(char) != tofu for char in drawn if not char.isspace())

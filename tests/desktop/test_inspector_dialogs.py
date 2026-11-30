@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 from cloneone.desktop.item_list import item_ids_from_mime
 from cloneone.desktop.lock import LockState
 from cloneone.desktop.main_window import MainWindow
+from cloneone.desktop.tools.item_picker import FOLDER_ROLE, FolderPickerDialog
 
 EGFP = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
 INSERTS = "Sequence Library/GFP expression in E. coli/Inserts"
@@ -114,13 +115,18 @@ def test_rename_sheet_renames_item(window, library):
     assert library.index.get(record.item_id).name == "EGFP CDS"
 
 
-def test_import_copies_into_current_folder(window, library, tmp_path, monkeypatch):
+def test_import_copies_into_the_folder_that_was_chosen(window, library, tmp_path, monkeypatch):
+    """The sheet names the folder; the file is copied there, original intact."""
+
     source = tmp_path / "EGFP.fasta"
     source.write_text(">EGFP\n" + EGFP + "\n")
     monkeypatch.setattr(
         QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: ([str(source)], ""))
     )
     window.toolbar_actions["import"].trigger()
+    sheet = window.active_dialog
+    assert sheet.select_folder(INSERTS)
+    sheet._accept_if_ready()
     assert [r.name for r in library.items_in(INSERTS)] == ["EGFP"]
     assert source.exists()
 
@@ -272,8 +278,86 @@ def test_an_empty_folder_holds_nothing_and_a_filled_one_shows_what_it_holds(wind
     assert f"item:{record.item_id}" in list(window.sidebar.keys())
 
 
-def test_import_needs_a_folder(window, monkeypatch):
-    window.sidebar.select_key("smart:trash")
+def _import_sheet(window, monkeypatch, chosen):
+    """Open Import and hand back the folder sheet it always shows."""
+
+    monkeypatch.setattr(
+        MainWindow, "_choose_files_to_import", lambda self, folder: chosen.append(folder)
+    )
     window.toolbar_actions["import"].trigger()
-    assert isinstance(window.active_dialog, QMessageBox)
-    assert "folder" in window.active_dialog.text()
+    sheet = window.active_dialog
+    assert isinstance(sheet, FolderPickerDialog)
+    return sheet
+
+
+def _tree_folders(sheet):
+    found = []
+
+    def walk(entry):
+        found.append(
+            (entry.data(0, FOLDER_ROLE), bool(entry.flags() & Qt.ItemFlag.ItemIsSelectable))
+        )
+        for index in range(entry.childCount()):
+            walk(entry.child(index))
+
+    for index in range(sheet.folders.topLevelItemCount()):
+        walk(sheet.folders.topLevelItem(index))
+    return found
+
+
+def test_import_always_asks_which_folder(window, monkeypatch):
+    """Where the files land is chosen every time, not taken from the sidebar."""
+
+    chosen = []
+    window.sidebar.select_key("smart:trash")
+    sheet = _import_sheet(window, monkeypatch, chosen)
+    assert sheet.select_folder(INSERTS)
+    sheet._accept_if_ready()
+    assert chosen == [INSERTS]
+
+
+def test_import_asks_even_when_a_folder_is_selected(window, monkeypatch):
+    """The sidebar's folder is the suggestion, not the silent answer."""
+
+    chosen = []
+    window.sidebar.select_key(INSERTS)
+    sheet = _import_sheet(window, monkeypatch, chosen)
+    # It opens on that folder, so the common case is still one keystroke.
+    assert sheet.current_folder() == INSERTS
+    assert chosen == []  # nothing has been imported yet
+    sheet.reject()
+    assert chosen == []
+
+
+def test_import_never_offers_the_library_itself_as_a_destination(window, monkeypatch):
+    """A file imported to the top of a library sits outside every project."""
+
+    chosen = []
+    window.sidebar.select_key("smart:trash")
+    sheet = _import_sheet(window, monkeypatch, chosen)
+    folders = _tree_folders(sheet)
+    assert folders
+    # The library is in the tree, so it reads as the repository does, but it
+    # cannot be chosen; the annotation side is not there at all.
+    assert ("Sequence Library", False) in folders
+    assert all(path.startswith("Sequence Library") for path, _selectable in folders)
+    assert not any(path.startswith("Annotation Library") for path, _selectable in folders)
+    assert (INSERTS, True) in folders
+    sheet.reject()
+
+
+def test_import_cannot_be_confirmed_until_a_folder_is_chosen(window, monkeypatch):
+    """A library selected in the tree is not an answer, and OK stays off."""
+
+    chosen = []
+    window.sidebar.select_key("smart:trash")
+    sheet = _import_sheet(window, monkeypatch, chosen)
+    sheet.folders.setCurrentItem(None)
+    assert sheet.current_folder() is None
+    assert not sheet.ok_button.isEnabled()
+    sheet._accept_if_ready()
+    assert chosen == []  # the file chooser never opened
+    assert sheet.select_folder(INSERTS)
+    assert sheet.ok_button.isEnabled()
+    assert "Inserts" in sheet.destination.text()
+    sheet.reject()

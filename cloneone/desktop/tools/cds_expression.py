@@ -4,8 +4,14 @@ The gene arrives ready: either an item from the library or the sequence GOI
 Optimization hands over. From there the screen is the cloning workflow — join
 the gene to a vector, check the junction's reading frame, read the digested and
 ligated sequences, draw the construct's map, design its primers, and optionally
-prepare an AI review request. Validation comes last, where the finished
-construct can be read base by base against its translation.
+prepare an AI review request.
+
+The settings pane holds what is to be run; everything the run produces goes
+to the output pane, each step its own section with its own tick: the prepared
+GOI, the digested sequences, the cloned vector, the final map, the suggested
+primers and the AI review. Reading the finished construct base by base is
+Final Construct Annotation's work, in the Construct Annotation group, so it
+is not repeated here.
 
 Designing and codon-optimizing the gene is GOI Optimization's work, in the
 Sequence group, so that it does not sit in the way of cloning one that is
@@ -17,7 +23,6 @@ from __future__ import annotations
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.cds_cloning import CdsCloningPanel
 from cloneone.desktop.tools.cds_primers import AiReviewPanel, SuggestedPrimersPanel
-from cloneone.desktop.tools.construct_review import ConstructReviewPanel
 from cloneone.desktop.tools.screen import ToolScreen
 from cloneone.services.cloning_tables import CLONING_METHOD_NOTE
 from cloneone.services.frame_integrity import INTEGRITY_SCOPE
@@ -49,7 +54,6 @@ class CdsExpressionScreen(ToolScreen):
 
     def __init__(self, store, item_id=None, parent=None):
         self.cloning_panel = None
-        self.review_panel = None
         self.primers_panel = None
         self.ai_panel = None
         self.construct = None
@@ -79,6 +83,9 @@ class CdsExpressionScreen(ToolScreen):
         """
 
         self.cloning_panel = CdsCloningPanel(self.store)
+        # Every step of the run is shown in the output pane, not under the
+        # settings that started it.
+        self.cloning_panel.set_output(self)
         self.cloning_panel.saveRequested.connect(
             lambda output: self.resultProduced.emit(output, self.input_ids())
         )
@@ -102,44 +109,21 @@ class CdsExpressionScreen(ToolScreen):
     # -- the construct, then its primers and the optional review -----------
 
     def _on_construct(self, construct) -> None:
-        """A finished construct goes to its primers first, then to validation.
-
-        Validation is the last step: the primers are designed from the construct
-        the cloning stage produced, and the construct is then read in full.
-        """
+        """A finished construct goes to its primers and its optional review."""
 
         self.construct = construct
         self._build_last_stages(construct)
-        if self.review_panel is None:
-            self.review_panel = ConstructReviewPanel(rna=False)
-            self.review_panel.saveRequested.connect(
-                lambda output: self.resultProduced.emit(output, self.input_ids())
-            )
-            self.add_result_section("Final Construct Validation", self.review_panel, shown=True)
-        self.review_panel.load(
-            construct,
-            circular=(construct.metadata or {}).get("topology") == "circular",
-            frame_anchor=self._reading_anchor(),
-            gene_sequence=self.document.sequence if self.document else "",
-        )
 
-    def _reading_anchor(self) -> int | None:
-        """Where the codon view starts reading when validation opens.
+    def on_results_cleared(self) -> None:
+        """The output was emptied, so every panel that was in it is gone."""
 
-        The gene's own first base, so its codons are read as codons wherever
-        the junction placed it. What the construct is really translated in is
-        the integrity check's answer, and running it moves the view there.
-        """
-
-        gene = self.document.sequence if self.document else ""
-        if gene and self.construct is not None:
-            found = self.construct.sequence.upper().find(gene[:30].upper())
-            if found >= 0:
-                return found
-        return None
+        self.primers_panel = None
+        self.ai_panel = None
+        if self.cloning_panel is not None:
+            self.cloning_panel.forget_output_sections()
 
     def _build_last_stages(self, construct) -> None:
-        """Suggested primers, then the optional AI review, before validation."""
+        """Suggested primers, then the optional AI review."""
 
         if self.primers_panel is None:
             self.primers_panel = SuggestedPrimersPanel()

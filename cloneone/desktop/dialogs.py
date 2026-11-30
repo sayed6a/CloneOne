@@ -179,3 +179,4 @@ class RenameDialog(FormSheet):
 
     def values(self) -> SheetValues:
         return SheetValues(name=self.name_field.text())
+

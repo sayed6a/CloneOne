@@ -69,15 +69,16 @@ def test_sequence_box_text_can_be_selected_and_copied(qtbot):
     assert QApplication.clipboard().text() == "ATGGTGAGCAAGGGCGAGGAG"
 
 
-def test_sequence_box_wraps_in_blocks_with_positions(qtbot):
+def test_sequence_box_shows_the_bases_and_nothing_else(qtbot):
+    """No position numbers, no spaces every ten: the sequence as it is."""
+
     box = SequenceBox(block=10, per_line=30)
     qtbot.addWidget(box)
-    box.set_sequence("A" * 65)
-    lines = box.display_text().splitlines()
-    assert lines[0].startswith("1 ")
-    assert lines[1].startswith("31 ")
-    assert lines[0].split(" ", 1)[1] == "AAAAAAAAAA AAAAAAAAAA AAAAAAAAAA"
-    assert lines[2].split(" ", 1)[1] == "AAAAA"
+    box.set_sequence("ACGT" * 20)
+    assert box.display_text() == "ACGT" * 20
+    assert box.view.toPlainText() == "ACGT" * 20
+    # What is read off the screen is what would be pasted into another tool.
+    assert box.display_text() == box.text()
 
 
 def test_metric_row_shows_each_value_under_its_label(qtbot):
@@ -277,18 +278,26 @@ def test_the_running_message_stands_out_from_the_bar(qtbot):
     assert bar.status_colour() == idle_colour
 
 
-def test_a_sequence_box_keeps_its_height_when_it_is_widened(qtbot):
-    """One sequence display, the same size in every tool, however wide it is."""
+def test_a_sequence_box_uses_the_width_it_is_given(qtbot):
+    """A wide box holds the sequence in fewer, longer lines.
+
+    The sequence used to wrap at sixty bases whatever the window's width,
+    which left most of the page empty to the right of it and made a long
+    construct scroll for no reason.
+    """
 
     from cloneone.desktop.tools.widgets import SequenceBox
 
     box = SequenceBox()
     qtbot.addWidget(box)
+    box.show()
     box.resize(400, 300)
-    box.set_sequence("ACGT" * 60)  # four lines of 60
+    qtbot.wait(1)
+    box.set_sequence("ACGT" * 60)
     narrow = box.view.height()
     box.resize(1200, 300)
-    assert box.view.height() == narrow
+    qtbot.wait(1)
+    assert box.view.height() < narrow
     assert box.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Fixed
     # A long sequence stops at MAX_LINES instead of filling the screen.
     box.set_sequence("ACGT" * 2000)
@@ -471,3 +480,23 @@ def test_what_a_group_is_about_waits_behind_a_question_mark(qtbot):
     group.set_help("Choose any one, two, or all three operations.")
     assert group.help_note.isVisible()
     assert "all three" in group.help_note.text()
+
+
+def test_a_result_table_is_ruled(qtbot):
+    """Without lines between the columns a wide cell reads as the next column."""
+
+    table = ResultTable()
+    qtbot.addWidget(table)
+    table.show_rows([{"Fragment": "V1", "Length (bp)": "246", "Recommendation": "Alternative"}])
+    assert table.table.showGrid()
+
+
+def test_a_result_table_is_only_as_tall_as_its_rows(qtbot):
+    """A bordered table with Qt's default height ends in empty ruled space."""
+
+    table = ResultTable()
+    qtbot.addWidget(table)
+    table.show_rows([{"A": "1"}])
+    short = table.sizeHint().height()
+    table.show_rows([{"A": str(n)} for n in range(8)])
+    assert table.sizeHint().height() > short

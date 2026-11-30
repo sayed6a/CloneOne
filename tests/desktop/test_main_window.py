@@ -199,16 +199,90 @@ def test_the_repository_holds_two_libraries_and_the_trash(window):
     assert window.sidebar.count_text("Sequence Library/GFP expression in E. coli/Inserts") == "1"
 
 
-def test_search_lists_its_matches_in_the_repository(window):
-    window.sidebar.select_key("Sequence Library/GFP expression in E. coli/Vectors")
-    window.search_field.setText("egfp")
-    record = window.store.index.by_path(
+def _match(window):
+    return window.store.index.by_path(
         "Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb"
     )
-    assert f"item:{record.item_id}" in list(window.sidebar.keys())
+
+
+def test_search_drops_its_matches_out_of_the_search_box(window):
+    """Not at the end of the tree, which never scrolled down to them."""
+
+    window.sidebar.select_key("Sequence Library/GFP expression in E. coli/Vectors")
+    window.search_field.setText("egfp")
+    results = window.search_results
+    assert results.is_open()
+    assert results.rows() == ["EGFP CDS — GFP expression in E. coli › Inserts"]
+    assert results.current_id() == _match(window).item_id
     assert window.status_text() == "1 item in search results"
+    # The repository itself is left alone: no "Search results" at the bottom.
+    assert "Search results" not in list(window.sidebar.keys())
     window.search_field.setText("")
+    assert not results.is_open()
     assert window.status_text() != "1 item in search results"
+
+
+def test_the_results_sit_under_the_search_box(window):
+    """They drop out of the box they were typed into, not off the window."""
+
+    window.show()
+    window.resize(1600, 800)  # wide enough that the toolbar shows the box
+    window.search_field.show()
+    window.search_field.setText("egfp")
+    results = window.search_results
+    box = window.search_field.mapTo(window, window.search_field.rect().bottomLeft())
+    assert results.y() >= box.y()
+    assert results.geometry().bottom() <= window.height()
+    assert results.width() >= window.search_field.width()
+
+
+def test_a_search_that_matches_nothing_says_so(window):
+    window.search_field.setText("zzzzzz")
+    results = window.search_results
+    assert results.is_open()
+    assert results.rows() == []
+    assert "Nothing in the library matches" in results.note.text()
+
+
+def test_a_match_is_opened_from_the_keyboard(window):
+    """Down and Return reach the list while the typing stays in the box."""
+
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+
+    opened = []
+    window.open_item = lambda item_id: opened.append(item_id)
+    window.search_field.setText("egfp")
+
+    def press(key):
+        event = QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier)
+        return window.eventFilter(window.search_field, event)
+
+    assert press(Qt.Key.Key_Down)  # the list takes the arrow key
+    assert press(Qt.Key.Key_Return)
+    assert opened == [_match(window).item_id]
+    # Opening a match ends the search.
+    assert window.search_field.text() == ""
+    assert not window.search_results.is_open()
+
+
+def test_escape_closes_the_results_and_leaves_the_text(window):
+    window.search_field.setText("egfp")
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+
+    event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+    assert window.eventFilter(window.search_field, event)
+    assert not window.search_results.is_open()
+    assert window.search_field.text() == "egfp"
+
+
+def test_choosing_a_folder_ends_the_search(window):
+    window.search_field.setText("egfp")
+    assert window.search_results.is_open()
+    window.sidebar.select_key("Sequence Library/GFP expression in E. coli/Vectors")
+    assert window.search_field.text() == ""
+    assert not window.search_results.is_open()
 
 
 def test_search_survives_a_refresh(window, library):
@@ -492,3 +566,18 @@ def test_a_folder_rename_keeps_what_is_inside_it(window, library):
     moved = library.index.get(record.item_id)
     assert moved.rel_path == "Sequence Library/GFP expression in E. coli/Fragments/EGFP CDS.gb"
     assert moved.item_id == record.item_id  # the same item, in a renamed folder
+
+
+def test_the_results_still_have_a_place_when_the_toolbar_folds(window):
+    """A narrow window hides the search box in the toolbar's overflow."""
+
+    window.show()
+    window.resize(700, 600)
+    window.search_field.hide()  # what the toolbar's overflow does to it
+    window.search_field.setText("egfp")
+    results = window.search_results
+    assert results.is_open()
+    # Under the toolbar at the right, where the box is when there is room.
+    assert 0 < results.y() < window.height() // 2
+    assert results.geometry().right() <= window.width()
+    assert results.x() >= 0

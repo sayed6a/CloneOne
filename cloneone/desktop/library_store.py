@@ -796,9 +796,15 @@ class LibraryStore:
         """Index one file found on disk; returns "added", "updated", "moved" or None."""
         stat = path.stat()
         # A record without a checksum belongs to a file that could not be read; try again.
+        # So does one whose last read failed. The file will not change to prompt
+        # another try, and the reader may read it now where it could not before:
+        # a parser gained a format, or an extra CloneOne does not carry was
+        # installed. A failure that is cached for good is a file lost from the
+        # library — it is listed, but no tool is ever offered it.
         if (
             record is not None
             and record.sha256
+            and record.status != "error"
             and record.size == stat.st_size
             and record.mtime == stat.st_mtime
         ):

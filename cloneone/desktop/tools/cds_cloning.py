@@ -46,7 +46,6 @@ from cloneone.services.cloning_tables import (
     GOLDEN_GATE_NOTE,
     INCOMPATIBLE_FRAGMENT,
     LADDER_NOTE,
-    NEXT_STEP_NOTE,
     RECOMBINATION_NOTE,
     SCAN_NOTE,
     SECOND_VERIFICATION_PASSED,
@@ -84,6 +83,13 @@ from sequence_utils import (
     validate_dna,
 )
 
+# The web workbench ends on its own validation step, so the shared note
+# points there. The desktop tool does not repeat that step: reading the
+# finished construct is Final Construct Annotation's tab.
+ANNOTATE_NEXT = (
+    "Recommended next step: read and annotate the ligated construct in Final Construct "
+    "Annotation, in the Construct Annotation group."
+)
 NEED_BOTH = "Add a valid vector and GOI to configure this cloning strategy."
 NEED_NAME = "Enter a GOI/insert name before creating the clone."
 NOT_CIRCULAR = "The restriction-ligation engine requires a circular vector."
@@ -117,6 +123,10 @@ class CdsCloningPanel(QWidget):
         self.step_groups: list[FormGroup] = []
         self.construct_group: FormGroup | None = None
         self.map_group: FormGroup | None = None
+        # Where a step's result is shown. A screen that offers an output
+        # pane takes them; without one they stay under the settings.
+        self._output = None
+        self._hosted: list[tuple[str, FormGroup]] = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -661,7 +671,27 @@ class CdsCloningPanel(QWidget):
         self._results_layout.setSpacing(12)
         layout.addWidget(self.results_area)
 
+    def set_output(self, screen) -> None:
+        """Show each step of the run in the screen's output pane.
+
+        The settings pane keeps what is to be run — the two sequences and
+        the method — and everything the run produces goes below, each step
+        its own section with its own tick, beside the primers and the AI
+        review.
+        """
+
+        self._output = screen
+
+    def forget_output_sections(self) -> None:
+        """The screen emptied its output, so the step groups went with it."""
+
+        self._hosted = []
+        self._clear_downstream()
+
     def _clear_downstream(self) -> None:
+        for title, _group in self._hosted:
+            self._output.remove_result_section(title)
+        self._hosted = []
         self.step_groups = []
         self.construct_group = None
         self.map_group = None
@@ -679,7 +709,12 @@ class CdsCloningPanel(QWidget):
 
     def _add_group(self, title: str) -> FormGroup:
         group = FormGroup(title)
-        self._results_layout.addWidget(group)
+        if self._output is not None:
+            # The group names itself, so the section does not name it again.
+            self._output.add_result_section(title, group, shown=True, heading=False)
+            self._hosted.append((title, group))
+        else:
+            self._results_layout.addWidget(group)
         self.step_groups.append(group)
         return group
 
@@ -688,12 +723,19 @@ class CdsCloningPanel(QWidget):
 
         What the person came for is the finished construct, so the working —
         the prepared gene, the digested sequences, the fragment chosen — is
-        put behind its own title rather than left in the way. Nothing is
-        lost: each group opens again on its own.
+        put out of the way rather than left in it. Nothing is lost: in the
+        output pane each step is a tick away, and under the settings each
+        group opens again on its own.
         """
 
+        kept = {id(self.construct_group), id(self.map_group)}
+        for title, group in self._hosted:
+            if id(group) not in kept:
+                self._output.set_section_shown(title, False)
+        if self._output is not None:
+            return
         for group in self.step_groups:
-            if group is not self.construct_group and group is not self.map_group:
+            if id(group) not in kept:
                 group.set_folded(True)
 
     def _save_button(self, group: FormGroup, label: str, text: str, name: str, suffix: str):
@@ -1088,10 +1130,8 @@ class CdsCloningPanel(QWidget):
         box = SequenceBox()
         group.add_widget(box)
         box.set_sequence(result.sequence)
-        if self.primer_rows:
-            table = ResultTable()
-            group.add_widget(table)
-            table.show_rows(self.primer_rows)
+        # The cloning primers are not repeated here: they are the Suggested
+        # Cloning Primers section, which is where they can be worked on.
         name = self.insert_name() or "cloned"
         self._save_button(
             group,
@@ -1100,14 +1140,16 @@ class CdsCloningPanel(QWidget):
             f"{name}_cloned_vector",
             ".fasta",
         )
-        caption = QLabel(NEXT_STEP_NOTE)
+        caption = QLabel(ANNOTATE_NEXT)
         caption.setObjectName("muted")
         caption.setWordWrap(True)
         group.add_widget(caption)
         self.construct_group = group
-        self.constructReady.emit(result)
         self._build_map_step(step)
         self._fold_steps()
+        # Last, so that the sections a screen adds from the construct — the
+        # primers, the AI review — come after the construct and its map.
+        self.constructReady.emit(result)
 
 
 class SequenceEntry(QWidget):

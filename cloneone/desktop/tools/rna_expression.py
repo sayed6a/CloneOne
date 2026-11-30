@@ -2,8 +2,12 @@
 
 The cassette arrives ready — an item from the library, or the one RNA Gene
 Optimization hands over — and this screen clones it: a vector from the
-library, one of the four strategies, then the finished construct and its
-validation.
+library, one of the four strategies, then the finished construct.
+
+The settings pane holds what is to be run; every step the run produces goes
+to the output pane, each its own section with its own tick. Reading the
+finished construct base by base is Final Construct Annotation's work, in the
+Construct Annotation group, so it is not repeated here.
 
 Preparing the cassette is RNA Gene Optimization's work, in the Sequence
 group, so that it does not sit in the way of cloning one that is finished.
@@ -12,7 +16,6 @@ group, so that it does not sit in the way of cloning one that is finished.
 from __future__ import annotations
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
-from cloneone.desktop.tools.construct_review import ConstructReviewPanel
 from cloneone.desktop.tools.rna_cloning import RnaCloningPanel
 from cloneone.desktop.tools.screen import ToolScreen
 from cloneone.desktop.tools.widgets import plain_button
@@ -36,9 +39,7 @@ PREPARE_FIRST = (
 class RnaExpressionScreen(ToolScreen):
     route = "rna-expression-cloning"
     title = "RNA CDS"
-    description = (
-        "Clone a prepared RNA cassette into a vector, then validate the finished construct."
-    )
+    description = "Clone a prepared RNA cassette into a vector and read the finished construct."
     method_text = METHOD
     input_title = "1  RNA cassette"
     # Both molecules are loaded in the stage's own tabs.
@@ -47,7 +48,6 @@ class RnaExpressionScreen(ToolScreen):
 
     def __init__(self, store, item_id=None, parent=None):
         self.cloning_panel = None
-        self.review_panel = None
         self.cassette = None
         self.construct = None
         self.handoff_button = None
@@ -70,6 +70,9 @@ class RnaExpressionScreen(ToolScreen):
         """The cloning stage is the tool, and loads both molecules itself."""
 
         self.cloning_panel = RnaCloningPanel(self.store)
+        # Every step of the run is shown in the output pane, not under the
+        # settings that started it.
+        self.cloning_panel.set_output(self)
         self.cloning_panel.saveRequested.connect(
             lambda output: self.resultProduced.emit(output, self.input_ids())
         )
@@ -102,23 +105,21 @@ class RnaExpressionScreen(ToolScreen):
     # -- the construct -----------------------------------------------------
 
     def _on_construct(self, construct) -> None:
-        """The ligated construct goes straight into its validation stage."""
+        """The ligated construct is in the output; offer to illustrate it."""
 
         self.construct = construct
-        if self.review_panel is None:
-            self.review_panel = ConstructReviewPanel(rna=True)
-            self.review_panel.saveRequested.connect(
-                lambda output: self.resultProduced.emit(output, self.input_ids())
-            )
-            self.add_result_section("Final Construct Validation", self.review_panel, shown=True)
-        self.review_panel.load(
-            construct, circular=(construct.metadata or {}).get("topology") == "circular"
-        )
         if self.handoff_button is not None:
             return
         self.handoff_button = plain_button("Open this construct in Illustrate")
         self.handoff_button.clicked.connect(self._hand_off)
         self.add_result_widget(self.handoff_button)
+
+    def on_results_cleared(self) -> None:
+        """The output was emptied, so every widget that was in it is gone."""
+
+        self.handoff_button = None
+        if self.cloning_panel is not None:
+            self.cloning_panel.forget_output_sections()
 
     def _hand_off(self) -> None:
         if self.construct is None:

@@ -20,7 +20,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtGui import QStandardItem, QStandardItemModel, QTextOption
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -134,13 +134,21 @@ class ResultTable(QWidget):
         self.table.horizontalHeader().sectionClicked.connect(self._on_header_clicked)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setShowGrid(False)
+        # Ruled, not bare: without lines between the columns a value in a wide
+        # cell reads as if it belonged to the column beside it.
+        self.table.setShowGrid(True)
+        self.table.setGridStyle(Qt.PenStyle.SolidLine)
+        self.table.setWordWrap(False)
         self.table.verticalHeader().hide()
         self.table.verticalHeader().setDefaultSectionSize(26)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.selectionModel().selectionChanged.connect(self._on_selection)
-        self._fit_rows = 0
+        # As tall as the rows it holds, up to this many. A table that keeps
+        # Qt's default height ends in a field of empty ruled space under two
+        # rows of findings; a tool that wants a different cap says so with
+        # fit_to_rows.
+        self._fit_rows = 12
         self.empty_label = QLabel(empty_text)
         self.empty_label.setObjectName("muted")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -235,7 +243,17 @@ class ResultTable(QWidget):
 
 
 class SequenceBox(QWidget):
-    """A sequence in blocks with positions, which can be selected and copied."""
+    """A sequence across the full width of the box, selectable and copyable.
+
+    The bases run unbroken: no position numbers down the left, no spaces
+    every ten, and the line wraps at the edge of the box rather than at a
+    fixed sixty. A wide window then holds the sequence in a few long lines
+    instead of a narrow column with the page empty beside it, and what is
+    selected and copied is the sequence itself.
+
+    ``block`` and ``per_line`` are accepted so the tools that pass them keep
+    working; they no longer change what is drawn.
+    """
 
     MAX_LINES = 14
 
@@ -246,7 +264,10 @@ class SequenceBox(QWidget):
         self._sequence = ""
         self.view = QTextEdit()
         self.view.setReadOnly(True)
-        self.view.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        self.view.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
+        # A sequence is one long word: it has to break wherever the edge is.
+        self.view.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
+        self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.view.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
             | Qt.TextInteractionFlag.TextSelectableByKeyboard
@@ -274,11 +295,48 @@ class SequenceBox(QWidget):
 
     def set_sequence(self, sequence: str) -> None:
         self._sequence = str(sequence or "")
+        self.view.setPlainText(self.display_text())
+        self._fit_height()
+
+    def resizeEvent(self, event) -> None:
+        """Widened, the sequence needs fewer lines; narrowed, more."""
+
+        super().resizeEvent(event)
+        self._fit_height()
+
+    def showEvent(self, event) -> None:
+        """A box filled while its pane was hidden is measured when it appears."""
+
+        super().showEvent(event)
+        self._fit_height()
+
+    def _fit_height(self) -> None:
+        self._set_view_height(self._wrapped_lines())
+
+    def _wrapped_lines(self) -> int:
+        """How many lines the sequence takes at the width the box has now."""
+
         text = self.display_text()
-        self.view.setPlainText(text)
-        # As tall as the sequence needs, up to a height that still leaves room for
-        # the rest of the screen.
-        self._set_view_height(max(1, text.count("\n") + 1))
+        if not text:
+            return 1
+        metrics = self.view.fontMetrics()
+        # The font is monospaced, so one character's width measures them all.
+        character = max(1, metrics.horizontalAdvance("A"))
+        per_line = max(1, self._available_width() // character)
+        return max(1, -(-len(text) // per_line))
+
+    def _available_width(self) -> int:
+        """The width the bases have across the box.
+
+        The box's own width, not the text area's: a resize reaches the box
+        before its layout has given the new width to the view inside it, and
+        asking the view then would measure the width it is about to lose.
+        Room is left for the frame and for the scroll bar a long sequence
+        brings with it; one line too many is better than a line cut off.
+        """
+
+        chrome = 2 * self.view.frameWidth() + 24
+        return max(1, self.width() - chrome)
 
     def _set_view_height(self, lines: int) -> None:
         """As tall as the sequence needs, up to MAX_LINES, and no taller."""
@@ -290,14 +348,9 @@ class SequenceBox(QWidget):
         return self._sequence
 
     def display_text(self) -> str:
-        lines = []
-        for start in range(0, len(self._sequence), self._per_line):
-            chunk = self._sequence[start : start + self._per_line]
-            blocks = " ".join(
-                chunk[index : index + self._block] for index in range(0, len(chunk), self._block)
-            )
-            lines.append(f"{start + 1} {blocks}")
-        return "\n".join(lines)
+        """The bases as they are: no numbering, no gaps, nothing inserted."""
+
+        return self._sequence
 
     def copy_to_clipboard(self) -> None:
         QApplication.clipboard().setText(self._sequence)

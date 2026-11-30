@@ -532,3 +532,49 @@ def test_a_library_from_before_the_split_is_moved_into_it(tmp_path):
         assert store.split_into_libraries() == {"projects": 0, "results": 0, "backup": ""}
     finally:
         store.index.close()
+
+
+def test_a_file_that_failed_to_read_is_tried_again_on_the_next_scan(library, monkeypatch):
+    """A cached parse failure is a file lost from the library.
+
+    The file does not change, so nothing prompts another try: it stays
+    listed and unreadable even after the reader that rejected it is fixed.
+    """
+
+    from cloneone.desktop import library_store
+    from cloneone.desktop.item_reader import ItemContent
+
+    project = library.create_project("P")
+    folder = library.create_folder(project, "Plasmids")
+    (library.root / folder / "pUC19.dna").write_bytes(b"\x09\x00\x00\x00\x0eSnapGene nonsense")
+
+    real_read = library_store.read_item
+    broken = {"on": True}
+
+    def read(path):
+        if broken["on"] and str(path).endswith(".dna"):
+            return ItemContent(error="CloneOne could not read this file: no.")
+        return real_read(path)
+
+    monkeypatch.setattr(library_store, "read_item", read)
+    library.scan()
+    record = library.index.by_path(f"{folder}/pUC19.dna")
+    assert record.status == "error"
+
+    # The reader is fixed; the file on disk is untouched.
+    broken["on"] = False
+    monkeypatch.setattr(
+        library_store,
+        "read_item",
+        lambda path: ItemContent(documents=[_doc()]) if str(path).endswith(".dna") else read(path),
+    )
+    library.scan()
+    assert library.index.by_path(f"{folder}/pUC19.dna").status == "ok"
+
+
+def _doc():
+    from cloneone.core.contracts import MoleculeType, SequenceDocument
+
+    return SequenceDocument(
+        name="pUC19", sequence="ACGTACGTAC", molecule_type=MoleculeType.DNA, topology="circular"
+    )
