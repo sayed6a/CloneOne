@@ -354,3 +354,100 @@ def test_rna_feature_extraction_allows_ambiguous_bases_outside_the_selected_regi
     with pytest.raises(ValueError,match='components accept'):
         resolve_rna_expression_sequence(source,molecule_type=MoleculeType.DNA,
             orientation=RNA_INPUT_ORIENTATIONS[0],selection_mode='whole_record')
+
+
+# -- the engineered and coding RNA biotypes ---------------------------------
+# These all came back "RNA-like / uncertain" before: every family rule read RNA
+# gene features, and an sgRNA, an shRNA or an mRNA is not annotated that way.
+
+SPCAS9_SCAFFOLD = "GUUUUAGAGCUAGAAAUAGCAAGUUAAAAUAAGGCUAGUCCGUUAUCAACUUGAAAAAGUGGCACCGAGUCGGUGC"
+
+
+def _call(document, domain=EUKARYOTIC_DOMAIN):
+    envelope = classify_rna_sequence(document, domain=domain)
+    return envelope.results["classification"]
+
+
+def test_an_mrna_with_a_cds_and_utrs_is_called_an_mrna():
+    cds = "AUG" + "AAAGGGUUUCCC" * 6 + "UAA"
+    sequence = "GGGAGACCCAAGCUGGCUAGC" + cds + "GCUUUGAAUAAAGUCUGA"
+    features = [
+        {"type": "5'UTR", "start": 0, "end": 21, "strand": 1, "label": "5' UTR"},
+        {"type": "CDS", "start": 21, "end": 21 + len(cds), "strand": 1, "label": "product"},
+        {
+            "type": "3'UTR",
+            "start": 21 + len(cds),
+            "end": len(sequence),
+            "strand": 1,
+            "label": "3' UTR",
+        },
+    ]
+    call = _call(_document(sequence, molecule=MoleculeType.RNA, features=features))
+    assert call["rna_class"] == "mRNA"
+    assert call["confidence"] == "Moderate"
+
+
+def test_annotated_genomic_dna_with_a_cds_is_not_called_an_mrna():
+    """The mRNA call is for an RNA record; a gene on DNA keeps the genomic path."""
+
+    cds = "ATG" + "AAAGGGTTTCCC" * 6 + "TAA"
+    sequence = "GGGAGACCCAAGCTGGCTAGC" + cds + "GCTTTGAATAAAGTCTGA"
+    features = [
+        {"type": "5'UTR", "start": 0, "end": 21, "strand": 1, "label": "5' UTR"},
+        {"type": "CDS", "start": 21, "end": 21 + len(cds), "strand": 1, "label": "product"},
+    ]
+    call = _call(_document(sequence, features=features))
+    assert call["rna_class"] != "mRNA"
+
+
+def test_the_spcas9_scaffold_is_a_guide_rna_signature():
+    """One fixed conserved sequence, so finding it needs no annotation at all."""
+
+    spacer = "GAGUCCGAGCAGAAGAAGAA"
+    call = _call(_document(spacer + SPCAS9_SCAFFOLD, molecule=MoleculeType.RNA))
+    assert call["rna_class"] == "Guide RNA"
+    assert call["subtype"] == "sgRNA"
+
+
+def test_an_shrna_cassette_is_called_an_rnai_trigger():
+    arm = "GCUGACCCUGAAGUUCAUCUG"
+    sequence = arm + "UUCAAGAGA" + arm[::-1] + "UUUUUG"
+    features = [{"type": "ncRNA", "start": 0, "end": len(sequence), "strand": 1,
+                 "label": "shRNA hairpin against EGFP"}]
+    call = _call(_document(sequence, molecule=MoleculeType.RNA, features=features))
+    assert call["rna_class"] == "RNAi trigger"
+    assert call["subtype"] == "shRNA"
+
+
+def test_a_precursor_and_its_arms_are_one_mirna_call():
+    """A generic 'ncRNA' arm names no family, so it cannot outvote the precursor."""
+
+    sequence = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA"
+    features = [
+        {"type": "precursor_RNA", "start": 0, "end": len(sequence), "strand": 1,
+         "label": "pre-miR-21 stem-loop"},
+        {"type": "ncRNA", "start": 7, "end": 29, "strand": 1, "label": "mature guide strand"},
+        {"type": "ncRNA", "start": 46, "end": 67, "strand": 1, "label": "passenger strand"},
+    ]
+    call = _call(_document(sequence, molecule=MoleculeType.RNA, features=features))
+    assert call["rna_class"] == "miRNA"
+    assert "precursor" in call["subtype"]
+
+
+def test_a_records_own_name_is_read_only_at_low_confidence():
+    """An unannotated RNA record: its description is a label, not evidence."""
+
+    document = _document(
+        "UCAGAUGAACUUCAGGGUCAG", molecule=MoleculeType.RNA, name="siEGFP_guide"
+    )
+    document.description = "siRNA guide (antisense) strand, 21 nt"
+    call = _call(document)
+    assert call["rna_class"] == "RNAi trigger"
+    assert call["subtype"] == "siRNA"
+    assert call["confidence"] == "Low"
+    assert "name or description" in call["basis"]
+
+
+def test_an_unannotated_unnamed_rna_stays_unresolved():
+    call = _call(_document("AUGAAAGGGUUUCCCUAA", molecule=MoleculeType.RNA, name="seq1"))
+    assert call["rna_class"] == "RNA-like / uncertain"

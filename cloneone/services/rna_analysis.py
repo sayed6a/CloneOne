@@ -40,9 +40,13 @@ def rna_source_domain(taxon):
 
 
 def _domain_class_options(domain: str) -> tuple[str, ...]:
+    # "Guide RNA" and "RNAi trigger" are engineered RNAs rather than native
+    # families, so both domains offer them: an sgRNA is expressed in either.
     if domain == PROKARYOTIC_DOMAIN:
-        return ("rRNA", "tRNA", "sRNA / ncRNA", "dsRNA", "Other ncRNA / uncertain")
-    return ("rRNA", "tRNA", "snRNA", "snoRNA", "miRNA", "lncRNA", "Other ncRNA / uncertain")
+        return ("rRNA", "tRNA", "sRNA / ncRNA", "dsRNA", "mRNA", "Guide RNA", "RNAi trigger",
+                "Other ncRNA / uncertain")
+    return ("rRNA", "tRNA", "snRNA", "snoRNA", "miRNA", "lncRNA", "mRNA", "Guide RNA",
+            "RNAi trigger", "Other ncRNA / uncertain")
 
 
 def _domain_subtype_options(domain: str, rna_class: str) -> tuple[str, ...]:
@@ -52,6 +56,9 @@ def _domain_subtype_options(domain: str, rna_class: str) -> tuple[str, ...]:
             "tRNA": ("tRNA", "Initiator tRNA", "Other tRNA"),
             "sRNA / ncRNA": ("Small regulatory RNA", "Antisense RNA", "tmRNA", "Riboswitch / ribozyme", "Other ncRNA"),
             "dsRNA": ("Double-stranded RNA",),
+            "Guide RNA": ("sgRNA", "crRNA", "tracrRNA", "sgRNA scaffold"),
+            "RNAi trigger": ("shRNA", "siRNA"),
+            "mRNA": ("protein-coding transcript (mRNA)",),
         }.get(rna_class, ("Unresolved ncRNA",))
     return {
         "rRNA": ("18S / SSU rRNA", "5.8S rRNA", "28S / LSU rRNA", "25S / LSU rRNA", "5S rRNA", "Mitochondrial rRNA", "Other rRNA"),
@@ -60,6 +67,9 @@ def _domain_subtype_options(domain: str, rna_class: str) -> tuple[str, ...]:
         "snoRNA": ("C/D box", "H/ACA box", "Other snoRNA"),
         "miRNA": ("pre-miRNA / miRNA precursor", "Other miRNA"),
         "lncRNA": ("lncRNA",),
+        "Guide RNA": ("sgRNA", "crRNA", "tracrRNA", "sgRNA scaffold"),
+        "RNAi trigger": ("shRNA", "siRNA"),
+        "mRNA": ("protein-coding transcript (mRNA)",),
     }.get(rna_class, ("Unresolved ncRNA",))
 
 
@@ -124,6 +134,8 @@ EUKARYOTIC_RRNA_REFERENCE = ReferenceRecord(
 # They are intentionally insufficient on their own for a high-confidence call.
 _PROK_16S_HEAD = "AGAGTTTGATCCTGGCTCAG"
 _EUK_18S_HEAD = "TACCTGGTTGATCCTGCCAG"
+# The invariant stem of the SpCas9 sgRNA scaffold, written as DNA.
+_SPCAS9_SCAFFOLD_CORE = "GTTTTAGAGCTAGAAATAGCAAGTTAAAATAAGGCTAGTCCG"
 
 
 @dataclass(frozen=True)
@@ -198,8 +210,20 @@ def _call_from_text(text: str, domain: str) -> RnaCall | None:
                 suffix=' / SSU rRNA' if subtype in ('16S','18S') else ' / LSU rRNA' if subtype in ('23S','25S','28S') else ' rRNA'
                 return call('rRNA',subtype+suffix)
         return call('rRNA','rRNA')
+    # An engineered RNA names itself in its annotation; these are read before the
+    # generic ncRNA fallback, which would otherwise swallow them.
+    if token('sgrna') or token('grna') or token('crrna') or token('tracrrna') \
+            or 'guide rna' in text or 'single guide' in text:
+        subtype='crRNA' if token('crrna') else 'tracrRNA' if token('tracrrna') else 'sgRNA'
+        return call('Guide RNA',subtype)
+    if token('shrna') or 'short hairpin' in text: return call('RNAi trigger','shRNA')
+    if token('sirna') or 'small interfering' in text: return call('RNAi trigger','siRNA')
+    if token('mirna') or token('microrna') or 'micro rna' in text or token('mir') \
+            or re.search(r'(?<![a-z0-9])(?:pre-)?mir[-\s]?\d', text):
+        precursor='pre-' in text or 'precursor' in text or 'hairpin' in text or 'stem-loop' in text
+        return call('miRNA','pre-miRNA / miRNA precursor' if precursor else 'miRNA')
     for pattern,cls,subtype in [('riboswitch','Regulatory RNA','riboswitch'),('ribozyme','Ribozyme','ribozyme'),
-                              ('mirna','miRNA','miRNA / precursor'),('lncrna','lncRNA','lncRNA'),('ncrna','Other ncRNA','non-protein-coding RNA')]:
+                              ('lncrna','lncRNA','lncRNA'),('ncrna','Other ncRNA','non-protein-coding RNA')]:
         if token(pattern): return call(cls,subtype)
     if any(x in text for x in ('noncoding rna','non-coding rna','misc rna')): return call('Other ncRNA','non-protein-coding RNA')
     return None
@@ -218,13 +242,76 @@ def _annotation_call(document: SequenceDocument, domain: str) -> tuple[RnaCall |
             calls.append(call)
     # A genomic record with multiple genes is not itself a single RNA family.
     has_cds=any(str(f.get('type','')).casefold()=='cds' for f in document.features)
-    if len(calls)==1 and not has_cds:
-        return calls[0],relevant
+    if calls and not has_cds:
+        # One RNA gene, or several features of one gene — a precursor and its
+        # mature arms, a guide's spacer and its scaffold. A feature typed only
+        # 'ncRNA' names no family, so it cannot outvote one that does: the arms
+        # of a pre-miRNA are usually annotated that way.
+        specific=[c for c in calls if c.rna_class!='Other ncRNA']
+        considered=specific or calls
+        if len({c.rna_class for c in considered})==1:
+            precursor=next((c for c in considered if 'precursor' in c.subtype.casefold()),None)
+            return precursor or considered[0],relevant
     return None,relevant
+
+
+_UTR_TYPES={"5'utr","3'utr","five_prime_utr","three_prime_utr"}
+
+
+def _transcript_call(document: SequenceDocument) -> RnaCall | None:
+    """A coding transcript names itself: a CDS with a UTR either side of it.
+
+    An mRNA record annotated this way was read as an unresolved biotype before,
+    because every RNA family rule here looks at RNA-gene features and a CDS is
+    not one. The call is made only on an RNA-alphabet record, so annotated
+    genomic DNA keeps going down the genomic path.
+    """
+
+    if document.molecule_type is not MoleculeType.RNA:
+        return None
+    types=[str(feature.get('type','')).casefold() for feature in document.features]
+    if 'cds' not in types:
+        return None
+    if not any(kind in _UTR_TYPES for kind in types):
+        return None
+    return RnaCall('mRNA','protein-coding transcript (mRNA)','Moderate',
+                   'Imported CDS and UTR annotation on an RNA record; not independently verified',
+                   EvidenceKind.IMPORTED_ANNOTATION,structural_rna_likely=False)
+
+
+def _record_name_call(document: SequenceDocument) -> RnaCall | None:
+    """What the record calls itself, for an RNA record carrying no annotation.
+
+    A feature is evidence of a family; a name is not, so this is reported at Low
+    confidence and its basis says where it came from. It beats returning
+    'unresolved RNA biotype' for a record whose own description says siRNA, and
+    it never overrides an annotation or a sequence signature.
+    """
+
+    if document.molecule_type is not MoleculeType.RNA:
+        return None
+    if any(str(feature.get('type','')).casefold() in RNA_FEATURE_TYPES
+           for feature in document.features):
+        return None
+    call=_call_from_text(_document_text(document),'')
+    if call is None:
+        return None
+    return RnaCall(call.rna_class,call.subtype,'Low',
+                   "Taken from the record's own name or description; no annotation or sequence "
+                   'signature supports it',
+                   EvidenceKind.MOTIF_PREDICTION,structural_rna_likely=call.structural_rna_likely)
 
 
 def _raw_sequence_call(document: SequenceDocument, domain: str) -> RnaCall | None:
     dna=_dna_string(document.sequence)
+    # The SpCas9 tracrRNA scaffold is one fixed sequence, so finding it is a
+    # sequence-level signature in the same sense as the rRNA heads below.
+    if _SPCAS9_SCAFFOLD_CORE in dna:
+        spacer=dna.split(_SPCAS9_SCAFFOLD_CORE,1)[0]
+        subtype='sgRNA' if 17<=len(spacer)<=24 else 'sgRNA scaffold'
+        return RnaCall('Guide RNA',subtype,'Moderate',
+                       'Conserved SpCas9 tracrRNA scaffold found in the sequence',
+                       EvidenceKind.MOTIF_PREDICTION,structural_rna_likely=True)
     motif,subtype=(_PROK_16S_HEAD,'16S / SSU rRNA candidate') if domain==PROKARYOTIC_DOMAIN else (_EUK_18S_HEAD,'18S / SSU rRNA candidate')
     if motif in dna[:100]:
         return RnaCall('rRNA',subtype,'Low','Short compatible motif only; family unresolved without model/alignment evidence',
@@ -319,8 +406,10 @@ def classify_rna_sequence(document: SequenceDocument, *, domain: str) -> ResultE
         raise ValueError("Resolve the nucleotide input validation errors before RNA analysis.")
 
     annotation_call, annotations = _annotation_call(document, domain)
+    if annotation_call is None:
+        annotation_call = _transcript_call(document)
     raw_call = _raw_sequence_call(document, domain)
-    call = annotation_call or raw_call
+    call = annotation_call or raw_call or _record_name_call(document)
     if call is None:
         if document.molecule_type is MoleculeType.RNA:
             call = RnaCall(

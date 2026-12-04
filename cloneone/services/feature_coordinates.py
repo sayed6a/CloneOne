@@ -2,7 +2,10 @@
 from copy import deepcopy
 from Bio.Seq import Seq
 
-RNA_FEATURE_TYPES = {'rrna', 'trna', 'ncrna', 'misc_rna', 'tmrna', 'snrna', 'snorna', 'mirna', 'lncrna'}
+# 'precursor_rna' is GenBank's own type for a pre-miRNA or pre-tRNA transcript:
+# it names an RNA gene, like the mature types beside it.
+RNA_FEATURE_TYPES = {'rrna', 'trna', 'ncrna', 'misc_rna', 'tmrna', 'snrna', 'snorna', 'mirna',
+                     'lncrna', 'precursor_rna'}
 
 
 def feature_parts(feature: dict, length: int, *, require_strand=True) -> list[dict]:

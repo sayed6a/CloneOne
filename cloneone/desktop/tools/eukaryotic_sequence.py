@@ -343,6 +343,8 @@ class EukaryoticSequenceScreen(ToolScreen):
     def show_results(self, envelope) -> None:
         self.protein = None
         self.generated_products = []
+        # Offered only while a joinable model is selected; see _follow_joined_exons.
+        self._joined_exon_button = None
         document = self.analysis_document or self.document
         summary = envelope.results["summary"]
         self.metrics = MetricRow()
@@ -549,7 +551,22 @@ class EukaryoticSequenceScreen(ToolScreen):
             )
         self.candidate_note.setText(note + " Translation begins only after the button is clicked.")
         self.candidate_sequence.set_sequence(str(candidate.get("sequence") or ""))
+        self._follow_joined_exons()
         self._hide_protein()
+
+    def _follow_joined_exons(self) -> None:
+        """Offer the joined-exon FASTA only while a multi-exon model is selected.
+
+        The export joins a model's exons, so a single-exon model has nothing to
+        join: the button would fail if it were offered there. It is built once in
+        ``_build_saves`` and hidden here, which also runs before that build.
+        """
+
+        button = getattr(self, "_joined_exon_button", None)
+        if button is None:
+            return
+        candidate = self.selected_candidate()
+        button.setVisible(bool(candidate) and len(candidate.get("exons") or []) > 1)
 
     def _hide_protein(self) -> None:
         self.protein = None
@@ -680,8 +697,12 @@ class EukaryoticSequenceScreen(ToolScreen):
             ),
         )
         candidates = envelope.results.get("cds_candidates", [])
-        if candidates and document.molecule_type is not MoleculeType.PROTEIN:
-            self.add_save_button(
+        # A joined-exon FASTA only exists for a model with more than one exon, so the
+        # button is built only when some candidate has one and is shown only while
+        # such a candidate is selected.
+        joinable = any(len(item.get("exons") or []) > 1 for item in candidates)
+        if joinable and document.molecule_type is not MoleculeType.PROTEIN:
+            self._joined_exon_button = self.add_save_button(
                 "Save joined exon sequence as FASTA to library",
                 lambda: ToolOutput(
                     data=joined_exon_fasta(
@@ -691,6 +712,7 @@ class EukaryoticSequenceScreen(ToolScreen):
                     mime="text/plain",
                 ),
             )
+            self._follow_joined_exons()
         extracted = [
             item for item in source_products if item.get("product_id") != "imported-protein"
         ]

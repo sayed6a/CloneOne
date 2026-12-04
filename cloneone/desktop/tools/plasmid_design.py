@@ -236,6 +236,10 @@ class PlasmidDesignScreen(ToolScreen):
         self.position_spin = QSpinBox()
         self.position_spin.setRange(0, 1)
         group.add_row("Insertion boundary (0-based)", self.position_spin)
+        self.position_note = QLabel("")
+        self.position_note.setObjectName("muted")
+        self.position_note.setWordWrap(True)
+        group.add_widget(self.position_note)
 
         self.assembly_box = QComboBox()
         for method in ASSEMBLY_METHODS:
@@ -508,9 +512,57 @@ class PlasmidDesignScreen(ToolScreen):
             self.run_bar.set_ready(False, NOT_DNA)
             return
         self.position_spin.setRange(0, document.length)
-        self.position_spin.setValue(document.length)
+        boundary, where = self._opening_boundary()
+        self.position_spin.setValue(boundary)
+        self.position_note.setText(where)
         self.name_field.setText(f"{document.name}_design")
         self._read_modules()
+
+    def _opening_boundary(self) -> tuple[int, str]:
+        """Where to open the backbone by default, and a line saying why.
+
+        A cassette has to land inside the backbone's own expression context: a
+        gene inserted at the end of the molecule sits downstream of the
+        backbone's terminator, with no promoter in front of it and nothing to
+        end its transcript, which this tool's own validation then refuses. So
+        the default is the backbone's cloning site, and the end of the molecule
+        only when the backbone has no cassette to speak of.
+        """
+
+        document = self.document
+        if document is None:
+            return 0, ""
+        backbone = self.normalized_backbone()
+        features = list(getattr(backbone, "features", None) or [])
+
+        def spans(category: str) -> list[tuple[int, int]]:
+            found = []
+            for feature in features:
+                if str(feature.get("category") or "") != category:
+                    continue
+                try:
+                    start, end = int(feature.get("start")), int(feature.get("end"))
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= start < end <= document.length:
+                    found.append((start, end))
+            return sorted(found)
+
+        mcs = spans("MCS/assembly")
+        if mcs:
+            return mcs[0][0], "Opened at the backbone's multiple cloning site."
+        terminators = spans("terminator")
+        upstream = spans("promoter") + spans("RBS/Kozak")
+        if terminators and upstream:
+            last_terminator_start = terminators[-1][0]
+            before = [end for _start, end in upstream if end <= last_terminator_start]
+            if before:
+                return max(before), (
+                    "Opened between the backbone's promoter and its terminator."
+                )
+        return document.length, (
+            "Opened at the end of the molecule: this backbone annotates no cloning site."
+        )
 
     def _choose_source(self) -> None:
         from cloneone.desktop.tools.item_picker import ItemPickerDialog

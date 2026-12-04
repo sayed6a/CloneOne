@@ -137,7 +137,36 @@ def test_the_backbone_is_read_and_its_modules_detected(screen):
     assert module_rows == detected_module_rows(screen.modules)
     assert {row["Category"] for row in module_rows} >= {"origin", "marker", "promoter"}
     assert screen.name_field.text() == f"{screen.document.name}_design"
-    assert screen.position_spin.value() == screen.document.length
+    # The backbone is opened at its own cloning site, not at the end of the
+    # molecule: a cassette inserted past the terminator has no promoter in front
+    # of it and nothing to end its transcript, which validation then refuses.
+    mcs_start = len(ORI) + 2 * len(FILLER) + len(MARKER) + len(PROMOTER)
+    assert screen.position_spin.value() == mcs_start
+    assert "cloning site" in screen.position_note.text()
+
+
+def test_a_backbone_without_a_cloning_site_opens_at_its_end(qtbot, library, write_genbank):
+    """Nothing to insert between: the old default, and the note says why."""
+
+    project = library.create_project("P")
+    folder = library.create_folder(project, "Vectors")
+    bare = ORI + FILLER + MARKER + FILLER
+    write_genbank(
+        library.root / folder / "bare.gb",
+        bare,
+        topology="circular",
+        features=(
+            ("rep_origin", 0, len(ORI), 1, "ColE1 ori"),
+            ("CDS", len(ORI) + len(FILLER), len(ORI) + len(FILLER) + len(MARKER), 1, "AmpR"),
+        ),
+    )
+    library.scan()
+    record = library.index.by_path(f"{folder}/bare.gb")
+    widget = PlasmidDesignScreen(library, item_id=record.item_id)
+    qtbot.addWidget(widget)
+
+    assert widget.position_spin.value() == widget.document.length
+    assert "no cloning site" in widget.position_note.text()
 
 
 def test_a_protein_item_cannot_start_a_design(qtbot, library, desktop_env):
@@ -395,3 +424,75 @@ def test_the_optional_tags_and_linkers_start_folded_away(screen):
     _, _blockers, _context = screen.guided_components()
     components, _blockers2, _context2 = screen.guided_components()
     assert "Purification tag" in [component.name for component in components]
+
+
+def test_a_backbone_cds_is_reviewed_not_treated_as_unplaced_cargo(
+    qtbot, library, write_genbank
+):
+    """lacI came with the vector; it is not this design's cargo.
+
+    Every CDS annotated in the supplied backbone used to be required to carry a
+    promoter, a linker and a terminator of its own, as if the design had placed
+    it. No field in the guided interface could satisfy that, so a backbone with
+    more than an origin and a marker could never produce an error-free design.
+    """
+
+    from cloneone.services.plasmid_design import FindingSeverity
+
+    # A repressor with no promoter annotated in front of it, as pET-28a ships.
+    repressor = "ATG" + "AAACGTGCGGATCCGGAAGTT" * 6 + "TAA"
+    sequence = (
+        ORI + FILLER + MARKER + FILLER + repressor + FILLER + PROMOTER + MCS + LINKER + TERM
+    )
+    at = len(ORI) + 2 * len(FILLER) + len(MARKER)
+    project = library.create_project("P")
+    folder = library.create_folder(project, "Vectors")
+    write_genbank(
+        library.root / folder / "repressor.gb",
+        sequence,
+        topology="circular",
+        features=(
+            ("rep_origin", 0, len(ORI), 1, "ColE1 ori"),
+            ("CDS", len(ORI) + len(FILLER), len(ORI) + len(FILLER) + len(MARKER), 1, "AmpR"),
+            ("CDS", at, at + len(repressor), 1, "lacI"),
+            (
+                "promoter",
+                at + len(repressor) + len(FILLER),
+                at + len(repressor) + len(FILLER) + len(PROMOTER),
+                1,
+                "lac promoter",
+            ),
+            (
+                "misc_feature",
+                at + len(repressor) + len(FILLER) + len(PROMOTER),
+                at + len(repressor) + len(FILLER) + len(PROMOTER) + len(MCS),
+                1,
+                "MCS",
+            ),
+            (
+                "misc_feature",
+                len(sequence) - len(TERM) - len(LINKER),
+                len(sequence) - len(TERM),
+                1,
+                "assembly linker",
+            ),
+            ("terminator", len(sequence) - len(TERM), len(sequence), 1, "terminator"),
+        ),
+    )
+    library.scan()
+    record = library.index.by_path(f"{folder}/repressor.gb")
+    widget = PlasmidDesignScreen(library, item_id=record.item_id)
+    qtbot.addWidget(widget)
+    _supply_terminator(widget)
+
+    assert widget.blockers() == []
+    design = widget.run(widget.document, widget.read_settings())
+
+    ordering = [issue for issue in design.issues if issue.code.startswith("expression-order-")]
+    about_lacI = [issue for issue in ordering if "lacI" in issue.message]
+    assert about_lacI, "the backbone's own CDS should still be reported for review"
+    assert all(issue.severity is FindingSeverity.WARNING for issue in about_lacI)
+    assert all("came with the supplied backbone" in issue.message for issue in about_lacI)
+    # A backbone CDS needs no assembly linker: the design creates no junction at it.
+    assert not [issue for issue in about_lacI if issue.code == "expression-order-linker"]
+    assert not design.has_errors

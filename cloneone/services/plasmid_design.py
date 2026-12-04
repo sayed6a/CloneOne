@@ -1106,12 +1106,19 @@ def _validate_design(
             for feature in features
             if feature.get("component_id")
         }
-        cds_entries: list[tuple[str, str, dict[str, Any]]] = []
+        # The expression-order rules are about the cassette this design builds.
+        # A CDS that was already in the user's backbone — a repressor, a
+        # resistance marker, an N-terminal tag — is part of a vector that
+        # presumably works, and its own promoter may not even be annotated, so
+        # it is reported for review rather than treated as unplaced cargo.
+        cds_entries: list[tuple[str, str, dict[str, Any], bool]] = []
         for component in components:
             if component.category == "CDS":
                 cds_feature = component_features.get(component.component_id)
                 if cds_feature:
-                    cds_entries.append((component.name, component.component_id, cds_feature))
+                    cds_entries.append(
+                        (component.name, component.component_id, cds_feature, True)
+                    )
         for feature in features:
             if feature.get("category") == "CDS" and not feature.get("component_id"):
                 cds_entries.append(
@@ -1119,9 +1126,11 @@ def _validate_design(
                         str(feature.get("label") or "annotated CDS"),
                         str(feature.get("feature_id") or ""),
                         feature,
+                        False,
                     )
                 )
-        for cds_name, cds_component_id, cds_feature in cds_entries:
+        for cds_name, cds_component_id, cds_feature, is_cargo in cds_entries:
+            severity = FindingSeverity.ERROR if is_cargo else FindingSeverity.WARNING
             cds_start = int(cds_feature.get("start", 0))
             cds_end = int(cds_feature.get("end", 0))
             cds_strand = cds_feature.get("strand")
@@ -1141,12 +1150,16 @@ def _validate_design(
                 issues.append(
                     DesignIssue(
                         "expression-order-promoter",
-                        f"The promoter for {cds_name} must be upstream of the CDS in the same orientation before proceeding.",
-                        FindingSeverity.ERROR,
+                        (
+                            f"The promoter for {cds_name} must be upstream of the CDS in the same orientation before proceeding."
+                            if is_cargo
+                            else f"{cds_name} came with the supplied backbone and has no promoter annotated upstream of it in the same orientation. Assembly is not blocked; verify that this backbone CDS is driven as intended."
+                        ),
+                        severity,
                         cds_component_id,
                     )
                 )
-            if design_context.get("require_linker"):
+            if is_cargo and design_context.get("require_linker"):
                 upstream_linker = any(
                     feature.get("category") in {"linker", "DNA spacer"}
                     and int(feature.get("end", 0)) <= cds_start
@@ -1166,8 +1179,12 @@ def _validate_design(
                 issues.append(
                     DesignIssue(
                         "expression-order-terminator",
-                        f"A terminator/polyadenylation feature for {cds_name} must be downstream of the CDS in the same orientation before proceeding.",
-                        FindingSeverity.ERROR,
+                        (
+                            f"A terminator/polyadenylation feature for {cds_name} must be downstream of the CDS in the same orientation before proceeding."
+                            if is_cargo
+                            else f"{cds_name} came with the supplied backbone and has no terminator or polyadenylation feature annotated downstream of it in the same orientation. Assembly is not blocked; verify how its transcript ends."
+                        ),
+                        severity,
                         cds_component_id,
                     )
                 )

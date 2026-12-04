@@ -548,7 +548,7 @@ class DesignPrimersScreen(ToolScreen):
         for primer in envelope.results["primers"]:
             heading = QLabel(
                 f"<b>{primer['name']}</b> · {len(primer['full_sequence']):,} nt · "
-                f"Tm {primer.get('tm', 0):.1f} °C · GC {primer.get('gc_percent', 0):.1f}%"
+                f"Tm {primer.get('tm_c', 0):.1f} °C · GC {primer.get('gc_percent', 0):.1f}%"
             )
             heading.setWordWrap(True)
             details_layout.addWidget(heading)

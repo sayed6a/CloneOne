@@ -219,3 +219,61 @@ def test_both_screens_read_the_same_gene(library, gene_item, qtbot):
         web.results["cds_candidates"]
     )
     assert eukaryotic_sequence_csv(widget.result) == eukaryotic_sequence_csv(web)
+
+
+def _joined_exon_button(widget):
+    return next(
+        (
+            button
+            for button in widget.save_buttons()
+            if button.text() == "Save joined exon sequence as FASTA to library"
+        ),
+        None,
+    )
+
+
+def test_the_joined_exon_export_is_offered_for_a_two_exon_model(screen, qtbot):
+    _run(screen, qtbot)
+    button = _joined_exon_button(screen)
+    assert button is not None
+    assert not button.isHidden()
+    # The export the button promises really is produced.
+    produced = []
+    screen.resultProduced.connect(lambda output, ids: produced.append(output))
+    button.click()
+    assert produced and produced[0].file_name.endswith("_joined_exons.fna")
+    assert produced[0].data.startswith(b">")
+
+
+def test_a_single_exon_model_is_not_offered_a_joined_exon_export(qtbot, library, monkeypatch):
+    """The export joins exons, so a one-exon model has nothing to join.
+
+    The button used to be offered whenever there was any CDS candidate and then
+    failed on every click, because the service requires two exons or more.
+    """
+
+    project = library.create_project("Q")
+    folder = library.create_folder(project, "Genes")
+    (library.root / folder / "cds.fasta").write_text(">cds\n" + EXON_1 + EXON_2 + "\n")
+    library.scan()
+    monkeypatch.setenv(bridge.ENV_DESKTOP, "1")
+    monkeypatch.setenv(bridge.ENV_TOKEN, TOKEN)
+    monkeypatch.setenv(bridge.ENV_ROOT, str(library.root))
+    record = library.index.by_path(f"{folder}/cds.fasta")
+    widget = EukaryoticSequenceScreen(library, item_id=record.item_id)
+    qtbot.addWidget(widget)
+    with qtbot.waitSignal(widget.runFinished, timeout=120000):
+        widget.run_bar.button.click()
+
+    assert widget.result is not None
+    assert widget.result.results.get("cds_candidates"), "this input should give a candidate"
+    button = _joined_exon_button(widget)
+    assert button is None or button.isHidden()
+    # Whatever is still on the screen, every offered export must work.
+    for offered in widget.save_buttons():
+        if offered.isHidden():
+            continue
+        produced = []
+        widget.resultProduced.connect(lambda output, ids: produced.append(output))
+        offered.click()
+        assert produced, f"{offered.text()} produced nothing: {widget.notice.text()}"

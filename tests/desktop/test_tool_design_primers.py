@@ -230,3 +230,24 @@ def test_the_sequencing_page_shows_the_rows_its_workflow_uses(screen, qtbot):
     assert screen.platform.isVisible()
     assert screen.sequencing_group.label_for(screen.platform).isVisible()
     assert screen.sequencing_forward_addition.isVisible()
+
+
+def test_the_primer_card_shows_the_melting_temperature(screen, qtbot):
+    """The card read a key the primer record has not got, so it always said 0.0 degrees."""
+
+    from PySide6.QtWidgets import QLabel
+
+    _run(screen, qtbot)
+    primers = screen.result.results["primers"]
+    assert primers, "the run produced no primer to show"
+    cards = [
+        label.text()
+        for label in screen.findChildren(QLabel)
+        if "Tm " in label.text() and "\u00b7" in label.text()
+    ]
+    assert cards, "no primer card was rendered"
+    for primer in primers:
+        assert primer["tm_c"] > 0
+        wanted = f"Tm {primer['tm_c']:.1f} \u00b0C"
+        assert any(wanted in card for card in cards), (wanted, cards)
+    assert not any("Tm 0.0 \u00b0C" in card for card in cards)
