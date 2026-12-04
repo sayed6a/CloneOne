@@ -42,6 +42,12 @@ were written as the work was done and are kept as they were.
 - **When the trial ends, the library stays.** Everything can still be opened,
   viewed and exported; only the tools need an active key.
 - **A built app must carry the public key**: the build stops without it.
+- **The privacy notice and the terms say so.** `PRIVACY.md` no longer
+  claims there is no licence check; it says the key is checked on the Mac and
+  names the four places the two trial times are kept. `TERMS.md` gains the
+  trial's terms: how long it runs, when a key can start, what stops and what
+  stays when it ends, and the clock. A test keeps the notice in step with
+  where the app writes.
 
 ### Loading a sequence starts at the folder, and a cloning run reads in the output (29 November 2026)
 

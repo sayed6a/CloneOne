@@ -201,3 +201,23 @@ def test_a_key_file_fills_in_the_dialog_already_open(qtbot, library, trial, tmp_
     key_file.write_text(KEY)
     assert w.show_trial_dialog(key_file.read_text()) is first
     assert w.trial_button.text().endswith("365 days left")
+
+
+def test_the_privacy_notice_names_every_place_the_trial_is_kept(tmp_path):
+    from pathlib import Path
+
+    from cloneone.desktop.trial_view import default_trial
+    from cloneone.licensing.records import DefaultsStore, KeychainStore
+
+    root = Path(__file__).resolve().parents[2]
+    privacy = " ".join((root / "PRIVACY.md").read_text(encoding="utf-8").split())
+    terms = (root / "TERMS.md").read_text(encoding="utf-8")
+    assert "no licence check" not in privacy
+    assert "CloneOne for Mac: the trial key" in terms
+
+    for store in default_trial(tmp_path).book.stores:
+        if isinstance(store, JsonFileStore):
+            assert store.path.name in privacy
+        elif isinstance(store, KeychainStore | DefaultsStore):
+            name = getattr(store, "service", None) or store.domain
+            assert f"`{name}`" in privacy

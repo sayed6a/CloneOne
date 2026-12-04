@@ -1,6 +1,6 @@
 # CloneOne public beta terms of use
 
-Last reviewed: 31 August 2026
+Last reviewed: 4 December 2026
 
 This is a pre-launch draft requiring final approval and a legally serviceable
 operator address.
@@ -11,6 +11,31 @@ CloneOne is provided as a free, advertising-free research beta. There is no
 account, payment, subscription, billing or premium service. Availability is not
 guaranteed; the hosting platform may sleep inactive apps, restart the process or
 end sessions.
+
+## CloneOne for Mac: the trial key
+
+CloneOne for Mac runs on a trial key. There is no charge for the trial.
+
+- **How long it runs.** A trial runs for the number of days its key states,
+  365 for the current key, counted from the first time CloneOne is opened with
+  it on that Mac. The bar at the bottom of the window shows the time left.
+- **When it can start.** Each key states the last day it can first be entered
+  and a last day beyond which no trial with it runs, whenever it was started.
+  A key entered after its last entry day is refused.
+- **One trial per key on each Mac.** Reinstalling CloneOne, downloading it
+  again or deleting its settings does not restart the trial; the first
+  opening is remembered as described in `PRIVACY.md`.
+- **When it ends.** The analysis and design tools stop. The library stays
+  yours: its files remain in Finder, and CloneOne still opens, shows and
+  exports them. A new key or a new release is needed to use the tools again.
+- **The Mac's clock.** If the clock is set earlier than a time CloneOne has
+  already seen, the tools stop until the clock is right again.
+- **Keep the key to yourself.** The key is given for your own use. Do not
+  publish it, and do not alter CloneOne, its records or the clock to extend
+  the trial.
+
+A trial key is a permission to use the software for a limited time; it is not
+a purchase and carries no right to a later version, a renewal or support.
 
 ## Permitted use
 

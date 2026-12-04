@@ -1,6 +1,6 @@
 # CloneOne privacy information
 
-Last reviewed: 21 November 2026
+Last reviewed: 4 December 2026
 
 This document covers two products: **CloneOne for Mac**, the desktop
 application, and the public web deployment configured for Streamlit Community
@@ -31,9 +31,22 @@ live in `~/Library/Application Support/CloneOne`. Results a tool produces wait
 in `.cloneone/pending` inside the library until you save or discard them.
 CloneOne writes no log file and no crash report.
 
-**No account and no measurement.** There is no login, no licence check, no
-update check, no analytics, no telemetry and no advertising component. The app
-opens no network port and listens for no connection.
+**No account and no measurement.** There is no login, no update check, no
+analytics, no telemetry and no advertising component. The app opens no network
+port and listens for no connection.
+
+**The trial key is checked on your Mac, not online.** The key carries a
+signature the app checks itself; nothing is sent anywhere to check it. Once a
+key is accepted, CloneOne keeps a copy of it in
+`~/Library/Application Support/CloneOne` and records two times: when the trial
+was first opened and when the app was last seen running. It keeps those two
+times in four places, so that reinstalling does not start the year
+again: `trial.json` in the settings folder, `.cloneone/state.json` inside the
+library, an item in your login Keychain named `org.cloneone.desktop.trial`,
+and the macOS preferences domain of the same name. The record holds no name, email address,
+device identifier or library content, only the two times, filed under a
+fingerprint of the key. It also reads the date the library index was last
+changed, so a clock set backwards can be noticed. None of it leaves the Mac.
 
 **The one thing that leaves the Mac, and only when you ask.** In the host
 chooser, validating a custom strain or cell line sends *the organism name you
