@@ -147,3 +147,57 @@ def test_a_short_code_typed_in_the_dialog_starts_the_trial(qtbot, library, tmp_p
     w.active_dialog.key_field.setPlainText("TEST-1234-ABCD-5678")
     w.active_dialog.use_key()
     assert w.trial_button.text() == "Trial · Dr. Jane Doe · 365 days left"
+
+
+# -- a key file double-clicked in the Finder ------------------------------------
+
+
+def test_a_key_file_from_the_finder_waits_for_the_window(qtbot, tmp_path):
+    from PySide6.QtCore import QObject
+    from PySide6.QtGui import QFileOpenEvent
+
+    from cloneone.desktop.trial_view import KeyFileOpener
+
+    opener = KeyFileOpener()
+    target = QObject()
+    key_file = tmp_path / "Jane.cloneonekey"
+    assert opener.eventFilter(target, QFileOpenEvent(str(key_file)))
+    assert not opener.eventFilter(target, QFileOpenEvent(str(tmp_path / "plasmid.gb")))
+    received = []
+    assert opener.deliver_to(received.append) == 1
+    assert received == [key_file]
+    opener.eventFilter(target, QFileOpenEvent(str(tmp_path / "Second.CLONEONEKEY")))
+    assert received[-1].name == "Second.CLONEONEKEY"
+    assert opener.pending == []
+
+
+def test_opening_a_key_file_starts_the_trial_and_says_so(qtbot, library, trial, tmp_path):
+    w = _window(qtbot, library, trial)
+    key_file = tmp_path / "Jane Doe.cloneonekey"
+    key_file.write_text("CloneOne trial key for Dr. Jane Doe\n\n" + KEY + "\n")
+    w.open_key_file(key_file)
+    assert w.trial_button.text() == "Trial · Dr. Jane Doe · 365 days left"
+    assert isinstance(w.active_dialog, QMessageBox)
+    assert w.active_dialog.text().startswith("Trial key accepted.")
+
+
+def test_a_bad_or_missing_key_file_is_explained(qtbot, library, trial, tmp_path):
+    w = _window(qtbot, library, trial)
+    bad = tmp_path / "bad.cloneonekey"
+    bad.write_text("nothing here")
+    w.open_key_file(bad)
+    assert isinstance(w.active_dialog, TrialKeyDialog)
+    assert "not recognised" in w.active_dialog.problem_label.text()
+    w.open_key_file(tmp_path / "gone.cloneonekey")
+    assert "could not be read" in w.active_dialog.text()
+    assert w.trial_button.text() == "Enter trial key"
+
+
+def test_a_key_file_fills_in_the_dialog_already_open(qtbot, library, trial, tmp_path):
+    w = _window(qtbot, library, trial)
+    first = w.show_trial_dialog()
+    assert first.isVisible()
+    key_file = tmp_path / "k.cloneonekey"
+    key_file.write_text(KEY)
+    assert w.show_trial_dialog(key_file.read_text()) is first
+    assert w.trial_button.text().endswith("365 days left")

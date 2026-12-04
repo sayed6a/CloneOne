@@ -116,3 +116,14 @@ def test_the_build_stops_when_a_code_was_signed_with_another_key(tmp_path):
     codes.write_text('{"codes": {"h": "' + make_key(bytes([1]) * 32, terms) + '"}}')
     with pytest.raises(SystemExit, match="not valid"):
         build.check_trial_public_key(public, codes)
+
+
+def test_the_app_opens_trial_key_files():
+    text = SPEC.read_text()
+    for needle in (
+        "CFBundleDocumentTypes",
+        "UTExportedTypeDeclarations",
+        '"org.cloneone.trial-key"',
+        '["cloneonekey"]',
+    ):
+        assert needle in text, needle

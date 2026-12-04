@@ -162,6 +162,11 @@ def main(argv: list[str] | None = None) -> int:
     extras.enable()
 
     app = QApplication.instance() or QApplication([sys.argv[0], *args])
+    # A trial key file double-clicked in the Finder may arrive before the window.
+    from cloneone.desktop.trial_view import KeyFileOpener
+
+    key_files = KeyFileOpener(app)
+    app.installEventFilter(key_files)
     app.setApplicationName("CloneOne")
     app.setOrganizationName("CloneOne")
     theme.apply(app)
@@ -181,10 +186,11 @@ def main(argv: list[str] | None = None) -> int:
     trial = default_trial(store.root)
     window = MainWindow(store, lock_state=state, trial=trial)
     window.show()
-    if window.trial_status is not None and window.trial_status.state in (
-        State.NO_KEY,
-        State.INVALID,
-    ):
+    opened_key_files = key_files.deliver_to(window.open_key_file)
+    # Launched by double-clicking a key file: that file's dialog is already open.
+    needs_key = (State.NO_KEY, State.INVALID)
+    status = window.trial_status
+    if not opened_key_files and status is not None and status.state in needs_key:
         QTimer.singleShot(0, window.show_trial_dialog)
     if not store.read_only and should_offer_old_projects(settings, Path.home()):
         window.offer_old_projects(find_old_projects(Path.home()), settings)

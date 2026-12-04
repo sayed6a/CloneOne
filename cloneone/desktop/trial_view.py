@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -55,6 +55,39 @@ def default_trial(library_root: Path) -> Trial:
         # A built app always carries the public key; without it, it was altered.
         damaged=public is None and bool(getattr(sys, "frozen", False)),
     )
+
+
+class KeyFileOpener(QObject):
+    """Catches a trial key file opened from the Finder.
+
+    macOS hands a double-clicked file to the application as a FileOpen event,
+    and when the double-click is what launched CloneOne, that event can come
+    before the window exists. Such files wait until the window asks for them.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pending: list[Path] = []
+        self._deliver = None
+
+    def deliver_to(self, callback) -> int:
+        """Send files to ``callback`` from now on; return how many were waiting."""
+        self._deliver = callback
+        waiting, self.pending = self.pending, []
+        for path in waiting:
+            callback(path)
+        return len(waiting)
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.FileOpen:
+            path = Path(event.file())
+            if path.suffix.lower() == KEY_FILE_SUFFIX:
+                if self._deliver is None:
+                    self.pending.append(path)
+                else:
+                    self._deliver(path)
+                return True
+        return False
 
 
 class TrialButton(QToolButton):

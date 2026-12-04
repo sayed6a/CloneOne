@@ -796,12 +796,38 @@ class MainWindow(QMainWindow):
         self.refresh_trial_display()
         return self.trial_status is not None and self.trial_status.tools_allowed
 
-    def show_trial_dialog(self) -> None:
+    def show_trial_dialog(self, key_text: str = "") -> TrialKeyDialog | None:
+        """The key dialog; given ``key_text``, it is filled in and tried at once."""
+        if self.trial is None:
+            return None
+        dialog = getattr(self, "active_dialog", None)
+        # A key file can arrive while the dialog is already open: it fills that one in.
+        if not (isinstance(dialog, TrialKeyDialog) and dialog.isVisible()):
+            dialog = TrialKeyDialog(self.trial, parent=self)
+            dialog.setWindowModality(Qt.WindowModality.WindowModal)
+            self._open_sheet(dialog, self._key_accepted)
+        if key_text:
+            dialog.key_field.setPlainText(key_text)
+            dialog.use_key()
+        return dialog
+
+    def _key_accepted(self) -> None:
+        self.check_trial()
+        message = self.trial_status.message if self.trial_status is not None else ""
+        self._tell(f"Trial key accepted. {message}".strip())
+
+    def open_key_file(self, path) -> None:
+        """A trial key file double-clicked in the Finder."""
         if self.trial is None:
             return
-        dialog = TrialKeyDialog(self.trial, parent=self)
-        dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        self._open_sheet(dialog, self.check_trial)
+        self.raise_()
+        self.activateWindow()
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            self._tell(f"The trial key file could not be read: {exc.strerror or exc}.")
+            return
+        self.show_trial_dialog(text)
 
     def _explain_tools_locked(self) -> None:
         status = self.trial_status

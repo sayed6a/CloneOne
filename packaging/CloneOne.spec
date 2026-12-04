@@ -93,5 +93,22 @@ app = BUNDLE(
         "CFBundleVersion": version,
         "NSHighResolutionCapable": True,
         "LSMinimumSystemVersion": "13.0",
+        # A trial key file opens in CloneOne when it is double-clicked.
+        "UTExportedTypeDeclarations": [
+            {
+                "UTTypeIdentifier": "org.cloneone.trial-key",
+                "UTTypeDescription": "CloneOne Trial Key",
+                "UTTypeConformsTo": ["public.plain-text"],
+                "UTTypeTagSpecification": {"public.filename-extension": ["cloneonekey"]},
+            }
+        ],
+        "CFBundleDocumentTypes": [
+            {
+                "CFBundleTypeName": "CloneOne Trial Key",
+                "CFBundleTypeRole": "Viewer",
+                "LSHandlerRank": "Owner",
+                "LSItemContentTypes": ["org.cloneone.trial-key"],
+            }
+        ],
     },
 )

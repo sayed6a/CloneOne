@@ -26,6 +26,11 @@ were written as the work was done and are kept as they were.
   left" in grey, amber in the last 30 days, red in the last 7 and in hours on
   the last day. Clicking it, or Help ▸ Trial Key…, opens the dialog to paste a
   key or open a `.cloneonekey` file.
+- **A key file opens by double-clicking it.** The app declares the
+  `.cloneonekey` type, so the Finder hands such a file to CloneOne — even when
+  that is what launches it — and the key dialog opens with the key filled in
+  and tried at once. Whichever way a key is entered, accepting it is
+  confirmed with the date the trial runs until.
 - **Reinstalling does not start the year again.** The first opening is kept
   in four places — the settings folder, the library folder, the Keychain and
   the macOS preferences — and the earliest one wins. A key must first be
