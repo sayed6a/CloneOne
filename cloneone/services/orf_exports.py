@@ -6,7 +6,8 @@ Streamlit pages and the native tool screen produce byte-identical exports.
 
 from __future__ import annotations
 
-import pandas as pd
+import csv
+import io
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.services.project_results import fasta_record_text
@@ -165,8 +166,13 @@ def candidate_csv(envelope: ResultEnvelope) -> str:
         "evidence_summary",
         "regulatory_features",
     )
-    rows = [
-        {field: candidate.get(field) for field in fields}
-        for candidate in envelope.results.get("candidates", [])
-    ]
-    return pd.DataFrame(rows, columns=fields).to_csv(index=False)
+    # The dialect is spelled out rather than left to the platform, so that the
+    # web pages and the Mac app keep producing the same bytes: a newline ends
+    # every row, and a value is quoted only where it has to be.
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+    writer.writerow(fields)
+    for candidate in envelope.results.get("candidates", []):
+        values = [candidate.get(field) for field in fields]
+        writer.writerow(["" if value is None else value for value in values])
+    return buffer.getvalue()

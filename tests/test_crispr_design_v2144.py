@@ -287,3 +287,93 @@ def test_exports_are_auditable_and_do_not_claim_project_storage():
         "Warnings",
     ):
         assert f'name="{sheet_name}"' in workbook_xml
+
+
+class _Recorder:
+    """A worksheet that writes nothing and remembers everything."""
+
+    def __init__(self):
+        self.cells = {}
+        self.freeze = None
+        self.filter = None
+        self.width = None
+
+    def write(self, row, column, value):
+        if not isinstance(value, (str, int, float, bool)):
+            raise TypeError(f"Unsupported type {type(value)} in write()")
+        self.cells[(row, column)] = value
+
+    def freeze_panes(self, row, column):
+        self.freeze = (row, column)
+
+    def autofilter(self, *corners):
+        self.filter = corners
+
+    def set_column(self, first, last, width):
+        self.width = (first, last, width)
+
+
+class _Book:
+    def __init__(self):
+        self.sheets = {}
+
+    def add_worksheet(self, name):
+        self.sheets[name] = _Recorder()
+        return self.sheets[name]
+
+
+def _sheet(rows, name="Sheet"):
+    from cloneone.services.crispr_design import _write_sheet
+
+    book = _Book()
+    _write_sheet(book, name, rows)
+    return book.sheets[name]
+
+
+def test_a_sheet_takes_its_columns_from_every_record_in_order_of_appearance():
+    sheet = _sheet([{"a": 1, "b": 2}, {"b": 3, "c": 4}])
+    assert [sheet.cells[(0, i)] for i in range(3)] == ["a", "b", "c"]
+    assert sheet.cells[(1, 0)] == 1 and sheet.cells[(1, 1)] == 2
+    # The second record has no 'a', which leaves the cell empty rather than
+    # shifting 'b' into the wrong column.
+    assert (2, 0) not in sheet.cells
+    assert sheet.cells[(2, 1)] == 3 and sheet.cells[(2, 2)] == 4
+
+
+def test_a_sheet_writes_no_cell_for_a_missing_value():
+    sheet = _sheet([{"Field": "Source SHA-256", "Value": None}])
+    assert sheet.cells[(1, 0)] == "Source SHA-256"
+    assert (1, 1) not in sheet.cells, "None is a blank cell, not the word None"
+
+
+def test_a_value_no_cell_type_fits_is_written_as_its_text():
+    """The effector rules carry tuples; a spreadsheet has no tuple cell."""
+
+    sheet = _sheet([{"Field": "cleavage_offsets", "Value": (17, 17)}])
+    assert sheet.cells[(1, 1)] == "(17, 17)"
+
+
+def test_numbers_and_booleans_stay_numbers_and_booleans():
+    sheet = _sheet([{"n": 33, "f": 57.1, "b": True, "s": "33"}])
+    assert sheet.cells[(1, 0)] == 33 and isinstance(sheet.cells[(1, 0)], int)
+    assert sheet.cells[(1, 1)] == 57.1
+    assert sheet.cells[(1, 2)] is True
+    assert sheet.cells[(1, 3)] == "33" and isinstance(sheet.cells[(1, 3)], str)
+
+
+def test_an_empty_sheet_is_empty_rather_than_inventing_a_header():
+    sheet = _sheet([])
+    assert sheet.cells == {}
+    assert sheet.filter is None and sheet.width is None
+    # The pane is still frozen, so the sheet matches the others.
+    assert sheet.freeze == (1, 0)
+
+
+def test_every_sheet_freezes_its_header_and_filters_its_own_width():
+    one = _sheet([{"a": 1, "b": 2}])
+    assert one.freeze == (1, 0)
+    # One record still gets two filterable rows, as an empty range filters nothing.
+    assert one.filter == (0, 0, 1, 1)
+    assert one.width == (0, 1, 22)
+    three = _sheet([{"a": 1}, {"a": 2}, {"a": 3}])
+    assert three.filter == (0, 0, 3, 0)

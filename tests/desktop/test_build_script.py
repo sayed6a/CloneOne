@@ -275,3 +275,96 @@ def test_notarizing_refuses_an_ad_hoc_signature_before_the_build_runs():
         build.main(["--notarize"])
     with pytest.raises(SystemExit, match="store-credentials"):
         build.main(["--notarize", "--sign-identity", "a" * 40])
+
+
+def test_the_bundle_ships_no_pandas_and_no_pyarrow():
+    """pandas 3 requires pyarrow, which is 111 MB the app has no use for."""
+
+    text = SPEC.read_text()
+    for excluded in ('"pandas"', '"pyarrow"'):
+        assert excluded in text, excluded
+
+
+def test_nothing_the_bundle_collects_imports_pandas():
+    """The exclusion above only holds while no bundled module reaches for it.
+
+    An import here would not fail the build; it would fail the app, on
+    someone else's Mac, the first time they opened the tool that needed it.
+    """
+
+    import re
+    import tomllib
+
+    collected = [
+        path
+        for path in (ROOT / "cloneone").rglob("*.py")
+        # The Streamlit pages use pandas and are excluded from the bundle.
+        if "ui" not in path.relative_to(ROOT / "cloneone").parts
+    ]
+    modules = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["setuptools"]
+    collected += [ROOT / f"{name}.py" for name in modules["py-modules"]]
+    importing = [
+        str(path.relative_to(ROOT))
+        for path in collected
+        if re.search(
+            r"^\s*(?:import pandas|from pandas)", path.read_text(encoding="utf-8"), re.MULTILINE
+        )
+    ]
+    assert importing == [], f"these are bundled and import pandas: {importing}"
+
+
+def test_the_exports_still_work_where_pandas_cannot_be_imported():
+    """The tests run with pandas installed; the built app has none.
+
+    So this runs the two export functions that used to need it in a process
+    where importing pandas or pyarrow fails, the way it would fail inside the
+    bundle. Without this, the exclusion in the spec would only be proved by
+    someone else's Mac refusing to save a file.
+    """
+
+    import subprocess
+    import sys
+
+    program = """
+import sys
+
+class Refuse:
+    def find_spec(self, name, path=None, target=None):
+        if name.split(".")[0] in {"pandas", "pyarrow"}:
+            raise ImportError(f"{name} is not in the bundle")
+        return None
+
+sys.meta_path.insert(0, Refuse())
+
+from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
+from cloneone.services.crispr_design import build_crispr_workbook, find_guides
+from cloneone.services.orf_analysis import analyze_orfs
+from cloneone.services.orf_exports import candidate_csv
+
+source = SourceProvenance(method="test", filename="t.fasta", format="FASTA")
+target = SequenceDocument(
+    name="target", sequence="AAAAAACGTACGTACGTACGTACGTAGGAAAAA",
+    molecule_type=MoleculeType.DNA, source=source, features=[],
+)
+guides = find_guides(target, rule_id="spcas9-native-ngg", start_1b=1, end_1b=target.length)
+workbook = build_crispr_workbook(guides, target)
+assert workbook.startswith(b"PK"), "no workbook"
+
+orf = SequenceDocument(
+    name="orf", sequence="ATG" + "AAA" * 20 + "TAA",
+    molecule_type=MoleculeType.DNA, source=source, features=[],
+)
+csv_text = candidate_csv(analyze_orfs(orf))
+assert csv_text.startswith("rank,candidate_id"), "no csv"
+assert "pandas" not in sys.modules
+print("ok", len(workbook), len(csv_text))
+"""
+    finished = subprocess.run(
+        [sys.executable, "-c", program],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert finished.returncode == 0, finished.stderr
+    assert finished.stdout.startswith("ok ")

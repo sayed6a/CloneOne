@@ -41,8 +41,20 @@ hiddenimports = [*collect_submodules("cloneone"), *root_modules]
 # it be distributed under the same terms, and CloneOne is not. The tools that
 # use it say what to install and where, and work the moment it is there:
 # cloneone/extras.py puts the person's own extras folder on the import path.
+#
+# pandas is left out because nothing in the app uses it. The web pages do, and
+# it stays a dependency of the project for them, but the two export functions
+# that once reached for it write their CSV and their workbook with the standard
+# library and xlsxwriter instead. It matters because pandas 3 requires pyarrow,
+# and pyarrow is 111 MB of Arrow, Parquet, Flight, Gandiva, Substrait and three
+# cloud filesystems, none of which a sequence tool has any use for. Dropping
+# both takes the app from 280 MB to the size it ought to be. Nothing bundled
+# may import pandas again without bringing all of that back, which
+# tests/desktop/test_build_script.py checks.
 EXCLUDED = [
     "primer3",
+    "pandas",
+    "pyarrow",
     "tkinter",
     "pytest",
     "pytestqt",

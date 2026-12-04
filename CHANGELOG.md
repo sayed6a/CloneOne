@@ -8,6 +8,27 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Half the app was a dependency nothing used (4 December 2026)
+
+- **The Mac app is 140 MB instead of 280 MB.** pandas was reached for in two
+  places, to join rows into a CSV and to hand a few tables to xlsxwriter, and
+  pandas 3 requires pyarrow: 111 MB of Arrow, Parquet, Flight, Gandiva,
+  Substrait and three cloud filesystems, none of which a sequence tool has any
+  use for. The CSV is now written with the standard library and the workbook
+  with xlsxwriter directly, and both are excluded from the bundle, along with
+  the fsspec, fastparquet, numba and cffi that came with them.
+- **The files are the same files.** Every cell of the CRISPR workbook, its
+  frozen panes, filters and column widths, and the ORF candidate CSV
+  byte-for-byte, were compared against what pandas produced before the change.
+  Tests now state the behaviour that was only implied before: the columns are
+  every key the records use in order of first appearance, a missing value is a
+  blank cell rather than the word None, a value no cell type fits is written as
+  text, numbers stay numbers, and a search that found nothing leaves an empty
+  sheet rather than inventing a header.
+- **The exports are tested where pandas cannot be imported at all**, in a
+  process that refuses it the way the bundle does, since the test environment
+  has pandas and the app does not.
+
 ### A one-year trial key, checked without the internet (30 November 2026)
 
 - **A trial key opens the tools for 365 days from the first time it is

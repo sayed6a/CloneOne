@@ -239,3 +239,49 @@ def test_orf_handoff_keeps_original_sequence_and_candidate_coordinates_exactly()
     assert handoff.candidate["start"] == candidate["start"]
     assert handoff.candidate["end"] == candidate["end"]
     assert handoff.coordinate_system == "0-based half-open"
+
+
+def test_the_candidate_csv_keeps_one_dialect_for_the_web_pages_and_the_app():
+    """Both front ends save this file, so its bytes may not depend on either.
+
+    The columns, the newline, and quoting only where a value needs it were
+    what pandas produced here before it was dropped from the Mac app.
+    """
+
+    from cloneone.core.contracts import ResultEnvelope
+    from cloneone.services.orf_exports import candidate_csv
+
+    def _envelope(candidates):
+        return ResultEnvelope(
+            tool_id="orf_finder",
+            method_version="test",
+            input_ids=[],
+            results={"candidates": candidates},
+        )
+
+    header = (
+        "rank,candidate_id,frame,strand,ui_start,ui_end,start_codon,stop_codon,"
+        "start_complete,stop_complete,cds_length_nt,status,score,evidence_summary,"
+        "regulatory_features"
+    )
+    empty = candidate_csv(_envelope([]))
+    assert empty == header + "\n"
+
+    envelope = _envelope(
+        [
+            {
+                "rank": 1,
+                "score": 57.1,
+                "start_complete": True,
+                # A missing field is an empty cell, not the word None.
+                "stop_codon": None,
+                # A comma, a quote and a newline each have to survive.
+                "evidence_summary": 'Complete, "sure", so\nfar',
+            }
+        ]
+    )
+    lines = candidate_csv(envelope).split("\n")
+    assert lines[0] == header
+    assert lines[-1] == "", "every row ends with a newline"
+    body = candidate_csv(envelope)[len(header) + 1 :]
+    assert body == '1,,,,,,,,True,,,,57.1,"Complete, ""sure"", so\nfar",\n'

@@ -12,7 +12,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass
 from typing import Any
 
-import pandas as pd
+import xlsxwriter
 from Bio.Seq import Seq
 
 from cloneone.core.contracts import (
@@ -781,6 +781,39 @@ def guide_features(envelope: ResultEnvelope, *, selected_ids: Iterable[str] | No
     return features
 
 
+def _write_sheet(workbook, name: str, rows: list[dict[str, Any]]) -> None:
+    """One sheet of records: a header row, the values under it, nothing else.
+
+    The columns are every key the records use, in the order they first appear,
+    so a row that carries one extra field does not lose it and the common
+    fields stay where a reader expects them. A record with no value for a
+    column leaves that cell empty rather than writing the word None.
+    """
+
+    worksheet = workbook.add_worksheet(name)
+    worksheet.freeze_panes(1, 0)
+    columns = list(dict.fromkeys(key for row in rows for key in row))
+    if not columns:
+        # Nothing was found, so the sheet says so by being empty: a header of
+        # invented column names would suggest the search returned a shape.
+        return
+    for index, column in enumerate(columns):
+        worksheet.write(0, index, column)
+    for offset, row in enumerate(rows, start=1):
+        for index, column in enumerate(columns):
+            value = row.get(column)
+            if value is None:
+                continue
+            try:
+                worksheet.write(offset, index, value)
+            except TypeError:
+                # A value no cell type fits, such as a tuple of limitations.
+                # Writing its text is what came out of here before.
+                worksheet.write(offset, index, str(value))
+    worksheet.autofilter(0, 0, max(1, len(rows)), len(columns) - 1)
+    worksheet.set_column(0, len(columns) - 1, 22)
+
+
 def build_crispr_workbook(envelope: ResultEnvelope, document: SequenceDocument) -> bytes:
     output = io.BytesIO()
     rule = envelope.results["rule"]
@@ -810,22 +843,17 @@ def build_crispr_workbook(envelope: ResultEnvelope, document: SequenceDocument) 
     ]
     reference_rows = [reference.to_dict() for reference in envelope.references]
     warning_rows = [{"Warning or limitation": warning} for warning in envelope.warnings]
-    frames = {
-        "Input": pd.DataFrame(input_rows),
-        "Effector Rule": pd.DataFrame(rule_rows),
-        "Guides": pd.DataFrame(guide_rows(envelope)),
-        "Off-targets": pd.DataFrame(envelope.results.get("off_targets") or []),
-        "Methods": pd.DataFrame(method_rows),
-        "References": pd.DataFrame(reference_rows),
-        "Warnings": pd.DataFrame(warning_rows),
+    sheets = {
+        "Input": input_rows,
+        "Effector Rule": rule_rows,
+        "Guides": guide_rows(envelope),
+        "Off-targets": envelope.results.get("off_targets") or [],
+        "Methods": method_rows,
+        "References": reference_rows,
+        "Warnings": warning_rows,
     }
-    with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
-        for sheet_name, frame in frames.items():
-            frame.to_excel(writer, sheet_name=sheet_name, index=False)
-        for sheet_name, worksheet in writer.sheets.items():
-            frame = frames[sheet_name]
-            worksheet.freeze_panes(1, 0)
-            if len(frame.columns):
-                worksheet.autofilter(0, 0, max(1, len(frame)), len(frame.columns) - 1)
-                worksheet.set_column(0, len(frame.columns) - 1, 22)
+    workbook = xlsxwriter.Workbook(output, {"in_memory": True})
+    for sheet_name, rows in sheets.items():
+        _write_sheet(workbook, sheet_name, rows)
+    workbook.close()
     return output.getvalue()
