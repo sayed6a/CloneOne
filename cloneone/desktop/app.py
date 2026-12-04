@@ -175,8 +175,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     lock, state, store, settings = opened
 
-    window = MainWindow(store, lock_state=state)
+    from cloneone.desktop.trial_view import default_trial
+    from cloneone.licensing.trial import State
+
+    trial = default_trial(store.root)
+    window = MainWindow(store, lock_state=state, trial=trial)
     window.show()
+    if window.trial_status is not None and window.trial_status.state in (
+        State.NO_KEY,
+        State.INVALID,
+    ):
+        QTimer.singleShot(0, window.show_trial_dialog)
     if not store.read_only and should_offer_old_projects(settings, Path.home()):
         window.offer_old_projects(find_old_projects(Path.home()), settings)
     heartbeat = QTimer(window)

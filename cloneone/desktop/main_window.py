@@ -52,6 +52,7 @@ from cloneone.desktop.theme import COLOURS, stylesheet
 from cloneone.desktop.tool_catalog import TOOL_SECTIONS
 from cloneone.desktop.tool_menu import ToolMenu
 from cloneone.desktop.tool_pane import ToolPane
+from cloneone.desktop.trial_view import TrialButton, TrialKeyDialog
 from cloneone.desktop.viewer import ViewerTabs
 from cloneone.desktop_bridge import list_pending
 
@@ -98,11 +99,14 @@ class MainWindow(QMainWindow):
     toolRequested = Signal(object)
     settingsRequested = Signal()
 
-    def __init__(self, store: LibraryStore, *, lock_state: LockState):
+    def __init__(self, store: LibraryStore, *, lock_state: LockState, trial=None):
         self._quit_confirmed = False
         super().__init__()
         self.store = store
         self.lock_state = lock_state
+        # The trial (cloneone.licensing.trial.Trial), or None for no trial at all.
+        self.trial = trial
+        self.trial_status = None
         self.toolbar_actions: dict[str, QAction] = {}
         self.group_menus: dict[str, ToolMenu] = {}
         self._current_key: str | None = None
@@ -118,6 +122,7 @@ class MainWindow(QMainWindow):
         self._build_status_bar()
         self._connect()
         self._apply_read_only()
+        self._start_trial()
         self.refresh_library()
         self._select_first_folder()
         QTimer.singleShot(0, self.align_library_to_toolbar)
@@ -302,6 +307,10 @@ class MainWindow(QMainWindow):
         settings.setShortcut(QKeySequence.StandardKey.Preferences)
         settings.triggered.connect(self.settingsRequested.emit)
         self.settings_action = settings
+        if self.trial is not None:
+            trial_key = help_menu.addAction("Trial Key…")
+            trial_key.triggered.connect(self.show_trial_dialog)
+            self.trial_key_action = trial_key
 
     def _build_central(self) -> None:
         central = QWidget()
@@ -391,6 +400,10 @@ class MainWindow(QMainWindow):
         bar.addWidget(QLabel("Every change is saved to disk automatically"))
         self._path_label = QLabel(str(self.store.root).replace(str(_home()), "~", 1))
         bar.addPermanentWidget(self._path_label)
+        if self.trial is not None:
+            self.trial_button = TrialButton()
+            self.trial_button.clicked.connect(self.show_trial_dialog)
+            bar.addPermanentWidget(self.trial_button)
 
     def _connect(self) -> None:
         self.sidebar.selectionChanged.connect(self.show_key)
@@ -438,6 +451,8 @@ class MainWindow(QMainWindow):
     def _on_application_state(self, state) -> None:
         if state == Qt.ApplicationState.ApplicationActive:
             self.watcher.rescan()
+            # A Mac can sleep for weeks; the countdown is brought up to date on waking.
+            self.refresh_trial_display()
 
     def shutdown(self) -> None:
         """Stop watching the library; called when the window closes."""
@@ -492,6 +507,9 @@ class MainWindow(QMainWindow):
         first one's place, and an analysis stays until it is closed.
         """
 
+        if not self.tools_allowed():
+            self._explain_tools_locked()
+            return
         # A tool opens empty: the sequence it works on is loaded in the tool,
         # so what the repository has selected never decides what it runs on.
         pane = self._tool_panes.get(entry.route)
@@ -735,6 +753,75 @@ class MainWindow(QMainWindow):
             self.toolbar_actions[key].setEnabled(False)
         self._read_only_actions = True
         self.sidebar.set_read_only(True)
+
+    # -- the trial ---------------------------------------------------------
+
+    # How often the trial is checked against its records while the app is open,
+    # and the time it has reached written down.
+    TRIAL_CHECK_MS = 10 * 60 * 1000
+
+    def _start_trial(self) -> None:
+        if self.trial is None:
+            return
+        self.check_trial()
+        self._trial_timer = QTimer(self)
+        self._trial_timer.setInterval(self.TRIAL_CHECK_MS)
+        self._trial_timer.timeout.connect(self.check_trial)
+        self._trial_timer.start()
+
+    def check_trial(self) -> None:
+        """Ask the trial where it stands, note the time reached, and show the answer."""
+        if self.trial is None:
+            return
+        self._show_trial(self.trial.status())
+        self.trial.touch()
+
+    def refresh_trial_display(self) -> None:
+        """Bring the countdown up to date from what is known, checking again once it ends."""
+        if self.trial is None or self.trial_status is None:
+            return
+        later = self.trial_status.as_of(self.trial.now())
+        if later is None:
+            self.check_trial()
+        else:
+            self._show_trial(later)
+
+    def _show_trial(self, status) -> None:
+        self.trial_status = status
+        self.trial_button.show_status(status)
+
+    def tools_allowed(self) -> bool:
+        if self.trial is None:
+            return True
+        self.refresh_trial_display()
+        return self.trial_status is not None and self.trial_status.tools_allowed
+
+    def show_trial_dialog(self) -> None:
+        if self.trial is None:
+            return
+        dialog = TrialKeyDialog(self.trial, parent=self)
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        self._open_sheet(dialog, self.check_trial)
+
+    def _explain_tools_locked(self) -> None:
+        status = self.trial_status
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setText("The tools need an active CloneOne trial key.")
+        box.setInformativeText(
+            (status.message if status is not None and status.message else "")
+            + "\n\nYour library is untouched: you can still open, view and export everything."
+        )
+        box.key_button = box.addButton("Enter Trial Key…", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.setWindowModality(Qt.WindowModality.WindowModal)
+
+        def finished(_code) -> None:
+            if box.clickedButton() is box.key_button:
+                self.show_trial_dialog()
+
+        box.finished.connect(finished)
+        self._open_sheet(box)
 
     # -- showing folders ---------------------------------------------------
 

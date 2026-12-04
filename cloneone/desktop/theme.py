@@ -20,6 +20,8 @@ COLOURS = {
     "banner_ink": "#5C4300",
     "leader": "#8D939C",
     "ring": "#C3C8CF",
+    "warn": "#8A5A00",
+    "urgent": "#B42318",
 }
 
 
@@ -84,6 +86,13 @@ QLabel#readOnlyBanner {{ background: {c["banner"]}; color: {c["banner_ink"]}; pa
 QStatusBar {{ background: {c["toolbar"]}; border-top: 1px solid {c["line"]}; color: {c["ink2"]};
     font-size: 12px; }}
 QStatusBar QLabel {{ color: {c["ink2"]}; padding: 0 8px; }}
+/* The trial countdown: quiet for most of the year, louder near its end. */
+QToolButton#trialStatus {{ border: 0; background: transparent; color: {c["muted"]};
+    font-size: 12px; padding: 0 8px; }}
+QToolButton#trialStatus:hover {{ text-decoration: underline; }}
+QToolButton#trialStatus[level="warn"] {{ color: {c["warn"]}; font-weight: 600; }}
+QToolButton#trialStatus[level="urgent"], QToolButton#trialStatus[level="stopped"] {{
+    color: {c["urgent"]}; font-weight: 700; }}
 QPushButton {{ border: 1px solid #C9CDD3; border-radius: 6px; background: {c["window"]};
     padding: 4px 10px; color: {c["ink"]}; }}
 QPushButton:hover {{ background: {c["sidebar"]}; }}

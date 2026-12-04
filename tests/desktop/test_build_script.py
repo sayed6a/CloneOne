@@ -87,3 +87,32 @@ def test_install_refuses_missing_build(tmp_path):
     build = _build_module()
     with pytest.raises(FileNotFoundError):
         build.install(tmp_path / "nothing.app", home=tmp_path)
+
+
+def test_the_build_stops_without_the_trial_public_key(tmp_path):
+    """A built app must be able to check trial keys, so it never ships without the key."""
+
+    build = _build_module()
+    with pytest.raises(SystemExit, match="trial_keys.py init"):
+        build.check_trial_public_key(tmp_path / "missing.json")
+    present = tmp_path / "trial_public_key.json"
+    present.write_text('{"ed25519": "' + "ab" * 32 + '"}')
+    build.check_trial_public_key(present, tmp_path / "no-codes.json")
+
+
+def test_the_build_stops_when_a_code_was_signed_with_another_key(tmp_path):
+    from datetime import date
+
+    from cloneone.licensing import ed25519
+    from cloneone.licensing.keys import TrialTerms, make_key
+
+    build = _build_module()
+    public = tmp_path / "trial_public_key.json"
+    public.write_text('{"ed25519": "' + ed25519.public_key(bytes(32)).hex() + '"}')
+    terms = TrialTerms("id", date(2027, 1, 1), date(2027, 1, 31), date(2028, 1, 31), 365)
+    codes = tmp_path / "trial_codes.json"
+    codes.write_text('{"codes": {"h": "' + make_key(bytes(32), terms) + '"}}')
+    build.check_trial_public_key(public, codes)
+    codes.write_text('{"codes": {"h": "' + make_key(bytes([1]) * 32, terms) + '"}}')
+    with pytest.raises(SystemExit, match="not valid"):
+        build.check_trial_public_key(public, codes)

@@ -8,6 +8,36 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### A one-year trial key, checked without the internet (30 November 2026)
+
+- **A trial key opens the tools for 365 days from the first time it is
+  used.** The owner makes each key with `tools/trial_keys.py` and signs it
+  with a private key kept outside the project; the app carries only the
+  public half (`cloneone/data/trial_public_key.json`) and can tell a real key
+  from an edited one, but cannot make one. Signatures are Ed25519, checked in
+  plain Python, so the bundle gains no compiled library.
+- **A short code can stand for a key.** `trial_keys.py code` files a
+  code such as XXXX-XXXX-XXXX-XXXX in `cloneone/data/trial_codes.json` as a
+  one-way hash beside the signed key it stands for; typing the code (with or
+  without dashes, in any case) uses that key. The code itself is written
+  nowhere in the app. The first code is filed: new Macs can start with it
+  until 3 January 2027, and it stops for everyone by 3 January 2028.
+- **The countdown sits at the right of the status bar** — "Trial · 284 days
+  left" in grey, amber in the last 30 days, red in the last 7 and in hours on
+  the last day. Clicking it, or Help ▸ Trial Key…, opens the dialog to paste a
+  key or open a `.cloneonekey` file.
+- **Reinstalling does not start the year again.** The first opening is kept
+  in four places — the settings folder, the library folder, the Keychain and
+  the macOS preferences — and the earliest one wins. A key must first be
+  opened within 30 days of being made and never works after that day plus
+  365 days, so a saved download stops when its key does.
+- **Turning the clock back is noticed**, against the latest time the app has
+  seen (which keeps moving while the app is open), the day the key was made,
+  and the library index.
+- **When the trial ends, the library stays.** Everything can still be opened,
+  viewed and exported; only the tools need an active key.
+- **A built app must carry the public key**: the build stops without it.
+
 ### Loading a sequence starts at the folder, and a cloning run reads in the output (29 November 2026)
 
 All reported by the owner from using the app.

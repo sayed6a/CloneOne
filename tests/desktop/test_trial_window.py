@@ -1,0 +1,149 @@
+"""The trial in the window: the countdown in the status bar, the key dialog, locked tools."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+from PySide6.QtWidgets import QMessageBox
+
+from cloneone.desktop.lock import LockState
+from cloneone.desktop.main_window import MainWindow
+from cloneone.desktop.tool_catalog import entry_for_route
+from cloneone.desktop.trial_view import TrialKeyDialog
+from cloneone.licensing import ed25519
+from cloneone.licensing.keys import TrialTerms, make_key
+from cloneone.licensing.records import JsonFileStore, RecordBook
+from cloneone.licensing.trial import Trial
+
+SEED = bytes(range(32))
+PUBLIC = ed25519.public_key(SEED)
+ISSUED = date(2027, 1, 10)
+KEY = make_key(
+    SEED,
+    TrialTerms(
+        key_id="0011223344556677",
+        issued=ISSUED,
+        activate_by=ISSUED + timedelta(days=30),
+        hard_end=ISSUED + timedelta(days=395),
+        days=365,
+        name="Dr. Jane Doe",
+    ),
+)
+
+
+class Clock:
+    def __init__(self):
+        self.moment = datetime(2027, 1, 12, 9, 0, tzinfo=UTC)
+
+    def __call__(self):
+        return self.moment
+
+
+@pytest.fixture
+def clock():
+    return Clock()
+
+
+@pytest.fixture
+def trial(tmp_path, clock):
+    return Trial(
+        public_key=PUBLIC,
+        key_path=tmp_path / "support" / "Trial Key.cloneonekey",
+        book=RecordBook([JsonFileStore(tmp_path / "a.json"), JsonFileStore(tmp_path / "b.json")]),
+        now=clock,
+    )
+
+
+def _window(qtbot, library, trial=None):
+    w = MainWindow(library, lock_state=LockState(False, ""), trial=trial)
+    qtbot.addWidget(w)
+    return w
+
+
+def _help_actions(w):
+    for menu_action in w.menuBar().actions():
+        if menu_action.text() == "Help":
+            return [action.text() for action in menu_action.menu().actions()]
+    return []
+
+
+def test_without_a_trial_the_window_is_as_it_was(qtbot, library):
+    w = _window(qtbot, library)
+    assert not hasattr(w, "trial_button")
+    assert "Trial Key…" not in _help_actions(w)
+    w.open_tool(entry_for_route("orf-finder"))
+    assert w.centre_tabs.count() == 1
+
+
+def test_without_a_key_the_status_bar_asks_for_one_and_tools_wait(qtbot, library, trial):
+    w = _window(qtbot, library, trial)
+    assert w.trial_button.parent() is w.statusBar()
+    assert not w.trial_button.isHidden()
+    assert w.trial_button.text() == "Enter trial key"
+    assert w.trial_button.property("level") == "stopped"
+    assert "Trial Key…" in _help_actions(w)
+    w.open_tool(entry_for_route("orf-finder"))
+    assert w.centre_tabs.count() == 0
+    assert isinstance(w.active_dialog, QMessageBox)
+    assert "untouched" in w.active_dialog.informativeText()
+
+
+def test_a_key_pasted_in_the_dialog_starts_the_countdown_and_opens_the_tools(qtbot, library, trial):
+    w = _window(qtbot, library, trial)
+    w.show_trial_dialog()
+    dialog = w.active_dialog
+    assert isinstance(dialog, TrialKeyDialog)
+    dialog.key_field.setPlainText("Your key:\n" + KEY + "\nThanks")
+    dialog.use_key()
+    assert w.trial_button.text() == "Trial · Dr. Jane Doe · 365 days left"
+    assert w.trial_button.property("level") == "quiet"
+    w.open_tool(entry_for_route("orf-finder"))
+    assert w.centre_tabs.count() == 1
+
+
+def test_a_wrong_key_is_explained_in_the_dialog(qtbot, library, trial):
+    w = _window(qtbot, library, trial)
+    w.show_trial_dialog()
+    dialog = w.active_dialog
+    dialog.key_field.setPlainText(KEY[:-10])
+    dialog.use_key()
+    assert not dialog.problem_label.isHidden()
+    assert "not recognised" in dialog.problem_label.text()
+    assert w.trial_button.text() == "Enter trial key"
+
+
+def test_the_countdown_follows_the_clock_and_the_tools_stop_at_the_end(
+    qtbot, library, trial, clock
+):
+    trial.activate(KEY)
+    w = _window(qtbot, library, trial)
+    assert w.trial_button.text().endswith("365 days left")
+    clock.moment += timedelta(days=345)
+    w.refresh_trial_display()
+    assert w.trial_button.text().endswith("20 days left")
+    assert w.trial_button.property("level") == "warn"
+    clock.moment += timedelta(days=20)
+    w.refresh_trial_display()
+    assert w.trial_button.text() == "Trial ended"
+    assert w.trial_button.property("level") == "stopped"
+    w.open_tool(entry_for_route("orf-finder"))
+    assert w.centre_tabs.count() == 0
+    assert "ended on" in w.active_dialog.informativeText()
+
+
+def test_a_short_code_typed_in_the_dialog_starts_the_trial(qtbot, library, tmp_path, clock):
+    from cloneone.licensing.keys import code_hash
+
+    trial = Trial(
+        public_key=PUBLIC,
+        key_path=tmp_path / "support" / "Trial Key.cloneonekey",
+        book=RecordBook([JsonFileStore(tmp_path / "a.json")]),
+        codes={code_hash("TEST1234ABCD5678"): KEY},
+        now=clock,
+    )
+    w = _window(qtbot, library, trial)
+    w.show_trial_dialog()
+    w.active_dialog.key_field.setPlainText("TEST-1234-ABCD-5678")
+    w.active_dialog.use_key()
+    assert w.trial_button.text() == "Trial · Dr. Jane Doe · 365 days left"

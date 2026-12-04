@@ -20,7 +20,38 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "packaging" / "CloneOne.spec"
 LOGO = ROOT / "cloneone" / "assets" / "cloneone_logo.png"
+TRIAL_PUBLIC_KEY = ROOT / "cloneone" / "data" / "trial_public_key.json"
 ICON_SIZES = (16, 32, 128, 256, 512)
+
+
+def check_trial_public_key(path: Path = TRIAL_PUBLIC_KEY, codes_file: Path | None = None) -> None:
+    """A built app must carry the public key that checks trial keys.
+
+    Without it the app could check no key, so the build stops here rather
+    than producing an app that opens as damaged.
+    """
+    sys.path.insert(0, str(ROOT))
+    from cloneone.licensing.keys import (
+        CODES_FILE,
+        KeyRejected,
+        load_codes,
+        load_public_key,
+        read_key,
+    )
+
+    public = load_public_key(path)
+    if public is None:
+        raise SystemExit(
+            f"{path} is missing or unreadable. Create the trial signing key first:\n"
+            "    .venv/bin/python tools/trial_keys.py init --private-key <a path outside "
+            "this project>"
+        )
+    # Every short code must stand for a key this public key accepts.
+    for signed in load_codes(codes_file or CODES_FILE).values():
+        try:
+            read_key(signed, public)
+        except KeyRejected as problem:
+            raise SystemExit(f"A code in {codes_file or CODES_FILE} is not valid: {problem}")
 
 
 def pyinstaller_command(spec: Path, dist: Path, work: Path) -> list[str]:
@@ -93,6 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dist", type=Path, default=ROOT / "dist")
     parser.add_argument("--work", type=Path, default=ROOT / "build" / "pyinstaller")
     args = parser.parse_args(argv)
+    check_trial_public_key()
     icns = make_icns(LOGO, args.work / "icon")
     env = dict(os.environ, CLONEONE_ICON=str(icns))
     subprocess.run(pyinstaller_command(SPEC, args.dist, args.work), cwd=ROOT, env=env, check=True)

@@ -54,3 +54,8 @@ CloneOne_2_13_0_from_current.patch
 
 # Private session uploads
 uploaded_files/
+
+# Trial keys and the signing key that makes them never belong in the repository.
+*.cloneonekey
+*.key
+*.ledger.csv
