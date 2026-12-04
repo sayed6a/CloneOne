@@ -177,3 +177,60 @@ Complete `docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md` before making the app public.
 The included `.gitignore` excludes virtual environments, caches, secrets, generated reports and the default root-level `data/`, `projects/`, and `outputs/` folders.
 
 Do not commit confidential constructs, unpublished sequencing datasets, large FASTQ files, local secrets or user-generated project data. Future curated scientific reference datasets that are part of CloneOne itself should be stored inside a dedicated package resource directory such as `cloneone/resources/`, not the ignored root-level `data/` directory.
+
+## 10. Building CloneOne for Mac
+
+```bash
+.venv/bin/python tools/build_macos_app.py            # dist/CloneOne.app
+.venv/bin/python tools/build_macos_app.py --install  # and copy to ~/Applications
+```
+
+The build refuses to start without `cloneone/data/trial_public_key.json`, since
+an app that cannot check a trial key is of no use to anyone, and it checks that
+every short code in `cloneone/data/trial_codes.json` verifies against it.
+
+By default the app is signed ad-hoc. That is enough to run it on the Mac that
+built it, and nowhere else: on another Mac, Gatekeeper refuses the first open
+and the person has to go to System Settings ▸ Privacy & Security ▸ Open Anyway.
+
+### A copy for other people
+
+A build to hand out needs a Developer ID Application certificate in the login
+keychain and a notarytool profile. The profile is stored once, which is also
+where the app-specific password stays, out of this repository and out of the
+shell history:
+
+```bash
+xcrun notarytool store-credentials cloneone-notary \
+    --apple-id <apple id> --team-id <TEAMID> --password <app-specific password>
+```
+
+Then:
+
+```bash
+.venv/bin/python tools/build_macos_app.py \
+    --sign-identity "Developer ID Application: NAME (TEAMID)" \
+    --notarize --keychain-profile cloneone-notary
+```
+
+`security find-identity -v -p codesigning` lists the identities this Mac holds;
+the build checks the one given is there before spending minutes on PyInstaller.
+`CLONEONE_SIGN_IDENTITY` and `CLONEONE_NOTARY_PROFILE` set the same two values.
+
+This signs every nested binary first, deepest first, and the bundle last,
+because signing a container invalidates what was signed inside it afterwards.
+Qt arrives as real frameworks and each is signed as a bundle, not as the binary
+inside it, which would leave the framework's own seal stale. The bundle is
+signed with the hardened runtime, a secure timestamp and
+`packaging/CloneOne.entitlements`; `--deep` is not used, as Apple keeps it for
+testing and it does not sign nested code properly.
+
+`packaging/CloneOne.entitlements` asks for two things, each with its reason
+written beside it in the file: library validation is turned off because
+Primer3 is installed by the user and signed by someone else, and unsigned
+executable memory is allowed because CPython writes and runs libffi closures
+for ctypes. Everything else the hardened runtime protects stays protected, so
+keep the file this short.
+
+Notarising uploads the app to Apple, waits for the answer and staples it to the
+bundle. The staple is what lets the app open on a Mac that is offline.

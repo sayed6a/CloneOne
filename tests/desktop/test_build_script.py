@@ -127,3 +127,151 @@ def test_the_app_opens_trial_key_files():
         '["cloneonekey"]',
     ):
         assert needle in text, needle
+
+
+def test_a_real_identity_brings_the_hardened_runtime_and_entitlements(tmp_path):
+    """Notarising refuses a signature without the runtime, a timestamp or entitlements."""
+
+    build = _build_module()
+    app = tmp_path / "CloneOne.app"
+    command = build.codesign_command(
+        app, "Developer ID Application: X (TEAM1)", entitlements=build.ENTITLEMENTS
+    )
+    assert command[command.index("--sign") + 1] == "Developer ID Application: X (TEAM1)"
+    assert command[command.index("--options") + 1] == "runtime"
+    assert "--timestamp" in command
+    assert command[command.index("--entitlements") + 1] == str(build.ENTITLEMENTS)
+    # Apple keeps --deep for testing; it does not sign nested code properly.
+    assert "--deep" not in command
+    assert command[-1] == str(app)
+
+
+def test_the_entitlements_ask_for_no_more_than_primer3_and_ctypes_need():
+    """Each entitlement gives up a protection, so the file stays short."""
+
+    import plistlib
+
+    build = _build_module()
+    asked = plistlib.loads(build.ENTITLEMENTS.read_bytes())
+    assert asked == {
+        # Primer3 is installed by the user and signed by someone else.
+        "com.apple.security.cs.disable-library-validation": True,
+        # CPython writes and runs libffi closures for ctypes.
+        "com.apple.security.cs.allow-unsigned-executable-memory": True,
+    }
+
+
+def _fake_bundle(tmp_path):
+    """An app laid out like the real one: loose dylibs and a Qt framework."""
+
+    app = tmp_path / "CloneOne.app"
+    frameworks = app / "Contents" / "Frameworks"
+    (frameworks / "shiboken6").mkdir(parents=True)
+    (app / "Contents" / "MacOS").mkdir(parents=True)
+    framework = frameworks / "PySide6" / "Qt" / "lib" / "QtCore.framework"
+    (framework / "Versions" / "A" / "_CodeSignature").mkdir(parents=True)
+    paths = {
+        "deep": frameworks / "shiboken6" / "libshiboken6.dylib",
+        "shallow": frameworks / "libssl.3.dylib",
+        "executable": app / "Contents" / "MacOS" / "CloneOne",
+        "framework_binary": framework / "Versions" / "A" / "QtCore",
+    }
+    for binary in paths.values():
+        binary.write_bytes(b"\xcf\xfa\xed\xfe" + b"\0" * 32)
+    (frameworks / "qt.conf").write_text("[Paths]")
+    (frameworks / "link.dylib").symlink_to(paths["shallow"])
+    (framework / "QtCore").symlink_to(paths["framework_binary"])
+    return app, framework, paths
+
+
+def test_nested_code_is_signed_deepest_first(tmp_path):
+    build = _build_module()
+    app, _framework, paths = _fake_bundle(tmp_path)
+
+    found = build.signing_targets(app)
+    assert paths["deep"] in found and paths["shallow"] in found
+    assert paths["executable"] in found
+    assert found.index(paths["deep"]) < found.index(paths["shallow"])
+    # The data file is not code, and the symlink's target is in the list already.
+    assert not any(path.name in {"qt.conf", "link.dylib"} for path in found)
+
+
+def test_a_framework_is_signed_as_a_bundle_not_as_the_binary_inside_it(tmp_path):
+    """Signing the bare binary would leave the framework's own seal stale."""
+
+    build = _build_module()
+    app, framework, paths = _fake_bundle(tmp_path)
+
+    found = build.signing_targets(app)
+    assert framework in found
+    assert paths["framework_binary"] not in found
+    # Still deepest first: the framework sits below the loose dylib beside it.
+    assert found.index(framework) < found.index(paths["shallow"])
+
+
+def test_an_ad_hoc_build_signs_the_bundle_only(tmp_path):
+    build = _build_module()
+    (tmp_path / "CloneOne.app" / "Contents" / "MacOS").mkdir(parents=True)
+    (tmp_path / "CloneOne.app" / "Contents" / "MacOS" / "CloneOne").write_bytes(
+        b"\xcf\xfa\xed\xfe" + b"\0" * 32
+    )
+    calls = []
+    build.sign_app(tmp_path / "CloneOne.app", run=lambda command, **kw: calls.append(command))
+    assert len(calls) == 2, "nested code is not walked for an ad-hoc signature"
+    assert calls[0] == build.codesign_command(tmp_path / "CloneOne.app")
+    assert calls[1][:2] == ["codesign", "--verify"]
+
+
+def test_signing_stops_early_when_the_identity_is_not_on_this_mac():
+    build = _build_module()
+    build.check_signing_identity("-", identities=[])
+    build.check_signing_identity("a" * 40, identities=[])
+    build.check_signing_identity("TEAM1", identities=["Developer ID Application: X (TEAM1)"])
+    with pytest.raises(SystemExit, match="Apple Developer"):
+        build.check_signing_identity(
+            "Developer ID Application: Y (TEAM2)",
+            identities=["Developer ID Application: X (TEAM1)"],
+        )
+
+
+def test_the_identity_list_is_read_from_the_keychain_by_name():
+    build = _build_module()
+
+    class Found:
+        stdout = (
+            '  1) ABC "Apple Development: someone@example.com (AAAA)"\n'
+            '  2) DEF "Developer ID Application: Someone (TEAM1)"\n'
+            "     2 valid identities found\n"
+        )
+
+    identities = build.signing_identities(run=lambda command, **kw: Found())
+    assert identities == [
+        "Apple Development: someone@example.com (AAAA)",
+        "Developer ID Application: Someone (TEAM1)",
+    ]
+
+
+def test_notarizing_zips_the_app_waits_for_apple_and_staples(tmp_path):
+    build = _build_module()
+    app = tmp_path / "CloneOne.app"
+    commands = build.notarize_commands(app, tmp_path / "app.zip", "cloneone-notary")
+    assert commands[0][:2] == ["ditto", "-c"]
+    assert commands[0][-2:] == [str(app), str(tmp_path / "app.zip")]
+    submit = commands[1]
+    assert submit[:3] == ["xcrun", "notarytool", "submit"]
+    assert submit[submit.index("--keychain-profile") + 1] == "cloneone-notary"
+    # Without --wait the build would carry on before Apple has answered.
+    assert "--wait" in submit
+    # Stapling is what lets the app open on a Mac that is offline.
+    assert commands[2] == ["xcrun", "stapler", "staple", str(app)]
+    assert commands[3][:2] == ["spctl", "--assess"]
+    # No password, Apple ID or team may appear in a command this script runs.
+    assert not any("--password" in part or "--apple-id" in part for c in commands for part in c)
+
+
+def test_notarizing_refuses_an_ad_hoc_signature_before_the_build_runs():
+    build = _build_module()
+    with pytest.raises(SystemExit, match="ad-hoc signature has no identity"):
+        build.main(["--notarize"])
+    with pytest.raises(SystemExit, match="store-credentials"):
+        build.main(["--notarize", "--sign-identity", "a" * 40])

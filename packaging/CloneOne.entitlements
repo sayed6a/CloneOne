@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  What CloneOne asks the hardened runtime to allow, and why. Every entry here
+  gives up one of the protections notarisation exists to provide, so the list
+  is meant to stay this short: add nothing without a reason written beside it.
+
+  Deliberately absent: network entitlements (the app is sandboxed by no
+  entitlement and opens no port), Apple events, the camera, the microphone,
+  and com.apple.security.cs.allow-jit, which a Qt build without QtWebEngine
+  has no engine to need.
+-->
+<plist version="1.0">
+<dict>
+	<!--
+	  Primer3 is installed by the user, not carried by CloneOne, because of its
+	  licence. Its bindings are a compiled extension sitting outside this
+	  bundle and signed by someone else, and library validation would refuse
+	  to load it into a signed process. Without this, primer design stops
+	  working in a notarised build.
+	-->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+	<!--
+	  CPython builds and calls libffi closures for ctypes, which writes
+	  machine code into memory it then executes.
+	-->
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+</dict>
+</plist>

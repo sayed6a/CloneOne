@@ -42,6 +42,17 @@ were written as the work was done and are kept as they were.
 - **When the trial ends, the library stays.** Everything can still be opened,
   viewed and exported; only the tools need an active key.
 - **A built app must carry the public key**: the build stops without it.
+- **The build can sign and notarise, once there is a certificate to do it
+  with.** `--sign-identity` and `--notarize --keychain-profile` sign with a
+  Developer ID and send the app to Apple; without them the app is signed
+  ad-hoc as before, which runs only on the Mac that built it. Nested code is
+  signed deepest first, Qt's frameworks as the bundles they are, and the app
+  with the hardened runtime, a timestamp and
+  `packaging/CloneOne.entitlements`, which asks only for the two things
+  Primer3 and ctypes need and says why beside each. The build stops before
+  PyInstaller if the identity is not on the Mac or a notarising profile is
+  missing, and no password passes through it. `DEVELOPMENT.md` section 10
+  describes the whole path.
 - **The privacy notice and the terms say so.** `PRIVACY.md` no longer
   claims there is no licence check; it says the key is checked on the Mac and
   names the four places the two trial times are kept. `TERMS.md` gains the
