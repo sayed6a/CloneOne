@@ -37,11 +37,22 @@ from cloneone.desktop.tools.widgets import (
 )
 from cloneone.services.export_branding import safe_export_stem
 from cloneone.services.restriction_mapping import POPULAR_ENZYMES
-from cloneone.services.sequence_overview import composition_rows, overview_metrics
+from cloneone.services.sequence_overview import (
+    composition_rows,
+    overview_metrics,
+    protein_composition_rows,
+    protein_metrics,
+    protein_properties,
+)
 
 TOPOLOGIES = ("circular", "linear")
 RESOLUTIONS = (360, 600)
 FRAMES = ("+1", "+2", "+3", "-1", "-2", "-3")
+RESIDUE_NOTE = (
+    "The residues as the record holds them, numbered from the N-terminus. A reading frame and a "
+    "codon translation belong to the DNA this was translated from, not to the protein itself. "
+    "This window reads; it changes nothing."
+)
 READING_NOTE = (
     "Drag to move along the sequence, scroll or Ctrl+scroll to zoom, and read the amino acids "
     "under the bases they are encoded by. This window reads; it changes nothing."
@@ -50,6 +61,15 @@ MAP_NOTE = (
     "The restriction map is drawn from the enzymes chosen here, on the topology chosen here. A "
     "circular map of a linear sequence, or the reverse, is a drawing choice, not a finding about "
     "the molecule."
+)
+MAP_NOT_PROTEIN = (
+    "A restriction enzyme cuts DNA. This record holds amino acids, which no enzyme site is "
+    "written in, so there is nothing here to map. To draw a map of the DNA this protein was "
+    "translated from, open that DNA record."
+)
+ILLUSTRATION_NOT_PROTEIN = (
+    "The illustration draws features along a DNA molecule, as a circle or a line. A protein is "
+    "neither, so it is not drawn here. Open the DNA record to illustrate it."
 )
 
 
@@ -62,6 +82,9 @@ class SequenceWindow(QWidget):
         super().__init__(parent)
         self.document = document
         self.name = name or document.name
+        self.is_protein = (
+            getattr(document, "molecule_type", MoleculeType.DNA) is MoleculeType.PROTEIN
+        )
         self._map_png: bytes | None = None
         self._illustration_svg = ""
 
@@ -71,11 +94,12 @@ class SequenceWindow(QWidget):
         self.split.addWidget(self._build_overview())
         self.split.addWidget(self._build_views())
         self.split.setStretchFactor(1, 1)
-        self.split.setSizes([250, 540])
+        self.split.setSizes([400, 390] if self.is_protein else [250, 540])
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.split)
-        self._show_sequence()
+        if not self.is_protein:
+            self._show_sequence()
 
     # -- what it is --------------------------------------------------------
 
@@ -89,20 +113,46 @@ class SequenceWindow(QWidget):
         layout.addWidget(heading)
         self.metrics = MetricRow()
         layout.addWidget(self.metrics)
-        self.metrics.show_metrics(
-            overview_metrics(
-                self.document.sequence,
-                molecule=self._molecule(),
-                topology=self.document.topology,
-                features=self.document.features,
-            )
-        )
         self.composition = ResultTable(empty_text="This record holds no sequence.")
-        self.composition.setMaximumHeight(160)
-        self.composition.show_rows(composition_rows(self.document.sequence))
+        # Four bases fit in a short box; twenty amino acids need a taller one.
+        self.composition.setMaximumHeight(300 if self.is_protein else 160)
         layout.addWidget(self.composition)
+        self._fill_overview()
         layout.addStretch(1)
         return page
+
+    def _fill_overview(self) -> None:
+        """What this record is measured by, which depends on what it is.
+
+        GC content and a count of the four bases describe a nucleic acid. A
+        protein has none of them, so it gets the numbers a protein is read
+        by instead, from the same calculation the Protein Analysis tool uses.
+        """
+
+        if not self.is_protein:
+            self.metrics.show_metrics(
+                overview_metrics(
+                    self.document.sequence,
+                    molecule=self._molecule(),
+                    topology=self.document.topology,
+                    features=self.document.features,
+                )
+            )
+            self.composition.show_rows(composition_rows(self.document.sequence))
+            return
+        # Calculated once and handed to both, so a long protein is not
+        # measured twice to fill one panel.
+        properties = protein_properties(self.document.sequence)
+        self.metrics.show_metrics(
+            protein_metrics(
+                self.document.sequence,
+                features=self.document.features,
+                properties=properties,
+            )
+        )
+        self.composition.show_rows(
+            protein_composition_rows(self.document.sequence, properties=properties)
+        )
 
     def _molecule(self) -> str:
         kind = getattr(self.document, "molecule_type", MoleculeType.DNA)
@@ -113,10 +163,56 @@ class SequenceWindow(QWidget):
     def _build_views(self) -> QWidget:
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
+        if self.is_protein:
+            self.tabs.addTab(self._build_residue_tab(), "Sequence")
+            # The tabs stay, so that nobody hunts for a missing one, and each
+            # says why it has nothing to draw rather than drawing nonsense.
+            self.tabs.addTab(self._build_protein_note_tab(MAP_NOT_PROTEIN), "Restriction map")
+            self.tabs.addTab(self._build_protein_note_tab(ILLUSTRATION_NOT_PROTEIN), "Illustration")
+            return self.tabs
         self.tabs.addTab(self._build_reading_tab(), "Sequence and translation")
         self.tabs.addTab(self._build_map_tab(), "Restriction map")
         self.tabs.addTab(self._build_illustration_tab(), "Illustration")
         return self.tabs
+
+    @staticmethod
+    def _build_protein_note_tab(text: str) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 16, 16, 16)
+        notice = NoticeBar()
+        notice.inform("Protein sequence detected: not a valid option here.")
+        layout.addWidget(notice)
+        note = QLabel(text)
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        layout.addStretch(1)
+        return page
+
+    def _build_residue_tab(self) -> QWidget:
+        """A protein read as residues, with no reading frame and no codons.
+
+        The track below this one reads DNA: it draws the amino acids under
+        the bases that encode them, counts in base pairs and offers six
+        frames. A protein has been translated already, so none of that
+        applies to it.
+        """
+
+        from cloneone.desktop.sequence_view import SequenceView
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(8)
+        self.residues = SequenceView()
+        self.residues.set_sequence(self.document.sequence)
+        layout.addWidget(self.residues, 1)
+        note = QLabel(RESIDUE_NOTE)
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
 
     def _build_reading_tab(self) -> QWidget:
         page = QWidget()

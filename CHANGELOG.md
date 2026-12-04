@@ -8,6 +8,28 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### A protein is not measured the way DNA is (4 December 2026)
+
+- **The window that opens on a protein shows protein numbers.** Length in
+  amino acids, molecular weight, theoretical pI, the extinction coefficient at
+  280 nm both reduced and with its cystines paired, and how many cysteines
+  there are. GC content and a count of the four bases are gone from it: they
+  describe a nucleic acid and say nothing about a protein. The numbers come
+  from the same calculation the Protein Analysis tool reports, so the two
+  never disagree, and the composition table counts residues instead of bases.
+- **No reading frame, and no codons under the residues.** The track below a
+  DNA record draws amino acids under the bases that encode them, counts in
+  base pairs and offers six frames. A protein has been translated already, so
+  it is read as plain numbered residues from the N-terminus instead.
+- **The restriction map and the illustration say why they are empty.** Both
+  tabs remain, so nobody hunts for a missing one, and each says that a
+  protein sequence was detected and what to open instead. An enzyme cuts DNA,
+  and the illustration draws a molecule that is a circle or a line; a protein
+  is neither.
+- **A record the calculation cannot accept still opens.** A translation that
+  carries an internal stop, or a residue outside the twenty, shows its length,
+  its composition and what is wrong, rather than failing to open.
+
 ### A list in a CRISPR workbook cell reads as a list (4 December 2026)
 
 - **The effector rule's sequences are written as JSON.** Four cells of the
