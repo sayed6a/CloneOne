@@ -99,6 +99,7 @@ class ViewerTabs(QWidget):
         self.map_scroll.setWidget(self.map_view)
         self.map_scroll.setWidgetResizable(True)
         self.map_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.map_panel = self._build_map_panel()
         self.trace_view = TraceView()
         self.trace_scroll = QScrollArea()
         self.trace_scroll.setWidget(self.trace_view)
@@ -116,7 +117,7 @@ class ViewerTabs(QWidget):
         message_layout.addWidget(self.open_button, 0, Qt.AlignmentFlag.AlignHCenter)
         message_layout.addStretch(1)
         self.map_page = QStackedWidget()
-        for page in (self.map_scroll, self.trace_scroll, message_page):
+        for page in (self.map_panel, self.trace_scroll, message_page):
             self.map_page.addWidget(page)
         self._message_page = message_page
 
@@ -135,6 +136,39 @@ class ViewerTabs(QWidget):
         layout.addWidget(header)
         layout.addWidget(self.warning_label)
         layout.addWidget(self.tabs, 1)
+
+    def _build_map_panel(self) -> QWidget:
+        """The map, with the choice of drawing it as a ring or as a line.
+
+        The record's own topology is the default and says so. Choosing the
+        other shape changes the drawing only: a region of a plasmid often
+        reads better as a line, and nothing about the record is altered.
+        """
+
+        self.map_shape = QComboBox()
+        self.map_shape.addItem("As the record", "")
+        self.map_shape.addItem("Circular", "circular")
+        self.map_shape.addItem("Linear", "linear")
+        self.map_shape.setToolTip("How to draw this map; the record is not changed")
+        self.map_shape.currentIndexChanged.connect(
+            lambda _index: self.map_view.set_mode(str(self.map_shape.currentData()))
+        )
+        row = QWidget()
+        line = QHBoxLayout(row)
+        line.setContentsMargins(16, 8, 16, 0)
+        line.setSpacing(8)
+        label = QLabel("Draw as")
+        label.setObjectName("muted")
+        line.addWidget(label)
+        line.addWidget(self.map_shape)
+        line.addStretch(1)
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        layout.addWidget(row)
+        layout.addWidget(self.map_scroll, 1)
+        return panel
 
     # -- tabs --------------------------------------------------------------
 
@@ -237,7 +271,11 @@ class ViewerTabs(QWidget):
             return
         document = self._documents[index]
         self.map_view.set_document(document)
-        self.map_page.setCurrentWidget(self.map_scroll)
+        self.map_shape.blockSignals(True)
+        self.map_shape.setCurrentIndex(0)
+        self.map_shape.blockSignals(False)
+        self.map_view.set_mode("")
+        self.map_page.setCurrentWidget(self.map_panel)
         self.sequence_view.set_sequence(document.sequence)
         self._fill_features(document)
 

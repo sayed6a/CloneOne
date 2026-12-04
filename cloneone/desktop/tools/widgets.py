@@ -52,8 +52,12 @@ SECTION_HEADING_STYLE = "font-size: 13px; font-weight: 700; border: 0;"
 # it, whatever the figure's own proportions are. Neither is a size the layout
 # can be forced past: a drawing that wanted its own height used to push the
 # panes apart and squeeze everything else.
-MAX_FIGURE_HEIGHT = 620
-FIGURE_MIN_HEIGHT = 220
+# A map or an illustration is the thing being looked at, so it is given the
+# room to be looked at: enlarged, a figure that fits in 620 px shows a
+# quarter of itself at a time and the rest has to be scrolled to.
+MAX_FIGURE_HEIGHT = 1000
+FIGURE_MIN_HEIGHT = 300
+ZOOM_STEP = 25  # percentage points per press of + or −
 # Every box a DNA, RNA or protein sequence is typed or pasted into is this
 # tall, in every tool, and stays this tall when the window is made wider.
 SEQUENCE_INPUT_HEIGHT = 64
@@ -741,6 +745,8 @@ class _Figure(QWidget):
     given and the slider enlarges it, with the scrollbars that follow.
     """
 
+    saveRequested = Signal()  # Qt's own naming for a signal
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         from PySide6.QtWidgets import QScrollArea, QSlider
@@ -762,17 +768,28 @@ class _Figure(QWidget):
         self.fit_button = QPushButton("Fit")
         self.fit_button.setToolTip("Show the whole figure in the space available")
         self.fit_button.clicked.connect(lambda: self.zoom_slider.setValue(100))
+        self.zoom_out = QPushButton("−")
+        self.zoom_out.setToolTip(f"Smaller by {ZOOM_STEP}%")
+        self.zoom_in = QPushButton("+")
+        self.zoom_in.setToolTip(f"Larger by {ZOOM_STEP}%")
+        for button, step in ((self.zoom_out, -ZOOM_STEP), (self.zoom_in, ZOOM_STEP)):
+            button.setFixedWidth(34)
+            button.setAutoRepeat(True)
+            button.clicked.connect(lambda _checked=False, step=step: self.step_zoom(step))
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         row.addWidget(self.zoom_label)
+        row.addWidget(self.zoom_out)
         row.addWidget(self.zoom_slider, 1)
+        row.addWidget(self.zoom_in)
         row.addWidget(self.fit_button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         layout.addWidget(self.scroll, 1)
         layout.addLayout(row)
+        self.scroll.viewport().installEventFilter(self)
 
     # -- what the subclass provides ----------------------------------------
 
@@ -810,6 +827,26 @@ class _Figure(QWidget):
         size = self.fitted_size()
         if size.width() > 0:
             self.draw_at(size)
+
+    def step_zoom(self, step: int) -> None:
+        """One press of + or −, stopping at the ends of the slider's range."""
+
+        value = self.zoom_slider.value() + int(step)
+        self.zoom_slider.setValue(
+            max(self.zoom_slider.minimum(), min(self.zoom_slider.maximum(), value))
+        )
+
+    def eventFilter(self, watched, event) -> bool:  # Qt's own name
+        """A double-click on the figure asks for it to be saved.
+
+        The button that saves it stays where it is; this is the shortcut for
+        someone who has just zoomed into the part they wanted.
+        """
+
+        if watched is self.scroll.viewport() and event.type() == QEvent.Type.MouseButtonDblClick:
+            self.saveRequested.emit()
+            return True
+        return super().eventFilter(watched, event)
 
     def _on_zoom(self, value: int) -> None:
         self._zoom = value / 100

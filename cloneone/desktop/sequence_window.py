@@ -264,6 +264,7 @@ class SequenceWindow(QWidget):
         self.map_notice = NoticeBar()
         group.add_widget(self.map_notice)
         self.map_view = ImageView()
+        self.map_view.saveRequested.connect(self._save_map)
         self.map_view.hide()
         layout.addWidget(self.map_view)
         self.map_table = ResultTable(empty_text="No site has been looked for yet.")
@@ -304,6 +305,7 @@ class SequenceWindow(QWidget):
         self.illustration_notice = NoticeBar()
         group.add_widget(self.illustration_notice)
         self.illustration_figure = SvgFigure()
+        self.illustration_figure.saveRequested.connect(self._save_illustration)
         layout.addWidget(self.illustration_figure)
         self.illustration_save = QPushButton("Save the illustration to library")
         self.illustration_save.setEnabled(False)
@@ -398,6 +400,11 @@ class SequenceWindow(QWidget):
 
     def _save_illustration(self) -> None:
         from cloneone.services.plasmid_mapping import map_png
+
+        # A double-click reaches here without the button, which is disabled
+        # until something has been drawn; nothing drawn, nothing to save.
+        if not self._illustration_svg:
+            return
 
         topology = str(self.illustration_topology.currentData())
         dpi = int(self.illustration_dpi.currentData())

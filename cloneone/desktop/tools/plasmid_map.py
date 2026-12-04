@@ -251,10 +251,13 @@ class PlasmidMapScreen(ToolScreen):
         self.add_result_widget(dpi_row)
 
         stem = safe_export_stem(settings["name"], fallback="CloneOne_sequence_map")
-        self.add_save_button(
+        png_button = self.add_save_button(
             "Save plasmid map as PNG to library",
             lambda: self._png_output(stem),
         )
+        # Double-clicking the figure presses that same button, for someone
+        # who has just zoomed into the part of the map they wanted.
+        self.figure.saveRequested.connect(png_button.click)
         self.add_save_button(
             "Save annotated plasmid map as GenBank to library",
             lambda: ToolOutput(

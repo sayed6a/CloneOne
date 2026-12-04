@@ -928,6 +928,8 @@ class ConstructReviewPanel(QWidget):
             self.map_button.clicked.connect(self._generate_map)
             group.add_widget(self.map_button)
             self.map_view = ImageView()
+            # Double-clicking the map saves it, the same export its button does.
+            self.map_view.saveRequested.connect(lambda: self._export("tiff"))
             self.map_view.hide()
             group.add_widget(self.map_view)
             self.map_caption = QLabel("")

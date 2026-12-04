@@ -48,11 +48,20 @@ def _band(a0: float, a1: float, strand: int, head_here: bool) -> QPolygonF:
 
 
 class MapView(QWidget):
-    """``set_document`` chooses the circular map for circular topology, otherwise linear."""
+    """A feature map drawn as a ring or as a line.
+
+    ``set_document`` starts from the record's own topology, which is the
+    honest default. It is not the only useful drawing, though: a region of a
+    plasmid reads better as a line, and a linear construct meant for
+    circularisation reads better as a ring, so ``set_mode`` lets the reader
+    choose. The shape drawn is a way of looking, not a claim about the
+    molecule; the topology in the record never changes here.
+    """
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.mode = "empty"
+        self._chosen = ""
         self._document: SequenceDocument | None = None
         self._spans: list[FeatureSpan] = []
         self.setMinimumSize(320, 240)
@@ -62,7 +71,27 @@ class MapView(QWidget):
         self._document = document
         spans = sorted(feature_spans(document), key=lambda s: s.end - s.start, reverse=True)
         self._spans = spans[:MAX_MAPPED_FEATURES]
-        self.mode = "circular" if str(document.topology).lower() == "circular" else "linear"
+        self.mode = self._chosen or self.topology_mode(document)
+        self._update_height()
+        self.update()
+
+    @staticmethod
+    def topology_mode(document: SequenceDocument) -> str:
+        """The shape the record itself implies."""
+
+        return "circular" if str(document.topology).lower() == "circular" else "linear"
+
+    def set_mode(self, mode: str) -> None:
+        """Draw it as a ring or as a line, whatever the record says it is.
+
+        An empty ``mode`` gives the choice back to the record.
+        """
+
+        wanted = str(mode or "").lower()
+        self._chosen = wanted if wanted in ("circular", "linear") else ""
+        if self._document is None:
+            return
+        self.mode = self._chosen or self.topology_mode(self._document)
         self._update_height()
         self.update()
 

@@ -8,6 +8,28 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### A map is drawn the way you want to look at it (4 December 2026)
+
+- **The viewer's map can be drawn as a ring or as a line.** It used to take
+  the shape from the record's topology and offer nothing else, so a region of
+  a plasmid could only ever be a circle. "Draw as" now offers the record's own
+  shape, circular, or linear. The drawing changes; the record does not. A
+  shape once chosen is kept as you move between records, so comparing several
+  does not mean choosing again for each.
+- **Zoom has a plus and a minus**, a step of 25% each, beside the slider that
+  was there before. A slider is hard to land on a round number.
+- **A figure has room to be a figure.** The pane could grow to 620 px, which
+  meant that enlarging a map showed a quarter of it at a time inside a
+  letterbox. It now takes up to 1000 px where the window allows.
+- **Double-clicking a map or an illustration saves it**, which is the
+  shortcut for someone who has just zoomed in on the part they wanted. The
+  buttons that saved it before are untouched, and a double-click on an empty
+  pane saves nothing. This works in the sequence window, the plasmid map and
+  the final construct view.
+- The linear and circular choice asked for in the plasmid map and the final
+  construct view was already there in both, as it was in the sequence
+  window's two drawing tabs; the viewer was the one place without it.
+
 ### A protein is not measured the way DNA is (4 December 2026)
 
 - **The window that opens on a protein shows protein numbers.** Length in

@@ -500,3 +500,60 @@ def test_a_result_table_is_only_as_tall_as_its_rows(qtbot):
     short = table.sizeHint().height()
     table.show_rows([{"A": str(n)} for n in range(8)])
     assert table.sizeHint().height() > short
+
+
+def test_plus_and_minus_step_the_zoom_and_stop_at_the_ends(qtbot):
+    """A slider is hard to land on a round number; the buttons are not."""
+
+    from cloneone.desktop.tools.widgets import ZOOM_STEP, ImageView
+
+    view = ImageView()
+    qtbot.addWidget(view)
+    start = view.zoom_slider.value()
+
+    view.zoom_in.click()
+    assert view.zoom_slider.value() == start + ZOOM_STEP
+    view.zoom_out.click()
+    assert view.zoom_slider.value() == start
+
+    for _ in range(40):
+        view.zoom_in.click()
+    assert view.zoom_slider.value() == view.zoom_slider.maximum()
+    for _ in range(40):
+        view.zoom_out.click()
+    assert view.zoom_slider.value() == view.zoom_slider.minimum()
+
+
+def test_double_clicking_a_figure_asks_for_it_to_be_saved(qtbot):
+    """The shortcut for someone who has just zoomed in on what they wanted."""
+
+    from PySide6.QtCore import Qt
+
+    from cloneone.desktop.tools.widgets import ImageView
+
+    view = ImageView()
+    qtbot.addWidget(view)
+    view.resize(400, 300)
+    view.show()
+    qtbot.waitExposed(view)
+    asked = []
+    view.saveRequested.connect(lambda: asked.append(True))
+
+    qtbot.mouseDClick(view.scroll.viewport(), Qt.MouseButton.LeftButton)
+    assert asked == [True]
+
+    # A single click is how a figure is scrolled and selected, so it asks nothing.
+    asked.clear()
+    qtbot.mouseClick(view.scroll.viewport(), Qt.MouseButton.LeftButton)
+    assert asked == []
+
+
+def test_a_figure_is_given_room_to_be_looked_at(qtbot):
+    from cloneone.desktop.tools.widgets import FIGURE_MIN_HEIGHT, MAX_FIGURE_HEIGHT, SvgFigure
+
+    figure = SvgFigure()
+    qtbot.addWidget(figure)
+    assert figure.scroll.minimumHeight() == FIGURE_MIN_HEIGHT
+    assert figure.scroll.maximumHeight() == MAX_FIGURE_HEIGHT
+    # Enlarging a figure is pointless if it is enlarged inside a letterbox.
+    assert MAX_FIGURE_HEIGHT >= 900

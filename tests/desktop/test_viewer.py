@@ -165,3 +165,80 @@ def test_sequence_tab_formats_lines(qtbot, viewer, library, folder):
     record = library.new_sequence(folder, "EGFP", EGFP)
     _show(qtbot, viewer, record.item_id)
     assert viewer.sequence_view.visible_lines()[0].startswith("        1  ATGGTGAGCA")
+
+
+# -- the shape of a map is a way of looking, not a property of the record --
+
+
+def _plasmid(topology="circular"):
+    return SequenceDocument(
+        name="p",
+        sequence="A" * 2000,
+        topology=topology,
+        features=[{"type": "CDS", "start": 10, "end": 700, "strand": 1, "label": "EGFP"}],
+    )
+
+
+def test_a_circular_record_can_be_drawn_as_a_line_and_back(qtbot):
+    """A region of a plasmid reads better as a line; the record is unchanged."""
+
+    view = MapView()
+    qtbot.addWidget(view)
+    view.resize(700, 420)
+    document = _plasmid("circular")
+    view.set_document(document)
+    assert view.mode == "circular"
+
+    view.set_mode("linear")
+    assert view.mode == "linear"
+    assert not view.grab().isNull()
+    assert document.topology == "circular", "the drawing changed, not the record"
+
+    view.set_mode("circular")
+    assert view.mode == "circular"
+    # An empty choice hands the decision back to the record.
+    view.set_mode("")
+    assert view.mode == "circular"
+
+
+def test_a_linear_record_can_be_drawn_as_a_ring(qtbot):
+    view = MapView()
+    qtbot.addWidget(view)
+    view.resize(700, 420)
+    view.set_document(_plasmid("linear"))
+    assert view.mode == "linear"
+    view.set_mode("circular")
+    assert view.mode == "circular"
+    assert not view.grab().isNull()
+
+
+def test_a_chosen_shape_survives_the_next_record(qtbot):
+    """Someone comparing records should not have to re-choose for each one."""
+
+    view = MapView()
+    qtbot.addWidget(view)
+    view.set_mode("linear")
+    view.set_document(_plasmid("circular"))
+    assert view.mode == "linear"
+
+
+def test_a_nonsense_shape_falls_back_to_the_record(qtbot):
+    view = MapView()
+    qtbot.addWidget(view)
+    view.set_document(_plasmid("circular"))
+    view.set_mode("triangular")
+    assert view.mode == "circular"
+
+
+def test_the_viewer_offers_the_choice_and_starts_from_the_record(qtbot, viewer, library, folder):
+    record = library.new_sequence(folder, "EGFP", EGFP)
+    _show(qtbot, viewer, record.item_id)
+
+    assert [viewer.map_shape.itemData(i) for i in range(viewer.map_shape.count())] == [
+        "",
+        "circular",
+        "linear",
+    ]
+    assert viewer.map_shape.currentIndex() == 0, "the record's own topology, to start"
+    viewer.map_shape.setCurrentIndex(viewer.map_shape.findData("circular"))
+    assert viewer.map_view.mode == "circular"
