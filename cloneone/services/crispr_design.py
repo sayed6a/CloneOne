@@ -781,6 +781,23 @@ def guide_features(envelope: ResultEnvelope, *, selected_ids: Iterable[str] | No
     return features
 
 
+def _cell_text(value: Any) -> str:
+    """A value no cell can hold, as text a person and a parser can both read.
+
+    Several of these sheets carry sequences of coordinates, labels or
+    limitations. Python's own repr for them used to end up in the cells, which
+    put ('non-target strand', 'target strand') next to ["NGG"] for the same
+    kind of value, and quoted strings in a way no spreadsheet or script reads
+    back. JSON gives both one form. Anything JSON has no form for keeps its
+    repr, which is better than failing to export at all.
+    """
+
+    try:
+        return json.dumps(value)
+    except TypeError:
+        return str(value)
+
+
 def _write_sheet(workbook, name: str, rows: list[dict[str, Any]]) -> None:
     """One sheet of records: a header row, the values under it, nothing else.
 
@@ -807,9 +824,7 @@ def _write_sheet(workbook, name: str, rows: list[dict[str, Any]]) -> None:
             try:
                 worksheet.write(offset, index, value)
             except TypeError:
-                # A value no cell type fits, such as a tuple of limitations.
-                # Writing its text is what came out of here before.
-                worksheet.write(offset, index, str(value))
+                worksheet.write(offset, index, _cell_text(value))
     worksheet.autofilter(0, 0, max(1, len(rows)), len(columns) - 1)
     worksheet.set_column(0, len(columns) - 1, 22)
 
@@ -827,10 +842,10 @@ def build_crispr_workbook(envelope: ResultEnvelope, document: SequenceDocument) 
         {"Field": "Internal coordinate system", "Value": "0-based half-open"},
         {"Field": "Displayed coordinate system", "Value": "1-based inclusive"},
     ]
+    # Lists, tuples and dicts are left as they are: _write_sheet is the one
+    # place that decides how a value no cell can hold is written.
     rule_rows = [
-        {"Field": key, "Value": json.dumps(value) if isinstance(value, (list, dict)) else value}
-        for key, value in rule.items()
-        if key != "references"
+        {"Field": key, "Value": value} for key, value in rule.items() if key != "references"
     ]
     method_rows = [
         {

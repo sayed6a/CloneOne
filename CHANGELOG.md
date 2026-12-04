@@ -8,6 +8,20 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### A list in a CRISPR workbook cell reads as a list (4 December 2026)
+
+- **The effector rule's sequences are written as JSON.** Four cells of the
+  Effector Rule sheet held Python's own repr —
+  `('non-target strand', 'target strand')` and `(20,)` — beside cells holding
+  `["NGG"]` for the same kind of value, because tuples took a different path
+  out of here than lists did. All of them are now JSON: one form, readable by
+  a person and parseable by a script. The same applies to the Off-targets
+  sheet, whose annotation context would have printed with Python's quotes as
+  soon as a background sequence carried any annotation.
+- **One place decides it.** The sheet writer handles every value a cell cannot
+  hold, instead of each set of rows encoding its own, and a value JSON has no
+  form for keeps its text rather than failing the export.
+
 ### Half the app was a dependency nothing used (4 December 2026)
 
 - **The Mac app is 140 MB instead of 280 MB.** pandas was reached for in two

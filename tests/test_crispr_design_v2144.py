@@ -346,11 +346,36 @@ def test_a_sheet_writes_no_cell_for_a_missing_value():
     assert (1, 1) not in sheet.cells, "None is a blank cell, not the word None"
 
 
-def test_a_value_no_cell_type_fits_is_written_as_its_text():
-    """The effector rules carry tuples; a spreadsheet has no tuple cell."""
+def test_a_value_no_cell_type_fits_is_written_as_json():
+    """The rules and the off-targets carry sequences; a cell holds no sequence.
 
-    sheet = _sheet([{"Field": "cleavage_offsets", "Value": (17, 17)}])
-    assert sheet.cells[(1, 1)] == "(17, 17)"
+    One form for all of them, so that a reader is not asked to tell
+    ('a', 'b') from ["a"] in neighbouring cells, and so that a script can
+    read the cell back.
+    """
+
+    sheet = _sheet(
+        [
+            {"Field": "cleavage_offsets", "Value": (17, 17)},
+            {"Field": "cleavage_labels", "Value": ("non-target strand", "target strand")},
+            {"Field": "pam_sequences", "Value": ["NGG"]},
+            {"Field": "annotation_context", "Value": []},
+            {"Field": "scores", "Value": {"seed": 10}},
+        ]
+    )
+    assert sheet.cells[(1, 1)] == "[17, 17]"
+    assert sheet.cells[(2, 1)] == '["non-target strand", "target strand"]'
+    assert sheet.cells[(3, 1)] == '["NGG"]'
+    # An empty sequence still says it was asked for and found nothing.
+    assert sheet.cells[(4, 1)] == "[]"
+    assert sheet.cells[(5, 1)] == '{"seed": 10}'
+
+
+def test_a_value_json_has_no_form_for_keeps_its_own_text():
+    """Better an odd-looking cell than an export that fails."""
+
+    sheet = _sheet([{"Field": "seeds", "Value": {"AC", "GT"}}])
+    assert sheet.cells[(1, 1)] in ("{'AC', 'GT'}", "{'GT', 'AC'}")
 
 
 def test_numbers_and_booleans_stay_numbers_and_booleans():
