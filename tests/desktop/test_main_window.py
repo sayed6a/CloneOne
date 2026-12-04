@@ -423,7 +423,8 @@ def test_every_tool_keeps_its_own_tab(window):
     second = w.centre_tabs.currentWidget()
     assert second is not first
     labels = [w.centre_tabs.tabText(i) for i in range(w.centre_tabs.count())]
-    assert labels == ["ORF Finder", "Design Primers"]
+    # The newest tool sits on the left; the one before it moves right.
+    assert labels == ["Design Primers", "ORF Finder"]
     # Opening one that is already open brings its own tab forward.
     w.open_tool(entry_for_route("orf-finder"))
     assert w.centre_tabs.currentWidget() is first
@@ -581,3 +582,31 @@ def test_the_results_still_have_a_place_when_the_toolbar_folds(window):
     assert 0 < results.y() < window.height() // 2
     assert results.geometry().right() <= window.width()
     assert results.x() >= 0
+
+
+def test_saving_a_result_does_not_take_the_window_away_from_the_tool(window, library):
+    """The usual next step after saving is to use the tool again, not to read the file."""
+
+    from cloneone.desktop.tool_catalog import entry_for_route
+
+    w = window
+    w.open_tool(entry_for_route("orf-finder"))
+    tool_tab = w.centre_tabs.currentWidget()
+    record = library.new_sequence("", "saved_result", "ATGAAATAG")
+
+    w._after_save(record)
+
+    assert w.centre_tabs.currentWidget() is tool_tab, "the tool is still in front"
+    open_names = [w.centre_tabs.tabText(i) for i in range(w.centre_tabs.count())]
+    assert record.name not in open_names, "the saved file did not open itself"
+    # It is selected and named, so opening it is one click when it is wanted.
+    assert w._selected_item_id == record.item_id
+    assert record.name in w.statusBar().currentMessage()
+
+
+def test_many_open_tools_stay_reachable(window):
+    """Squeezed tabs cannot be read; scroll buttons keep each one its own width."""
+
+    bar = window.centre_tabs.tabBar()
+    assert bar.usesScrollButtons()
+    assert not bar.expanding()

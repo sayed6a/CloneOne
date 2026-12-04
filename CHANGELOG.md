@@ -8,6 +8,21 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Saving a file no longer takes the window away from you (4 December 2026)
+
+- **A saved result stays where it was put.** Saving opened the new file in a
+  tab on top of the tool that had just produced it, which is rarely where
+  anyone wants to be next: the usual next step is to run the tool again or
+  save another of its results. The file is now selected in the repository and
+  named in the status bar, so opening it is one click when it is wanted.
+- **The newest tab is on the left**, and the tabs already open move right,
+  for tools and for records alike.
+- **Several open tools stay readable.** The tab bar is asked for its scroll
+  arrows and for tabs that keep their own width, rather than leaving it to
+  the macOS style, which prefers to hide the arrows and squeeze the names
+  instead. Eliding is deliberately not used: it makes names fit by cutting
+  them to "Des…", leaving nothing to scroll and nothing to read.
+
 ### A map is drawn the way you want to look at it (4 December 2026)
 
 - **The viewer's map can be drawn as a ring or as a line.** It used to take

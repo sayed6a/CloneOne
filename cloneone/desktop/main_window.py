@@ -340,6 +340,14 @@ class MainWindow(QMainWindow):
         self.centre_tabs.setDocumentMode(True)
         self.centre_tabs.setTabsClosable(True)
         self.centre_tabs.setMovable(True)
+        # With several tools open the tabs must stay readable and reachable.
+        # Each keeps its own width and the bar scrolls; the macOS style
+        # prefers to hide the arrows and squeeze instead, so both are asked
+        # for here rather than left to the style. Eliding is deliberately not
+        # set: it makes the names fit by cutting them down to "Des…", and
+        # then there is nothing to scroll and nothing to read.
+        self.centre_tabs.tabBar().setUsesScrollButtons(True)
+        self.centre_tabs.tabBar().setExpanding(False)
         self.centre_tabs.tabCloseRequested.connect(self._close_centre_tab)
         self.centre_tabs.setMinimumWidth(MIN_CENTRE_WIDTH)
         self.empty_centre = QLabel(
@@ -520,7 +528,8 @@ class MainWindow(QMainWindow):
             pane.resultSaved.connect(self._on_native_result)
             pane.handoffRequested.connect(self._on_tool_handoff)
             self._tool_panes[entry.route] = pane
-            self.centre_tabs.addTab(pane, entry.label)
+            # The newest goes on the left, where it is looked for.
+            self.centre_tabs.insertTab(0, pane, entry.label)
             self._show_centre()
         self.centre_tabs.setCurrentWidget(pane)
         pane.open_tool(entry, None)
@@ -635,8 +644,8 @@ class MainWindow(QMainWindow):
         details.show_item(item_id)
         tabs.addTab(details, "Details")
         self._item_tabs[item_id] = window
-        index = self.centre_tabs.addTab(window, record.name)
-        self.centre_tabs.setCurrentIndex(index)
+        self.centre_tabs.insertTab(0, window, record.name)
+        self.centre_tabs.setCurrentIndex(0)
         self._show_centre()
 
     def item_details(self, item_id: str):
@@ -721,9 +730,22 @@ class MainWindow(QMainWindow):
         self._open_sheet(sheet)
 
     def _after_save(self, record) -> None:
+        """Saved, selected and found — but not opened over what is in front.
+
+        Opening the file took the window away from the tool that had just
+        made it, which is rarely where someone wants to be next: the usual
+        next step is to run the tool again, or save another of its results.
+        The file is selected in the repository, and the status bar says
+        where it went, so opening it is one click when it is wanted.
+        """
+
         self.pending_watcher.check_now()
         self.refresh_library()
-        self.open_item(record.item_id)
+        self.sidebar.select_key(f"item:{record.item_id}")
+        self.show_item(record.item_id)
+        folder = record.rel_path.rsplit("/", 1)[0] if "/" in record.rel_path else ""
+        where = f" in {folder}" if folder else ""
+        self.statusBar().showMessage(f"Saved {record.name}{where}", 6000)
 
     def show_item(self, item_id: str) -> None:
         """Remember what is selected, and hand it to the tool on show."""
