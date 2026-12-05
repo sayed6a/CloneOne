@@ -31,6 +31,45 @@ def window(qtbot, document):
     return widget
 
 
+# -- where the numbers are -------------------------------------------------
+
+
+def _tab_named(window, title: str):
+    for index in range(window.tabs.count()):
+        if window.tabs.tabText(index) == title:
+            return window.tabs.widget(index)
+    raise AssertionError(f"no tab called {title}")
+
+
+def _is_inside(child, parent) -> bool:
+    while child is not None:
+        if child is parent:
+            return True
+        child = child.parentWidget()
+    return False
+
+
+def test_the_numbers_head_the_sequence_tab_rather_than_a_pane_of_their_own(window):
+    """One pane, not two: the numbers are a reading, so they sit with the reading."""
+
+    assert not hasattr(window, "split")
+    reading = _tab_named(window, "Sequence and translation")
+    assert _is_inside(window.overview, reading)
+    assert _is_inside(window.metrics, reading)
+    assert _is_inside(window.composition, reading)
+
+
+def test_the_other_tabs_do_not_carry_the_numbers(window):
+    for title in ("Workbench", "Restriction map", "Illustration"):
+        assert not _is_inside(window.overview, _tab_named(window, title))
+
+
+def test_a_protein_carries_its_numbers_on_its_sequence_tab(protein_window):
+    reading = _tab_named(protein_window, "Sequence")
+    assert _is_inside(protein_window.overview, reading)
+    assert _is_inside(protein_window.metrics, reading)
+
+
 # -- what it is ------------------------------------------------------------
 
 

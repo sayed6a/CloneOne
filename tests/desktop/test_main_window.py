@@ -370,15 +370,16 @@ def test_choosing_a_sequence_in_the_repository_selects_it(window):
     assert w._selected_item_id == record.item_id
 
 
-def test_a_sequence_opens_in_its_own_tab_with_two_views(window):
-    """View: the numbers above, and what it looks like below."""
+def test_a_sequence_opens_in_its_own_tab_of_views(window):
+    """View: every tab has the window, and the numbers head the Sequence tab."""
 
     w = window
     record = w.store.index.by_path("Sequence Library/GFP expression in E. coli/Inserts/EGFP CDS.gb")
     w.sidebar.itemActivated.emit(record.item_id)
     window_tab = w.centre_tabs.currentWidget()
     assert w.centre_tabs.tabText(w.centre_tabs.currentIndex()) == record.name
-    assert window_tab.split.count() == 2
+    # No pane of numbers above the tabs: the tabs are the window.
+    assert not hasattr(window_tab, "split")
     labels = [window_tab.tabs.tabText(i) for i in range(window_tab.tabs.count())]
     assert labels == [
         "Workbench",

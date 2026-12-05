@@ -1,10 +1,10 @@
-"""A sequence opened in its own tab, in two views.
+"""A sequence opened in its own tab, one view at a time.
 
-The view above says what the sequence is: how long, how much G and C,
-circular or linear, how much of it is annotated. The view below is what it
-looks like — its bases with the protein they encode, its restriction map,
-and its illustration — each drawable circular or linear and savable at 360
-or 600 dpi.
+Each tab has the whole window. The Sequence tab says what the record is —
+how long, how much G and C, circular or linear, how much of it is annotated,
+and how its bases are made up — and then reads it, the protein under the
+bases that encode it. The others are the restriction map and the
+illustration, each drawable circular or linear and savable at 360 or 600 dpi.
 
 The Workbench tab is the exception, and it is the first one for a nucleic
 acid: there the record is editable — bases, annotations and the origin — with
@@ -18,13 +18,12 @@ of the window are where sequences are worked on.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QSplitter,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -94,16 +93,15 @@ class SequenceWindow(QWidget):
         self._map_png: bytes | None = None
         self._illustration_svg = ""
 
-        self.split = QSplitter(Qt.Orientation.Vertical)
-        self.split.setHandleWidth(6)
-        self.split.setChildrenCollapsible(False)
-        self.split.addWidget(self._build_overview())
-        self.split.addWidget(self._build_views())
-        self.split.setStretchFactor(1, 1)
-        self.split.setSizes([400, 390] if self.is_protein else [250, 540])
+        # What the record is — how long, how much G and C, how many
+        # annotations — used to sit in a pane of its own above the tabs, so
+        # every view was read through half a window. It is a reading of the
+        # sequence, so it belongs with the sequence: it heads the Sequence
+        # tab now, and each of the other tabs has the whole window to itself.
+        self.overview = self._build_overview()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.split)
+        layout.addWidget(self._build_views())
         if not self.is_protein:
             self._show_sequence()
 
@@ -124,7 +122,6 @@ class SequenceWindow(QWidget):
         self.composition.setMaximumHeight(300 if self.is_protein else 160)
         layout.addWidget(self.composition)
         self._fill_overview()
-        layout.addStretch(1)
         return page
 
     def _fill_overview(self) -> None:
@@ -212,6 +209,7 @@ class SequenceWindow(QWidget):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(8)
+        layout.addWidget(self.overview)
         self.residues = SequenceView()
         self.residues.set_sequence(self.document.sequence)
         layout.addWidget(self.residues, 1)
@@ -226,6 +224,7 @@ class SequenceWindow(QWidget):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(8)
+        layout.addWidget(self.overview)
         row = QWidget()
         line = QHBoxLayout(row)
         line.setContentsMargins(0, 0, 0, 0)
@@ -240,6 +239,9 @@ class SequenceWindow(QWidget):
         line.addStretch(1)
         layout.addWidget(row)
         self.track = SequenceTrackView()
+        # Not stretched: the track lays its rows out to a height of its own
+        # and pads the middle when it is given more, which puts a field of
+        # empty space between the bases and the zoom under them.
         layout.addWidget(self.track)
         note = QLabel(READING_NOTE)
         note.setObjectName("muted")

@@ -7,6 +7,12 @@ map; a base typed into the editor is applied to the record, which remaps the
 annotations and recalculates the frames, and every view is redrawn from it.
 There is no second copy of the sequence anywhere in here to fall out of step.
 
+Down the left are the tools that ask the construct questions — where the
+restriction enzymes cut it, what a stretch of it translates to — and answer by
+pointing at bases, which the views then select. They read the record; they do
+not edit it. Down the right is the annotation that is chosen, and the fields
+that change it.
+
 Nothing is written to the library until the reader asks: ``saveRequested``
 carries the edited record out, and until then the original is what is on disk.
 """
@@ -34,7 +40,6 @@ from PySide6.QtWidgets import (
 from cloneone.core.contracts import SequenceDocument
 from cloneone.desktop.map_layout import TYPE_COLOURS, colour_key
 from cloneone.desktop.map_view import MapView
-from cloneone.desktop.sequence_view import SequenceView
 from cloneone.desktop.theme import COLOURS
 from cloneone.desktop.tools.sequence_track import (
     DRAG_SELECT,
@@ -43,6 +48,7 @@ from cloneone.desktop.tools.sequence_track import (
     SequenceTrackView,
 )
 from cloneone.desktop.tools.widgets import CheckCombo, NoticeBar
+from cloneone.desktop.workbench_tools import WorkbenchTools
 from cloneone.services.sequence_model import GENETIC_CODES, SequenceModel
 
 # The GenBank feature types a reader is most likely to annotate by hand. The
@@ -238,6 +244,11 @@ class PlasmidWorkbench(QWidget):
         self._matches: list[tuple[int, int]] = []
         self._match = -1
         self._syncing = False
+        # What the tools on the left were last given. An edit changes the
+        # construct under them, and a site found in the sequence as it was is
+        # not a site in the sequence as it is, so their answers are dropped
+        # rather than left on screen pointing at the wrong bases.
+        self._tools_sequence: str | None = None
 
         self.notice = NoticeBar()
         self.status = _muted("")
@@ -252,33 +263,38 @@ class PlasmidWorkbench(QWidget):
         self.panel = FeaturePanel()
         self.panel.setFixedWidth(280)
 
-        # Below the track, the whole sequence in numbered lines. The track is
-        # one row of bases however tall its pane is, so without this the room
-        # the map is not using would simply be empty; here it reads the record.
-        self.lines = SequenceView()
-        self.lines.setFrameShape(SequenceView.Shape.NoFrame)
+        self.tools = WorkbenchTools()
+        self.tools_scroll = QScrollArea()
+        self.tools_scroll.setWidget(self.tools)
+        self.tools_scroll.setWidgetResizable(True)
+        self.tools_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.tools_scroll.setMinimumWidth(190)
+
         self.split = QSplitter(Qt.Orientation.Vertical)
         self.split.addWidget(self.map_scroll)
         editor_box = QWidget()
         editor_layout = QVBoxLayout(editor_box)
         editor_layout.setContentsMargins(10, 6, 10, 6)
         editor_layout.setSpacing(6)
-        editor_layout.addWidget(self.editor, 0)
-        editor_layout.addWidget(self.lines, 1)
+        editor_layout.addWidget(self.editor, 1)
         self.split.addWidget(editor_box)
-        # The map is the point of this tab, so it gets the room; the numbered
-        # lines below are there to fill what the map does not need.
+        # The map is the point of this tab, so growing the window grows the
+        # map; the editor is a few rows of bases and needs no more than that.
         self.split.setSizes([460, 200])
-        # Growing the window grows the map: the lines below need the height of
-        # a few rows and no more, and the stretch is what Qt honours over the
-        # sizes above once the window is laid out.
         self.split.setStretchFactor(0, 4)
         self.split.setStretchFactor(1, 1)
 
+        # The tools on the left, the record in the middle, the annotation on
+        # the right. Both side panels can be dragged away by the reader who
+        # wants the whole window for the map.
         middle = QSplitter(Qt.Orientation.Horizontal)
+        middle.addWidget(self.tools_scroll)
         middle.addWidget(self.split)
         middle.addWidget(self.panel)
-        middle.setStretchFactor(0, 1)
+        middle.setStretchFactor(0, 0)
+        middle.setStretchFactor(1, 1)
+        middle.setStretchFactor(2, 0)
+        middle.setSizes([260, 700, 280])
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -427,6 +443,9 @@ class PlasmidWorkbench(QWidget):
         self.panel.applyRequested.connect(self._apply_feature_changes)
         self.panel.deleteRequested.connect(self._delete_feature)
         self.panel.annotateRequested.connect(self._annotate_selection)
+        self.tools.regionChosen.connect(self.select_region)
+        self.tools.sitesFound.connect(self.editor.set_highlights)
+        self.tools.message.connect(self.notice.inform)
 
     # -- loading and reloading --------------------------------------------
 
@@ -450,12 +469,15 @@ class PlasmidWorkbench(QWidget):
         else:
             self.editor.replace_sequence(self.model.sequence)
             self.editor.update_annotations(self.model.features)
-        self.lines.set_sequence(self.model.sequence)
         if selection is not None:
             start, end = selection
             self.editor.set_selection(start, min(end, self.model.length))
         if 0 <= self._selected < len(self.model.features):
             self.map_view.set_selected(self._selected)
+        if self._tools_sequence != self.model.sequence:
+            self._tools_sequence = self.model.sequence
+            self.tools.set_model(self.model)
+        self.tools.set_selection(self.editor.selection())
         self._show_selected()
         self._describe()
 
@@ -479,6 +501,7 @@ class PlasmidWorkbench(QWidget):
         code = int(self.code_box.currentData() or 1)
         self.model.set_genetic_code(code)
         self.editor.set_genetic_code(code)
+        self.tools.set_genetic_code(code)
         self._describe()
 
     def _describe(self) -> None:
@@ -550,6 +573,7 @@ class PlasmidWorkbench(QWidget):
         self.editor.go_to(int(base))
 
     def _editor_selection(self, start: int, end: int) -> None:
+        self.tools.set_selection((start, end) if end > start else None)
         if self._syncing:
             return
         self._syncing = True
@@ -557,6 +581,18 @@ class PlasmidWorkbench(QWidget):
             self.map_view.set_selection(start, end)
         finally:
             self._syncing = False
+
+    def select_region(self, start: int, end: int) -> None:
+        """Pick out a stretch of the construct everywhere it is drawn.
+
+        A tool on the left answers with bases, not with a widget of its own:
+        a restriction site it found is shown by selecting it here, which is
+        where the reader can then annotate it, cut it or read it.
+        """
+
+        self.editor.select_region(int(start), int(end))
+        self.map_view.set_selection(int(start), int(end))
+        self.tools.set_selection((int(start), int(end)))
 
     # -- editing -----------------------------------------------------------
 

@@ -1,22 +1,28 @@
 """Final Construct Annotation: a finished construct, read and corrected.
 
-The same panel the cloning tools end on — the annotation editor, the
-reading-frame check, the codon view and the final map — reached from the
-library instead of from a cloning run. Nothing is designed here and no base
-is changed that the person does not change: ``final_review_tools`` applies
-an edit and remaps the annotations, and the checks only report.
+The construct opens in the plasmid workbench — the ring, the line and the
+bases, all reading one record — and below it the panel the cloning tools end
+on carries the reading-frame check, the feature report and the final map.
+The workbench is the only place the bases are edited; the panel reads what
+the workbench holds and is reloaded whenever the record changes, so there is
+one construct here and not two.
 
-A corrected construct is saved beside the original, under its own name, so
-what the cloning run produced is never written over.
+Nothing is designed here and no base is changed that the person does not
+change. A corrected construct is saved beside the original, under its own
+name, so what the cloning run produced is never written over.
 """
 
 from __future__ import annotations
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QRadioButton, QWidget
 
-from cloneone.core.contracts import MoleculeType
+from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.desktop.tools.construct_review import ConstructReviewPanel
-from cloneone.desktop.tools.screen import ToolScreen
+from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
+from cloneone.desktop.workbench import PlasmidWorkbench
+from cloneone.services.export_branding import safe_export_stem
+from cloneone.services.plasmid_mapping import genbank_export
 from final_review_tools import construct_from_record
 
 METHOD = (
@@ -31,6 +37,15 @@ METHOD = (
 )
 
 ANNOTATED_SUFFIX = "annotated"
+#: How long the review waits after an edit before reading the construct
+#: again. Typing a run of bases is one edit per keystroke, and reading a
+#: construct back takes a fifth of a second: without this the bases would
+#: arrive a word behind the fingers.
+REREAD_DELAY_MS = 350
+WORKBENCH_NOTE = (
+    "The bases are edited in the workbench above. This review reads the construct the "
+    "workbench holds, and is read again whenever it changes."
+)
 
 
 class ConstructAnnotationScreen(ToolScreen):
@@ -46,7 +61,14 @@ class ConstructAnnotationScreen(ToolScreen):
 
     def __init__(self, store, item_id=None, parent=None):
         self.review_panel: ConstructReviewPanel | None = None
+        self.workbench: PlasmidWorkbench | None = None
+        self._frame_anchor: int | None = None
+        self._gene_sequence = ""
         super().__init__(store, item_id=item_id, parent=parent)
+        self._reread_timer = QTimer(self)
+        self._reread_timer.setSingleShot(True)
+        self._reread_timer.setInterval(REREAD_DELAY_MS)
+        self._reread_timer.timeout.connect(self._reread_edited)
 
     # -- settings ----------------------------------------------------------
 
@@ -102,21 +124,26 @@ class ConstructAnnotationScreen(ToolScreen):
 
     # -- running -----------------------------------------------------------
 
-    def run(self, document, settings):
-        record = {
+    @staticmethod
+    def _record_of(document, circular: bool) -> dict:
+        """The record ``final_review_tools`` reads a construct from."""
+
+        return {
             "sequence": document.sequence,
             "features": [dict(feature) for feature in (document.features or [])],
-            "topology": "circular" if settings["circular"] else "linear",
+            "topology": "circular" if circular else "linear",
             "name": document.name,
             "record_id": document.record_id,
             "record_name": document.name,
             "description": document.description,
             "annotations": dict(document.annotations or {}),
-            "dbxrefs": list(document.dbxrefs or []),
+            "dbxrefs": list(getattr(document, "dbxrefs", None) or []),
             "source_filename": getattr(document.source, "file_name", "") or "",
             "format": "sequence",
         }
-        construct = construct_from_record(record)
+
+    def run(self, document, settings):
+        construct = construct_from_record(self._record_of(document, settings["circular"]))
         if not construct.success:
             raise ValueError(construct.message or "CloneOne could not read that construct.")
         # The name the exports are written under: the original, kept.
@@ -148,7 +175,15 @@ class ConstructAnnotationScreen(ToolScreen):
 
     def show_results(self, result) -> None:
         construct = result["construct"]
-        anchor, gene = result["gene"]
+        self._frame_anchor, self._gene_sequence = result["gene"]
+
+        # The construct itself, drawn and editable: the ring, the line and
+        # the bases, all one record. This is where an edit is made.
+        self.workbench = PlasmidWorkbench(self._workbench_document(construct))
+        self.workbench.saveRequested.connect(self._keep_edited)
+        self.workbench.documentChanged.connect(self._reread_timer.start)
+        self.add_result_section("The construct", self.workbench, shown=True)
+
         panel = ConstructReviewPanel(rna=False)
         panel.saveRequested.connect(
             lambda output: self.resultProduced.emit(output, self.input_ids())
@@ -157,7 +192,81 @@ class ConstructAnnotationScreen(ToolScreen):
         self.add_result_section("Annotation and review", panel, shown=True)
         panel.load(
             construct,
-            circular=(construct.metadata or {}).get("topology") == "circular",
-            frame_anchor=anchor,
-            gene_sequence=gene,
+            circular=self._is_circular(construct),
+            frame_anchor=self._frame_anchor,
+            gene_sequence=self._gene_sequence,
+        )
+        # Put the panel's own DNA editor away only once it holds a construct,
+        # so the note it shows is written over the measurement, not under it.
+        panel.use_external_editor(WORKBENCH_NOTE)
+
+    @staticmethod
+    def _is_circular(construct) -> bool:
+        return (construct.metadata or {}).get("topology") == "circular"
+
+    def _workbench_document(self, construct) -> SequenceDocument:
+        """The construct as a record the workbench can hold and give back."""
+
+        source = self.document
+        return SequenceDocument(
+            name=str((construct.metadata or {}).get("goi_name") or source.name),
+            sequence=construct.sequence,
+            molecule_type=source.molecule_type,
+            topology="circular" if self._is_circular(construct) else "linear",
+            source=source.source,
+            record_id=source.record_id,
+            description=source.description,
+            features=[dict(feature) for feature in (construct.features or [])],
+            annotations=dict(source.annotations or {}),
+        )
+
+    def reread_now(self) -> None:
+        """Read the edited construct at once rather than after the wait."""
+
+        self._reread_timer.stop()
+        self._reread_edited()
+
+    def _reread_edited(self) -> None:
+        """The workbench changed the construct, so the review reads it again.
+
+        Every check below is a statement about a sequence. Left alone after an
+        edit it would be a statement about a sequence that no longer exists,
+        which is worse than no statement at all.
+        """
+
+        if self.workbench is None or self.review_panel is None:
+            return
+        document = self.workbench.document()
+        construct = construct_from_record(
+            self._record_of(document, document.topology == "circular")
+        )
+        if not construct.success:
+            self.notice.fail(construct.message or "CloneOne could not read the edited construct.")
+            return
+        construct.metadata["goi_name"] = f"{self.document.name} {ANNOTATED_SUFFIX}"
+        self.review_panel.load(
+            construct,
+            circular=document.topology == "circular",
+            frame_anchor=self._frame_anchor,
+            gene_sequence=self._gene_sequence,
+        )
+        self.review_panel.use_external_editor(WORKBENCH_NOTE)
+
+    def _keep_edited(self, document) -> None:
+        """The edited construct on its way to the Save sheet, as a new record."""
+
+        stem = safe_export_stem(f"{self.document.name} {ANNOTATED_SUFFIX}", fallback="construct")
+        try:
+            text = genbank_export(document, document.features, topology=document.topology)
+            suffix = "gb"
+        except (TypeError, ValueError):
+            text = f">{document.name}\n{document.sequence}\n"
+            suffix = "fasta"
+        self.resultProduced.emit(
+            ToolOutput(
+                data=text.encode("utf-8"),
+                file_name=f"{stem}.{suffix}",
+                mime="text/plain",
+            ),
+            self.input_ids(),
         )

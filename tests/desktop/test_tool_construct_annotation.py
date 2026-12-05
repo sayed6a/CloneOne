@@ -110,3 +110,101 @@ def test_a_protein_record_is_refused_by_name(qtbot, library):
     qtbot.addWidget(widget)
     assert not widget.run_bar.button.isEnabled()
     assert "DNA or RNA" in widget.notice.text()
+
+
+# -- the construct in the workbench ----------------------------------------
+
+
+def test_the_construct_opens_in_the_plasmid_workbench(screen, qtbot):
+    """The ring, the line and the bases, on the construct that was read."""
+
+    from cloneone.desktop.workbench import PlasmidWorkbench
+
+    _read(screen, qtbot)
+    bench = screen.workbench
+    assert isinstance(bench, PlasmidWorkbench)
+    assert bench.model.sequence == CONSTRUCT
+    assert bench.model.is_circular
+    assert [feature.get("label") for feature in bench.model.features] == [
+        "T7 promoter",
+        "fimH",
+        "T7 terminator",
+    ]
+
+
+def test_the_review_does_not_edit_the_bases_as_well(screen, qtbot):
+    """One construct, one editor: two would be two constructs before long."""
+
+    _read(screen, qtbot)
+    panel = screen.review_panel
+    assert panel.track is not None
+    assert panel.track.isHidden()
+    assert panel.edit_buttons.isHidden()
+    assert "workbench above" in panel.editor_caption.text()
+    # The measurement is still there; the note is added to it, not over it.
+    assert f"{len(CONSTRUCT):,} bp" in panel.editor_caption.text()
+
+
+def test_an_edit_in_the_workbench_is_what_the_review_then_reads(screen, qtbot):
+    _read(screen, qtbot)
+    panel = screen.review_panel
+    assert len(panel.construct.sequence) == len(CONSTRUCT)
+    screen.workbench.apply_edit({"action": "insert", "start": 5, "text": "GGGGGG"})
+    assert len(screen.workbench.model.sequence) == len(CONSTRUCT) + 6
+    screen.reread_now()
+    assert len(panel.construct.sequence) == len(CONSTRUCT) + 6
+    assert panel.construct.sequence[5:11] == "GGGGGG"
+    # And the note is still there after the reload.
+    assert "workbench above" in panel.editor_caption.text()
+
+
+def test_a_deletion_moves_the_annotations_the_review_reports(screen, qtbot):
+    _read(screen, qtbot)
+    screen.workbench.apply_edit({"action": "delete", "start": 0, "end": 10})
+    screen.reread_now()
+    gene = next(
+        feature
+        for feature in screen.review_panel.construct.features
+        if feature.get("label") == "fimH"
+    )
+    assert int(gene["start"]) == len(BEFORE) - 10
+
+
+def test_the_review_waits_for_the_typing_to_stop_before_reading_again(screen, qtbot):
+    """Typing is one edit a keystroke; reading back is a fifth of a second."""
+
+    _read(screen, qtbot)
+    panel = screen.review_panel
+    for index, base in enumerate("GATTACA"):
+        screen.workbench.apply_edit({"action": "insert", "start": 5 + index, "text": base})
+    # Not yet: the timer is still running, and the review is of what it had.
+    assert len(panel.construct.sequence) == len(CONSTRUCT)
+    assert screen._reread_timer.isActive()
+    qtbot.waitUntil(lambda: not screen._reread_timer.isActive(), timeout=3000)
+    assert len(panel.construct.sequence) == len(CONSTRUCT) + 7
+    assert panel.construct.sequence[5:12] == "GATTACA"
+
+
+def test_saving_from_the_workbench_is_a_new_record_beside_the_original(screen, qtbot):
+    _read(screen, qtbot)
+    screen.workbench.apply_edit({"action": "insert", "start": 5, "text": "AAA"})
+    with qtbot.waitSignal(screen.resultProduced, timeout=5000) as caught:
+        screen.workbench.save_button.click()
+    output, _ids = caught.args
+    assert output.file_name == "pET26b-fimH_annotated.gb"
+    text = output.data.decode("utf-8")
+    assert "LOCUS" in text
+    assert "fimH" in text
+
+
+def test_the_workbench_tools_reach_this_construct_too(screen, qtbot):
+    """The restriction finder reads the construct the screen is holding."""
+
+    _read(screen, qtbot)
+    tools = screen.workbench.tools
+    tools.scan()
+    found = {row["enzyme"] for row in tools.sites()}
+    # The gene carries a XhoI site, CTCGAG.
+    assert "XhoI" in found
+    site = next(row for row in tools.sites() if row["enzyme"] == "XhoI")
+    assert CONSTRUCT[site["recognition_start_0b"] : site["recognition_end_0b"]] == "CTCGAG"

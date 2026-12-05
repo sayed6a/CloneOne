@@ -10,6 +10,37 @@ were written as the work was done and are kept as they were.
 
 ### The plasmid workbench: a construct you can edit (5 December 2026)
 
+- **The window is the view.** What a record *is* — its length, its GC, its
+  topology, its annotation count and the make-up of its bases — used to sit in
+  a pane of its own above the tabs, so every view was read through half a
+  window. Those numbers are a reading of the sequence, so they now head the
+  Sequence and translation tab, and each of the other tabs has the whole
+  window. A protein's numbers head its Sequence tab in the same way.
+- **Final Construct Annotation opens on the workbench.** Construct Annotation
+  → Prokaryotic expression → Final Construct Annotation now reads the finished
+  construct into the same editor: the ring, the line and the bases, with the
+  enzyme finder and the translator beside them. The review below it — the
+  reading-frame check, the feature report, the map and the exports — is
+  unchanged, but it no longer edits the DNA as well. A construct editable in
+  two places is two constructs before long, so the bases are edited in the
+  workbench and the review reads what the workbench holds, re-read in full
+  whenever an edit changes it: a check left standing after an edit is a
+  statement about a sequence that no longer exists. Typing is one edit a
+  keystroke and reading a construct back takes a fifth of a second, so the
+  review waits for the typing to stop rather than arriving a word behind the
+  fingers.
+- **Tools down the left of the workbench.** A restriction enzyme finder, which
+  scans the chosen enzymes over the construct's own topology and can be held
+  to the unique cutters, the ones a cloning step can be built on; and a
+  translator, which reads the selected bases on either strand from any of the
+  three frame offsets. Both answer in bases: pick a site in the list and those
+  bases are selected in the editor and shaded on the map, ready to annotate.
+  An edit drops what was found, because a site in the sequence as it was is
+  not a site in the sequence as it is. The translation is read with the
+  workbench's own genetic code, so there is no second picker to disagree with
+  the frames under the bases.
+- **The sequence is not printed twice.** The block of numbered lines under the
+  editor is gone; the map and the bases have the room it was using.
 - **One record behind three views.** A nucleic-acid record now opens on a
   Workbench tab holding the ring, the line and the bases at once, all reading
   one editable record rather than three copies of a sequence. Choosing a gene

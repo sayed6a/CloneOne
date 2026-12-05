@@ -129,6 +129,9 @@ class ConstructReviewPanel(QWidget):
     def __init__(self, *, rna: bool = False, parent: QWidget | None = None):
         super().__init__(parent)
         self.rna = bool(rna)
+        # Set when a host edits the bases somewhere better than here; see
+        # use_external_editor.
+        self._external_note = ""
         self.construct = None
         self.original = None
         self.history: list = []
@@ -308,6 +311,7 @@ class ConstructReviewPanel(QWidget):
         group.add_widget(self.editor_notice)
 
         row = QWidget()
+        self.edit_buttons = row
         buttons = QHBoxLayout(row)
         buttons.setContentsMargins(0, 0, 0, 0)
         self.update_button = QPushButton(
@@ -367,6 +371,27 @@ class ConstructReviewPanel(QWidget):
             group.add_widget(self.features_notice)
             self._build_integrity(group)
         self.annotation_group = group
+
+    def use_external_editor(self, note: str) -> None:
+        """Put this panel's own DNA editor away; something else holds the bases.
+
+        A host that gives the reader a better editor — the plasmid workbench,
+        which draws the map and the bases together and moves the annotations
+        with an edit — calls this so the construct is not editable in two
+        places at once. Everything else the panel does is unchanged: it still
+        reads the DNA it was last loaded with, checks it, reports its features
+        and draws and exports its map. The host reloads it when the record it
+        holds changes.
+        """
+
+        self._external_note = str(note or "")
+        for widget in (self.track, self.editor, self.edit_buttons):
+            if widget is not None:
+                widget.hide()
+        if self.construct is not None:
+            self.refresh()
+        else:
+            self.editor_caption.setText(self._external_note)
 
     def _editor_text(self) -> str:
         """The DNA as the person has it now, from whichever view holds it."""
@@ -547,11 +572,13 @@ class ConstructReviewPanel(QWidget):
     def refresh(self) -> None:
         if self.construct is None:
             return
-        self.editor_caption.setText(
-            f"Current construct: {len(self.construct.sequence):,} bp. " + EDITOR_HELP
-            if self.rna
-            else f"{len(self.construct.sequence):,} bp"
-        )
+        measured = f"{len(self.construct.sequence):,} bp"
+        if self._external_note:
+            self.editor_caption.setText(f"{measured}. {self._external_note}")
+        else:
+            self.editor_caption.setText(
+                f"Current construct: {measured}. " + EDITOR_HELP if self.rna else measured
+            )
         self._show_sequence(self.construct, reopen=False)
         self._show_site()
         if self.rna:
