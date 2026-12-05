@@ -8,8 +8,10 @@ from cloneone.desktop.map_layout import (
     FeatureSpan,
     circular_layout,
     colour_key,
+    feature_label,
     feature_spans,
     linear_layout,
+    map_label,
 )
 
 
@@ -133,3 +135,65 @@ def test_linear_overlapping_features_use_separate_lanes():
     spans = [span(0, 500, label="a"), span(100, 400, label="b"), span(200, 300, label="c")]
     lanes = sorted(f.lane for f in linear_layout(spans, 1000, width_px=800))
     assert lanes == [0, 1, 2]
+
+
+# -- a map label is a name, not a description -----------------------------
+
+
+def test_a_short_note_is_short_enough_to_draw():
+    feature = {"type": "misc_feature", "qualifiers": {"note": ["echinomycin"]}}
+    assert map_label(feature) == "echinomycin"
+    assert feature_label(feature) == "echinomycin"
+
+
+def test_a_label_that_is_a_sentence_is_not_drawn_on_the_map():
+    """Parsers hand a record's /note over as the label; pBR322 is full of them."""
+
+    feature = {
+        "type": "misc_feature",
+        "label": "Endo.Sce I cleavage site coordinated with site at base 146 (10)",
+    }
+    assert map_label(feature) == "misc_feature"
+    # The record still says what it says, everywhere there is room for it.
+    assert feature_label(feature).startswith("Endo.Sce I cleavage site")
+
+
+def test_the_map_falls_back_to_a_name_the_record_already_holds():
+    feature = {
+        "type": "misc_binding",
+        "label": "binds echinomycin at this site, see reference 12 for the assay",
+        "qualifiers": {"bound_moiety": ["echinomycin"]},
+    }
+    assert map_label(feature) == "echinomycin"
+
+
+def test_a_name_is_preferred_over_any_note():
+    feature = {
+        "type": "CDS",
+        "qualifiers": {"gene": ["bla"], "note": ["ampicillin resistance, beta-lactamase"]},
+    }
+    assert feature_label(feature) == "bla"
+    assert map_label(feature) == "bla"
+
+
+def test_a_feature_with_nothing_to_go_on_is_called_by_its_type():
+    assert feature_label({"type": "old_sequence"}) == "old_sequence"
+    assert map_label({}) == "feature"
+
+
+def test_the_spans_a_map_is_drawn_from_carry_the_short_name():
+    document = SequenceDocument(
+        name="p",
+        sequence="ACGT" * 100,
+        features=[
+            {
+                "type": "repeat_region",
+                "label": "corresponds to one of the 38bp repeats found in Tn3",
+                "start": 0,
+                "end": 38,
+                "strand": 1,
+            }
+        ],
+    )
+    (span,) = feature_spans(document)
+    assert span.label == "repeat_region"

@@ -1328,6 +1328,10 @@ class CheckCombo(QComboBox):
     def _describe(self) -> None:
         taken = self.selected()
         self.lineEdit().setText(", ".join(taken) if taken else self._placeholder)
+        # Setting text leaves the cursor at the end, which scrolls a long list
+        # so that it reads ", origin, marker" — the tail of it, beginning with
+        # a comma. What is wanted is the beginning.
+        self.lineEdit().setCursorPosition(0)
         self.setToolTip("\n".join(taken))
 
 

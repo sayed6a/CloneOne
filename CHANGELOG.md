@@ -8,6 +8,67 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### The plasmid workbench: a construct you can edit (5 December 2026)
+
+- **One record behind three views.** A nucleic-acid record now opens on a
+  Workbench tab holding the ring, the line and the bases at once, all reading
+  one editable record rather than three copies of a sequence. Choosing a gene
+  on the map selects its bases; selecting bases shades the region on the map;
+  a base typed into the editor changes the record, and the map, the frames and
+  the coding checks are all redrawn from it. There is nowhere for two views to
+  disagree, because there is only one sequence.
+- **The bases are editable.** Drag to select a region, type over it, delete it,
+  copy it, cut it, paste into it; Escape lets a selection go, Shift and an
+  arrow extend it. Every edit goes to the record, which moves the annotations
+  with it: a feature the insertion lands inside grows, one after it moves
+  along, and one deleted outright stops being annotated rather than being kept
+  at coordinates that describe nothing.
+- **Undo and redo**, with what was last done named in the status bar. The file
+  the window was opened from is never written to: saving produces a new,
+  annotated GenBank record, so the original and the edit sit side by side.
+- **An edit that breaks a coding sequence says so.** A gene left at a length
+  that is not a whole number of codons is reported as a frameshift, and a stop
+  codon that appears part way through is counted and named.
+- **Six-frame translation**, each frame on its own row with its residues
+  numbered, read with whichever NCBI genetic code is chosen — the standard
+  code, bacterial, the mitochondrial codes. The complement strand can be shown
+  under the bases.
+- **Annotations can be made and changed.** Select a region and annotate it;
+  rename, retype, recolour, turn round, move or delete what is there. Whole
+  categories of annotation can be put away so a crowded map can be read.
+- **The map is a map, not a picture.** Coordinates run round the ring, a click
+  picks out a feature, a double-click fills the map with it, the zoom keys and
+  a trackpad pinch work, and zooming holds the point under the cursor still
+  instead of growing from the middle. The wheel on its own is left to the page.
+- **A feature that crosses the origin is drawn as two pieces**, which is what
+  it is. The linear map had been drawing it as one bar from its lowest
+  coordinate to its highest — the length of the whole plasmid, which is not
+  true of any feature. The origin itself can be moved to the cursor on a
+  circular construct: the numbering changes and the DNA does not.
+- **A sentence is not a label.** GenBank's `/note` is free text, and a parser
+  hands it over as the feature's name when there is nothing better: pBR322
+  carries notes like "corresponds to one of the 38bp repeats found in Tn3 (bp
+  1-38 and complement (4920-4957))". Drawn beside an arrow those squeezed the
+  ring down to the size of a coin. The map now falls back to a name the record
+  already holds — the gene, the product, the bound moiety — or to the feature's
+  own type. The record is unchanged, and the full text still shows in the
+  features table, the search and the panel beside the map.
+- **A ring of forty names is not a map either.** Labels are pushed apart until
+  none sits on another, so a record with fifty annotations built a column of
+  names far taller than the ring, and a map scaled to fit that column left the
+  ring the size of a coin. The map now writes as many names as there is room
+  for, largest feature first, and draws the rest as arcs without one. Nothing
+  is hidden: every feature is still on the map, still clickable, still names
+  itself when pointed at, and zooming in writes more of the names out.
+- **Two annotations of the same stretch no longer stop the drawing.** A gene
+  and the CDS inside it share coordinates in most real records, and the
+  sequence track sorted its bars in a way that ended up comparing the two
+  annotations to each other, which is not something it can do.
+- **No browser.** SeqViz, BioJS and D3 were considered and left out: each needs
+  a web runtime, and the browser engine was removed from this app on purpose.
+  The views are painted with Qt, reusing the map geometry and the sequence
+  track that were already here.
+
 ### Saving a file no longer takes the window away from you (4 December 2026)
 
 - **A saved result stays where it was put.** Saving opened the new file in a

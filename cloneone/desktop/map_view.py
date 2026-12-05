@@ -1,12 +1,18 @@
-"""Circular and linear maps painted from CloneOne's feature coordinates."""
+"""Circular and linear maps painted from CloneOne's feature coordinates.
+
+The map is read as well as drawn: a feature can be clicked, the selection is
+shown, categories of annotation can be put away, and the drawing can be zoomed
+into and moved about. What it never does is change the record; the view reports
+what was clicked and leaves the decision to whatever is holding it.
+"""
 
 from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF, QTransform
+from PySide6.QtWidgets import QAbstractScrollArea, QSizePolicy, QWidget
 
 from cloneone.core.contracts import SequenceDocument
 from cloneone.desktop.map_layout import (
@@ -22,6 +28,17 @@ MAX_MAPPED_FEATURES = 60
 RING = 110.0
 BAND = 7.0
 HEAD = 9.0
+MIN_ZOOM = 1.0
+MAX_ZOOM = 16.0
+ZOOM_STEP = 1.3
+# How far from a band or a bar a click still counts as hitting it.
+GRAB = 4.0
+# Labels are stacked 17 units apart down each side of the ring, and the ring's
+# own drawing is about 274 units tall. Sixteen a side is therefore as many as
+# can be written without the column of names growing taller than the map and
+# scaling the ring down to fit it. Zooming in buys room for proportionately
+# more, which is how the rest are read.
+LABELS_PER_SIDE = 16
 
 
 def _point(radius: float, angle: float) -> QPointF:
@@ -47,6 +64,46 @@ def _band(a0: float, a1: float, strand: int, head_here: bool) -> QPolygonF:
     return QPolygonF(points)
 
 
+def _bar(x0: float, x1: float, y: float, height: float, strand: int) -> QPolygonF:
+    """A bar with a pointed tip at its leading end, so the strand can be seen."""
+
+    width = max(1.0, x1 - x0)
+    tip = min(7.0, width * 0.4) if strand else 0.0
+    middle = y + height / 2
+    if strand > 0:
+        points = [
+            (x0, y),
+            (x1 - tip, y),
+            (x1, middle),
+            (x1 - tip, y + height),
+            (x0, y + height),
+        ]
+    elif strand < 0:
+        points = [
+            (x1, y),
+            (x0 + tip, y),
+            (x0, middle),
+            (x0 + tip, y + height),
+            (x1, y + height),
+        ]
+    else:
+        points = [(x0, y), (x1, y), (x1, y + height), (x0, y + height)]
+    return QPolygonF([QPointF(*pair) for pair in points])
+
+
+def _tick_step(length: int) -> int:
+    """A round interval that puts roughly eight coordinates round the map."""
+
+    if length <= 0:
+        return 1
+    rough = length / 8
+    power = 10 ** max(0, int(math.log10(rough)))
+    for multiple in (1, 2, 5, 10):
+        if multiple * power >= rough:
+            return int(multiple * power)
+    return int(10 * power)
+
+
 class MapView(QWidget):
     """A feature map drawn as a ring or as a line.
 
@@ -58,21 +115,45 @@ class MapView(QWidget):
     molecule; the topology in the record never changes here.
     """
 
+    #: The feature that was clicked, by its position in the record; -1 for none.
+    featureSelected = Signal(int)
+    #: The base that was clicked, counted from zero.
+    positionClicked = Signal(int)
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.mode = "empty"
         self._chosen = ""
         self._document: SequenceDocument | None = None
         self._spans: list[FeatureSpan] = []
+        self._all_spans: list[FeatureSpan] = []
+        self._hidden: set[str] = set()
+        self._selected = -1
+        self._selection: tuple[int, int] | None = None
+        self._zoom = 1.0
+        self._pan_from: tuple[QPointF, int, int] | None = None
+        self._transform = QTransform()
+        self._laying_out = False
         self.setMinimumSize(320, 240)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMouseTracking(True)
+
+    # -- what is drawn -----------------------------------------------------
 
     def set_document(self, document: SequenceDocument) -> None:
         self._document = document
-        spans = sorted(feature_spans(document), key=lambda s: s.end - s.start, reverse=True)
-        self._spans = spans[:MAX_MAPPED_FEATURES]
+        self._all_spans = sorted(
+            feature_spans(document), key=lambda s: s.end - s.start, reverse=True
+        )
+        self._selected = -1
+        self._selection = None
         self.mode = self._chosen or self.topology_mode(document)
-        self._update_height()
+        self._apply_filter()
+
+    def _apply_filter(self) -> None:
+        shown = [span for span in self._all_spans if span.colour_key not in self._hidden]
+        self._spans = shown[:MAX_MAPPED_FEATURES]
+        self._update_geometry()
         self.update()
 
     @staticmethod
@@ -92,26 +173,343 @@ class MapView(QWidget):
         if self._document is None:
             return
         self.mode = self._chosen or self.topology_mode(self._document)
-        self._update_height()
+        self._update_geometry()
         self.update()
+
+    def categories(self) -> list[str]:
+        """The annotation categories this record actually has, in map order."""
+
+        seen = {span.colour_key for span in self._all_spans}
+        return [key for key in TYPE_COLOURS if key in seen]
+
+    def set_hidden_categories(self, keys) -> None:
+        """Put these categories of annotation away; the rest stay drawn."""
+
+        self._hidden = {str(key) for key in keys}
+        self._apply_filter()
+
+    def hidden_categories(self) -> set[str]:
+        return set(self._hidden)
+
+    def mapped_features(self) -> list[int]:
+        """Which features of the record are on the map as it stands."""
+
+        return [span.index for span in self._spans]
+
+    # -- what is picked out ------------------------------------------------
+
+    def selected(self) -> int:
+        return self._selected
+
+    def set_selected(self, index: int) -> None:
+        """Pick out one feature of the record, or -1 for none."""
+
+        wanted = int(index)
+        if wanted == self._selected:
+            return
+        self._selected = wanted
+        self.update()
+
+    def selection(self) -> tuple[int, int] | None:
+        return self._selection
+
+    def set_selection(self, start: int, end: int) -> None:
+        """Shade the bases from ``start`` to ``end`` on the map."""
+
+        if self._document is None:
+            return
+        length = len(self._document.sequence)
+        low, high = sorted((max(0, min(int(start), length)), max(0, min(int(end), length))))
+        self._selection = None if high <= low else (low, high)
+        self.update()
+
+    def clear_selection(self) -> None:
+        self._selection = None
+        self.update()
+
+    # -- zooming and moving ------------------------------------------------
+
+    def zoom(self) -> float:
+        return self._zoom
+
+    def set_zoom(self, zoom: float) -> None:
+        self._zoom_about(float(zoom), QPointF(self.width() / 2, self.height() / 2))
+
+    def zoom_in(self) -> None:
+        self._zoom_about(self._zoom * ZOOM_STEP, QPointF(self.width() / 2, self.height() / 2))
+
+    def zoom_out(self) -> None:
+        self._zoom_about(self._zoom / ZOOM_STEP, QPointF(self.width() / 2, self.height() / 2))
+
+    def fit(self) -> None:
+        """Back to the whole map in the space there is."""
+
+        self._zoom_about(MIN_ZOOM, QPointF(self.width() / 2, self.height() / 2))
+
+    def zoom_to_region(self, start: int, end: int, *, zoom: float = 4.0) -> None:
+        """Enlarge the map and bring this stretch of sequence into view."""
+
+        if self._document is None:
+            return
+        length = max(1, len(self._document.sequence))
+        middle = (max(0, int(start)) + max(0, int(end))) / 2 / length
+        self._zoom_about(float(zoom), QPointF(self.width() / 2, self.height() / 2))
+        area = self._scroll_area()
+        if area is None:
+            return
+        if self.mode == "linear":
+            bar = area.horizontalScrollBar()
+            bar.setValue(int(middle * self.width() - area.viewport().width() / 2))
+        else:
+            angle = middle * 2 * math.pi
+            centre = self._transform.map(_point(RING, angle))
+            area.horizontalScrollBar().setValue(int(centre.x() - area.viewport().width() / 2))
+            area.verticalScrollBar().setValue(int(centre.y() - area.viewport().height() / 2))
+
+    def _scroll_area(self) -> QAbstractScrollArea | None:
+        """The scroll area this map is inside, where there is one."""
+
+        parent = self.parentWidget()
+        area = parent.parentWidget() if parent is not None else None
+        return area if isinstance(area, QAbstractScrollArea) else None
+
+    def _available_width(self) -> int:
+        area = self._scroll_area()
+        if area is not None:
+            return max(1, area.viewport().width())
+        return max(1, self.width())
+
+    def _available_height(self) -> int:
+        area = self._scroll_area()
+        if area is not None:
+            return max(1, area.viewport().height())
+        return max(1, self.height())
+
+    def _zoom_about(self, zoom: float, point: QPointF) -> None:
+        """Zoom with the point under the cursor kept where it is.
+
+        Enlarging a map about its middle loses whatever the reader was looking
+        at. Keeping the point under the cursor still is what every map does.
+        """
+
+        wanted = max(MIN_ZOOM, min(float(zoom), MAX_ZOOM))
+        if abs(wanted - self._zoom) < 1e-6:
+            return
+        old_width, old_height = max(1, self.width()), max(1, self.height())
+        fraction_x = point.x() / old_width
+        fraction_y = point.y() / old_height
+        area = self._scroll_area()
+        offsets = None
+        if area is not None:
+            offsets = (
+                point.x() - area.horizontalScrollBar().value(),
+                point.y() - area.verticalScrollBar().value(),
+            )
+        self._zoom = wanted
+        self._update_geometry()
+        self.update()
+        if area is not None and offsets is not None:
+            width, height = max(1, self.required_width()), max(1, self.required_height())
+            area.horizontalScrollBar().setValue(int(fraction_x * width - offsets[0]))
+            area.verticalScrollBar().setValue(int(fraction_y * height - offsets[1]))
+
+    def required_width(self) -> int:
+        return int(self._available_width() * self._zoom)
 
     def required_height(self) -> int:
         """Linear maps grow one 40 px lane at a time; the viewer scrolls them."""
         if self.mode != "linear" or self._document is None:
-            return 240
+            return max(240, int(self._available_height() * self._zoom))
         usable = max(1.0, self.width() - 48)
         layout = linear_layout(self._spans, len(self._document.sequence), width_px=usable)
         lanes = 1 + max((feature.lane for feature in layout), default=-1)
         return max(240, 72 + lanes * 40)
 
-    def _update_height(self) -> None:
-        self.setMinimumHeight(self.required_height())
+    def _update_geometry(self) -> None:
+        if self._laying_out:
+            return
+        self._laying_out = True
+        try:
+            self.setMinimumHeight(self.required_height())
+            self.setMinimumWidth(self.required_width() if self._zoom > MIN_ZOOM else 320)
+        finally:
+            self._laying_out = False
 
-    def resizeEvent(self, event) -> None:  # noqa: N802
+    def resizeEvent(self, event) -> None:  # Qt's own name
         super().resizeEvent(event)
-        self._update_height()
+        self._update_geometry()
 
-    def paintEvent(self, _event) -> None:  # noqa: N802
+    # -- what is under the cursor ------------------------------------------
+
+    def _scene(self, point: QPointF) -> QPointF:
+        inverted, ok = self._transform.inverted()
+        return inverted.map(QPointF(point)) if ok else QPointF(point)
+
+    def base_at(self, point: QPointF) -> int:
+        """Which base of the record this point is over, or -1."""
+
+        if self._document is None:
+            return -1
+        length = len(self._document.sequence)
+        if not length:
+            return -1
+        here = self._scene(point)
+        if self.mode == "circular":
+            angle = math.atan2(here.x(), -here.y()) % (2 * math.pi)
+            return min(length - 1, int(angle / (2 * math.pi) * length))
+        margin = 24.0
+        usable = max(1.0, self.width() - 2 * margin)
+        fraction = (here.x() - margin) / usable
+        if not 0.0 <= fraction <= 1.0:
+            return -1
+        return min(length - 1, int(fraction * length))
+
+    def feature_at(self, point: QPointF) -> int:
+        """Which feature's arrow this point is over, or -1; smallest first."""
+
+        if self._document is None or not self._spans:
+            return -1
+        length = max(1, len(self._document.sequence))
+        here = self._scene(point)
+        if self.mode == "circular":
+            radius = math.hypot(here.x(), here.y())
+            if not RING - BAND - GRAB <= radius <= RING + BAND + GRAB:
+                return -1
+            angle = math.atan2(here.x(), -here.y()) % (2 * math.pi)
+            hits = [
+                span
+                for span in self._spans
+                if any(
+                    start / length * 2 * math.pi <= angle <= end / length * 2 * math.pi
+                    for start, end in span.parts
+                )
+            ]
+        else:
+            margin = 24.0
+            usable = max(1.0, self.width() - 2 * margin)
+            hits = []
+            for feature in linear_layout(self._spans, length, width_px=usable):
+                top = 52 + feature.lane * 40
+                x0 = margin + feature.x0 * usable
+                x1 = margin + feature.x1 * usable
+                if x0 - GRAB <= here.x() <= x1 + GRAB and top - GRAB <= here.y() <= top + 12 + GRAB:
+                    hits.append(feature.span)
+        if not hits:
+            return -1
+        return min(hits, key=lambda span: span.end - span.start).index
+
+    # -- the mouse ---------------------------------------------------------
+
+    def mousePressEvent(self, event) -> None:  # Qt's own name
+        if event.button() != Qt.MouseButton.LeftButton:
+            super().mousePressEvent(event)
+            return
+        index = self.feature_at(event.position())
+        base = self.base_at(event.position())
+        self.set_selected(index)
+        self.featureSelected.emit(index)
+        if base >= 0:
+            self.positionClicked.emit(base)
+        area = self._scroll_area()
+        if area is not None and self._zoom > MIN_ZOOM:
+            self._pan_from = (
+                event.position(),
+                area.horizontalScrollBar().value(),
+                area.verticalScrollBar().value(),
+            )
+
+    def mouseMoveEvent(self, event) -> None:  # Qt's own name
+        start = self._pan_from
+        area = self._scroll_area()
+        if start is None or area is None:
+            self._describe_under(event.position())
+            super().mouseMoveEvent(event)
+            return
+        moved = event.position() - start[0]
+        area.horizontalScrollBar().setValue(int(start[1] - moved.x()))
+        area.verticalScrollBar().setValue(int(start[2] - moved.y()))
+
+    def mouseReleaseEvent(self, event) -> None:  # Qt's own name
+        self._pan_from = None
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event) -> None:  # Qt's own name
+        """Double-click a feature to fill the map with it.
+
+        Reading a 60 bp site on a 5 kb ring means enlarging the map and then
+        finding the site again. Asking the map to go there is one movement.
+        """
+
+        index = self.feature_at(event.position())
+        if index < 0 or self._document is None:
+            return
+        span = next((item for item in self._spans if item.index == index), None)
+        if span is None:
+            return
+        length = max(1, len(self._document.sequence))
+        covered = max(1, sum(end - start for start, end in span.parts))
+        # Enough to fill about half the map with the feature, within the
+        # zoom the map allows at all.
+        wanted = max(2.0, min(MAX_ZOOM, length / (2 * covered)))
+        self.set_selected(index)
+        self.featureSelected.emit(index)
+        self.zoom_to_region(span.start, span.end, zoom=wanted)
+
+    def _describe_under(self, point: QPointF) -> None:
+        """Name whatever the cursor is over, whether or not it is written on.
+
+        A crowded map leaves the smallest features unlabelled; pointing at one
+        is how its name is read, so the tip carries the record's own name even
+        where the drawing had to fall back to a shorter one.
+        """
+
+        index = self.feature_at(point)
+        span = next((item for item in self._spans if item.index == index), None)
+        if span is None:
+            self.setToolTip("")
+            return
+        name = span.full_label or span.label
+        strand = {1: "forward", -1: "reverse"}.get(span.strand, "strand not stated")
+        covered = sum(max(0, end - start) for start, end in span.parts)
+        self.setToolTip(f"{name}\n{span.start + 1:,}\u2013{span.end:,} · {covered:,} bp · {strand}")
+
+    def wheelEvent(self, event) -> None:  # Qt's own name
+        """Zoom when asked to; otherwise let the page scroll as it would.
+
+        A map that swallowed the wheel would trap the reader: scrolling past it
+        is what the wheel is for until the zoom key is held.
+        """
+
+        modifiers = event.modifiers()
+        zooming = bool(
+            modifiers & Qt.KeyboardModifier.ControlModifier
+            or modifiers & Qt.KeyboardModifier.MetaModifier
+        )
+        if not zooming:
+            event.ignore()
+            super().wheelEvent(event)
+            return
+        steps = event.angleDelta().y() / 120 or event.angleDelta().x() / 120
+        if steps:
+            self._zoom_about(self._zoom * (ZOOM_STEP**steps), event.position())
+        event.accept()
+
+    def event(self, event) -> bool:
+        """Pinch on a trackpad zooms, which is what the gesture is for here."""
+
+        if event.type() == QEvent.Type.NativeGesture:
+            try:
+                is_zoom = event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture
+            except AttributeError:  # a platform without native gestures
+                is_zoom = False
+            if is_zoom:
+                self._zoom_about(self._zoom * (1.0 + event.value()), event.position())
+                return True
+        return super().event(event)
+
+    # -- painting ----------------------------------------------------------
+
+    def paintEvent(self, _event) -> None:  # Qt's own name
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.rect(), QColor(COLOURS["window"]))
@@ -135,6 +533,8 @@ class MapView(QWidget):
         edge = RING + HEAD + 18
         left, right, top, bottom = -edge, edge, -edge, edge
         for feature in features:
+            if not feature.labelled:
+                continue
             width = metrics.horizontalAdvance(feature.span.label)
             start = feature.label_x if feature.anchor == "start" else feature.label_x - width
             left = min(left, start, feature.leader[0], feature.leader[2])
@@ -143,12 +543,44 @@ class MapView(QWidget):
             bottom = max(bottom, feature.label_y + 4, feature.leader[1], feature.leader[3])
         return right - left, bottom - top, (left + right) / 2, (top + bottom) / 2
 
+    def label_limit(self) -> int:
+        """How many feature names the ring has room for at this zoom."""
+
+        return max(4, int(2 * LABELS_PER_SIDE * self._zoom))
+
+    def unlabelled_count(self) -> int:
+        """How many features are on the map without their names written."""
+
+        return max(0, len(self._spans) - self.label_limit())
+
+    def _paint_coordinates(self, painter: QPainter, length: int) -> None:
+        """Base numbers round the inside of the ring, at a round interval."""
+
+        step = _tick_step(length)
+        font = QFont()
+        font.setPixelSize(9)
+        painter.setFont(font)
+        metrics = QFontMetricsF(font)
+        for base in range(step, length, step):
+            angle = base / length * 2 * math.pi
+            painter.setPen(QPen(QColor(COLOURS["ring"]), 1))
+            painter.drawLine(_point(RING - BAND - 1, angle), _point(RING - BAND - 6, angle))
+            text = f"{base:,}"
+            at = _point(RING - BAND - 10, angle)
+            width = metrics.horizontalAdvance(text)
+            painter.setPen(QColor(COLOURS["muted"]))
+            painter.drawText(
+                QRectF(at.x() - width / 2, at.y() - 6, width, 12),
+                int(Qt.AlignmentFlag.AlignCenter),
+                text,
+            )
+
     def _paint_circular(self, painter: QPainter) -> None:
         document = self._document
-        length = len(document.sequence)
+        length = max(1, len(document.sequence))
         label_font = QFont()
         label_font.setPixelSize(12)
-        features = circular_layout(self._spans, length)
+        features = circular_layout(self._spans, length, label_limit=self.label_limit())
         content_w, content_h, centre_x, centre_y = self._circular_extent(
             features, QFontMetricsF(label_font)
         )
@@ -156,9 +588,23 @@ class MapView(QWidget):
         painter.translate(self.width() / 2, self.height() / 2)
         painter.scale(scale, scale)
         painter.translate(-centre_x, -centre_y)
+        self._transform = painter.transform()
+        if self._selection is not None:
+            start, end = self._selection
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(COLOURS["selection_soft"]))
+            painter.drawPolygon(
+                _band(
+                    start / length * 2 * math.pi,
+                    max(end, start + 1) / length * 2 * math.pi,
+                    0,
+                    False,
+                )
+            )
         painter.setPen(QPen(QColor(COLOURS["ring"]), 2))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawEllipse(QPointF(0, 0), RING, RING)
+        self._paint_coordinates(painter, length)
         painter.setPen(QPen(QColor(COLOURS["muted"]), 1.5))
         painter.drawLine(QPointF(0, -RING - 16), QPointF(0, -RING - 8))
         small = QFont()
@@ -167,9 +613,11 @@ class MapView(QWidget):
         painter.drawText(QPointF(5, -RING - 18), "1")
         painter.setPen(QPen(QColor(COLOURS["leader"]), 1))
         for feature in features:
-            painter.drawLine(QPointF(*feature.leader[:2]), QPointF(*feature.leader[2:]))
-        painter.setPen(Qt.PenStyle.NoPen)
+            if feature.labelled:
+                painter.drawLine(QPointF(*feature.leader[:2]), QPointF(*feature.leader[2:]))
         for feature in features:
+            chosen = feature.span.index == self._selected
+            painter.setPen(QPen(QColor(COLOURS["ink"]), 1.6) if chosen else Qt.PenStyle.NoPen)
             painter.setBrush(QColor(TYPE_COLOURS[feature.span.colour_key]))
             segments = feature.segments
             for index, (a0, a1) in enumerate(segments):
@@ -177,11 +625,15 @@ class MapView(QWidget):
                     feature.span.strand < 0 and index == 0
                 )
                 painter.drawPolygon(_band(a0, a1, feature.span.strand, head_here))
-        painter.setFont(label_font)
-        metrics = QFontMetricsF(label_font)
-        painter.setPen(QColor(COLOURS["ink"]))
         for feature in features:
-            width = metrics.horizontalAdvance(feature.span.label)
+            if not feature.labelled:
+                continue
+            chosen = feature.span.index == self._selected
+            font = QFont(label_font)
+            font.setBold(chosen)
+            painter.setFont(font)
+            painter.setPen(QColor(COLOURS["selection"] if chosen else COLOURS["ink"]))
+            width = QFontMetricsF(font).horizontalAdvance(feature.span.label)
             x = feature.label_x if feature.anchor == "start" else feature.label_x - width
             painter.drawText(QPointF(x, feature.label_y), feature.span.label)
         title = QFont()
@@ -189,6 +641,7 @@ class MapView(QWidget):
         title.setBold(True)
         painter.setFont(title)
         name = QFontMetricsF(title).elidedText(document.name, Qt.TextElideMode.ElideRight, 180)
+        painter.setPen(QColor(COLOURS["ink"]))
         painter.drawText(QRectF(-100, -22, 200, 22), Qt.AlignmentFlag.AlignCenter, name)
         sub = QFont()
         sub.setPixelSize(13)
@@ -200,9 +653,17 @@ class MapView(QWidget):
 
     def _paint_linear(self, painter: QPainter) -> None:
         document = self._document
-        length = len(document.sequence)
+        length = max(1, len(document.sequence))
         margin = 24.0
         usable = max(1.0, self.width() - 2 * margin)
+        self._transform = painter.transform()
+        if self._selection is not None:
+            start, end = self._selection
+            left = margin + start / length * usable
+            right = margin + max(end, start + 1) / length * usable
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(COLOURS["selection_soft"]))
+            painter.drawRect(QRectF(left, 22, max(2.0, right - left), self.height() - 22))
         small = QFont()
         small.setPixelSize(11)
         painter.setFont(small)
@@ -211,7 +672,8 @@ class MapView(QWidget):
         painter.drawRoundedRect(QRectF(margin, 28, usable, 4), 2, 2)
         painter.setPen(QColor(COLOURS["muted"]))
         metrics = QFontMetricsF(small)
-        marks = sorted({1, round(length / 4), round(length / 2), round(3 * length / 4), length})
+        step = _tick_step(length)
+        marks = sorted({1, *range(step, length, step), length})
         for mark in marks:
             fraction = (mark - 1) / max(1, length - 1)
             x = margin + fraction * usable
@@ -224,16 +686,24 @@ class MapView(QWidget):
         label_font.setPixelSize(12)
         label_metrics = QFontMetricsF(label_font)
         for feature in linear_layout(self._spans, length, width_px=usable):
+            chosen = feature.span.index == self._selected
             y = 52 + feature.lane * 40
             x0 = margin + feature.x0 * usable
             x1 = margin + feature.x1 * usable
-            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setPen(QPen(QColor(COLOURS["ink"]), 1.4) if chosen else Qt.PenStyle.NoPen)
             painter.setBrush(QColor(TYPE_COLOURS[feature.span.colour_key]))
-            painter.drawRoundedRect(QRectF(x0, y, max(2.0, x1 - x0), 12), 3, 3)
-            arrow = {1: " →", -1: " ←"}.get(feature.span.strand, "")
-            label = feature.span.label + arrow
-            painter.setFont(label_font)
-            painter.setPen(QColor(COLOURS["ink"]))
-            width = label_metrics.horizontalAdvance(label)
+            painter.drawPolygon(_bar(x0, x1, y, 12.0, feature.span.strand))
+            if not feature.labelled:
+                continue
+            label = feature.span.label
+            font = QFont(label_font)
+            font.setBold(chosen)
+            painter.setFont(font)
+            painter.setPen(QColor(COLOURS["selection"] if chosen else COLOURS["ink"]))
+            width = (
+                QFontMetricsF(font).horizontalAdvance(label)
+                if chosen
+                else label_metrics.horizontalAdvance(label)
+            )
             x = x1 - width if feature.label_right_aligned else x0
             painter.drawText(QPointF(x, y + 28), label)

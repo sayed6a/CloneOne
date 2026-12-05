@@ -202,7 +202,12 @@ def test_a_protein_has_no_restriction_map_and_no_illustration(protein_window):
 
 
 def test_a_dna_record_still_gets_both_drawings(window):
-    assert _tabs(window) == ["Sequence and translation", "Restriction map", "Illustration"]
+    assert _tabs(window) == [
+        "Workbench",
+        "Sequence and translation",
+        "Restriction map",
+        "Illustration",
+    ]
     assert hasattr(window, "map_button") and hasattr(window, "illustration_button")
 
 

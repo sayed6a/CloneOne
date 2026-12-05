@@ -381,6 +381,7 @@ def test_a_sequence_opens_in_its_own_tab_with_two_views(window):
     assert window_tab.split.count() == 2
     labels = [window_tab.tabs.tabText(i) for i in range(window_tab.tabs.count())]
     assert labels == [
+        "Workbench",
         "Sequence and translation",
         "Restriction map",
         "Illustration",

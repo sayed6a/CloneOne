@@ -77,6 +77,10 @@ ABOUT_TEXT = (
 )
 
 TOOL_PANE_WIDTH = 480
+# A tool asking for its construct to be opened in the plasmid workbench. It is
+# not a tool of its own, so it is not in the catalogue: the construct travels
+# here as the record itself, which is what a drafted construct has.
+WORKBENCH_ROUTE = "plasmid-workbench"
 # What each of the three panes may be shrunk to. They are kept small enough
 # that the three of them always fit a window, rather than forcing one wider
 # than the screen.
@@ -570,6 +574,11 @@ class MainWindow(QMainWindow):
         """One tool sending its selection to another."""
         from cloneone.desktop.tool_catalog import entry_for_route
 
+        if route == WORKBENCH_ROUTE:
+            document = payload.get("document") if isinstance(payload, dict) else None
+            if document is not None:
+                self.open_workbench(document, str(payload.get("label") or ""))
+            return
         self.open_tool(entry_for_route(route))
         document = payload.get("document") if isinstance(payload, dict) else None
         if document is None:
@@ -647,6 +656,49 @@ class MainWindow(QMainWindow):
         self.centre_tabs.insertTab(0, window, record.name)
         self.centre_tabs.setCurrentIndex(0)
         self._show_centre()
+
+    def open_workbench(self, document, name: str = "") -> None:
+        """Open a construct in the plasmid workbench, in its own tab.
+
+        A construct that has no library item yet — one a cloning tool has just
+        drafted — travels here as the record itself, so the same editor serves
+        a saved plasmid and a drafted one. Saving it writes a new record, which
+        is the Save sheet's own business, not this window's.
+        """
+
+        from cloneone.desktop.workbench import PlasmidWorkbench
+
+        label = name or getattr(document, "name", "") or "Construct"
+        workbench = PlasmidWorkbench(document)
+        workbench.saveRequested.connect(
+            lambda edited, title=label: self._keep_edited_construct(edited, title)
+        )
+        self.centre_tabs.insertTab(0, workbench, f"{label} \u2014 workbench")
+        self.centre_tabs.setCurrentIndex(0)
+        self._show_centre()
+
+    def _keep_edited_construct(self, document, title: str) -> None:
+        """An edited construct from the workbench, on its way to the Save sheet."""
+
+        from cloneone.desktop.tools.screen import ToolOutput
+        from cloneone.services.export_branding import safe_export_stem
+        from cloneone.services.plasmid_mapping import genbank_export
+
+        stem = safe_export_stem(title or document.name, fallback="construct")
+        try:
+            text = genbank_export(document, document.features, topology=document.topology)
+            suffix = "gb"
+        except (TypeError, ValueError):
+            text = f">{document.name} edited in CloneOne\n{document.sequence}\n"
+            suffix = "fasta"
+        self._keep_sequence_output(
+            ToolOutput(
+                data=text.encode("utf-8"),
+                file_name=f"{stem}_edited.{suffix}",
+                mime="text/plain",
+            ),
+            [],
+        )
 
     def item_details(self, item_id: str):
         """The Details view of an open item tab, or None when it is not open."""

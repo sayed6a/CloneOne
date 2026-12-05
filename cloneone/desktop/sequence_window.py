@@ -6,8 +6,14 @@ looks like — its bases with the protein they encode, its restriction map,
 and its illustration — each drawable circular or linear and savable at 360
 or 600 dpi.
 
-Nothing here changes the sequence. It is a reading window: the tools in the
-middle of the window are where sequences are worked on.
+The Workbench tab is the exception, and it is the first one for a nucleic
+acid: there the record is editable — bases, annotations and the origin — with
+the ring, the line and the bases all reading the one record. Nothing it does
+reaches the file on disk until the reader saves, and what is saved is a new
+record, so the original is never overwritten from here.
+
+The other tabs change nothing. They are reading views: the tools in the middle
+of the window are where sequences are worked on.
 """
 
 from __future__ import annotations
@@ -170,6 +176,7 @@ class SequenceWindow(QWidget):
             self.tabs.addTab(self._build_protein_note_tab(MAP_NOT_PROTEIN), "Restriction map")
             self.tabs.addTab(self._build_protein_note_tab(ILLUSTRATION_NOT_PROTEIN), "Illustration")
             return self.tabs
+        self.tabs.addTab(self._build_workbench_tab(), "Workbench")
         self.tabs.addTab(self._build_reading_tab(), "Sequence and translation")
         self.tabs.addTab(self._build_map_tab(), "Restriction map")
         self.tabs.addTab(self._build_illustration_tab(), "Illustration")
@@ -240,6 +247,45 @@ class SequenceWindow(QWidget):
         layout.addWidget(note)
         layout.addStretch(1)
         return page
+
+    def _build_workbench_tab(self) -> QWidget:
+        """The editable view: one record, drawn as a ring, a line and bases."""
+
+        from cloneone.desktop.workbench import PlasmidWorkbench
+
+        self.workbench = PlasmidWorkbench(self.document)
+        self.workbench.saveRequested.connect(self._keep_edited)
+        return self.workbench
+
+    def _keep_edited(self, document: SequenceDocument) -> None:
+        """Hand the edited construct out as a record to save, never in place.
+
+        The file the window was opened from is left exactly as it was. What
+        goes to the Save sheet is an annotated GenBank record of the construct
+        as edited, which keeps the original and the edit side by side in the
+        library — the only safe answer when a sequence has been changed by hand.
+        """
+
+        from cloneone.services.plasmid_mapping import genbank_export
+
+        stem = safe_export_stem(self.name or document.name, fallback="sequence")
+        try:
+            text = genbank_export(document, document.features, topology=document.topology)
+            suffix = "gb"
+        except (TypeError, ValueError):
+            # GenBank here is for DNA. Anything else keeps its bases in FASTA,
+            # which carries no annotations and says so by being FASTA.
+            lines = [f">{document.name} edited in CloneOne"]
+            lines += [document.sequence[i : i + 70] for i in range(0, len(document.sequence), 70)]
+            text = "\n".join(lines) + "\n"
+            suffix = "fasta"
+        self.saveRequested.emit(
+            ToolOutput(
+                data=text.encode("utf-8"),
+                file_name=f"{stem}_edited.{suffix}",
+                mime="text/plain",
+            )
+        )
 
     def _show_sequence(self) -> None:
         self.track.show_construct(self.document.sequence, self.document.features)

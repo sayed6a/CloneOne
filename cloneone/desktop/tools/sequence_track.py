@@ -8,6 +8,12 @@ falls in.
 
 It is editable. A base typed here changes the construct, and the panel holding
 the view remaps the annotations and recalculates the checks.
+
+A region can be selected by dragging, copied, cut, pasted over or deleted; the
+complement strand and any of the six reading frames can be shown beneath the
+bases. Where the view is driven by an editable record — ``set_edit_mode`` —
+it asks for each edit instead of making it, so the record stays the one place
+the construct is held and the annotations are remapped by whatever owns it.
 """
 
 from __future__ import annotations
@@ -15,8 +21,8 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 
-from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -47,6 +53,18 @@ SIDE = 10.0
 MIN_BASE_WIDTH = 1.4
 MAX_BASE_WIDTH = 22.0
 LETTER_WIDTH = 7.0  # below this, bases are drawn as coloured blocks
+COMPLEMENT_ROW = 20.0
+FRAME_ROW = 19.0
+# The six reading frames, in the order they are always listed.
+FRAMES = ("+1", "+2", "+3", "-1", "-2", "-3")
+# What dragging across the bases does. Panning is the reading view's own way;
+# a view opened for editing selects, as a sequence editor should.
+DRAG_PAN = "pan"
+DRAG_SELECT = "select"
+# Whether an edit is made here or asked for. ``EDIT_REQUEST`` leaves the
+# construct where it belongs: in the record the view is showing.
+EDIT_LOCAL = "local"
+EDIT_REQUEST = "request"
 
 
 class SequenceTrackView(QWidget):
@@ -54,6 +72,15 @@ class SequenceTrackView(QWidget):
 
     sequenceEdited = Signal(str)
     caretMoved = Signal(int)
+    #: The selected region, as first and last base counted from zero; an empty
+    #: region is reported as the same base twice.
+    selectionChanged = Signal(int, int)
+    #: An edit the reader asked for, as ``{"action", "start", "end", "text"}``.
+    #: Only sent where the view does not make its own edits.
+    editRequested = Signal(dict)
+    #: An annotation the reader double-clicked, by its place in the list given
+    #: to ``show_construct``.
+    featureChosen = Signal(int)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -71,6 +98,14 @@ class SequenceTrackView(QWidget):
         self._needs_fit = True  # the first real width is what the zoom is fitted to
         self._fit_width = 0
         self._drag_from: tuple[float, int] | None = None
+        self._selection: tuple[int, int] | None = None
+        self._anchor = 0
+        self._drag_action = DRAG_PAN
+        self._edit_mode = EDIT_LOCAL
+        self._frames: tuple[str, ...] = ()
+        self._complement = False
+        self._highlights: list[tuple[int, int]] = []
+        self._code = 1
 
         self.band = _TrackBand(self)
         self.band.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -215,20 +250,228 @@ class SequenceTrackView(QWidget):
 
         return index - ((index - self._frame_anchor) % 3)
 
-    def residue_at(self, start: int) -> str:
+    def residue_at(self, start: int, strand: int | None = None) -> str:
         """The amino acid of the codon that begins here, read on this strand."""
 
         codon = self._sequence[start : start + 3]
         if len(codon) < 3:
             return ""
-        if self._strand == -1:
+        if (self._strand if strand is None else strand) == -1:
             codon = _reverse_complement(codon)
-        return _translate_codon(codon)
+        return _translate_codon(codon, self._code)
+
+    def frame_reading(self, frame: str) -> tuple[int, int]:
+        """Where a named frame's codons begin, and which strand it reads.
+
+        ``+1`` begins at the first base, ``-1`` reads the other strand from the
+        far end, and the anchor is always given in plus-strand bases so that a
+        residue can be put back onto the sequence.
+        """
+
+        name = str(frame or "+1").replace("\u2212", "-")
+        strand = -1 if name.startswith("-") else 1
+        digits = "".join(character for character in name if character.isdigit())
+        offset = (max(1, int(digits or 1)) - 1) % 3
+        anchor = offset if strand == 1 else (len(self._sequence) - offset) % 3
+        return anchor, strand
 
     def translation_at(self, index: int) -> str:
         """The amino acid of the codon that contains this base, or ''."""
 
         return self.residue_at(self.codon_start(index))
+
+    # -- what is selected --------------------------------------------------
+
+    def selection(self) -> tuple[int, int] | None:
+        """The selected region as (start, end), end exclusive, or ``None``."""
+
+        return self._selection
+
+    def selected_text(self) -> str:
+        if self._selection is None:
+            return ""
+        start, end = self._selection
+        return self._sequence[start:end]
+
+    def set_selection(self, start: int, end: int) -> None:
+        """Select the bases from ``start`` to ``end``; an empty region clears it."""
+
+        length = len(self._sequence)
+        low, high = sorted((max(0, min(int(start), length)), max(0, min(int(end), length))))
+        self._selection = None if high <= low else (low, high)
+        self._anchor = low
+        self.band.update()
+        self._describe()
+        self.selectionChanged.emit(low, high)
+
+    def clear_selection(self) -> None:
+        if self._selection is None:
+            return
+        self._selection = None
+        self.band.update()
+        self._describe()
+        self.selectionChanged.emit(self._caret, self._caret)
+
+    def select_all(self) -> None:
+        self.set_selection(0, len(self._sequence))
+
+    def select_region(self, start: int, end: int) -> None:
+        """Select a region and bring it into view, as choosing a feature does."""
+
+        self.set_selection(start, end)
+        self.go_to(int(start))
+
+    def set_drag_action(self, action: str) -> None:
+        """Whether dragging across the bases moves the view or selects bases."""
+
+        self._drag_action = DRAG_SELECT if action == DRAG_SELECT else DRAG_PAN
+
+    def drag_action(self) -> str:
+        return self._drag_action
+
+    def set_edit_mode(self, mode: str) -> None:
+        """``EDIT_REQUEST``: ask for each edit rather than making it here."""
+
+        self._edit_mode = EDIT_REQUEST if mode == EDIT_REQUEST else EDIT_LOCAL
+
+    def edit_mode(self) -> str:
+        return self._edit_mode
+
+    # -- the other strand, the frames, and what was searched for -----------
+
+    def set_genetic_code(self, code: int) -> None:
+        """Read the codons with this NCBI table; the bases are untouched."""
+
+        self._code = int(code)
+        self.band.update()
+        self._describe()
+
+    def genetic_code(self) -> int:
+        return self._code
+
+    def set_complement_shown(self, shown: bool) -> None:
+        """Draw the complement under the bases, or leave one strand alone."""
+
+        self._complement = bool(shown)
+        self.band.refit()
+        self.band.update()
+
+    def complement_shown(self) -> bool:
+        return self._complement
+
+    def set_frames_shown(self, frames) -> None:
+        """Show these reading frames, in the order the six are always listed.
+
+        With none chosen the view reads the one frame it was anchored to, which
+        is what a construct opened on its gene wants.
+        """
+
+        wanted = {str(frame).replace("\u2212", "-") for frame in frames or ()}
+        self._frames = tuple(frame for frame in FRAMES if frame in wanted)
+        self.band.refit()
+        self.band.update()
+        self._describe()
+
+    def frames_shown(self) -> tuple[str, ...]:
+        return self._frames
+
+    def set_highlights(self, ranges) -> None:
+        """Mark these regions — what a search found, say — behind the bases."""
+
+        length = len(self._sequence)
+        kept = []
+        for start, end in ranges or ():
+            low, high = sorted((max(0, min(int(start), length)), max(0, min(int(end), length))))
+            if high > low:
+                kept.append((low, high))
+        self._highlights = sorted(kept)
+        self.band.update()
+
+    def highlights(self) -> list[tuple[int, int]]:
+        return list(self._highlights)
+
+    def feature_index_at(self, base: int) -> int:
+        """Which annotation covers this base, the smallest first, or -1.
+
+        A feature that crosses the origin is two stretches of sequence with a
+        gap between them, so its parts are what is asked and not the span from
+        its lowest coordinate to its highest: that span is the whole molecule.
+        """
+
+        if base < 0:
+            return -1
+        hits = [
+            index
+            for index, feature in enumerate(self._features)
+            if any(start <= base < end for start, end in _feature_ranges(feature))
+        ]
+        if not hits:
+            return -1
+        return min(hits, key=lambda index: _feature_length(self._features[index]))
+
+    def go_to(self, base: int) -> None:
+        """Put the cursor on a base and centre the window on it."""
+
+        self.set_caret(int(base))
+        self.set_offset(self._caret - self.visible_bases() // 2)
+
+    # -- editing -----------------------------------------------------------
+
+    def _apply(self, action: str, start: int, end: int, text: str = "") -> None:
+        """Make the edit, or ask for it where the record is held elsewhere."""
+
+        detail = {"action": action, "start": int(start), "end": int(end), "text": str(text)}
+        if self._edit_mode == EDIT_REQUEST:
+            self.editRequested.emit(detail)
+            return
+        sequence = self._sequence
+        if action == "insert":
+            changed = sequence[:start] + text + sequence[start:]
+            caret = start + len(text)
+        elif action == "delete":
+            changed = sequence[:start] + sequence[end:]
+            caret = start
+        else:
+            changed = sequence[:start] + text + sequence[end:]
+            caret = start + len(text)
+        self._selection = None
+        self._edit(changed, caret)
+
+    def insert_text(self, text: str) -> None:
+        """Put bases in at the cursor, or over the selection where there is one."""
+
+        bases = "".join(c for c in str(text or "").upper() if c in "ACGTUNRYSWKMBDHV")
+        if not bases:
+            return
+        if self._selection is not None:
+            start, end = self._selection
+            self._apply("replace", start, end, bases)
+        else:
+            self._apply("insert", self._caret, self._caret, bases)
+
+    def delete_selection(self) -> bool:
+        if self._selection is None:
+            return False
+        start, end = self._selection
+        self._apply("delete", start, end)
+        return True
+
+    def copy(self) -> str:
+        """Put the selected bases on the clipboard; returns what was copied."""
+
+        text = self.selected_text()
+        if text:
+            QGuiApplication.clipboard().setText(text)
+        return text
+
+    def cut(self) -> str:
+        text = self.copy()
+        if text:
+            self.delete_selection()
+        return text
+
+    def paste(self) -> None:
+        self.insert_text(QGuiApplication.clipboard().text())
 
     # -- moving and zooming ------------------------------------------------
 
@@ -259,10 +502,15 @@ class SequenceTrackView(QWidget):
         start, end = self._focus
         shown = f"{self._offset + 1:,}–{min(len(self._sequence), self._offset + self.visible_bases()):,}"
         residue = self.translation_at(self._caret)
+        selected = ""
+        if self._selection is not None:
+            low, high = self._selection
+            selected = f" · selected {low + 1:,}\u2013{high:,} ({high - low:,} bp)"
         self.position_label.setText(
             f"Showing {shown} of {len(self._sequence):,} bp · cursor at base {self._caret + 1:,}"
             + (f" ({residue})" if residue else "")
-            + (f" · gene {start + 1:,}–{end:,}" if end > start else "")
+            + selected
+            + (f" · gene {start + 1:,}\u2013{end:,}" if end > start else "")
         )
 
     def resizeEvent(self, event) -> None:  # Qt's own name
@@ -357,8 +605,12 @@ class _TrackBand(QWidget):
         self.refit()
 
     def refit(self) -> None:
-        lanes = FEATURE_ROW * 2 if self.view.features_shown() else 14.0
-        self.setFixedHeight(int(RULER_ROW + lanes + BASE_ROW + AMINO_ROW + 16))
+        view = self.view
+        lanes = FEATURE_ROW * 2 if view.features_shown() else 14.0
+        complement = COMPLEMENT_ROW if view.complement_shown() else 0.0
+        frames = view.frames_shown()
+        translation = FRAME_ROW * len(frames) if frames else AMINO_ROW
+        self.setFixedHeight(int(RULER_ROW + lanes + BASE_ROW + complement + translation + 16))
 
     # -- painting ----------------------------------------------------------
 
@@ -382,9 +634,16 @@ class _TrackBand(QWidget):
         self._paint_focus(painter, first, last, width)
         self._paint_ruler(painter, first, last, width)
         rows = self._paint_features(painter, first, last, width)
+        self._paint_highlights(painter, first, last, width, rows)
+        self._paint_selection(painter, first, last, width, rows)
         self._paint_marks(painter, first, last, width, rows)
         self._paint_bases(painter, first, last, width, rows)
-        self._paint_translation(painter, first, last, width, rows)
+        if view.complement_shown():
+            self._paint_complement(painter, first, last, width, rows)
+        if view.frames_shown():
+            self._paint_frames(painter, first, last, width, rows)
+        else:
+            self._paint_translation(painter, first, last, width, rows)
         self._paint_caret(painter, first, last, width, rows)
         painter.end()
 
@@ -431,10 +690,16 @@ class _TrackBand(QWidget):
         if not self.view.features_shown():
             # The construct is read without its annotations; room is left for
             # the few places the panel points at instead.
-            return {"bases": top + 14.0, "amino": top + 14.0 + BASE_ROW}
-        for feature in self.view._features:
-            start = int(feature.get("start", 0) or 0)
-            end = int(feature.get("end", 0) or 0)
+            return self._rows(top + 14.0)
+        drawn = [
+            (start, end, feature)
+            for feature in self.view._features
+            for start, end in _feature_ranges(feature)
+        ]
+        # Sorted by where they begin only: two annotations of the same stretch
+        # — a gene and the CDS inside it, which real records are full of —
+        # would otherwise be compared to each other, and they cannot be.
+        for start, end, feature in sorted(drawn, key=lambda item: item[:2]):
             if end <= first or start >= last:
                 continue
             lane = 0
@@ -463,8 +728,17 @@ class _TrackBand(QWidget):
                     label,
                 )
         used = min(2, max(1, len(lanes)))
-        base_top = top + used * FEATURE_ROW + 4
-        return {"bases": base_top, "amino": base_top + BASE_ROW}
+        return self._rows(top + used * FEATURE_ROW + 4)
+
+    def _rows(self, base_top: float) -> dict[str, float]:
+        """Where the bases, the complement and the translation are drawn."""
+
+        complement = COMPLEMENT_ROW if self.view.complement_shown() else 0.0
+        return {
+            "bases": base_top,
+            "complement": base_top + BASE_ROW,
+            "amino": base_top + BASE_ROW + complement,
+        }
 
     def _paint_bases(
         self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
@@ -490,6 +764,133 @@ class _TrackBand(QWidget):
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(colour)
                 painter.drawRect(QRectF(x, top + 4, max(1.0, width - 0.5), BASE_ROW - 12))
+
+    def _paint_highlights(
+        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
+    ) -> None:
+        """What a search found, marked behind the bases rather than over them."""
+
+        if not self.view.highlights():
+            return
+        colour = QColor(COLOURS["banner"])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(colour)
+        top = rows["bases"]
+        height = rows["amino"] - top + AMINO_ROW - 6
+        for start, end in self.view.highlights():
+            if end <= first or start >= last:
+                continue
+            left = self._x(max(start, first), first, width)
+            right = self._x(min(end, last), first, width)
+            painter.drawRect(QRectF(left, top, max(2.0, right - left), height))
+
+    def _paint_selection(
+        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
+    ) -> None:
+        selection = self.view.selection()
+        if selection is None:
+            return
+        start, end = selection
+        if end <= first or start >= last:
+            return
+        left = self._x(max(start, first), first, width)
+        right = self._x(min(end, last), first, width)
+        colour = QColor(COLOURS["selection"])
+        colour.setAlpha(46)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(colour)
+        painter.drawRect(QRectF(left, 0, max(2.0, right - left), self.height()))
+        painter.setPen(QPen(QColor(COLOURS["selection"]), 1))
+        for edge in (left, right):
+            painter.drawLine(QPointF(edge, 0), QPointF(edge, self.height()))
+
+    def _paint_complement(
+        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
+    ) -> None:
+        """The other strand under the first, so a site can be read either way."""
+
+        sequence = self.view.sequence()
+        top = rows["complement"]
+        letters = width >= LETTER_WIDTH
+        font = QFont("Menlo")
+        font.setPixelSize(max(9, min(15, int(width * 1.0))))
+        painter.setFont(font)
+        for index in range(first, last):
+            base = sequence[index].translate(_COMPLEMENT)
+            colour = QColor(BASE_COLOURS.get(base, COLOURS["ink2"]))
+            colour.setAlpha(190)
+            x = self._x(index, first, width)
+            if letters:
+                painter.setPen(colour)
+                painter.drawText(
+                    QRectF(x, top, width, COMPLEMENT_ROW - 3),
+                    int(Qt.AlignmentFlag.AlignCenter),
+                    base,
+                )
+            else:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(colour)
+                painter.drawRect(QRectF(x, top + 3, max(1.0, width - 0.5), COMPLEMENT_ROW - 10))
+
+    def _paint_frames(
+        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
+    ) -> None:
+        """One row for each reading frame asked for, with its residues.
+
+        The residues are the translation of the bases above them, read on the
+        frame's own strand: nothing here is an annotation, so a frame cannot
+        disagree with the sequence it is drawn from.
+        """
+
+        view = self.view
+        sequence = view.sequence()
+        label_font = QFont()
+        label_font.setPixelSize(9)
+        residue_font = QFont("Menlo")
+        residue_font.setPixelSize(max(8, min(13, int(width * 1.5))))
+        for row, frame in enumerate(view.frames_shown()):
+            anchor, strand = view.frame_reading(frame)
+            top = rows["amino"] + row * FRAME_ROW
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(COLOURS["line_soft"]))
+            painter.drawRect(QRectF(0, top + 1, self.width(), FRAME_ROW - 3))
+            codons = max(0, (len(sequence) - anchor) // 3)
+            start = first - ((first - anchor) % 3)
+            painter.setFont(residue_font)
+            for index in range(start, last, 3):
+                if index < anchor or index + 3 > len(sequence):
+                    continue
+                residue = view.residue_at(index, strand)
+                if not residue or width * 3 < 8:
+                    continue
+                number = (index - anchor) // 3
+                place = number + 1 if strand == 1 else codons - number
+                x = self._x(index, first, width)
+                painter.setPen(QColor(STOP_COLOUR if residue == "*" else COLOURS["ink"]))
+                painter.drawText(
+                    QRectF(x, top, width * 3, FRAME_ROW - 2),
+                    int(Qt.AlignmentFlag.AlignCenter),
+                    residue,
+                )
+                if width * 3 >= 34 and place % 10 == 0:
+                    painter.setFont(label_font)
+                    painter.setPen(QColor(COLOURS["muted"]))
+                    painter.drawText(
+                        QRectF(x, top, width * 3, FRAME_ROW - 2),
+                        int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom),
+                        f"{place}",
+                    )
+                    painter.setFont(residue_font)
+            painter.setFont(label_font)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(COLOURS["panel"]))
+            painter.drawRect(QRectF(0, top + 1, 22, FRAME_ROW - 3))
+            painter.setPen(QColor(COLOURS["muted"]))
+            painter.drawText(
+                QRectF(0, top, 22, FRAME_ROW - 2),
+                int(Qt.AlignmentFlag.AlignCenter),
+                frame.replace("-", "\u2212"),
+            )
 
     def _paint_marks(
         self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
@@ -563,18 +964,46 @@ class _TrackBand(QWidget):
 
     def mousePressEvent(self, event) -> None:  # Qt's own name
         self.setFocus(Qt.FocusReason.MouseFocusReason)
-        self.view.set_caret(self.view.base_at(event.position().x()))
-        self.view._drag_from = (event.position().x(), self.view._offset)
+        view = self.view
+        base = view.base_at(event.position().x())
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            view.set_selection(view._anchor, base + 1)
+        else:
+            view._anchor = base
+            view.clear_selection()
+        view.set_caret(base)
+        view._drag_from = (event.position().x(), view._offset)
 
     def mouseMoveEvent(self, event) -> None:  # Qt's own name
-        start = self.view._drag_from
+        view = self.view
+        start = view._drag_from
         if start is None:
             return
-        moved = (start[0] - event.position().x()) / max(self.view._base_width, 0.1)
-        self.view.set_offset(int(start[1] + moved))
+        if view.drag_action() == DRAG_SELECT:
+            base = view.base_at(event.position().x())
+            view.set_selection(view._anchor, base + 1 if base >= view._anchor else base)
+            view.set_caret(base)
+            return
+        moved = (start[0] - event.position().x()) / max(view._base_width, 0.1)
+        view.set_offset(int(start[1] + moved))
 
     def mouseReleaseEvent(self, _event) -> None:  # Qt's own name
         self.view._drag_from = None
+
+    def mouseDoubleClickEvent(self, event) -> None:  # Qt's own name
+        """Double-click an annotation to select the whole of it."""
+
+        view = self.view
+        index = view.feature_index_at(view.base_at(event.position().x()))
+        if index < 0:
+            return
+        ranges = _feature_ranges(view._features[index])
+        # The stretch the reader double-clicked is the one selected; a feature
+        # that crosses the origin has two, and they are not one region.
+        base = view.base_at(event.position().x())
+        start, end = next(((low, high) for low, high in ranges if low <= base < high), ranges[0])
+        view.select_region(start, end)
+        view.featureChosen.emit(index)
 
     def wheelEvent(self, event) -> None:  # Qt's own name
         steps = event.angleDelta().y() / 120
@@ -588,24 +1017,68 @@ class _TrackBand(QWidget):
         sequence = view.sequence()
         caret = view.caret()
         key = event.key()
-        if key == Qt.Key.Key_Left:
-            view.set_caret(caret - 1)
-        elif key == Qt.Key.Key_Right:
-            view.set_caret(caret + 1)
-        elif key == Qt.Key.Key_Home:
-            view.set_caret(0)
-        elif key == Qt.Key.Key_End:
-            view.set_caret(len(sequence))
-        elif key == Qt.Key.Key_Backspace and caret > 0:
-            view._edit(sequence[: caret - 1] + sequence[caret:], caret - 1)
-        elif key == Qt.Key.Key_Delete and caret < len(sequence):
-            view._edit(sequence[:caret] + sequence[caret + 1 :], caret)
+        modifiers = event.modifiers()
+        shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+        command = bool(
+            modifiers & Qt.KeyboardModifier.ControlModifier
+            or modifiers & Qt.KeyboardModifier.MetaModifier
+        )
+        if command and key == Qt.Key.Key_A:
+            view.select_all()
+        elif command and key == Qt.Key.Key_C:
+            view.copy()
+        elif command and key == Qt.Key.Key_X:
+            view.cut()
+        elif command and key == Qt.Key.Key_V:
+            view.paste()
+        elif key in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Home, Qt.Key.Key_End):
+            wanted = {
+                Qt.Key.Key_Left: caret - 1,
+                Qt.Key.Key_Right: caret + 1,
+                Qt.Key.Key_Home: 0,
+                Qt.Key.Key_End: len(sequence),
+            }[key]
+            if shift:
+                view.set_selection(view._anchor, wanted)
+            else:
+                view.clear_selection()
+                view._anchor = max(0, min(wanted, len(sequence)))
+            view.set_caret(wanted)
+        elif key == Qt.Key.Key_Escape:
+            view.clear_selection()
+        elif key == Qt.Key.Key_Backspace:
+            if not view.delete_selection() and caret > 0:
+                view._apply("delete", caret - 1, caret)
+        elif key == Qt.Key.Key_Delete:
+            if not view.delete_selection() and caret < len(sequence):
+                view._apply("delete", caret, caret + 1)
         else:
             text = event.text().upper()
             if text and all(base in "ACGTUNRYSWKMBDHV" for base in text):
-                view._edit(sequence[:caret] + text + sequence[caret:], caret + len(text))
+                view.insert_text(text)
             else:
                 super().keyPressEvent(event)
+
+
+def _feature_ranges(feature: Mapping[str, object]) -> list[tuple[int, int]]:
+    """The stretches of sequence a feature covers, its origin join included."""
+
+    parts = feature.get("parts") or []
+    ranges = []
+    for part in parts:
+        if not isinstance(part, Mapping):
+            continue
+        start, end = int(part.get("start", 0) or 0), int(part.get("end", 0) or 0)
+        if end > start:
+            ranges.append((start, end))
+    if ranges:
+        return ranges
+    start, end = int(feature.get("start", 0) or 0), int(feature.get("end", 0) or 0)
+    return [(start, end)] if end > start else []
+
+
+def _feature_length(feature: Mapping[str, object]) -> int:
+    return sum(end - start for start, end in _feature_ranges(feature))
 
 
 _COMPLEMENT = str.maketrans("ACGTUNRYSWKMBDHVacgtunryswkmbdhv", "TGCAANYRSWMKVHDBtgcaanyrswmkvhdb")
@@ -615,15 +1088,15 @@ def _reverse_complement(sequence: str) -> str:
     return sequence.translate(_COMPLEMENT)[::-1]
 
 
-def _translate_codon(codon: str) -> str:
-    """One residue for one codon, through Biopython's standard table."""
+def _translate_codon(codon: str, code: int = 1) -> str:
+    """One residue for one codon, through the NCBI table asked for."""
 
     from Bio.Data import CodonTable
 
     codon = codon.upper().replace("U", "T")
     if len(codon) != 3:
         return ""
-    table = CodonTable.unambiguous_dna_by_id[1]
+    table = CodonTable.unambiguous_dna_by_id.get(int(code)) or CodonTable.unambiguous_dna_by_id[1]
     if codon in table.stop_codons:
         return "*"
     return table.forward_table.get(codon, "")
