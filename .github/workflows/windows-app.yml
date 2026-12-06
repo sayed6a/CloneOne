@@ -15,6 +15,9 @@ on:
     paths:
       - "cloneone/**"
       - "packaging/**"
+      - "tests/desktop/**"
+      - "tests/test_licensing.py"
+      - "tests/test_extras.py"
       - "tools/build_windows_app.py"
       - "tools/build_macos_app.py"
       - "pyproject.toml"
