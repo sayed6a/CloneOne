@@ -16,11 +16,11 @@ supplied by that package or its upstream project.
 | Pillow | `>=10.0` | HPND/MIT-CMU-style project licence |
 | NumPy | `>=1.26` | BSD 3-Clause, with separately licensed bundled components |
 
-The private-repository deployment plan does not publish a CloneOne source or
-binary package. The tag workflow verifies the private deployment source but does
-not create a source archive. Before any future distribution, generate a complete
-dependency inventory, preserve required notices and obtain qualified review of
-GPL and other licence obligations.
+CloneOne's own source is published under GPL-3.0-or-later (see `LICENSE`), which
+is compatible with Primer3's GPL-2.0-or-later terms. The tag workflow verifies the
+source but does not create a source archive or binary package. Before
+distributing a binary package, generate a complete dependency inventory and
+preserve the notices each component requires.
 
 Scientific publications, data services and external databases cited in the
 interface are references, not bundled data licences. CloneOne 2.20.0 contains no

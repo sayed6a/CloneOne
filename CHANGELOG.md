@@ -8,6 +8,17 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Open source under GPL-3.0-or-later (6 December 2026)
+
+- **CloneOne is now free software.** `LICENSE` carries the GNU General Public
+  License version 3, and `pyproject.toml` declares `GPL-3.0-or-later` in place
+  of the proprietary notice. The GPL v3 is compatible with Primer3's
+  GPL-2.0-or-later terms.
+- **Notices brought into line.** `COPYRIGHT.md`, `README.md`, `TERMS.md`,
+  `THIRD_PARTY_NOTICES.md`, `ASSET_PROVENANCE.md` and the Mac app's About box
+  now say the source is GPL-licensed. `TRADEMARKS.md` records that the licence
+  does not extend to using the CloneOne name or logo for another product.
+
 ### Degenerate primers, covered (6 December 2026)
 
 - **Why they needed their own tests.** A degenerate primer carries IUPAC

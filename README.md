@@ -318,13 +318,12 @@ Do not commit virtual environments, generated reports, user datasets, secrets or
 deployment caches. See `PRIVACY.md`, `TERMS.md`, `SECURITY.md`, `DEVELOPMENT.md`
 and `CHANGELOG.md`.
 
-CloneOne's original source is proprietary and intended for a private-repository,
-hosted-service deployment. See `LICENSE`, `COPYRIGHT.md`,
-`THIRD_PARTY_NOTICES.md`, `TRADEMARKS.md` and `ASSET_PROVENANCE.md`. Third-party
-components keep their own licences. In particular, Primer3/primer3-py carries
-GPL obligations; do not distribute a CloneOne source or binary package without
-qualified licence review. The public service publishes no CloneOne source or
-binary download.
+CloneOne is open source under the GNU General Public License, version 3 or (at
+your option) any later version (`GPL-3.0-or-later`). Copyright © 2026 Sayed
+Abdullah. See `LICENSE` for the full text and `COPYRIGHT.md` for the notice.
+Third-party components keep their own licences; see `THIRD_PARTY_NOTICES.md`,
+`TRADEMARKS.md` and `ASSET_PROVENANCE.md`. The CloneOne name and logo are not
+licensed for use as the mark of another product.
 
 CloneOne 2.20.0 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible

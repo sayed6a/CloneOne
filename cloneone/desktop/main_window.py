@@ -61,7 +61,8 @@ from cloneone.desktop_bridge import list_pending
 # be plain that its output is a calculation, not a result.
 ABOUT_TEXT = (
     "Molecular sequence design, cloning and verification for this Mac.<br><br>"
-    "Copyright © 2026 Sayed Abdullah. All rights reserved.<br><br>"
+    "Copyright © 2026 Sayed Abdullah. CloneOne is free software under the GNU General "
+    "Public License, version 3 or later, and comes with no warranty.<br><br>"
     "<b>For research use.</b> CloneOne's output is calculated from the sequence you give it. "
     "It is not a diagnostic, clinical or medical device, it establishes neither expression nor "
     "function, and every design it produces is to be confirmed at the bench before it is "

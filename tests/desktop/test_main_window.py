@@ -489,6 +489,8 @@ def test_the_about_box_carries_the_notices_a_shared_app_needs(window):
 
     assert f"CloneOne {__version__}" in f"CloneOne {__version__}"
     assert "Copyright © 2026 Sayed Abdullah" in ABOUT_TEXT
+    assert "GNU General Public License, version 3 or later" in ABOUT_TEXT
+    assert "All rights reserved" not in ABOUT_TEXT
     # A tool that designs experiments says what its output is not.
     assert "research use" in ABOUT_TEXT.casefold()
     assert "not a diagnostic" in ABOUT_TEXT.casefold()
