@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cloneone.desktop import host
 from cloneone.desktop.icons import icon
 from cloneone.desktop.item_list import ITEM_MIME, item_ids_from_mime
 from cloneone.desktop.library_store import FolderNode, LibraryStore
@@ -262,7 +263,7 @@ class SidebarView(QWidget):
         self.tree.setUpdatesEnabled(False)
         self.tree.clear()
         self._items = {}
-        self._heading("On this Mac")
+        self._heading(f"On {host.THIS_COMPUTER}")
         library = QTreeWidgetItem([tree.name, ""])
         library.setFlags(Qt.ItemFlag.ItemIsEnabled)
         library.setIcon(0, icon("mac", COLOURS["ink2"], 16))
@@ -397,15 +398,15 @@ class SidebarView(QWidget):
         """
 
         if key == "smart:trash":
-            return (("finder", "Show in Finder"), ("empty_trash", "Empty Trash"))
+            return (("finder", host.SHOW_IN_FILE_MANAGER), ("empty_trash", "Empty Trash"))
         if LibraryStore.is_library(key):
             # A library is part of CloneOne. A project inside it is not.
             return (
-                ("finder", "Show in Finder"),
+                ("finder", host.SHOW_IN_FILE_MANAGER),
                 ("new_folder", "New project inside…"),
             )
         return (
-            ("finder", "Show in Finder"),
+            ("finder", host.SHOW_IN_FILE_MANAGER),
             ("new_folder", "New folder inside…"),
             (None, None),
             ("rename", "Rename…"),

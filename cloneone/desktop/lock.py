@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from cloneone.desktop import host
 from cloneone.desktop.library_index import INDEX_DIR
 
 STALE_AFTER_SECONDS = 120
@@ -24,15 +25,7 @@ class LockState:
 
 
 def _process_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
+    return host.process_alive(pid)
 
 
 class LibraryLock:
@@ -93,7 +86,7 @@ class LibraryLock:
         now = time.time() if now is None else now
         existing = self._read()
         if existing and not self._is_ours(existing) and not self._stale(existing, now):
-            holder = f"{existing.get('user', 'someone')} on {existing.get('host', 'another Mac')}"
+            holder = f"{existing.get('user', 'someone')} on {existing.get('host', host.ANOTHER_COMPUTER)}"
             return LockState(read_only=True, holder=holder)
         self._write(now)
         self._held = True

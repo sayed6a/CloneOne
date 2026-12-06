@@ -1,0 +1,99 @@
+name: Windows app
+
+# Builds CloneOne for Windows (installer and portable zip) on GitHub's Windows
+# machines, checks the built program starts and carries Primer3, and keeps the
+# result as a downloadable artifact of the run. Run it by hand from the Actions
+# tab, or by pushing a change to the desktop app or its packaging, or a v* tag.
+
+on:
+  workflow_dispatch:
+  push:
+    # Branch pushes build when the desktop app or its packaging changes; tags
+    # always build (GitHub does not apply path filters to tags).
+    branches: ["**"]
+    tags: ["v*"]
+    paths:
+      - "cloneone/**"
+      - "packaging/**"
+      - "tools/build_windows_app.py"
+      - "tools/build_macos_app.py"
+      - "pyproject.toml"
+      - ".github/workflows/windows-app.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-tests:
+    name: Desktop tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install CloneOne with the desktop extra
+        run: python -m pip install -e ".[dev,desktop]"
+
+      - name: Run the desktop, licensing and extras tests
+        run: python -m pytest -q tests/desktop tests/test_licensing.py tests/test_extras.py
+
+  build:
+    name: Build installer and zip
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install CloneOne, PyInstaller and Primer3
+        run: python -m pip install -e ".[desktop]" "pyinstaller==6.22.3" primer3-py Pillow
+
+      - name: Make sure Inno Setup is installed
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          $default = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not $iscc -and -not (Test-Path $default)) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build
+        run: python tools/build_windows_app.py
+
+      - name: Check the built program starts and carries Primer3
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "self-test.txt"
+          $env:CLONEONE_SELF_TEST_OUTPUT = $out
+          $exe = "dist\windows\CloneOne\CloneOne.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
+          Get-Content $out -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "CloneOne.exe --self-test exited with $($p.ExitCode)" }
+          if (-not (Select-String -Path $out -Pattern "^primer3 \d" -Quiet)) {
+            throw "Primer3 is not working inside the built program"
+          }
+
+      - name: Keep the installer and the zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloneOne-windows
+          path: |
+            dist/windows/*-setup.exe
+            dist/windows/*.zip
+          if-no-files-found: error
+          retention-days: 30

@@ -17,6 +17,7 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
 from cloneone.core.contracts import MoleculeType
+from cloneone.desktop import host
 from cloneone.desktop.item_reader import (
     SEQUENCE_EXTENSIONS,
     TRACE_EXTENSIONS,
@@ -34,6 +35,9 @@ from cloneone.desktop.library_index import (
 )
 from cloneone.desktop.names import clean_name, unique_path
 from cloneone.services import sequence_io
+
+#: The history line of a file that appeared in the library from outside CloneOne.
+ADDED_OUTSIDE = f"Added in {host.FILE_MANAGER}"
 
 
 @dataclass(frozen=True)
@@ -611,9 +615,7 @@ class LibraryStore:
                 existing = self.index.by_path(self._rel(target))
                 if existing is None:
                     # Not indexed yet: list it first, so Trash shows what Empty Trash deletes.
-                    existing = self._add(
-                        target, created_by="Added in Finder", history="Added in Finder"
-                    )
+                    existing = self._add(target, created_by=ADDED_OUTSIDE, history=ADDED_OUTSIDE)
                 self.trash_items([existing.item_id])
             else:
                 raise FileExistsError(
@@ -840,7 +842,7 @@ class LibraryStore:
                 )
             )
             if previous.rel_path == rel:
-                self.index.add_history(previous.item_id, "Found again in Finder", now)
+                self.index.add_history(previous.item_id, f"Found again in {host.FILE_MANAGER}", now)
             elif _parent(previous.rel_path) == _parent(rel):
                 self.index.add_history(previous.item_id, f"Renamed from {previous.name}", now)
             else:
@@ -852,10 +854,10 @@ class LibraryStore:
             moved_ids.add(previous.item_id)
             return "moved"
         record = self._build_record(
-            path, item_id=uuid.uuid4().hex, created_by="Added in Finder", sha256=sha256
+            path, item_id=uuid.uuid4().hex, created_by=ADDED_OUTSIDE, sha256=sha256
         )
         self._save(record)
-        self.index.add_history(record.item_id, "Added in Finder", now)
+        self.index.add_history(record.item_id, ADDED_OUTSIDE, now)
         return "added"
 
     def _list_unreadable(
@@ -863,9 +865,10 @@ class LibraryStore:
     ) -> str:
         """A file CloneOne cannot read is still listed, with the reason."""
         if isinstance(exc, PermissionError):
-            reason = (
-                "CloneOne is not allowed to read this file. "
-                "Check its permissions in Finder (File › Get Info)."
+            reason = "CloneOne is not allowed to read this file. " + (
+                "Check its permissions in File Explorer (right-click › Properties › Security)."
+                if host.IS_WINDOWS
+                else "Check its permissions in Finder (File › Get Info)."
             )
         else:
             reason = f"CloneOne could not read this file: {exc.strerror or exc}."
@@ -896,8 +899,8 @@ class LibraryStore:
             self._save(replace(record, **values))
             return "updated"
         record = ItemRecord(
-            item_id=uuid.uuid4().hex, created_at=utc_now(), created_by="Added in Finder", **values
+            item_id=uuid.uuid4().hex, created_at=utc_now(), created_by=ADDED_OUTSIDE, **values
         )
         self._save(record)
-        self.index.add_history(record.item_id, "Added in Finder", now)
+        self.index.add_history(record.item_id, ADDED_OUTSIDE, now)
         return "added"

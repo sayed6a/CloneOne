@@ -1,4 +1,4 @@
-"""Where CloneOne for Mac keeps its library and its settings.
+"""Where CloneOne for Mac and Windows keeps its library and its settings.
 
 It keeps no log: there is no logs folder, because nothing is written to one.
 """
@@ -6,8 +6,11 @@ It keeps no log: there is no logs folder, because nothing is written to one.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
+
+from cloneone.desktop import host
 
 
 def default_library_root() -> Path:
@@ -15,7 +18,7 @@ def default_library_root() -> Path:
 
 
 def support_dir() -> Path:
-    return Path.home() / "Library" / "Application Support" / "CloneOne"
+    return host.support_dir()
 
 
 def _is_within(path: Path, folder: Path) -> bool:
@@ -38,6 +41,32 @@ def is_icloud_synced(path: Path, home: Path | None = None) -> bool:
         if (cloud_docs / synced).exists() and _is_within(path, home / synced):
             return True
     return False
+
+
+#: Environment variables in which Windows names the OneDrive folders it syncs.
+ONEDRIVE_VARIABLES = ("OneDrive", "OneDriveConsumer", "OneDriveCommercial")
+
+
+def is_onedrive_synced(path: Path, environ: dict | None = None) -> bool:
+    """True when ``path`` lies in a folder OneDrive syncs (including a Documents moved there)."""
+    environ = os.environ if environ is None else environ
+    path = Path(path).expanduser()
+    for name in ONEDRIVE_VARIABLES:
+        folder = environ.get(name)
+        if folder and _is_within(path, Path(folder)):
+            return True
+    return False
+
+
+def cloud_sync_service(
+    path: Path, home: Path | None = None, environ: dict | None = None
+) -> str | None:
+    """The name of the service that syncs ``path``, or None when nothing does."""
+    if is_icloud_synced(path, home=home):
+        return "iCloud Drive"
+    if is_onedrive_synced(path, environ=environ):
+        return "OneDrive"
+    return None
 
 
 @dataclass(frozen=True)

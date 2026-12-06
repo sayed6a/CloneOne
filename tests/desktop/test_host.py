@@ -1,0 +1,73 @@
+"""What differs between the Mac and Windows, checked for both on either."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from cloneone.desktop import host
+
+
+def test_words_name_the_computer_and_its_file_manager():
+    if sys.platform == "win32":
+        assert host.THIS_COMPUTER == "this PC"
+        assert host.SHOW_IN_FILE_MANAGER == "Show in File Explorer"
+        assert host.MONOSPACE_FONT == "Consolas"
+    else:
+        assert host.THIS_COMPUTER == "this Mac"
+        assert host.SHOW_IN_FILE_MANAGER == "Show in Finder"
+        assert host.MONOSPACE_FONT == "Menlo"
+
+
+def test_the_mac_opens_and_reveals_with_open(monkeypatch, tmp_path):
+    monkeypatch.setattr(host, "IS_WINDOWS", False)
+    calls = []
+    run = lambda args, **kwargs: calls.append(args)
+    host.open_folder(tmp_path, run=run)
+    host.reveal(tmp_path / "a.gb", run=run)
+    assert calls == [["open", str(tmp_path)], ["open", "-R", str(tmp_path / "a.gb")]]
+
+
+def test_windows_opens_with_startfile_and_reveals_in_explorer(monkeypatch, tmp_path):
+    monkeypatch.setattr(host, "IS_WINDOWS", True)
+    started, calls = [], []
+    host.open_folder(tmp_path, run=lambda *a, **k: calls.append(a), startfile=started.append)
+    assert started == [str(tmp_path)] and calls == []
+    host.reveal(tmp_path / "a.gb", run=lambda args, **kwargs: calls.append(args))
+    assert calls == [["explorer", f"/select,{tmp_path / 'a.gb'}"]]
+
+
+def test_this_process_is_alive_and_a_finished_one_is_not():
+    assert host.process_alive(os.getpid())
+    finished = subprocess.Popen([sys.executable, "-c", "pass"])
+    finished.wait()
+    assert not host.process_alive(finished.pid)
+    assert not host.process_alive(0)
+    assert not host.process_alive(-1)
+
+
+def test_checking_a_process_does_not_end_it():
+    """On Windows os.kill(pid, 0) ends the process; the check must not."""
+
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert host.process_alive(child.pid)
+        assert child.poll() is None, "checking the process ended it"
+    finally:
+        child.kill()
+        child.wait()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Windows kernel check")
+def test_the_windows_check_is_the_one_used_on_windows(monkeypatch):
+    assert host._windows_process_alive(os.getpid())
+
+
+def test_support_dir_follows_the_platform(monkeypatch, tmp_path):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+    monkeypatch.setattr(host, "IS_WINDOWS", True)
+    assert host.support_dir() == tmp_path / "Roaming" / "CloneOne"
+    monkeypatch.setattr(host, "IS_WINDOWS", False)
+    assert host.support_dir() == Path.home() / "Library" / "Application Support" / "CloneOne"

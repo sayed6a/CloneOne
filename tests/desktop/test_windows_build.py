@@ -1,0 +1,148 @@
+"""The Windows build script, spec and installer script, checked on any system."""
+
+import importlib.util
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = ROOT / "packaging" / "CloneOne-windows.spec"
+ISS = ROOT / "packaging" / "windows" / "CloneOne.iss"
+WORKFLOW = ROOT / ".github" / "workflows" / "windows-app.yml"
+
+
+def _build():
+    spec = importlib.util.spec_from_file_location(
+        "build_windows_app", ROOT / "tools" / "build_windows_app.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_artifact_names_carry_version_and_platform():
+    build = _build()
+    assert build.artifact_name("2.20.0", "zip") == "CloneOne-2.20.0-windows-x64.zip"
+    assert build.artifact_name("2.20.0", "setup") == "CloneOne-2.20.0-windows-x64-setup"
+
+
+def test_the_version_file_is_valid_pyinstaller_syntax():
+    build = _build()
+    text = build.version_file_text("2.20.0")
+    seen = {}
+
+    def record(name):
+        def make(*args, **kwargs):
+            seen.setdefault(name, []).append((args, kwargs))
+            return name
+
+        return make
+
+    names = ("VSVersionInfo", "FixedFileInfo", "StringFileInfo", "StringTable")
+    names += ("StringStruct", "VarFileInfo", "VarStruct")
+    eval(text, {name: record(name) for name in names})
+    assert seen["FixedFileInfo"][0][1]["filevers"] == (2, 20, 0, 0)
+    strings = {args[0]: args[1] for args, _ in seen["StringStruct"]}
+    assert strings["ProductVersion"] == "2.20.0"
+    assert "GPL-3.0-or-later" in strings["LegalCopyright"]
+    assert build.version_tuple("2.20") == (2, 20, 0, 0)
+
+
+def test_the_icon_is_a_multi_size_ico(tmp_path):
+    build = _build()
+    ico = build.make_ico(build.LOGO, tmp_path)
+    from PIL import Image
+
+    with Image.open(ico) as image:
+        assert image.format == "ICO"
+        sizes = image.info.get("sizes") or set()
+    assert (256, 256) in sizes and (16, 16) in sizes
+
+
+def test_the_source_note_points_at_the_exact_commit():
+    build = _build()
+    note = build.source_note_text("2.20.0", "abc123")
+    assert "https://github.com/sayed6a/CloneOne/tree/abc123" in note
+    assert "GPL-3.0.txt" in note and "GPL-2.0.txt" in note and "LGPL-3.0.txt" in note
+    assert "tree/" not in build.source_note_text("2.20.0", "")
+
+
+def test_the_zip_unpacks_as_one_folder(tmp_path):
+    build = _build()
+    app = tmp_path / "CloneOne"
+    (app / "_internal").mkdir(parents=True)
+    (app / "CloneOne.exe").write_bytes(b"MZ")
+    (app / "_internal" / "a.dll").write_bytes(b"x")
+    archive = build.zip_folder(app, tmp_path / "out" / "c.zip")
+    with zipfile.ZipFile(archive) as handle:
+        names = sorted(handle.namelist())
+    assert names == ["CloneOne/CloneOne.exe", "CloneOne/_internal/a.dll"]
+
+
+def test_inno_setup_is_found_from_the_environment_or_path(tmp_path):
+    build = _build()
+    compiler = tmp_path / "ISCC.exe"
+    compiler.write_text("")
+    environ = {"INNO_SETUP_COMPILER": str(compiler)}
+    assert build.find_inno_compiler(environ, which=lambda name: None) == compiler
+    found = build.find_inno_compiler({}, which=lambda name: str(compiler))
+    assert found == compiler
+
+
+def test_the_installer_command_passes_every_value(tmp_path):
+    build = _build()
+    command = build.installer_command(
+        Path("ISCC.exe"), ISS, version="2.20.0", source=tmp_path / "app",
+        output=tmp_path, icon=tmp_path / "i.ico",
+    )  # fmt: skip
+    assert command[0] == "ISCC.exe" and command[-1] == str(ISS)
+    assert "/DAppVersion=2.20.0" in command
+    assert f"/DSourceDir={tmp_path / 'app'}" in command
+    assert "/DOutputBase=CloneOne-2.20.0-windows-x64-setup" in command
+
+
+def test_the_build_refuses_to_run_off_windows(monkeypatch):
+    build = _build()
+    monkeypatch.setattr(build.sys, "platform", "darwin")
+    with pytest.raises(SystemExit, match="on Windows"):
+        build.main([])
+
+
+def test_the_windows_spec_carries_primer3_and_no_web_server():
+    text = SPEC.read_text(encoding="utf-8")
+    assert 'collect_data_files("primer3", include_py_files=True)' in text
+    assert 'collect_submodules("primer3")' in text
+    excluded = text[text.index("EXCLUDED = [") : text.index("]", text.index("EXCLUDED = ["))]
+    assert '"primer3"' not in excluded
+    for name in ('"streamlit"', '"pandas"', '"pyarrow"', '"PySide6.QtWebEngineCore"'):
+        assert name in excluded, name
+    assert "GPL-2.0.txt" in text and "LGPL-3.0.txt" in text
+    assert "BUNDLE(" not in text and "target_arch" not in text
+    assert (ROOT / "licenses" / "GPL-2.0.txt").read_text().startswith("GNU GENERAL PUBLIC LICENSE")
+
+
+def test_the_mac_spec_still_leaves_primer3_out():
+    text = (ROOT / "packaging" / "CloneOne.spec").read_text(encoding="utf-8")
+    excluded = text[text.index("EXCLUDED = [") : text.index("]", text.index("EXCLUDED = ["))]
+    assert '"primer3"' in excluded
+
+
+def test_the_installer_keeps_one_app_id_and_opens_key_files():
+    text = ISS.read_text(encoding="utf-8")
+    assert "AppId={{CADC1285-1C4B-4F87-BA9A-3B097EA5DC23}" in text
+    assert "PrivilegesRequired=lowest" in text
+    assert 'Subkey: "Software\\Classes\\.cloneonekey"' in text
+    assert '""{app}\\CloneOne.exe"" ""%1""' in text
+    # The library and settings are never inside the program folder.
+    assert "{userdocs}" not in text and "{userappdata}" not in text
+
+
+def test_the_workflow_self_tests_the_build_and_keeps_both_files():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "runs-on: windows-latest" in text
+    assert "tools/build_windows_app.py" in text
+    assert '-ArgumentList "--self-test"' in text
+    assert "dist/windows/*-setup.exe" in text and "dist/windows/*.zip" in text
+    assert "contents: read" in text
+    assert "secrets." not in text

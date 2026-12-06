@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.core.contracts import SequenceDocument
+from cloneone.desktop import host
 from cloneone.desktop.map_layout import TYPE_COLOURS, colour_key
 from cloneone.desktop.map_view import MapView
 from cloneone.desktop.theme import COLOURS
@@ -121,7 +122,7 @@ class FeaturePanel(QWidget):
         self.sequence_box = QLabel("")
         self.sequence_box.setWordWrap(True)
         self.sequence_box.setStyleSheet(
-            f"font-family: Menlo; font-size: 11px; color: {COLOURS['ink2']};"
+            f"font-family: {host.MONOSPACE_FONT}; font-size: 11px; color: {COLOURS['ink2']};"
         )
         self.apply_button = QPushButton("Apply")
         self.delete_button = QPushButton("Delete annotation")

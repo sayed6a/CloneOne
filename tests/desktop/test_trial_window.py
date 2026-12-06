@@ -171,6 +171,30 @@ def test_a_key_file_from_the_finder_waits_for_the_window(qtbot, tmp_path):
     assert opener.pending == []
 
 
+def test_a_key_file_named_on_the_command_line_waits_for_the_window(tmp_path):
+    """Windows starts CloneOne with a double-clicked file's path as an argument."""
+
+    from cloneone.desktop.trial_view import KeyFileOpener
+
+    opener = KeyFileOpener()
+    key_file = tmp_path / "Jane.CloneOneKey"
+    assert opener.add_from_arguments([str(tmp_path / "plasmid.gb"), str(key_file)]) == 1
+    received = []
+    assert opener.deliver_to(received.append) == 1
+    assert received == [key_file]
+
+
+def test_windows_keeps_the_trial_in_its_two_files(tmp_path, monkeypatch):
+    from cloneone.desktop import host
+    from cloneone.desktop.trial_view import default_trial
+
+    monkeypatch.setattr(host, "IS_WINDOWS", True)
+    stores = default_trial(tmp_path).book.stores
+    assert [type(store) for store in stores] == [JsonFileStore, JsonFileStore]
+    monkeypatch.setattr(host, "IS_WINDOWS", False)
+    assert len(default_trial(tmp_path).book.stores) == 4
+
+
 def test_opening_a_key_file_starts_the_trial_and_says_so(qtbot, library, trial, tmp_path):
     w = _window(qtbot, library, trial)
     key_file = tmp_path / "Jane Doe.cloneonekey"

@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone import __version__
+from cloneone.desktop import host
 from cloneone.desktop.dialogs import (
     NewFolderDialog,
     NewProjectDialog,
@@ -56,11 +57,20 @@ from cloneone.desktop.trial_view import TrialButton, TrialKeyDialog
 from cloneone.desktop.viewer import ViewerTabs
 from cloneone.desktop_bridge import list_pending
 
+# Primer3 travels with the Windows app. The Mac app still leaves it out, from
+# the time CloneOne was not GPL-licensed, and asks the person to install it.
+PRIMER3_SENTENCE = (
+    "Primer3 is included, under the GNU GPL v2 or later."
+    if host.IS_WINDOWS
+    else "Primer3 is not included: it is published under the GNU GPL v2, and the tools that "
+    "need it say how to install it."
+)
+
 # What the app says about itself: who holds the rights, what it may be used
 # for, and the software it is built on. A tool that designs experiments has to
 # be plain that its output is a calculation, not a result.
 ABOUT_TEXT = (
-    "Molecular sequence design, cloning and verification for this Mac.<br><br>"
+    f"Molecular sequence design, cloning and verification for {host.THIS_COMPUTER}.<br><br>"
     "Copyright © 2026 Sayed Abdullah. CloneOne is free software under the GNU General "
     "Public License, version 3 or later, and comes with no warranty.<br><br>"
     "<b>For research use.</b> CloneOne's output is calculated from the sequence you give it. "
@@ -69,11 +79,12 @@ ABOUT_TEXT = (
     "relied on.<br><br>"
     "<b>Built on other people's work.</b> Qt for Python (PySide6) under the GNU LGPL v3, "
     "Biopython, NumPy, Pillow, ReportLab, XlsxWriter and others; restriction-enzyme data comes "
-    "from Biopython's REBASE-derived registry. Primer3 is not included: it is published under "
-    "the GNU GPL v2, and the tools that need it say how to install it. Each component keeps its "
-    "own licence. The texts CloneOne passes on, and the full list of components, are in "
-    "Help ▸ Licences.<br><br>"
-    "Your sequences stay in your library folder on this Mac. CloneOne sends nothing anywhere "
+    "from Biopython's REBASE-derived registry. "
+    + PRIMER3_SENTENCE
+    + " Each component keeps its own licence. The texts CloneOne passes on, and the full "
+    "list of components, are in Help ▸ Licences.<br><br>"
+    f"Your sequences stay in your library folder on {host.THIS_COMPUTER}. "
+    "CloneOne sends nothing anywhere "
     "unless you ask it to look up an organism name."
 )
 
@@ -892,7 +903,7 @@ class MainWindow(QMainWindow):
         self._tell(f"Trial key accepted. {message}".strip())
 
     def open_key_file(self, path) -> None:
-        """A trial key file double-clicked in the Finder."""
+        """A trial key file double-clicked in the file manager."""
         if self.trial is None:
             return
         self.raise_()
@@ -1137,7 +1148,7 @@ class MainWindow(QMainWindow):
     def _on_folder_action(self, what: str, key: str) -> None:
         if what == "finder":
             folder = self.store.root / ("" if key.startswith("smart:") else key)
-            subprocess.run(["open", str(folder)], check=False)
+            host.open_folder(folder, run=subprocess.run)
             return
         if self._read_only_actions:
             return
@@ -1215,7 +1226,9 @@ class MainWindow(QMainWindow):
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
             box.setText(f"Delete {record.name} for good?")
-            box.setInformativeText("The file is removed from this Mac. This cannot be undone.")
+            box.setInformativeText(
+                f"The file is removed from {host.THIS_COMPUTER}. This cannot be undone."
+            )
             box.addButton("Keep", QMessageBox.ButtonRole.RejectRole)
             box.delete_button = box.addButton("Delete", QMessageBox.ButtonRole.DestructiveRole)
             box.setWindowModality(Qt.WindowModality.WindowModal)
@@ -1326,7 +1339,7 @@ class MainWindow(QMainWindow):
         self.refresh_library()
         self._tell(
             "Everything is saved. CloneOne writes every change straight to the library "
-            "folder on this Mac, so there is nothing left to save."
+            f"folder on {host.THIS_COMPUTER}, so there is nothing left to save."
         )
 
     def export_selection(self) -> None:
@@ -1556,7 +1569,7 @@ class MainWindow(QMainWindow):
                 "THIRD_PARTY_NOTICES.md with the source."
             )
             return
-        subprocess.run(["open", str(folder)], check=False)
+        host.open_folder(folder, run=subprocess.run)
 
     def _show_about(self) -> None:
         """Who made it, what it may be used for, and what it is built on."""

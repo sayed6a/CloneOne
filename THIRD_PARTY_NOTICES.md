@@ -57,6 +57,30 @@ exact install command. Before the app is shared beyond the owner, obtain a
 qualified licence review covering the remaining LGPL (Qt) obligations, and add a
 Developer ID signature and Apple notarization.
 
+## CloneOne for Windows
+
+The Windows app (`CloneOne.exe`, built by `tools/build_windows_app.py` on
+GitHub's Windows runners) carries the same runtime components as the Mac app,
+**including primer3-py and Primer3**: CloneOne is GPL-3.0-or-later and Primer3
+is GPL-2.0-or-later, so the two may be distributed together under GPL v3. The
+GPL v2 text travels in `licenses\GPL-2.0.txt`, and the C and Cython source of
+libprimer3 and its bindings travels inside the program in `_internal\primer3`.
+Primer3 was developed at the Whitehead Institute and Howard Hughes Medical
+Institute by Steve Rozen, Andreas Untergasser, Maido Remm, Triinu Koressaar,
+Helen Skaletsky and others; primer3-py is by Ben Pruitt, Nick Conway and
+contributors (https://github.com/libnano/primer3-py).
+
+Each build also carries `licenses\SOURCE.txt`, which names the repository
+commit it was built from, so the corresponding CloneOne source can be found.
+Qt stays in separate, replaceable DLLs in `_internal\PySide6` (LGPL v3).
+
+| Component | Constraint | Licence family / notice |
+|---|---|---|
+| Inno Setup | 6 (build only) | Inno Setup licence (free for any use); makes the installer and its uninstaller |
+
+The Windows program is not code-signed, so Windows SmartScreen warns the first
+time it is opened until a code-signing certificate is used.
+
 ## Nearest-neighbour thermodynamic tables (MIT)
 
 `cloneone/services/nucleic_thermodynamics.py` carries the Turner

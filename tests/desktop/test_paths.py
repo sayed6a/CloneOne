@@ -1,21 +1,49 @@
+from cloneone.desktop import host
 from cloneone.desktop.paths import (
     DesktopSettings,
+    cloud_sync_service,
     default_library_root,
     is_icloud_synced,
+    is_onedrive_synced,
     load_settings,
     save_settings,
     support_dir,
 )
 
 
+def _home(monkeypatch, folder):
+    monkeypatch.setenv("HOME", str(folder))
+    monkeypatch.setenv("USERPROFILE", str(folder))
+    monkeypatch.setenv("APPDATA", str(folder / "AppData" / "Roaming"))
+
+
 def test_default_root_is_documents(monkeypatch, tmp_path):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    _home(monkeypatch, tmp_path)
     assert default_library_root() == tmp_path / "Documents" / "CloneOne Library"
 
 
 def test_the_support_dir_is_where_settings_live(monkeypatch, tmp_path):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    _home(monkeypatch, tmp_path)
+    monkeypatch.setattr(host, "IS_WINDOWS", False)
     assert support_dir() == tmp_path / "Library" / "Application Support" / "CloneOne"
+
+
+def test_on_windows_settings_live_in_appdata(monkeypatch, tmp_path):
+    _home(monkeypatch, tmp_path)
+    monkeypatch.setattr(host, "IS_WINDOWS", True)
+    assert support_dir() == tmp_path / "AppData" / "Roaming" / "CloneOne"
+    monkeypatch.delenv("APPDATA")
+    assert support_dir() == tmp_path / "AppData" / "Roaming" / "CloneOne"
+
+
+def test_onedrive_detection(tmp_path):
+    onedrive = tmp_path / "OneDrive - Lab"
+    environ = {"OneDriveCommercial": str(onedrive)}
+    assert is_onedrive_synced(onedrive / "Documents" / "Lib", environ=environ)
+    assert not is_onedrive_synced(tmp_path / "Lab" / "Lib", environ=environ)
+    assert not is_onedrive_synced(onedrive / "Lib", environ={})
+    assert cloud_sync_service(onedrive / "Lib", home=tmp_path, environ=environ) == "OneDrive"
+    assert cloud_sync_service(tmp_path / "Lab", home=tmp_path, environ=environ) is None
 
 
 def test_cloneone_keeps_no_log_folder():
@@ -46,7 +74,7 @@ def test_settings_round_trip(tmp_path):
 
 
 def test_missing_or_broken_settings_give_defaults(monkeypatch, tmp_path):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    _home(monkeypatch, tmp_path)
     assert load_settings(tmp_path / "absent.json") == DesktopSettings(
         library_root=default_library_root()
     )

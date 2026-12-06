@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cloneone.desktop import host
 from cloneone.desktop.library_store import LibraryStore
 from cloneone.desktop.names import suggested_name
 from cloneone.desktop_bridge import PendingResult, discard_pending
@@ -96,7 +97,9 @@ class SaveResultSheet(QDialog):
 
         self.destination_label = QLabel("")
         self.destination_label.setWordWrap(True)
-        self.destination_label.setStyleSheet("font-family: Menlo; font-size: 11px;")
+        self.destination_label.setStyleSheet(
+            f"font-family: {host.MONOSPACE_FONT}; font-size: 11px;"
+        )
         self.error_label = QLabel("")
         self.error_label.setWordWrap(True)
         self.error_label.setStyleSheet("color: #B3261E;")

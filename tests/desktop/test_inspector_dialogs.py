@@ -236,11 +236,9 @@ def test_show_in_finder_reveals_file(window, library, monkeypatch):
     window.refresh_library()
     window.open_item_tab(record.item_id)
     calls = []
-    monkeypatch.setattr(
-        "cloneone.desktop.inspector.subprocess.run", lambda args, **k: calls.append(args)
-    )
+    monkeypatch.setattr("cloneone.desktop.host.reveal", lambda path, **k: calls.append(path))
     window.item_details(record.item_id).finder_button.click()
-    assert calls == [["open", "-R", str(library.path_of(record.item_id))]]
+    assert calls == [library.path_of(record.item_id)]
 
 
 def test_finder_rename_updates_list(window, library):

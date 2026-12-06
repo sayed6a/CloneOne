@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cloneone.desktop import host
 from cloneone.desktop.theme import COLOURS
 
 # How much sequence is shown either side of the gene when the view opens.
@@ -746,7 +747,7 @@ class _TrackBand(QWidget):
         sequence = self.view.sequence()
         top = rows["bases"]
         letters = width >= LETTER_WIDTH
-        font = QFont("Menlo")
+        font = QFont(host.MONOSPACE_FONT)
         font.setPixelSize(max(9, min(16, int(width * 1.1))))
         painter.setFont(font)
         for index in range(first, last):
@@ -812,7 +813,7 @@ class _TrackBand(QWidget):
         sequence = self.view.sequence()
         top = rows["complement"]
         letters = width >= LETTER_WIDTH
-        font = QFont("Menlo")
+        font = QFont(host.MONOSPACE_FONT)
         font.setPixelSize(max(9, min(15, int(width * 1.0))))
         painter.setFont(font)
         for index in range(first, last):
@@ -846,7 +847,7 @@ class _TrackBand(QWidget):
         sequence = view.sequence()
         label_font = QFont()
         label_font.setPixelSize(9)
-        residue_font = QFont("Menlo")
+        residue_font = QFont(host.MONOSPACE_FONT)
         residue_font.setPixelSize(max(8, min(13, int(width * 1.5))))
         for row, frame in enumerate(view.frames_shown()):
             anchor, strand = view.frame_reading(frame)
@@ -930,7 +931,7 @@ class _TrackBand(QWidget):
         sequence = view.sequence()
         top = rows["amino"]
         anchor = view._frame_anchor
-        font = QFont("Menlo")
+        font = QFont(host.MONOSPACE_FONT)
         font.setPixelSize(max(9, min(15, int(width * 1.6))))
         painter.setFont(font)
         start = first - ((first - anchor) % 3)

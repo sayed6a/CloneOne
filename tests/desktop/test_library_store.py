@@ -4,7 +4,7 @@ import shutil
 import pytest
 from Bio import SeqIO
 
-from cloneone.desktop.library_store import LibraryStore
+from cloneone.desktop.library_store import ADDED_OUTSIDE, LibraryStore
 
 EGFP_START = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
 
@@ -183,7 +183,8 @@ def test_scan_picks_up_file_added_in_finder(library, write_genbank):
     assert report.added == 1
     (record,) = library.items_in(vectors)
     assert record.name == "pBR322"
-    assert library.index.history_for(record.item_id)[0].text == "Added in Finder"
+    assert library.index.history_for(record.item_id)[0].text == ADDED_OUTSIDE
+    assert ADDED_OUTSIDE in ("Added in Finder", "Added in File Explorer")
 
 
 def test_scan_keeps_id_after_finder_rename(library):

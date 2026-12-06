@@ -14,8 +14,17 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 @pytest.fixture(autouse=True)
 def _isolated_home(tmp_path_factory, monkeypatch):
-    """No desktop test may touch the owner's real ~/Documents or ~/Library."""
-    monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
+    """No desktop test may touch the owner's real home, Documents, Library or AppData.
+
+    Windows finds the home folder through USERPROFILE, not HOME, and keeps
+    settings under APPDATA, so all three point at the same empty folder.
+    """
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
+    for name in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)

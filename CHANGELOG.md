@@ -8,6 +8,31 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### CloneOne for Windows (7 December 2026)
+
+- **The desktop app runs on Windows 10 and 11.** What differs between the two
+  systems now lives in `cloneone/desktop/host.py`: the settings folder
+  (`%APPDATA%\CloneOne` on Windows), opening a folder and showing a file in File
+  Explorer, the fixed-width font (Consolas), and the words the app uses ("this
+  PC", "Show in File Explorer", "Command Prompt").
+- **A library lock no longer ends the process it checks.** On Windows
+  `os.kill(pid, 0)` terminates the process instead of testing it; the lock and
+  its test now ask the Windows kernel whether the process is running.
+- **OneDrive is warned about like iCloud Drive.** A library inside a folder
+  OneDrive syncs shows the same warning in Settings.
+- **Trial key files open from File Explorer.** Windows passes a double-clicked
+  `.cloneonekey` as an argument, which is now collected like the Mac's
+  FileOpen event. On Windows the trial is kept in its two files only.
+- **Primer3 is carried in the Windows app**, which CloneOne's GPL v3 now allows;
+  its GPL v2 text is in `licenses/GPL-2.0.txt` and its source travels with it.
+  The Mac app is unchanged and still leaves it out.
+- **Packaging.** `packaging/CloneOne-windows.spec`, `tools/build_windows_app.py`
+  and the Inno Setup script `packaging/windows/CloneOne.iss` build a one-folder
+  program, a portable zip and a per-user installer. The *Windows app* workflow
+  builds them on GitHub's Windows runners, runs the desktop tests there, opens
+  the built program with `--self-test` to check every screen loads and Primer3
+  works, and keeps the installer and zip as a run artifact.
+
 ### Open source under GPL-3.0-or-later (6 December 2026)
 
 - **CloneOne is now free software.** `LICENSE` carries the GNU General Public

@@ -1,4 +1,4 @@
-"""Start CloneOne for Mac."""
+"""Start CloneOne for Mac and Windows."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ import sys
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
+
+from cloneone.desktop import host
 
 
 class LibraryUnavailable(Exception):
@@ -45,7 +47,8 @@ def describe_problem(root: Path, exc: BaseException) -> str:
     if len(parts) > 2 and parts[1] == "Volumes" and not Path("/Volumes", parts[2]).exists():
         return f"The drive “{parts[2]}” is not connected."
     if isinstance(exc, PermissionError):
-        return "macOS did not let CloneOne use this folder. Choose another location."
+        system = "Windows" if host.IS_WINDOWS else "macOS"
+        return f"{system} did not let CloneOne use this folder. Choose another location."
     if isinstance(exc, OSError):
         return f"{exc.strerror or exc}."
     return str(exc)
@@ -72,7 +75,7 @@ def open_library(root: Path):
         except sqlite3.DatabaseError:
             if read_only:
                 raise LibraryUnavailable(
-                    "Its index is damaged. Open CloneOne on the Mac that is using the library "
+                    f"Its index is damaged. Open CloneOne on the {host.COMPUTER} that is using the library "
                     "first; it repairs the index."
                 ) from None
             set_aside_damaged_index(root)
@@ -162,10 +165,11 @@ def main(argv: list[str] | None = None) -> int:
     extras.enable()
 
     app = QApplication.instance() or QApplication([sys.argv[0], *args])
-    # A trial key file double-clicked in the Finder may arrive before the window.
+    # A trial key file double-clicked in the file manager may arrive before the window.
     from cloneone.desktop.trial_view import KeyFileOpener
 
     key_files = KeyFileOpener(app)
+    key_files.add_from_arguments(args)  # how Windows passes a double-clicked file
     app.installEventFilter(key_files)
     app.setApplicationName("CloneOne")
     app.setOrganizationName("CloneOne")

@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cloneone.desktop import host
 from cloneone.desktop.theme import COLOURS
 
 SORT_ROLE = Qt.ItemDataRole.UserRole + 11
@@ -277,7 +278,7 @@ class SequenceBox(QWidget):
             | Qt.TextInteractionFlag.TextSelectableByKeyboard
         )
         self.view.setStyleSheet(
-            f"QTextEdit {{ font-family: Menlo; font-size: 11px; color: {COLOURS['ink']};"
+            f"QTextEdit {{ font-family: {host.MONOSPACE_FONT}; font-size: 11px; color: {COLOURS['ink']};"
             f" background: {COLOURS['toolbar']}; border: 1px solid {COLOURS['line_soft']};"
             " border-radius: 6px; }"
         )
@@ -1399,7 +1400,7 @@ class MissingExtra(QWidget):
         self.command.setReadOnly(True)
         self.command.setCursorPosition(0)  # show the line from its start
         self.command.setStyleSheet(
-            f"font-family: Menlo; font-size: 11px; background: {COLOURS['toolbar']};"
+            f"font-family: {host.MONOSPACE_FONT}; font-size: 11px; background: {COLOURS['toolbar']};"
             f" border: 1px solid {COLOURS['line']}; border-radius: 6px; padding: 5px 8px;"
         )
         self.copy_button = QPushButton("Copy")

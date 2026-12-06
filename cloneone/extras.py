@@ -2,10 +2,10 @@
 
 Primer3 — the program behind every melting temperature, hairpin, dimer and
 designed primer in CloneOne — is published under the GNU General Public
-Licence version 2. That licence asks that anything distributed together with
-it be distributed under the same terms, and CloneOne is not. So CloneOne does
-not ship it: the tools that need it say what to install and why, and start
-working the moment it is there.
+Licence version 2 or later. The Windows app carries it. The Mac app still
+leaves it out, from the time CloneOne was not GPL-licensed: there the tools
+that need it say what to install and why, and start working the moment it is
+there.
 
 Nothing here is a judgement about the licence. Primer3 is excellent work,
 freely given on terms its authors chose; this module is how CloneOne respects
@@ -13,7 +13,7 @@ those terms while keeping its own.
 
 An extra is installed into a folder of the person's own, which CloneOne puts
 on the import path at startup. A frozen application carries no pip, so the
-install is done by a Python on the person's Mac, asking pip for the wheel
+install is done by a Python on the person's computer, asking pip for the wheel
 built for the Python CloneOne itself runs.
 """
 
@@ -23,8 +23,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from cloneone.desktop import host
+
 EXTRAS_DIR_NAME = "Extras"
-APP_SUPPORT = Path("~/Library/Application Support/CloneOne").expanduser()
+#: The command that starts Python where the person types commands.
+PYTHON_COMMAND = "py -3" if host.IS_WINDOWS else "python3"
 
 
 @dataclass(frozen=True)
@@ -53,7 +56,7 @@ class Extra:
         target = directory or extras_dir()
         version = f"{sys.version_info.major}.{sys.version_info.minor}"
         return (
-            f'python3 -m pip install --target "{target}" '
+            f'{PYTHON_COMMAND} -m pip install --target "{target}" '
             f"--python-version {version} --only-binary=:all: {self.package}"
         )
 
@@ -62,7 +65,7 @@ class Extra:
 
         return (
             f"{self.purpose} needs {self.package}, which CloneOne does not install for you: "
-            f"{self.reason} Install it once with the line below in Terminal, then close this "
+            f"{self.reason} Install it once with the line below in {host.COMMAND_LINE}, then close this "
             "tab and open the tool again."
         )
 
@@ -84,7 +87,7 @@ EXTRAS = (PRIMER3,)
 def extras_dir() -> Path:
     """Where CloneOne looks for the extras, whether or not it exists yet."""
 
-    return APP_SUPPORT / EXTRAS_DIR_NAME
+    return host.support_dir() / EXTRAS_DIR_NAME
 
 
 def enable(directory: Path | None = None) -> Path:

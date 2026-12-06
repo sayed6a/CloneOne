@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from cloneone.desktop import host
 from cloneone.desktop.library_index import index_path
 from cloneone.desktop.paths import support_dir
 from cloneone.desktop.theme import COLOURS
@@ -34,18 +35,21 @@ DEFAULTS_DOMAIN = "org.cloneone.desktop.trial"
 
 
 def default_trial(library_root: Path) -> Trial:
-    """The trial as this Mac keeps it: four places for its records, one for the key."""
+    """The trial as this computer keeps it: places for its records, one for the key.
+
+    A Mac adds its Keychain and its preferences system to the two files; Windows
+    has neither tool, so there the two files are the record.
+    """
     public = load_public_key()
     support = support_dir()
     library_root = Path(library_root)
-    book = RecordBook(
-        [
-            JsonFileStore(support / "trial.json"),
-            JsonFileStore(library_root / ".cloneone" / "state.json"),
-            KeychainStore(KEYCHAIN_SERVICE),
-            DefaultsStore(DEFAULTS_DOMAIN),
-        ]
-    )
+    stores = [
+        JsonFileStore(support / "trial.json"),
+        JsonFileStore(library_root / ".cloneone" / "state.json"),
+    ]
+    if not host.IS_WINDOWS:
+        stores += [KeychainStore(KEYCHAIN_SERVICE), DefaultsStore(DEFAULTS_DOMAIN)]
+    book = RecordBook(stores)
     return Trial(
         public_key=public,
         key_path=support / f"Trial Key{KEY_FILE_SUFFIX}",
@@ -58,17 +62,25 @@ def default_trial(library_root: Path) -> Trial:
 
 
 class KeyFileOpener(QObject):
-    """Catches a trial key file opened from the Finder.
+    """Catches a trial key file opened from the Finder or File Explorer.
 
     macOS hands a double-clicked file to the application as a FileOpen event,
     and when the double-click is what launched CloneOne, that event can come
-    before the window exists. Such files wait until the window asks for them.
+    before the window exists. Windows instead starts the app with the file's
+    path as an argument, which ``add_from_arguments`` collects. Either way the
+    files wait until the window asks for them.
     """
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.pending: list[Path] = []
         self._deliver = None
+
+    def add_from_arguments(self, args) -> int:
+        """Keep the trial key files named on the command line; return how many."""
+        found = [Path(arg) for arg in args if Path(arg).suffix.lower() == KEY_FILE_SUFFIX]
+        self.pending.extend(found)
+        return len(found)
 
     def deliver_to(self, callback) -> int:
         """Send files to ``callback`` from now on; return how many were waiting."""
@@ -124,7 +136,8 @@ class TrialKeyDialog(QDialog):
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
         explanation = QLabel(
-            "A trial key works for 365 days from the first time it is used, on this Mac. "
+            "A trial key works for 365 days from the first time it is used, on "
+            f"{host.THIS_COMPUTER}. "
             "When the trial ends, your library stays as it is and can still be opened, viewed "
             "and exported."
         )

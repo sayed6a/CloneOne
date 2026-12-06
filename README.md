@@ -178,11 +178,40 @@ This builds `dist/CloneOne.app` (Apple silicon, ad-hoc signed) and copies it to
 `~/Applications`; an older copy there is moved to the Trash first. To run the
 app without building it: `.venv/bin/python -m cloneone.desktop`.
 
-The app runs CloneOne's tool screens on a private engine at `127.0.0.1` that
-only the app can open, and sends nothing off the Mac. Engine messages are
-written to `~/Library/Logs/CloneOne/engine.log`. Sharing the app with other
-people needs a licence review, a Developer ID signature and notarization first
-(see `THIRD_PARTY_NOTICES.md`).
+Every tool is a native screen inside the app, and it sends nothing off the Mac.
+Sharing the app with other people needs a Developer ID signature and
+notarization first (see `THIRD_PARTY_NOTICES.md`).
+
+## CloneOne for Windows
+
+The same desktop app runs on Windows 10 and 11 (64-bit). The library is
+`Documents\CloneOne Library` in your user folder unless you choose another, and
+settings live in `%APPDATA%\CloneOne`. Unlike the Mac app, the Windows app
+includes Primer3, so primer design works straight after installing.
+
+**Download.** Each run of the *Windows app* workflow (repository › Actions ›
+Windows app) keeps a `CloneOne-windows` artifact holding:
+
+- `CloneOne-<version>-windows-x64-setup.exe` — installer with a Start-menu
+  entry, an uninstaller and `.cloneonekey` file association. It installs for
+  your user without administrator rights.
+- `CloneOne-<version>-windows-x64.zip` — portable copy: unzip and run
+  `CloneOne.exe`.
+
+The program is not code-signed yet, so the first time it is opened Windows
+SmartScreen says "Windows protected your PC": choose **More info › Run anyway**.
+
+**Build it yourself (on Windows).** Install Python 3.13 and
+[Inno Setup 6](https://jrsoftware.org/isinfo.php), then from the repository:
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[desktop]" "pyinstaller==6.22.3" primer3-py Pillow
+.venv\Scripts\python tools\build_windows_app.py
+```
+
+The installer and the zip are written to `dist\windows`. To run the app without
+building it: `.venv\Scripts\python -m cloneone.desktop`.
 
 ## Private operator/developer installation
 

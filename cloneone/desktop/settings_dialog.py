@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cloneone.desktop.paths import DesktopSettings, is_icloud_synced
+from cloneone.desktop import host
+from cloneone.desktop.paths import DesktopSettings, cloud_sync_service
 
 
 def _display(path: Path) -> str:
@@ -40,7 +41,7 @@ class SettingsDialog(QDialog):
         heading = QLabel("Library")
         heading.setStyleSheet("font-size: 15px; font-weight: 700;")
         self.location_label = QLabel("")
-        self.location_label.setStyleSheet("font-family: Menlo; font-size: 12px;")
+        self.location_label.setStyleSheet(f"font-family: {host.MONOSPACE_FONT}; font-size: 12px;")
         self.location_label.setWordWrap(True)
         self.change_button = QPushButton("Change…")
         self.change_button.clicked.connect(self._choose)
@@ -54,10 +55,7 @@ class SettingsDialog(QDialog):
         )
         hint.setWordWrap(True)
         hint.setObjectName("muted")
-        self.icloud_warning = QLabel(
-            "This folder is synced by iCloud Drive. iCloud can move files off this Mac and "
-            "damage the library index. A folder that is not synced is safer."
-        )
+        self.icloud_warning = QLabel("")
         self.icloud_warning.setWordWrap(True)
         self.icloud_warning.setStyleSheet(
             "color: #5C4300; background: #FFF4D6; padding: 6px 8px; border-radius: 6px;"
@@ -78,7 +76,14 @@ class SettingsDialog(QDialog):
     def set_location(self, path: Path) -> None:
         self._location = Path(path)
         self.location_label.setText(_display(self._location))
-        self.icloud_warning.setVisible(is_icloud_synced(self._location, home=self._home))
+        service = cloud_sync_service(self._location, home=self._home)
+        if service is not None:
+            self.icloud_warning.setText(
+                f"This folder is synced by {service}. {service} can move files off "
+                f"{host.THIS_COMPUTER} and damage the library index. A folder that is not "
+                "synced is safer."
+            )
+        self.icloud_warning.setVisible(service is not None)
 
     def _choose(self) -> None:
         chosen = QFileDialog.getExistingDirectory(

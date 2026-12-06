@@ -6,6 +6,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QAbstractScrollArea, QWidget
 
+from cloneone.desktop import host
 from cloneone.desktop.sequence_format import format_sequence_lines, line_count
 from cloneone.desktop.theme import COLOURS
 
@@ -16,7 +17,7 @@ class SequenceView(QAbstractScrollArea):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._sequence = ""
-        font = QFont("Menlo")
+        font = QFont(host.MONOSPACE_FONT)
         font.setStyleHint(QFont.StyleHint.Monospace)
         font.setFixedPitch(True)
         font.setPixelSize(13)

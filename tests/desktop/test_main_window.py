@@ -2,6 +2,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QPushButton
 
+from cloneone.desktop.host import SHOW_IN_FILE_MANAGER
 from cloneone.desktop.lock import LockState
 from cloneone.desktop.main_window import MainWindow
 
@@ -497,7 +498,10 @@ def test_the_about_box_carries_the_notices_a_shared_app_needs(window):
     assert "confirmed at the bench" in ABOUT_TEXT
     # The licences it stands on, including the two that constrain sharing.
     assert "LGPL v3" in ABOUT_TEXT and "PySide6" in ABOUT_TEXT
-    assert "GPL v2" in ABOUT_TEXT and "Primer3 is not included" in ABOUT_TEXT
+    from cloneone.desktop.host import IS_WINDOWS
+
+    primer3 = "Primer3 is included" if IS_WINDOWS else "Primer3 is not included"
+    assert "GPL v2" in ABOUT_TEXT and primer3 in ABOUT_TEXT
     assert "REBASE" in ABOUT_TEXT
     assert "Help ▸ Licences" in ABOUT_TEXT
     # And what it does with the person's sequences.
@@ -524,11 +528,10 @@ def test_the_licences_the_app_passes_on_are_reachable(window, monkeypatch):
     assert "GNU LESSER GENERAL PUBLIC LICENSE" in (folder / "LGPL-3.0.txt").read_text()
     opened = []
     monkeypatch.setattr(
-        "cloneone.desktop.main_window.subprocess.run",
-        lambda args, **kwargs: opened.append(args),
+        "cloneone.desktop.host.open_folder", lambda path, **kwargs: opened.append(path)
     )
     window.show_licences()
-    assert opened == [["open", str(folder)]]
+    assert opened == [folder]
 
 
 # -- what the repository offers for a folder -------------------------------
@@ -537,7 +540,7 @@ def test_the_licences_the_app_passes_on_are_reachable(window, monkeypatch):
 def test_a_folder_can_be_renamed_duplicated_or_trashed(window):
     labels = [label for _what, label in window.sidebar.folder_menu_actions("P/Inserts") if label]
     assert labels == [
-        "Show in Finder",
+        SHOW_IN_FILE_MANAGER,
         "New folder inside…",
         "Rename…",
         "Duplicate",

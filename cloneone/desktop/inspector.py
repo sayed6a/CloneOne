@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cloneone.desktop import host
 from cloneone.desktop.item_list import length_text, modified_text
 from cloneone.desktop.library_store import LibraryStore, folder_label
 
@@ -73,10 +74,10 @@ class Inspector(QWidget):
             properties.addRow(label, widget)
         self.path_label = _value()
         self.path_label.setStyleSheet(
-            "font-family: Menlo; font-size: 11px; background: white; border: 1px solid #DADDE1;"
+            f"font-family: {host.MONOSPACE_FONT}; font-size: 11px; background: white; border: 1px solid #DADDE1;"
             " border-radius: 6px; padding: 6px 8px;"
         )
-        self.finder_button = QPushButton("Show in Finder")
+        self.finder_button = QPushButton(host.SHOW_IN_FILE_MANAGER)
         self.finder_button.clicked.connect(self.show_in_finder)
         self.export_button = QPushButton("Export…")
         self.export_button.clicked.connect(self.export_copy)
@@ -116,7 +117,7 @@ class Inspector(QWidget):
         self.folder_title.setStyleSheet("font-weight: 700; font-size: 13px;")
         self.folder_path_label = _value()
         self.folder_path_label.setStyleSheet(self.path_label.styleSheet())
-        self.folder_finder_button = QPushButton("Show in Finder")
+        self.folder_finder_button = QPushButton(host.SHOW_IN_FILE_MANAGER)
         self.folder_finder_button.clicked.connect(self.show_in_finder)
         folder_page = QWidget()
         folder_layout = QVBoxLayout(folder_page)
@@ -244,7 +245,7 @@ class Inspector(QWidget):
     def show_in_finder(self) -> None:
         path = self._current_path()
         if path is not None:
-            subprocess.run(["open", "-R", str(path)], check=False)
+            host.reveal(path, run=subprocess.run)
 
     def export_copy(self) -> None:
         path = self._current_path()

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.core.contracts import MoleculeType
+from cloneone.desktop import host
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import MetricRow, ResultTable
 from cloneone.services import alignment as science_alignment
@@ -213,7 +214,7 @@ class SequenceAlignmentScreen(ToolScreen):
 
         view = QPlainTextEdit()
         view.setReadOnly(True)
-        font = QFont("Menlo")
+        font = QFont(host.MONOSPACE_FONT)
         font.setStyleHint(QFont.StyleHint.Monospace)
         font.setPointSize(11)
         view.setFont(font)

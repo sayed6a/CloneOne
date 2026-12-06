@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from ab1_tools import AB1Record
+from cloneone.desktop import host
 from cloneone.desktop.theme import COLOURS
 
 CHANNEL_COLOURS = {"A": "#1B7A34", "C": "#1F5FBF", "G": "#1D1D1F", "T": "#C62828"}
@@ -45,7 +46,7 @@ class TraceView(QWidget):
             painter.drawPolyline(
                 QPolygonF([QPointF(12 + x, base_line - v * scale) for x, v in enumerate(values)])
             )
-        font = QFont("Menlo")
+        font = QFont(host.MONOSPACE_FONT)
         font.setPixelSize(12)
         font.setBold(True)
         painter.setFont(font)

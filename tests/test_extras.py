@@ -31,7 +31,7 @@ def test_the_reason_it_is_not_carried_is_the_licence():
 def test_the_install_line_names_the_folder_and_the_python(tmp_path):
     command = extras.PRIMER3.install_command(tmp_path)
     version = f"{sys.version_info.major}.{sys.version_info.minor}"
-    assert command.startswith("python3 -m pip install --target ")
+    assert command.startswith(f"{extras.PYTHON_COMMAND} -m pip install --target ")
     assert str(tmp_path) in command
     assert f"--python-version {version}" in command
     # Only a built wheel will do: the app's Python cannot compile one.

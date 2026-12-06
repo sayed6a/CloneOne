@@ -1,9 +1,9 @@
 import json
-import os
 import shutil
 import time
 from datetime import date, timedelta
 
+from cloneone.desktop import host
 from cloneone.desktop.backups import KEEP_BACKUPS, backup_index, restore_user_data
 from cloneone.desktop.library_store import LibraryStore
 from cloneone.desktop.lock import STALE_AFTER_SECONDS, LibraryLock
@@ -12,15 +12,11 @@ EGFP = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAAC
 
 
 def _dead_pid():
+    # Never os.kill(pid, 0) here: on Windows that ends the process it names.
     pid = 999_999
-    while True:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return pid
-        except PermissionError:
-            pass
+    while host.process_alive(pid):
         pid -= 1
+    return pid
 
 
 def test_first_acquire_is_writable(tmp_path):

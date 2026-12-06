@@ -12,6 +12,7 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPlainTextEdit
 
 from cloneone.core.contracts import MoleculeType
+from cloneone.desktop import host
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import MetricRow, ResultTable
 from cloneone.services import nucleic_thermodynamics as science_nucleic_thermodynamics
@@ -179,7 +180,7 @@ class RnaAnalysisScreen(ToolScreen):
         if structure is not None:
             view = QPlainTextEdit()
             view.setReadOnly(True)
-            font = QFont("Menlo")
+            font = QFont(host.MONOSPACE_FONT)
             font.setStyleHint(QFont.StyleHint.Monospace)
             font.setPointSize(11)
             view.setFont(font)

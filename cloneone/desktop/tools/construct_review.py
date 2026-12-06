@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cloneone.desktop import host
 from cloneone.desktop.theme import COLOURS
 from cloneone.desktop.tools.screen import ToolOutput
 from cloneone.desktop.tools.sequence_track import MARGIN, SequenceTrackView
@@ -290,7 +291,7 @@ class ConstructReviewPanel(QWidget):
 
         if self.rna:
             self.editor = QPlainTextEdit()
-            self.editor.setFont(QFont("Menlo", 12))
+            self.editor.setFont(QFont(host.MONOSPACE_FONT, 12))
             self.editor.setMinimumHeight(220)
             self.editor.setToolTip(EDITOR_HELP)
             self.editor.textChanged.connect(self._on_editor_changed)

@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
 
+from cloneone.desktop import host
 from cloneone.licensing.keys import KeyRejected, TrialTerms, read_key, resolve_key_text
 from cloneone.licensing.records import Record, RecordBook, slot_for
 
@@ -102,7 +103,7 @@ class TrialStatus:
             State.NO_KEY: "Enter trial key",
             State.INVALID: "Trial key not valid",
             State.TOO_LATE: "Trial key unused in time",
-            State.CLOCK_WRONG: "Check this Mac's clock",
+            State.CLOCK_WRONG: f"Check this {host.COMPUTER}'s clock",
             State.EXPIRED: "Trial ended",
         }[self.state]
 
@@ -214,8 +215,9 @@ class Trial:
                 State.CLOCK_WRONG,
                 terms,
                 message=(
-                    "This Mac's clock is set earlier than CloneOne has already seen. "
-                    "Set the date and time automatically in System Settings, then reopen CloneOne."
+                    f"This {host.COMPUTER}'s clock is set earlier than CloneOne has already seen. "
+                    f"Set the date and time automatically in {host.DATE_TIME_SETTINGS}, "
+                    "then reopen CloneOne."
                 ),
             )
         if record.first_open is None:
@@ -268,14 +270,16 @@ class Trial:
         record = self.book.read(slot)
         if self._clock_problem(now, record, terms):
             raise KeyRejected(
-                "This Mac's clock looks wrong. Set the date and time automatically in "
-                "System Settings, then try again."
+                f"This {host.COMPUTER}'s clock looks wrong. Set the date and time "
+                f"automatically in {host.DATE_TIME_SETTINGS}, then try again."
             )
         if record.first_open is None:
             if now >= terms.activate_by_instant:
                 raise KeyRejected(self._too_late(terms).message)
         elif now >= self._ends(record.first_open, terms):
-            raise KeyRejected("This key's trial year has already been used on this Mac.")
+            raise KeyRejected(
+                f"This key's trial year has already been used on {host.THIS_COMPUTER}."
+            )
         self._save_key(key_text)
         self._key, self._key_problem = (key_text, terms), ""
         # Written every time, so a place whose copy was deleted gets it back.

@@ -65,6 +65,19 @@ would any other; CloneOne sends nothing with it and learns nothing about it.
 can read that volume. CloneOne opens it read-only while another Mac has it
 open, which protects the files, not their confidentiality.
 
+## CloneOne for Windows
+
+CloneOne for Windows is the same desktop application and keeps data the same
+way as the Mac app above, with these differences. The library is in
+`Documents\CloneOne Library` in your user folder unless you choose another,
+and settings, the trial key and `trial.json` live in `%APPDATA%\CloneOne`.
+Windows has no Keychain or macOS preferences system, so the two trial times are
+kept in two places only: `trial.json` in the settings folder and
+`.cloneone\state.json` inside the library. Primer3 is included in the Windows
+app, so there is no separate install step and no request to PyPI. Uninstalling
+CloneOne removes the program but leaves your library and settings, which you
+can delete yourself.
+
 ## The public web deployment
 
 Everything from here to the end describes the web deployment, not the Mac app.
