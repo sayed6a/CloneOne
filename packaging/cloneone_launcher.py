@@ -41,6 +41,10 @@ def self_test() -> int:
 if __name__ == "__main__":
     if "--self-test" in sys.argv[1:]:
         sys.exit(self_test())
+    if "--smoke-test" in sys.argv[1:]:
+        from cloneone.desktop.smoke import main as smoke_test
+
+        sys.exit(smoke_test())
     from cloneone.desktop.app import main
 
     sys.exit(main())

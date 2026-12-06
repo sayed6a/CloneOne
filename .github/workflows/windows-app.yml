@@ -123,3 +123,34 @@ jobs:
             dist/windows/*.zip
           if-no-files-found: error
           retention-days: 30
+
+      # The built program on the runner's real Windows display: a library, a
+      # sequence, every tool, ORF Finder saved to the library, Primer3, a tool
+      # menu, with screenshots. See cloneone/desktop/smoke.py.
+      - name: Use the built program as a person would (smoke test)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "smoke"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:CLONEONE_SMOKE_DIR = $dir
+          $exe = "dist\windows\CloneOne\CloneOne.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -PassThru
+          if (-not $p.WaitForExit(300000)) {
+            Stop-Process -Id $p.Id -Force
+            "the smoke test was still running after 5 minutes and was stopped" | Out-File (Join-Path $dir "exit.txt")
+          } else {
+            "exit code $($p.ExitCode)" | Out-File (Join-Path $dir "exit.txt")
+          }
+
+      - name: Keep the smoke-test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloneOne-windows-smoke-test
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Report the smoke test
+        if: always()
+        run: python tools/report_smoke.py "${{ runner.temp }}/smoke"

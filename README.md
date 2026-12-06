@@ -152,10 +152,10 @@ decision system. Results must be reviewed and experimentally validated.
 
 ## CloneOne for Mac
 
-CloneOne for Mac keeps your work in a library on your Mac, in the style of
-Geneious Prime and UGENE: projects and folders on the left, the items in the
-selected folder in the middle with a map, sequence, features and history
-viewer, and details, tags and notes on the right. Every CloneOne tool opens
+CloneOne for Mac keeps your work in a library on your Mac: projects and
+folders on the left, the items in the selected folder in the middle with a
+map, sequence, features and history viewer, and details, tags and notes on
+the right. Every CloneOne tool opens
 inside the window, starting with the item you selected, and the files a tool
 makes are saved into the library with links to the items they came from.
 

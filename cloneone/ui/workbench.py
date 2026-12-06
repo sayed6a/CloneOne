@@ -3003,19 +3003,6 @@ elif active_workflow_tab==TAB_ABOUT:
         "run locally and are intended to respond during the working session. It is not intended to replace dedicated "
         "high-throughput genome or NGS analysis pipelines."
     )
-    st.markdown("### Scope compared with established platforms")
-    comparisons=[
-        ("CloneOne","Focused, local workflow for GOI preparation, cloning intermediates, final construct review and sequence confirmation."),
-        ("Benchling","Broader cloud R&D environment with collaboration, ELN, registry, inventory and organization-scale data workflows."),
-        ("Geneious Prime","Broader desktop molecular-biology and bioinformatics environment with extensive sequence-analysis and genomics capabilities."),
-    ]
-    for name,description in comparisons:
-        st.markdown(f"**{name}**")
-        st.write(description)
-    st.caption(
-        "The comparison describes product scope rather than declaring one platform universally superior. CloneOne is intended "
-        "to remain lightweight and cloning-focused, while Benchling and Geneious Prime cover substantially broader use cases."
-    )
 
 elif active_workflow_tab==TAB_PRICING:
     st.subheader("Free public beta")

@@ -25,14 +25,15 @@ def test_about_page_separates_deterministic_science_from_optional_ai_review():
         assert internal not in about
 
 
-def test_about_page_has_reliability_performance_and_competitor_scope_without_wide_dataframes():
+def test_about_page_has_reliability_performance_without_competitors_or_wide_dataframes():
     source=_source()
     about=source[source.index('elif active_workflow_tab==TAB_ABOUT:'):]
     assert 'Scientific reliability' in about
     assert 'claim a single universal accuracy percentage' in about
     assert 'Performance' in about
-    assert 'Benchling' in about and 'Geneious Prime' in about
-    assert 'scope rather than declaring one platform universally superior' in about
+    about=about[:about.index('elif active_workflow_tab==TAB_PRICING:')]
+    for other_tool in ('Benchling','Geneious','UGENE','established platforms'):
+        assert other_tool not in about
     assert 'st.dataframe' not in about
 
 
