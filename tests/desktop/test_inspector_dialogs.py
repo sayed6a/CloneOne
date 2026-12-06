@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
@@ -223,7 +225,7 @@ def test_inspector_shows_saved_path_and_links(window, library):
     window.refresh_library()
     window.open_item_tab(construct.item_id)
     details = window.item_details(construct.item_id)
-    assert details.path_label.text().endswith("Inserts/construct.gb")
+    assert details.path_label.text().endswith(str(Path("Inserts") / "construct.gb"))
     buttons = details.link_buttons()
     assert [b.text() for b in buttons] == ["vector"]
     buttons[0].click()

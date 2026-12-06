@@ -1,5 +1,7 @@
 """The tool pane, Unsaved results, the Save sheet and quitting with unsaved results."""
 
+from pathlib import Path
+
 import pytest
 from PySide6.QtWidgets import QMessageBox
 
@@ -153,7 +155,9 @@ def test_save_sheet_saves_with_links(window, library):
     assert sheet.name_field.text() == "primers"
     sheet.folder_combo.setCurrentIndex(sheet.folder_combo.findData(PRIMERS))
     sheet.name_field.setText("EGFP cloning primers")
-    assert sheet.destination_label.text().endswith("Primers/EGFP cloning primers.fasta")
+    assert sheet.destination_label.text().endswith(
+        str(Path("Primers") / "EGFP cloning primers.fasta")
+    )
     sheet.save_button.click()
     (record,) = library.items_in(PRIMERS)
     assert record.name == "EGFP cloning primers"
