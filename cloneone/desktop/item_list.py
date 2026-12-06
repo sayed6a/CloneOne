@@ -61,10 +61,20 @@ def length_text(record: ItemRecord) -> str:
     return f"{record.length:,} {record.unit}" if record.length is not None else ""
 
 
+def day_month_year(moment: datetime, *, with_time: bool = False) -> str:
+    """ "7 Dec 2026" (and ", 14:05"): the day without a leading zero, on any system.
+
+    ``%-d`` drops the zero on macOS and Linux but is an invalid format on
+    Windows, so the day is written in by hand.
+    """
+    text = f"{moment.day} {moment.strftime('%b %Y')}"
+    return f"{text}, {moment.strftime('%H:%M')}" if with_time else text
+
+
 def modified_text(record: ItemRecord) -> str:
     if not record.mtime:
         return ""
-    return datetime.fromtimestamp(record.mtime).strftime("%-d %b %Y")
+    return day_month_year(datetime.fromtimestamp(record.mtime))
 
 
 class ItemTableModel(QAbstractTableModel):

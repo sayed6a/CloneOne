@@ -381,6 +381,9 @@ def test_scan_carries_on_when_a_file_vanishes_midway(library, write_genbank, mon
     assert [r.name for r in library.items_in(vectors)] == ["b"]
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows will not rename a folder whose index is open"
+)
 def test_scan_refuses_while_the_library_folder_is_unavailable(library, tmp_path):
     _, _, inserts = _project(library)
     record = library.new_sequence(inserts, "EGFP", EGFP_START)

@@ -161,8 +161,16 @@ class PendingResult:
 
 
 def _safe_file_name(file_name: str) -> str:
+    """The last part of ``file_name``, made a name every system's files can carry.
+
+    A tool may name its file after a FASTA header ("ref|NC_000913.3|:c2003606"),
+    and Windows refuses | : and the like in a file name. They become "-", which
+    is also what the Save sheet would offer for the name.
+    """
+    from cloneone.desktop.names import suggested_name
+
     name = Path(str(file_name or "").replace("\\", "/")).name.lstrip(".")
-    return name or "result"
+    return suggested_name(name) if name else "result"
 
 
 def write_pending_result(

@@ -61,6 +61,9 @@ def test_codesign_is_ad_hoc(tmp_path):
     ]  # fmt: skip
 
 
+@pytest.mark.skipif(
+    __import__("sys").platform != "darwin", reason="sips and iconutil are macOS tools"
+)
 def test_make_icns_from_the_logo(tmp_path):
     build = _build_module()
     icns = build.make_icns(ROOT / "cloneone" / "assets" / "cloneone_logo.png", tmp_path)

@@ -71,3 +71,34 @@ def test_support_dir_follows_the_platform(monkeypatch, tmp_path):
     assert host.support_dir() == tmp_path / "Roaming" / "CloneOne"
     monkeypatch.setattr(host, "IS_WINDOWS", False)
     assert host.support_dir() == Path.home() / "Library" / "Application Support" / "CloneOne"
+
+
+def test_dates_drop_the_leading_zero_without_a_unix_only_format():
+    from datetime import datetime
+
+    from cloneone.desktop.item_list import day_month_year
+
+    moment = datetime(2026, 12, 7, 9, 5)
+    assert day_month_year(moment) == "7 Dec 2026"
+    assert day_month_year(moment, with_time=True) == "7 Dec 2026, 09:05"
+    source = (Path(__file__).resolve().parents[2] / "cloneone" / "desktop").rglob("*.py")
+    for path in source:
+        code = path.read_text(encoding="utf-8")
+        assert 'strftime("%-' not in code and "strftime('%-" not in code, path
+
+
+def test_a_pending_result_is_kept_under_a_name_windows_accepts(tmp_path):
+    from cloneone.desktop_bridge import write_pending_result
+
+    result = write_pending_result(
+        data=b"x",
+        file_name="ref|NC_000913.3|:c2003606-2002110_orf_candidates.csv",
+        mime="text/csv",
+        tool_route="orf-finder",
+        tool_title="ORF Finder",
+        input_ids=[],
+        environ={"CLONEONE_LIBRARY_ROOT": str(tmp_path)},
+    )
+    assert result.file_name == "ref-NC_000913.3-c2003606-2002110_orf_candidates.csv"
+    assert not set('<>:"|?*') & set(result.file_name)
+    assert result.path.read_bytes() == b"x"

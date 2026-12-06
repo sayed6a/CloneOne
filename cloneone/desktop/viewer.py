@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.desktop import item_reader
-from cloneone.desktop.item_list import length_text
+from cloneone.desktop.item_list import day_month_year, length_text
 from cloneone.desktop.library_store import LibraryStore
 from cloneone.desktop.map_layout import TYPE_COLOURS, colour_key, feature_label
 from cloneone.desktop.map_view import MapView
@@ -302,7 +302,7 @@ class ViewerTabs(QWidget):
         self.history_table.setRowCount(len(entries))
         for row, entry in enumerate(entries):
             try:
-                when = datetime.fromisoformat(entry.at).astimezone().strftime("%-d %b %Y, %H:%M")
+                when = day_month_year(datetime.fromisoformat(entry.at).astimezone(), with_time=True)
             except ValueError:
                 when = entry.at
             self.history_table.setItem(row, 0, _cell(when))

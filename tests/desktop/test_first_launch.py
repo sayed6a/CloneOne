@@ -1,5 +1,7 @@
 """First launch, Settings and copying old CloneOne projects."""
 
+from pathlib import Path
+
 import pytest
 from PySide6.QtWidgets import QMessageBox
 
@@ -72,7 +74,7 @@ def test_settings_show_location_and_icloud_warning(qtbot, tmp_path):
     dialog = SettingsDialog(DesktopSettings(library_root=home / "Documents" / "Lib"), home=home)
     qtbot.addWidget(dialog)
     dialog.show()
-    assert dialog.location_label.text().endswith("Documents/Lib")
+    assert dialog.location_label.text().endswith(str(Path("Documents") / "Lib"))
     assert dialog.icloud_warning.isVisible()
     dialog.set_location(tmp_path / "Lab drive" / "Lib")
     assert not dialog.icloud_warning.isVisible()

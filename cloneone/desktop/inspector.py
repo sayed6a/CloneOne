@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.desktop import host
-from cloneone.desktop.item_list import length_text, modified_text
+from cloneone.desktop.item_list import day_month_year, length_text, modified_text
 from cloneone.desktop.library_store import LibraryStore, folder_label
 
 
@@ -260,6 +260,6 @@ class Inspector(QWidget):
 
 def _format_time(value: str) -> str:
     try:
-        return datetime.fromisoformat(value).astimezone().strftime("%-d %b %Y, %H:%M")
+        return day_month_year(datetime.fromisoformat(value).astimezone(), with_time=True)
     except (TypeError, ValueError):
         return value or "—"

@@ -482,7 +482,8 @@ def test_the_owner_key_tool_round_trip(tmp_path):
         tool.init(root / "secret.key", public_file=public_file)
     private = tmp_path / "signing" / "trial-private.key"
     public = tool.init(private, public_file=public_file, root=root)
-    assert oct(private.stat().st_mode & 0o777) == "0o600"
+    if os.name != "nt":  # Windows keeps no Unix permission bits
+        assert oct(private.stat().st_mode & 0o777) == "0o600"
     assert load_public_key(public_file) == public
     with pytest.raises(tool.ToolError, match="already has a public key"):
         tool.init(tmp_path / "second.key", public_file=public_file, root=root)
