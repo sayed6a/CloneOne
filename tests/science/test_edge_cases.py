@@ -186,24 +186,57 @@ def test_gc_and_at_shares_only_sum_to_a_hundred_without_ambiguity():
     assert unaccounted == pytest.approx(100.0 * 3 / 11, abs=0.01)
 
 
-#: The web interface's own helper counts GC over the unambiguous bases
-#: only, so GGGGNNNN reads as 100% there and 50% in the desktop services.
-#: Both conventions are defensible; carrying both in one product without
-#: saying which is not. Recorded here rather than changed, because
-#: changing it alters numbers the web application already displays.
-WEB_HELPER_EXCLUDES_AMBIGUOUS = True
+# The web helper used to count GC over the unambiguous bases only, so
+# GGGGNNNN read as 100% there and 50% in the desktop services. Both
+# conventions are defensible; carrying both in one product without saying
+# which was which is not. The helper now follows the services, and these
+# tests hold the two together rather than merely recording that they differ.
 
 
-def test_the_web_helper_still_uses_the_other_gc_convention():
-    """A ratchet on a known divergence, not an endorsement of it.
+@pytest.mark.parametrize(
+    "sequence",
+    [
+        "GGGGNNNN",
+        "ACGTACGT",
+        "ACGTACGTNRY",
+        "NNNNNNNN",
+        "GCGCGCGC",
+        "ATATATAT",
+        "ACGTRYKMSWBDHVN",
+        "acgtnnnn",
+        "ACGT ACGT\nNNNN",
+        "ACGU",
+    ],
+)
+def test_the_web_helper_and_the_desktop_services_report_the_same_gc(sequence):
+    """One sequence, one GC number, wherever it is asked.
 
-    If the web helper is aligned with the services convention, this test
-    fails and the note above should go with it.
+    A user who reads 50% on the desktop and 100% in the browser for the
+    same sequence has no way to tell which is the product's answer.
     """
 
-    assert WEB_HELPER_EXCLUDES_AMBIGUOUS
-    assert sequence_utils.gc_percent("GGGGNNNN") == pytest.approx(100.0)
+    assert sequence_utils.gc_percent(sequence) == pytest.approx(
+        composition(sequence).gc_percent, abs=0.01
+    )
+
+
+def test_ambiguous_bases_are_in_the_gc_denominator_on_both_sides():
+    """The convention itself, stated once so changing it fails here.
+
+    GGGGNNNN is 50%: a lower bound on the GC of a sequence half of which
+    is unknown, not the GC of the half that is known.
+    """
+
+    assert sequence_utils.gc_percent("GGGGNNNN") == pytest.approx(50.0)
     assert composition("GGGGNNNN").gc_percent == pytest.approx(50.0)
+
+
+def test_the_web_helper_does_not_count_whitespace_as_a_base():
+    """Putting ambiguous bases in the denominator only helps if nothing
+    else gets in there too. Pasted sequence arrives wrapped."""
+
+    assert sequence_utils.gc_percent("GG\nCC") == pytest.approx(100.0)
+    assert sequence_utils.gc_percent("  AATT  ") == pytest.approx(0.0)
 
 
 # -- case and alphabet -----------------------------------------------------

@@ -8,6 +8,30 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### One GC number, wherever you ask for it (6 December 2026)
+
+- **The same sequence read two ways.** `sequence_utils.gc_percent`, the
+  helper the web interface uses, counted GC over the unambiguous bases only,
+  while `cloneone.services.sequence_composition` counts it over the whole
+  length. `GGGGNNNN` read as 100% in the browser and 50% on the desktop. Both
+  conventions are defensible on their own; a product that reports both and says
+  neither leaves the reader no way to tell which is its answer.
+- **The web helper now follows the services.** Ambiguous bases are in the
+  denominator, so `GGGGNNNN` is 50% everywhere. On a sequence that is part N
+  the number is a lower bound on the GC, not the GC of the part that happens
+  to be known — which is the more useful of the two to be wrong about, because
+  it cannot overstate the GC of a sequence nobody has finished reading.
+- **Cleaning matches too, not just the formula.** Whitespace out, upper case,
+  U counted as T — the same three steps the services take. Putting ambiguous
+  bases into the denominator only helps if nothing else gets in there with
+  them, and sequence pasted from a file arrives wrapped.
+- **Held together by test, not by comment.** Ten sequences are asserted to give
+  the same GC from both, and the convention itself is stated in one test, so
+  the next change to either side fails rather than drifting quietly. This
+  replaces a ratchet that recorded the divergence instead of fixing it.
+- `expression_tools.gc_percent` needed no change: it already divides by the
+  full length, and it validates its input to A, C, G and T first.
+
 ### The transcript matcher that invented splice junctions (6 December 2026)
 
 - **A reverse complement that was not one.** `transcript_matching` built the

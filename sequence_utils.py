@@ -41,8 +41,26 @@ def reverse_complement(seq):
     return str(Seq(seq).reverse_complement())
 
 def gc_percent(seq):
-    c=[b for b in seq.upper() if b in "ACGT"]
-    return 0.0 if not c else 100*(c.count("G")+c.count("C"))/len(c)
+    """GC over the whole length, ambiguous bases in the denominator.
+
+    This is the convention ``cloneone.services.sequence_composition``
+    documents and the desktop application reports, so a sequence gives the
+    same number in both. It used to divide by the unambiguous bases only,
+    which made GGGGNNNN read as 100% here and 50% there -- two defensible
+    conventions carried in one product without saying which was which.
+
+    On a sequence that is part N this is a lower bound on the GC, not the
+    GC of the part that happens to be known. Report the ambiguous count
+    beside it where there is room, as ``composition`` does, so the number
+    can be read for what it is.
+
+    Cleaning matches the services exactly: whitespace out, upper case, U
+    counted as T. Nothing is dropped from the denominator, because a
+    sequence that changes length under cleaning moves every number
+    counted from it.
+    """
+    text="".join(str(seq or "").split()).upper().replace("U","T")
+    return 0.0 if not text else 100.0*(text.count("G")+text.count("C"))/len(text)
 
 def translate(seq,frame=0):
     seq=seq.upper()[frame:]
