@@ -1,10 +1,15 @@
 import os
 import shutil
+import sys
 
 import pytest
 from Bio import SeqIO
 
 from cloneone.desktop.library_store import ADDED_OUTSIDE, LibraryStore
+
+# chmod(0) takes read access away on macOS and Linux, except from root; on
+# Windows it only sets the read-only flag, and the file can still be read.
+CANNOT_REVOKE_READ = sys.platform == "win32" or os.geteuid() == 0
 
 EGFP_START = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
 
@@ -329,7 +334,7 @@ def test_scan_lists_corrupt_file_with_error_status(library):
     assert record.status == "error" and record.description
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root may read every file")
+@pytest.mark.skipif(CANNOT_REVOKE_READ, reason="root, or Windows, may read every file")
 def test_scan_lists_a_file_it_may_not_read_and_reads_it_once_allowed(library, write_genbank):
     _, vectors, _ = _project(library)
     path = write_genbank(library.root / vectors / "locked.gb", "ATGC" * 50)
@@ -349,7 +354,10 @@ def test_scan_lists_a_file_it_may_not_read_and_reads_it_once_allowed(library, wr
 
 def test_scan_skips_broken_links(library, write_genbank):
     _, vectors, _ = _project(library)
-    (library.root / vectors / "gone.gb").symlink_to(library.root / "nowhere.gb")
+    try:
+        (library.root / vectors / "gone.gb").symlink_to(library.root / "nowhere.gb")
+    except OSError:
+        pytest.skip("this system needs extra rights to make a symbolic link")
     write_genbank(library.root / vectors / "real.gb", "ATGC" * 50)
     library.scan()
     assert [r.name for r in library.items_in(vectors)] == ["real"]
@@ -385,7 +393,7 @@ def test_scan_refuses_while_the_library_folder_is_unavailable(library, tmp_path)
     assert library.index.get(record.item_id).status == "ok"
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root may read every folder")
+@pytest.mark.skipif(CANNOT_REVOKE_READ, reason="root, or Windows, may read every folder")
 def test_folder_tree_survives_a_folder_it_may_not_read(library):
     _, vectors, _ = _project(library)
     locked = library.root / vectors
