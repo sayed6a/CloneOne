@@ -8,6 +8,41 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### The transcript matcher that invented splice junctions (6 December 2026)
+
+- **A reverse complement that was not one.** `transcript_matching` built the
+  minus strand by applying a four-base translation table to the raw string.
+  That leaves every IUPAC ambiguity code untouched — R stayed R where it should
+  become Y — and reverses lowercase without complementing it at all.
+- **What the first fault did to the result.** A 62-base exon carrying `RY` in
+  the middle matched as two 30-base blocks with a two-base gap between them.
+  The consumer of this module reads a gap between blocks as an intron, so the
+  transcript model gained a splice junction that is not in the sequence, and the
+  covered share read 0.968 for a perfect match.
+- **What the second fault did.** A soft-masked genome — which is how most
+  assemblies are distributed — matched nothing at all, on either strand. The
+  covered share read 0.000 and the screen reported no alignment for a transcript
+  that was wholly present. Whether a base was repeat-masked says nothing about
+  whether it matches, so both sequences are now compared in one case.
+- **A newline was enough to stop a match.** Sequence pasted from a FASTA file
+  arrives wrapped. Whitespace is now removed before matching, and the
+  coordinates are counted on the sequence without it.
+- **It now refuses an empty input instead of failing inside the worker.** A
+  blank transcript used to divide by its own length in the subprocess, and the
+  caller was told the worker had exceeded a resource limit.
+- **It says what it is.** The module declares its method and, more to the point,
+  its limitation: this is exact matching, not alignment. There is no gap
+  penalty, no splice-site model and no mismatch tolerance, so a covered share
+  below 1.0 may mean a real intron or merely a substitution, and the two cannot
+  be told apart here. Anything less than high-identity evidence from the same
+  assembly wants a splice-aware alignment imported instead.
+- **It has tests.** No test imported this module before. Thirty now cover the
+  exons and the intron between them, both strands, the minus-strand coordinate
+  convention its consumer converts from, every ambiguity pair, soft masking,
+  wrapped input, the block floor, and the timeout and worker-failure paths.
+  Nine deliberate faults put back into the module — the old translation table
+  among them — each fail it.
+
 ### Ambiguity codes, read the same way everywhere (6 December 2026)
 
 - **A cleaner that shortened the sequence.** `cloneone.core.sequence.clean_dna`
