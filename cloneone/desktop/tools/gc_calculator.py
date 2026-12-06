@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QLabel, QSpinBox
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import LineChart, MetricRow, ResultTable
+from cloneone.services import sequence_composition as science_sequence_composition
 from cloneone.services.export_branding import safe_export_stem
 from cloneone.services.sequence_composition import (
     DEFAULT_WINDOW,
@@ -49,6 +50,7 @@ class GcCalculatorScreen(ToolScreen):
     )
     run_label = "Calculate composition"
     method_text = METHOD
+    method_sources = (science_sequence_composition,)
 
     # -- settings ----------------------------------------------------------
 

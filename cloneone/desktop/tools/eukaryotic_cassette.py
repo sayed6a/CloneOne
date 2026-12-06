@@ -147,7 +147,7 @@ class EukaryoticCassetteScreen(ToolScreen):
         self.add_result_section("Identified modules", self.modules_table)
         self.modules_table.show_rows(cassette_module_rows(envelope))
 
-        self.method_box.setText(METHOD + self._reference_lines(envelope))
+        self.set_method_sources(envelope)
         self.add_save_button(
             "Save cassette validation as CSV to library",
             lambda: ToolOutput(
@@ -157,12 +157,3 @@ class EukaryoticCassetteScreen(ToolScreen):
             ),
         )
 
-    @staticmethod
-    def _reference_lines(envelope) -> str:
-        if not envelope.references:
-            return ""
-        links = "".join(
-            f"<br>&bull; <a href='{reference.url}'>{reference.citation or reference.title}</a>"
-            for reference in envelope.references
-        )
-        return f"<br><br><b>References</b>{links}"

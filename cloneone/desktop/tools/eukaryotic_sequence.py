@@ -447,7 +447,7 @@ class EukaryoticSequenceScreen(ToolScreen):
 
         self._build_translation(envelope, candidates, document)
         self._build_ucsc(document)
-        self.method_box.setText(METHOD + self._reference_lines(envelope))
+        self.set_method_sources(envelope)
         self._build_saves(envelope, splice_models, source_products, document)
 
     def _section(self, title: str, widget, main: str) -> QWidget:
@@ -735,12 +735,3 @@ class EukaryoticSequenceScreen(ToolScreen):
                 ),
             )
 
-    @staticmethod
-    def _reference_lines(envelope) -> str:
-        if not envelope.references:
-            return ""
-        links = "".join(
-            f"<br>&bull; <a href='{reference.url}'>{reference.citation or reference.title}</a>"
-            for reference in envelope.references
-        )
-        return f"<br><br><b>References</b>{links}"

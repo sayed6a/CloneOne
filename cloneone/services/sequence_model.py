@@ -61,22 +61,38 @@ def translate(sequence: str, code: int = 1) -> str:
 
     Which code applies is a property of where the DNA is expressed, not of the
     DNA, so it is given here rather than guessed. Table 1 is the standard code.
+
+    An ambiguity code is resolved where it can only mean one residue and
+    reported as X where it cannot. Leucine is CTN for every N, so CTN is
+    L; TAR is a stop whichever base R stands for; NNN could be anything
+    and is X. Reporting X for all of them was safe but wrong: it threw
+    away a residue the sequence determines, and it disagreed with the two
+    other translators in the project, which resolve them.
     """
 
     from Bio.Data import CodonTable
 
     try:
-        table = CodonTable.unambiguous_dna_by_id[int(code)]
+        CodonTable.unambiguous_dna_by_id[int(code)]
     except KeyError as problem:
         raise ValueError(f"There is no NCBI genetic code numbered {code}.") from problem
+    # The ambiguous table of the same code. It carries identical entries for
+    # all sixty-four plain codons and adds the ambiguous ones it can resolve,
+    # stops included.
+    table = CodonTable.ambiguous_dna_by_id[int(code)]
     text = str(sequence or "").upper().replace("U", "T")
     residues = []
     for index in range(0, len(text) - 2, 3):
         codon = text[index : index + 3]
         if codon in table.stop_codons:
             residues.append("*")
-        else:
-            residues.append(table.forward_table.get(codon, "X"))
+            continue
+        try:
+            residues.append(table.forward_table[codon])
+        except (KeyError, CodonTable.TranslationError):
+            # Either an ambiguity code spanning more than one residue, or
+            # a character that is not a base at all.
+            residues.append("X")
     return "".join(residues)
 
 

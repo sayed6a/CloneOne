@@ -50,6 +50,9 @@ from __future__ import annotations
 
 import math
 
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
+from cloneone.services.method_sources import MethodProvenance
+
 # The gas constant in kcal/(mol·K): the tables are in kcal and cal.
 GAS_CONSTANT = 1.9872e-3
 CELSIUS = 273.15
@@ -1347,6 +1350,12 @@ class Duplex:
         return f"<Duplex {self.first} ΔG {self.free_energy} Tm {self.melting_c}>"
 
 
+def model_bases(molecule: str = "dna") -> str:
+    """The bases this model has stacks for: no ambiguity codes."""
+
+    return "ACGU" if molecule == "rna" else "ACGT"
+
+
 def reverse_complement(sequence: str, molecule: str = "dna") -> str:
     table = RNA_COMPLEMENT if molecule == "rna" else DNA_COMPLEMENT
     return "".join(table.get(base, "N") for base in reversed(sequence.upper()))
@@ -1388,6 +1397,17 @@ def duplex(
     first = first.replace("T", "U") if molecule == "rna" else first.replace("U", "T")
     if len(first) < 2:
         raise ValueError("A duplex needs at least two base pairs.")
+    # Say what is actually wrong. An ambiguity code has no stack in the
+    # tables, and the reverse complement of one is N, so without this the
+    # refusal below reports that R does not pair with N -- true, and no
+    # help at all in finding the R.
+    unresolved = sorted(set(first) - set(model_bases(molecule)))
+    if unresolved:
+        raise ValueError(
+            "The nearest-neighbour model needs an unambiguous sequence; "
+            f"this one carries {', '.join(unresolved)}. "
+            "No measured stack exists for an ambiguity code."
+        )
     model = EnergyModel(molecule)
     second = (partner or reverse_complement(first, molecule)).upper()
     second = second.replace("T", "U") if molecule == "rna" else second.replace("U", "T")
@@ -1627,3 +1647,54 @@ def internal_initiation(length: int, temperature_c: float = 37.0) -> float:
     return term_free_energy(
         dg37 + INTERNAL_LARGE_SLOPE * math.log(length / 6.0), enthalpy, temperature_c
     )
+
+
+# -- what this module can say about its own method --------------------------
+#
+# The sourcing above is thorough and stops at this file: a caller gets a
+# float. This carries the same statements as data so a result built on
+# them can show where they came from.
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "Enthalpy, entropy, free energy and melting temperature were "
+                "computed from the sequence with the nearest-neighbour model."
+            ),
+            method=(
+                "Nearest-neighbour stacks, helix initiation and the symmetry "
+                "correction, with the sodium-equivalent salt correction"
+            ),
+            source_id="santalucia_hicks_2004",
+            limitations=(
+                "The parameters describe a perfect Watson-Crick duplex in a "
+                "two-state transition. A melting temperature is a property of "
+                "the model and the stated salt and strand concentration, not a "
+                "measurement of the oligo in the reaction it will be used in."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "RNA loop, mismatch and dangling-end terms were taken from the "
+                "Turner nearest-neighbour model."
+            ),
+            method="Turner nearest-neighbour parameters",
+            source_id="nndb_2010",
+            limitations=(
+                "Measured tables cover the motifs the papers measured; a motif "
+                "outside them is scored by a general equation instead."
+            ),
+        ),
+    ),
+    source_ids=(
+        "santalucia_hicks_2004",
+        "xia_1998",
+        "mathews_1999",
+        "mathews_2004",
+        "lu_2006",
+        "nndb_2010",
+        "seqfold_0_7_18",
+    ),
+)

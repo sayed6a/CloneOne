@@ -24,6 +24,7 @@ from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.cds_cloning import CdsCloningPanel
 from cloneone.desktop.tools.cds_primers import AiReviewPanel, SuggestedPrimersPanel
 from cloneone.desktop.tools.screen import ToolScreen
+from cloneone.services import frame_integrity as science_frame_integrity
 from cloneone.services.cloning_tables import CLONING_METHOD_NOTE
 from cloneone.services.frame_integrity import INTEGRITY_SCOPE
 
@@ -47,6 +48,7 @@ class CdsExpressionScreen(ToolScreen):
         "validate the construct and design its primers."
     )
     method_text = METHOD
+    method_sources = (science_frame_integrity,)
     input_title = "1  Gene of interest"
     # Both molecules are loaded in the stage's own tabs.
     needs_run = False

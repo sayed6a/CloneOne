@@ -22,7 +22,8 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from cloneone.core.contracts import ReferenceRecord
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord, ReferenceRecord
+from cloneone.services.method_sources import MethodProvenance
 
 STANDARD_AMINO_ACIDS = "ACDEFGHIKLMNPQRSTVWY"
 HALF_LIFE_CONTEXTS = (
@@ -410,3 +411,98 @@ def atomic_rows(properties: dict) -> list[dict]:
         for element in ("C", "H", "N", "O", "S")
         if element in counts
     ]
+
+
+# -- what this module can say about its own method --------------------------
+#
+# Six numbers of four different kinds come back from one call, and the
+# result labelled all of them "Calculated". A molecular weight is exact
+# arithmetic; a half-life is somebody else's measurement of a different
+# protein in a model system, looked up by one residue. Those are not the
+# same claim and they are no longer labelled as though they were.
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "Molecular weight, amino-acid composition, atomic composition "
+                "and GRAVY were computed from the sequence."
+            ),
+            method=(
+                "Residue and atom counts; GRAVY is the mean Kyte-Doolittle "
+                "hydropathy over the whole sequence, and the aliphatic index "
+                "is Ikai's composition formula"
+            ),
+            source_id="kyte_doolittle_1982",
+            limitations=(
+                "Exact for the sequence as given. The protein in a tube may "
+                "carry modifications, cofactors or a cleaved signal peptide "
+                "that the sequence does not show."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement="A theoretical isoelectric point was computed.",
+            method="Titration of the ionisable groups using a published pKa set",
+            source_id="expasy_protparam_2003",
+            limitations=(
+                "Theoretical: it assumes a pKa for each ionisable group and a "
+                "fully unfolded chain. A measured pI commonly differs, because "
+                "structure and modifications shift the real pKa values."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "Molar extinction coefficients were computed, with and without "
+                "disulfide bonds."
+            ),
+            method="Tryptophan, tyrosine and cystine counts at their published molar absorptivities",
+            source_id="pace_1995",
+            limitations=(
+                "Assumes the protein is in water at 280 nm. The disulfide value "
+                "assumes every cysteine is paired, which the sequence cannot "
+                "establish."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement="An instability index was computed from dipeptide composition.",
+            method="Guruprasad dipeptide instability weights, with the published threshold of 40",
+            source_id="guruprasad_1990",
+            limitations=(
+                "An empirical index fitted to a small set of proteins of known "
+                "stability. It is not a half-life, a melting temperature or a "
+                "measure of how the protein behaves in any particular buffer."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement=(
+                "An estimated half-life was read from the N-end rule table for "
+                "the protein's first residue."
+            ),
+            method=(
+                "Table lookup keyed on the N-terminal residue alone, in "
+                "mammalian reticulocytes, yeast and E. coli"
+            ),
+            source_id="bachmair_1986",
+            limitations=(
+                "This is a measurement of other proteins in three specific "
+                "systems, not a measurement or a calculation of this one. It "
+                "depends on one residue and ignores the rest of the sequence, "
+                "and it only applies at all if that residue is really the "
+                "protein's N-terminus after processing."
+            ),
+        ),
+    ),
+    source_ids=(
+        "expasy_protparam_2003",
+        "kyte_doolittle_1982",
+        "ikai_1980",
+        "pace_1995",
+        "guruprasad_1990",
+        "bachmair_1986",
+        "gonda_1989",
+    ),
+)

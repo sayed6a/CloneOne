@@ -12,6 +12,9 @@ import re
 from collections import Counter
 from typing import Any
 
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
+from cloneone.services.method_sources import MethodProvenance
+
 HYDROPATHY = {
     "A": 1.8, "C": 2.5, "D": -3.5, "E": -3.5, "F": 2.8, "G": -0.4,
     "H": -3.2, "I": 4.5, "K": -3.9, "L": 3.8, "M": 1.9, "N": -3.5,
@@ -322,3 +325,43 @@ def protein_profiling_references() -> list[dict[str, str]]:
         {"label": "Protein-Sol", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5870856/"},
         {"label": "AGGRESCAN3D", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4489226/"},
     ]
+
+
+# -- what this module can say about its own method --------------------------
+#
+# The hydropathy table is the Kyte-Doolittle scale, which the module used
+# without naming it: the references it carried pointed at the tools it
+# deliberately does not reproduce, not at the scale it does use.
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement=(
+                "Candidate hydrophobic segments were found from the hydropathy "
+                "profile."
+            ),
+            method=(
+                "Mean Kyte-Doolittle hydropathy over a 19-residue window, "
+                "reporting windows at or above 1.6"
+            ),
+            source_id="kyte_doolittle_1982",
+            limitations=(
+                "A hydrophobic window is a candidate, not a transmembrane "
+                "helix and not a signal peptide. This module does not "
+                "reproduce SignalP, DeepTMHMM, InterPro, Pfam, CDD or UniProt, "
+                "and a segment found here needs one of those to become a call."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.MOTIF_PREDICTION,
+            statement="Short sequence motifs were matched as candidates.",
+            method="Regular-expression screen for a small set of published motif patterns",
+            limitations=(
+                "A pattern match is a candidate, never a domain call. Short "
+                "motifs occur by chance, and function depends on context and "
+                "accessibility that sequence alone does not establish."
+            ),
+        ),
+    ),
+    source_ids=("kyte_doolittle_1982",),
+)

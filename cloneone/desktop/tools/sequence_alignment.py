@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import MetricRow, ResultTable
+from cloneone.services import alignment as science_alignment
 from cloneone.services.alignment import (
     DNA,
     MAX_LENGTH,
@@ -66,6 +67,7 @@ class SequenceAlignmentScreen(ToolScreen):
     )
     run_label = "Align"
     method_text = METHOD
+    method_sources = (science_alignment,)
 
     def __init__(self, store, item_id=None, parent=None):
         self.others: list = []

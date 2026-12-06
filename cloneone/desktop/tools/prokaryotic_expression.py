@@ -23,6 +23,10 @@ from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import MetricRow, ResultTable, SequenceBox
 from cloneone.security import guarded_operation
+from cloneone.services import expression_host_analysis as science_expression_host_analysis
+from cloneone.services import frame_integrity as science_frame_integrity
+from cloneone.services import protein_aggregation as science_protein_aggregation
+from cloneone.services import protein_solubility as science_protein_solubility
 from cloneone.services.export_branding import safe_export_stem
 from cloneone.services.expression_host_analysis import EXPRESSION_GOALS, analyze_expression_hosts
 from cloneone.services.expression_hosts import host_choices
@@ -59,6 +63,7 @@ class ProkaryoticExpressionScreen(ToolScreen):
     )
     run_label = "Analyse expression in this host"
     method_text = METHOD
+    method_sources = (science_frame_integrity, science_protein_solubility, science_protein_aggregation, science_expression_host_analysis,)
 
     def __init__(self, store, item_id=None, parent=None):
         self.protein = ""

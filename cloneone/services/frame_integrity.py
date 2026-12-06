@@ -36,7 +36,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
 from cloneone.services.keyword_match import matches_keyword
+from cloneone.services.method_sources import MethodProvenance
 
 # Initiators E. coli uses, in the order they are preferred.
 INITIATORS = ("ATG", "GTG", "TTG")
@@ -603,3 +605,40 @@ def integrity_rows(check: FrameIntegrity) -> list[dict]:
         }
     )
     return rows
+
+
+# -- what this module can say about its own method --------------------------
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "The finished construct was read in frame from its start codon "
+                "and the translated product compared with the cloned gene."
+            ),
+            method=(
+                "Reading-frame continuity, in-frame stop detection and "
+                "end-to-end protein comparison on the construct as it exists"
+            ),
+            limitations=(
+                "Nothing is added to or removed from the construct. A passing "
+                "check says the sequence would be translated as intended, not "
+                "that the protein is expressed or soluble."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.MOTIF_PREDICTION,
+            statement=(
+                "A ribosome binding site was located and its spacing to the start codon reported."
+            ),
+            method="Annotated site, or a Shine-Dalgarno core found upstream",
+            source_id="chen_1994",
+            limitations=(
+                "Spacing of roughly 5-13 bases is what works in E. coli; a "
+                "motif match is not evidence of translation-initiation "
+                "activity."
+            ),
+        ),
+    ),
+    source_ids=("ringquist_1992", "chen_1994"),
+)

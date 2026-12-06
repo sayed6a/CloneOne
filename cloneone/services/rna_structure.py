@@ -50,6 +50,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
+from cloneone.services.method_sources import MethodProvenance
 from cloneone.services.nucleic_thermodynamics import (
     HAIRPIN_C3_PENALTY,
     HAIRPIN_GG_BONUS,
@@ -782,3 +784,29 @@ def energy_of(
     # The helices the exterior loop holds pay and stack like any others.
     total += loop_terms(text, outside, None, model, temperature_c)
     return round(total, 2)
+
+
+# -- what this module can say about its own method --------------------------
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement=(
+                "One secondary structure was predicted: the one of least free "
+                "energy under this model."
+            ),
+            method=("Zuker-Stiegler dynamic programming over nearest-neighbour free-energy terms"),
+            source_id="zuker_stiegler_1981",
+            limitations=(
+                "A predicted structure is a hypothesis about a molecule, and "
+                "the free energy is what the model says rather than what the "
+                "molecule is doing. Pseudoknots cannot be expressed by these "
+                "recurrences. Coaxial stacking is modelled only where two "
+                "helices sit flush, and the 2x2 internal loop is scored by the "
+                "general equation rather than its measured table; both are "
+                "recorded in docs/SCIENTIFIC_LIMITS.md."
+            ),
+        ),
+    ),
+    source_ids=("zuker_stiegler_1981", "mathews_2004", "nndb_2010"),
+)

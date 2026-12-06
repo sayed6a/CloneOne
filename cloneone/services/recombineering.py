@@ -35,6 +35,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
+from cloneone.services.method_sources import MethodProvenance
 from cloneone.services.nucleic_thermodynamics import melting_temperature, reverse_complement
 
 # λ-Red works with short homology; below this it fails, and above it the
@@ -632,3 +634,36 @@ def oligo_csv(design: Design) -> str:
             ]
         )
     return buffer.getvalue()
+
+
+# -- what this module can say about its own method --------------------------
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "The replacement fragment, its amplification primers and the "
+                "verification primers were built from the supplied record."
+            ),
+            method=(
+                "Homology arms taken from the record flanking the target, with "
+                "verification primers placed outside both arms"
+            ),
+            source_id="datsenko_wanner_2000",
+            limitations=(
+                "No recombination efficiency is reported: that is a bench "
+                "result, and no arrangement of sequence predicts it. The "
+                "cassette is supplied by the person and what it contains is "
+                "their statement. CloneOne checks that the arms are where they "
+                "say they are and unique, not that the target is the intended "
+                "gene."
+            ),
+        ),
+    ),
+    source_ids=(
+        "murphy_1998",
+        "datsenko_wanner_2000",
+        "broach_hicks_1980",
+        "sternberg_hamilton_1981",
+    ),
+)

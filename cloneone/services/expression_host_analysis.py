@@ -1,9 +1,17 @@
 """Transparent host/compartment comparison for protein construct selection."""
+
 from copy import deepcopy
-import re
+
 from Bio.SeqUtils.ProtParam import ProteinAnalysis
-from cloneone.services.protein_profiling import profile_protein_expression, _window_hydropathy, basic_cluster_regions
+
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
 from cloneone.services.analysis_identity import fingerprint, sequence_sha256
+from cloneone.services.method_sources import MethodProvenance
+from cloneone.services.protein_profiling import (
+    _window_hydropathy,
+    basic_cluster_regions,
+    profile_protein_expression,
+)
 
 HOST_CONTEXTS=(
     ('E. coli cytoplasm','cytosolic','bacterial'),
@@ -208,3 +216,28 @@ def recipient_context_analysis(profile, recipient, origin, goal, require_glycosy
         'Evaluate MBP or SUMO for difficult soluble products with a verified sequence and cleavage site. His tags mainly support purification. Check whether the product remains soluble after tag removal.',
         'MBP fusion studies; sequence/cleavage-context review')
     return rows
+
+
+# -- what this module can say about its own method --------------------------
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement=(
+                "Expression hosts and compartments were compared against the "
+                "construct, and the comparison reported."
+            ),
+            method=(
+                "A sequence screen read against a table of host and "
+                "compartment properties, with the reasoning shown per row"
+            ),
+            limitations=(
+                "This is a structured comparison to help a choice, not a "
+                "prediction of expression, yield or solubility in any host. "
+                "No host ranking here has been validated experimentally, and "
+                "the table does not know the strain, the vector, the induction "
+                "conditions or the protein's own biology."
+            ),
+        ),
+    ),
+)

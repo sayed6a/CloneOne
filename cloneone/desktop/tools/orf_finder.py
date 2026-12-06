@@ -150,7 +150,7 @@ class OrfFinderScreen(ToolScreen):
         self.add_result_widget(self.metrics)
         self.sequence_box = SequenceBox()
         self.add_result_section("Selected ORF sequence", self.sequence_box, shown=True)
-        self.method_box.setText(METHOD + self._reference_lines(envelope))
+        self.set_method_sources(envelope)
         if envelope.results["candidates"]:
             self.table.select_row(0)
             self.add_save_button(
@@ -174,15 +174,6 @@ class OrfFinderScreen(ToolScreen):
                 ),
             )
 
-    @staticmethod
-    def _reference_lines(envelope) -> str:
-        if not envelope.references:
-            return ""
-        links = "".join(
-            f"<br>&bull; <a href='{reference.url}'>{reference.title}</a>"
-            for reference in envelope.references
-        )
-        return f"<br><br><b>References</b>{links}"
 
     def selected_candidate(self) -> dict | None:
         row = self.table.selected_row()

@@ -249,6 +249,9 @@ class CrisprGuideFinderScreen(ToolScreen):
     # -- results -----------------------------------------------------------
 
     def show_results(self, envelope) -> None:
+        # crispr_design states its own evidence and references on the
+        # envelope; show them beside what the tool says about itself.
+        self.set_method_sources(envelope)
         guides = envelope.results["guides"]
         rule = envelope.results["rule"]
         self.metrics = MetricRow()

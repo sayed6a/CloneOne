@@ -1,13 +1,29 @@
 """Shared sequence/feature/architecture checks, separate from expression success."""
-from copy import deepcopy
+
 import io
 import re
+from copy import deepcopy
+
 from Bio import SeqIO
 from Bio.Seq import Seq
+from Bio.SeqFeature import (
+    AfterPosition,
+    BeforePosition,
+    CompoundLocation,
+    SeqFeature,
+    SimpleLocation,
+)
 from Bio.SeqRecord import SeqRecord
-from Bio.SeqFeature import SeqFeature, SimpleLocation, CompoundLocation, BeforePosition, AfterPosition
+
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
 from cloneone.services.analysis_identity import fingerprint, sequence_sha256
-from cloneone.services.feature_coordinates import sequence_occurrences, map_insert_features, feature_parts, extract_feature
+from cloneone.services.feature_coordinates import (
+    extract_feature,
+    feature_parts,
+    map_insert_features,
+    sequence_occurrences,
+)
+from cloneone.services.method_sources import MethodProvenance
 
 
 def finding(check, status, detail):
@@ -137,7 +153,7 @@ def validate_rna_construct(result, cassette, plan=None, *, location_feature=None
 
 def rna_review_details(result, feature=None):
     """One RNA review of the edited construct using preserved intent, current features and shared site logic."""
-    from cloneone.core.contracts import SequenceDocument, MoleculeType
+    from cloneone.core.contracts import MoleculeType, SequenceDocument
     from restriction_tools import recognition_hits
     metadata=result.metadata or {}
     context=metadata.get('rna_review_context') or {}
@@ -309,3 +325,30 @@ def goi_validation_rows(check: dict) -> list[dict[str, object]]:
             "CDS integrity": check["status"],
         }
     ]
+
+
+# -- what this module can say about its own method --------------------------
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "The assembled construct was checked against the parts it was "
+                "built from: payload copy number, orientation and feature "
+                "placement."
+            ),
+            method=(
+                "Exact both-strand occurrence counting on the finished "
+                "sequence, with circular topology where it applies"
+            ),
+            limitations=(
+                "These are checks on sequence, and they pass or fail on "
+                "sequence alone. A construct that passes is correctly "
+                "assembled as described; whether it expresses, folds or "
+                "functions is a separate question this does not address. A "
+                "palindromic payload cannot have its orientation established "
+                "and is reported as unverified rather than guessed."
+            ),
+        ),
+    ),
+)

@@ -24,6 +24,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
+from cloneone.services.method_sources import MethodProvenance
+
 # Additional File 1: relative experimental aggregation propensities of the 20
 # natural amino acids, from mutants at the central position of the Central
 # Hydrophobic Cluster of the amyloid-beta protein.
@@ -254,3 +257,29 @@ def aggrescan(sequence: str) -> AggregationProfile:
         total_hot_spot_area_per_residue=total_hot_spot_area / length,
         normalized_hot_spots=len(hot_spots) / length * 100,
     )
+
+
+# -- what this module can say about its own method --------------------------
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement=(
+                "An aggregation profile and its hot spots were computed from "
+                "the AGGRESCAN per-residue propensity scale."
+            ),
+            method=(
+                "AGGRESCAN a3v scale, the published window rule, virtual "
+                "terminal residues and the HST hot-spot threshold"
+            ),
+            source_id="aggrescan_2007",
+            limitations=(
+                "The scale is experimental, measured on mutants at the central "
+                "position of one hydrophobic cluster. A hot spot is a "
+                "sequence-derived flag, not a yield and not a probability, and "
+                "has to be confirmed experimentally."
+            ),
+        ),
+    ),
+    source_ids=("aggrescan_2007", "de_groot_2005"),
+)

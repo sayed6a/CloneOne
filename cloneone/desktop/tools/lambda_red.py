@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import MetricRow, ResultTable
+from cloneone.services import recombineering as science_recombineering
 from cloneone.services.export_branding import safe_export_stem
 from cloneone.services.recombineering import (
     ANNEAL_DEFAULT,
@@ -72,6 +73,7 @@ class LambdaRedScreen(ToolScreen):
     )
     run_label = "Design the recombineering"
     method_text = METHOD
+    method_sources = (science_recombineering,)
 
     def __init__(self, store, item_id=None, parent=None):
         self.cassette_name = ""

@@ -36,6 +36,9 @@ from dataclasses import dataclass, field
 import numpy as np
 from Bio.Align import PairwiseAligner, substitution_matrices
 
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
+from cloneone.services.method_sources import MethodProvenance
+
 DNA = "dna"
 PROTEIN = "protein"
 
@@ -553,3 +556,50 @@ def identity_rows(alignment: MultipleAlignment) -> list[dict]:
             row[other] = alignment.identity[i][j]
         rows.append(row)
     return rows
+
+
+# -- what this module can say about its own method --------------------------
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "Two sequences were aligned optimally under the stated scores "
+                "and affine gap penalties."
+            ),
+            method="Needleman-Wunsch global alignment with Gotoh affine gaps",
+            source_id="needleman_wunsch_1970",
+            limitations=(
+                "Optimal means optimal for this scoring scheme. A different "
+                "matrix or gap penalty can give a different best alignment."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement=(
+                "Several sequences were aligned progressively along a "
+                "neighbour-joining guide tree, then refined."
+            ),
+            method=(
+                "Pairwise distances, a neighbour-joining guide tree, "
+                "profile-to-profile alignment, then leave-one-out refinement "
+                "kept only where the sum-of-pairs score improves"
+            ),
+            source_id="feng_doolittle_1987",
+            limitations=(
+                "A progressive alignment is a heuristic, not an optimum. A "
+                "column placed early is revisited only by the refinement pass, "
+                "so an alignment of distant sequences is a hypothesis."
+            ),
+        ),
+    ),
+    source_ids=(
+        "needleman_wunsch_1970",
+        "gotoh_1982",
+        "saitou_nei_1987",
+        "feng_doolittle_1987",
+        "clustalw_1994",
+        "muscle_2004",
+        "blosum62_1992",
+    ),
+)

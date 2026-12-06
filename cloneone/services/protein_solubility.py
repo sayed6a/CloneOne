@@ -54,6 +54,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
+from cloneone.services.method_sources import MethodProvenance
+
 TURN_FORMING = ("N", "G", "P", "S")
 POSITIVE = ("R", "K")
 NEGATIVE = ("D", "E")
@@ -153,9 +156,7 @@ class SolubilityIndex:
             {
                 "Measure": "Probability of solubility",
                 "Value": round(self.probability, 4),
-                "Basis": (
-                    f"1 / (1 + exp(-({SWI_LOGISTIC_A} x SWI {SWI_LOGISTIC_B:+})))"
-                ),
+                "Basis": (f"1 / (1 + exp(-({SWI_LOGISTIC_A} x SWI {SWI_LOGISTIC_B:+})))"),
             },
         ]
 
@@ -326,3 +327,50 @@ def composition_indicators(sequence: str) -> list[dict]:
         },
     ]
     return rows
+
+
+# -- what this module can say about its own method --------------------------
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement=(
+                "A solubility call was derived from amino-acid composition by "
+                "the revised Wilkinson-Harrison discriminant."
+            ),
+            method=(
+                "Canonical variable from the turn-forming fraction and the "
+                "charge-average deviation, against the discriminant CV' = 1.71"
+            ),
+            source_id="davis_1999",
+            limitations=(
+                "Fitted to 81 proteins expressed in E. coli at 37 C. The margin "
+                "and the call are reported; no probability is, because the "
+                "original paper reads its probability off a figure rather than "
+                "a formula. Outside recombinant E. coli expression the "
+                "discriminant has no established meaning."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.MODEL_PREDICTION,
+            statement=(
+                "A Solubility-Weighted Index and its logistic probability were "
+                "computed from per-residue weights."
+            ),
+            method="Mean of per-residue SWI weights, then the published logistic curve",
+            source_id="swi_2020",
+            limitations=(
+                "Weights were fitted against the solubility of 12,216 proteins "
+                "expressed in E. coli. The probability is the model's, for that "
+                "population, and is not a probability of soluble expression in "
+                "any particular experiment."
+            ),
+        ),
+    ),
+    source_ids=(
+        "wilkinson_harrison_1991",
+        "davis_1999",
+        "idicula_thomas_2005",
+        "swi_2020",
+    ),
+)

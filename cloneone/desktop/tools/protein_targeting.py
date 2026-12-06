@@ -103,7 +103,7 @@ class ProteinTargetingScreen(ToolScreen):
         if not rows:
             self.notice.inform(NO_FINDINGS)
 
-        self.method_box.setText(METHOD + self._reference_lines(envelope))
+        self.set_method_sources(envelope)
         self.add_save_button(
             "Save targeting analysis as CSV to library",
             lambda: ToolOutput(
@@ -113,12 +113,3 @@ class ProteinTargetingScreen(ToolScreen):
             ),
         )
 
-    @staticmethod
-    def _reference_lines(envelope) -> str:
-        if not envelope.references:
-            return ""
-        links = "".join(
-            f"<br>&bull; <a href='{reference.url}'>{reference.citation or reference.title}</a>"
-            for reference in envelope.references
-        )
-        return f"<br><br><b>References</b>{links}"

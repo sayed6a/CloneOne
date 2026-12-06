@@ -8,6 +8,213 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Ambiguity codes, read the same way everywhere (6 December 2026)
+
+- **A cleaner that shortened the sequence.** `cloneone.core.sequence.clean_dna`
+  kept only A, C, G, T and N, so the ten other IUPAC codes were deleted rather
+  than refused: `ACGTNRYKMSWBDHV` went in at fifteen bases and came back from
+  the reverse complement at five. A sequence that changes length under cleaning
+  takes every coordinate after the dropped base with it. All fifteen codes are
+  now kept, and the length is preserved through cleaning and reverse
+  complementing alike.
+- **A translator that moved the reading frame.** The same module removed N
+  before translating. Deleting the N from `ATGNAAACCCGGG` turns it into
+  `ATGAAACCCGGG`, which reads MKPG — a protein for a sequence nobody supplied,
+  where the one given reads MXTR. An ambiguous base is now translated in place.
+- **Both were dead code, and that is the only reason nothing was wrong.**
+  Neither the desktop application nor the web interface called them; each has
+  its own helpers, and those were correct. But the four functions are exported
+  from `cloneone.core`, so the next caller would have inherited a silently
+  truncating reverse complement and a frame-shifting translator.
+- **The same DNA translated two ways depending on where you asked.** Leucine is
+  CTN for every N, so CTN is L with certainty. `sequence_model.translate`
+  reported X, while the other two translators in the project resolved it to L.
+  Reporting X was safe and wrong: it discarded a residue the sequence
+  determines. Determinate codons now resolve — CTN is L, GGN is G, MGA is R, and
+  TAR and TRA are stops whichever base R stands for — while a codon spanning
+  more than one residue stays X, so resolution never becomes guessing. The
+  resolution follows the genetic code asked for: AGR is arginine under the
+  standard code and a stop under vertebrate mitochondrial.
+- **A refusal that named the wrong problem.** Feeding an ambiguous sequence to
+  the nearest-neighbour model produced "R does not pair with N" — true, and no
+  help at all in finding the R. It now says the model needs an unambiguous
+  sequence and lists the codes it found. A genuine mismatch between two
+  unambiguous strands still reports itself as a mismatch.
+- **GC share: one convention, and the divergence recorded.** The desktop
+  services count ambiguous bases in the denominator and document the choice;
+  `cloneone.core` excluded them, so `GGGGNNNN` read as 100% GC in one place and
+  50% in another. The core helper now agrees with the services. The web
+  interface's own helper still uses the other convention, which is defensible on
+  its own but not alongside the first: that is pinned by a test and left
+  unchanged, because altering it changes numbers the web application already
+  displays.
+- **What turned out not to be a problem.** Lowercase and soft-masked input
+  gives identical science everywhere, reverse complement preserves the case it
+  was given so soft-masking survives the operation, and a transcript pasted in
+  with U for T translates as its DNA and counts uracil as thymine rather than as
+  an ambiguous base. These are now tested rather than assumed, but nothing
+  needed fixing.
+- **Five faults introduced, all five caught** — the cleaner stripping codes
+  again, N deleted before translation, the GC denominator changed back, the
+  translator reverted to the unambiguous-only table, and the ambiguity refusal
+  removed. The first of those failed twenty-five tests, which is the shape a
+  length-changing bug should have.
+
+### A prediction no longer reads like a measurement (6 December 2026)
+
+- **Eleven claims on one screen, of four different kinds.** Protein Sequence
+  Analysis returns molecular weight, theoretical pI, extinction coefficients,
+  an instability index and an estimated half-life from a single call. A
+  molecular weight is exact arithmetic on the sequence. A half-life is a table
+  of other proteins' measured half-lives in reticulocytes, yeast and E. coli,
+  looked up by the first residue alone. Those were presented as siblings. Each
+  of the five now declares its own evidence kind, its method and its limits, and
+  the screen separates them: two Calculated, nine Prediction, with thirteen
+  references behind them.
+- **The scale nobody named.** `protein_profiling` scored hydrophobic segments
+  from a twenty-residue table that is the Kyte-Doolittle scale, value for value
+  — checked against an independent copy of it — and cited nobody. The references
+  it did carry pointed at SignalP, InterPro, Foldseek and the other tools it
+  deliberately does not reproduce: it named what it was not, and not what it
+  used. It now cites Kyte & Doolittle (1982), states the window and the
+  threshold it applies them at, and says that a hydrophobic window is a
+  candidate rather than a transmembrane helix.
+- **A test for the gap the first ratchet could not see.** The phase-2 ratchet
+  reads modules that cite the literature in prose; a module carrying a published
+  parameter table and citing nobody was invisible to it. A second scan now finds
+  every module holding fifteen or more per-residue measured values and fails if
+  one declares no provenance for them. Twenty measured numbers are somebody's
+  work whether or not the module says so.
+- **Four more modules declare their method**, two of them with no paper to cite
+  and no pretence of one: counting how many times a payload occurs in a
+  construct needs no citation, and claiming one would be worse than claiming
+  none. The host comparison now states plainly that it is a structured
+  comparison to inform a choice, not a prediction of expression or yield, and
+  that no ranking in it has been validated experimentally.
+- **Refusing where answering would mislead.** Both oligonucleotide melting
+  rules were guarded only where they were displayed, not where they were
+  computed. Called directly on a 4,361 bp plasmid, Wallace's rule returned
+  13,410 °C — wrong enough to be harmless — while the salt-adjusted rule
+  returned 81.8 °C, which is exactly the range a real melting temperature
+  occupies. Nothing in the project called them that way, so no result was ever
+  wrong; the guard now sits in the functions so no future caller can get a
+  plausible wrong number, and the screen still gets its sentence rather than an
+  error.
+- **Two claims of mine narrowed on inspection.** The `status` field in the
+  protein result is a run-state flag — did the calculation complete — not a
+  per-claim label, and the PDF export already named Kyte-Doolittle and Ikai
+  against the rows that use them. What was missing was machine-readable evidence
+  and any statement of limits, both of which this adds. The uncited scale was
+  `protein_profiling`'s alone.
+- **A gap in the previous pass, found by looking at the rendered screen.** The
+  protein screen cited the four libraries it calls and not the service that
+  computes most of what it shows, so it reported nine predictions and no
+  calculations at all. An audit of every screen against the services it imports
+  turned up no others: the three it flagged are two panels with no method note
+  and one screen that imports only a GenBank export helper.
+- **Five faults introduced and all five caught** — a dropped attribution, a
+  single altered value in the hydropathy scale, the half-life relabelled as a
+  calculation, the melting guard removed, and a whole declaration deleted. One
+  new test cost a minute and three quarters of every suite run by folding at the
+  real 600-base limit; the boundary is now moved somewhere cheap and both sides
+  of it are folded for real, in milliseconds.
+
+### Where the numbers came from, shown to the person reading them (6 December 2026)
+
+- **The sourcing stopped at the source file.** Eleven computation modules cited
+  the literature carefully in their own docstrings and then handed back a plain
+  number, so a person reading a melting temperature got the temperature and no
+  method. Those modules build no result envelope — they are libraries, not
+  services — so there was nowhere for the citation to ride. It was not missing
+  scholarship; it was scholarship that never left the file it was written in.
+- **One catalogue, cited by id.** `cloneone/services/method_sources.py` holds
+  each paper once under a stable `source_id`, and a module refers to it by that
+  id. An evidence record names its source the same way, so the two cannot drift
+  apart: a declaration that cites a paper the catalogue does not hold fails when
+  the module is imported, not when a screen tries to draw it. Thirty-one papers
+  are catalogued, transcribed from the modules that already cited them. Where a
+  DOI or URL was not already recorded in the project the field is left empty
+  rather than guessed at.
+- **Eight modules now declare their own provenance** — nearest-neighbour
+  thermodynamics, base composition, alignment, RNA folding, solubility,
+  aggregation, recombineering and frame integrity — fourteen evidence records
+  between them, each with the limits of the method it describes. A declaration
+  without stated limits now fails its test: every method has limits, and a
+  result that states none invites more confidence than it has earned.
+- **A prediction no longer looks like a measurement.** The method note labels
+  each statement either Calculated or Prediction, from the evidence kind rather
+  than from a sentence someone remembered to write. The GC calculator shows only
+  Calculated, protein analysis only Prediction, and RNA analysis both — a melting
+  temperature counted from a table and a structure predicted by a model are
+  different kinds of claim, and the screen now says which is which.
+- **Nine tool screens that showed no provenance at all now show it.** A screen
+  lists the computation modules it calls and the note is assembled from their
+  declarations, so it cannot fall out of step with them; the CRISPR guide finder
+  cites the envelope its service already built. The same paper reached through
+  two modules is cited once.
+- **Six copies of the same function became one.** Each tool screen carried its
+  own `_reference_lines`, four of them byte-identical and three more differing
+  only in whether they printed a title or a citation. Four are now the shared
+  renderer, which prints both; the two that take a plan or a design object
+  rather than an envelope were left alone.
+- **A ratchet, so the gap cannot reopen.** A test reads the source of every
+  service module, finds the ones citing the literature in prose, and fails if
+  any ships nothing a reader can see. A second records the modules that ship
+  references but never state what they did — one, `protein_analysis` — and fails
+  both when that set grows and when it shrinks without being updated.
+- **A licence obligation now travels with the tables it covers.** The
+  nearest-neighbour parameters are transcribed from MIT-licensed seqfold, and the
+  notice reaches the reference list rather than sitting in a comment.
+
+### The science checked against the literature (6 December 2026)
+
+- **Ground truth, not self-consistency.** The suite was large and green and
+  still could not have told anyone whether CloneOne's biology was right: every
+  test compared the code against itself, so a sign error in a thermodynamic
+  parameter would have passed all of them. `tests/science/` compares the
+  answers against published values instead. pBR322 (J01749.1) and pUC19
+  (L09137.2) are vendored as GenBank records, which carry the expected answers
+  as well as the input: NCBI's own `/translation` for each coding sequence is
+  the protein CloneOne has to reproduce.
+- **Melting temperatures.** The ten independent nearest-neighbour stacks, the
+  per-end helix initiation terms and the symmetry entropy are checked term by
+  term against SantaLucia & Hicks (2004) Table 1, and the melting temperatures
+  themselves against an independent implementation of the same parameter set.
+  They agree to a tenth of a degree. The remaining tenth is accounted for: the
+  paper's per-end initiation values and the equivalent decomposed form differ
+  by 0.1 cal/(mol K) once Table 1 is rounded to the precision it is printed at.
+- **Restriction maps against the published maps.** The unique cutters of both
+  plasmids are checked at the coordinates the published maps give — pBR322's
+  EcoRI at 4359, HindIII at 29, BamHI at 375, SalI at 651, NdeI at 2295, PstI
+  at 3607 — along with the enzymes pBR322 famously lacks, and the pUC19
+  polylinker in the order a cloner reads it off the map. Separately, every
+  coordinate the scan reports is read back out of the sequence and has to spell
+  the recognition site, which is the check that catches an off-by-one when
+  agreement about the *number* of sites would not.
+- **The origin, and the strand.** pBR322's numbering begins inside its one
+  EcoRI site, so that site runs 4359–4364 on a 4361 bp circle; it is checked as
+  an origin-crossing site, and checked to disappear when the same molecule is
+  read linearly. `bla` is checked off the minus strand, with the plus-strand
+  reading of it asserted to be wrong so the test cannot pass by accident.
+- **The initiation codon.** pBR322's ROP begins GTG, and a bacterial coding
+  sequence that starts at an alternative codon still begins with methionine.
+  ORF calling applies that rule and reproduces the deposited protein exactly; a
+  bare codon-table translation does not, and must not, because it has been told
+  nothing about where the reader thinks the gene starts. Both behaviours are
+  now pinned, so neither can drift into the other.
+- **The genetic code is not ours.** CloneOne reads its codon tables from
+  Biopython rather than keeping a copy, which is the right choice and puts the
+  genetic code outside the project's control. Tables 1, 2 and 11 are now
+  transcribed from NCBI independently and checked codon by codon, so an upgrade
+  cannot change what a codon means without a test saying so.
+- **The tests were tested.** Nine deliberate faults were introduced one at a
+  time — a flipped enthalpy sign, a wrong salt coefficient, a dropped symmetry
+  entropy, a lost initiator methionine, two off-by-one coordinate errors, a
+  circular molecule read as linear, every site forced onto the plus strand, and
+  a corrupted codon table. Each was caught. One early check had passed only
+  because the fault never applied, and one passed only because the key it read
+  did not exist; both were rewritten until they failed for the right reason.
+
 ### The plasmid workbench: a construct you can edit (5 December 2026)
 
 - **The window is the view.** What a record *is* — its length, its GC, its

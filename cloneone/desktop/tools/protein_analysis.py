@@ -37,6 +37,11 @@ from cloneone.desktop.tools.widgets import (
     SequenceBox,
 )
 from cloneone.security import guarded_operation
+from cloneone.services import expression_host_analysis as science_expression_host_analysis
+from cloneone.services import protein_aggregation as science_protein_aggregation
+from cloneone.services import protein_analysis as science_protein_analysis
+from cloneone.services import protein_profiling as science_protein_profiling
+from cloneone.services import protein_solubility as science_protein_solubility
 from cloneone.services.analysis_identity import fingerprint
 from cloneone.services.cds_annotations import annotated_cds, translate_annotated_cds
 from cloneone.services.expression_host_analysis import EXPRESSION_GOALS, analyze_expression_hosts
@@ -96,6 +101,7 @@ class ProteinAnalysisScreen(ToolScreen):
     )
     run_label = "Analyze protein and expression profile"
     method_text = METHOD
+    method_sources = (science_protein_analysis, science_protein_solubility, science_protein_aggregation, science_protein_profiling, science_expression_host_analysis,)
     biological_domain = "prokaryotic"
 
     def __init__(self, store, item_id=None, parent=None):

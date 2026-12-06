@@ -34,6 +34,9 @@ import io
 import math
 from dataclasses import dataclass
 
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord
+from cloneone.services.method_sources import MethodProvenance
+
 BASES = ("A", "C", "G", "T")
 DEFAULT_WINDOW = 100
 WALLACE_LIMIT = 14
@@ -184,9 +187,33 @@ def skew_turning_points(sequence: str, width: int = DEFAULT_WINDOW, step: int | 
 # -- melting temperature ----------------------------------------------------
 
 
-def wallace_tm(sequence: str) -> float:
-    """2 °C per A or T, 4 °C per G or C (Wallace et al. 1979)."""
+def _check_tm_length(sequence: str) -> None:
+    """A duplex this long does not melt as one duplex.
 
+    Both approximations below were established for oligonucleotides. Past
+    ``TM_LIMIT`` a single melting temperature is not a meaningful
+    description of the molecule, so one is not returned.
+    """
+
+    length = len(_clean(sequence))
+    if length > TM_LIMIT:
+        raise ValueError(
+            f"A melting temperature is reported for {TM_LIMIT} bases or fewer; "
+            f"that sequence is {length:,}. Longer sequences melt in domains, "
+            "not as one duplex."
+        )
+
+
+def wallace_tm(sequence: str) -> float:
+    """2 °C per A or T, 4 °C per G or C (Wallace et al. 1979).
+
+    Refused above ``TM_LIMIT``. The rule is a count of bases, so on a
+    plasmid it returns a number in the thousands -- obviously wrong, and
+    therefore harmless. Its companion below is the dangerous one, and
+    both are guarded here rather than only where they are displayed.
+    """
+
+    _check_tm_length(sequence)
     found = composition(sequence)
     return float(
         2 * (found.counts["A"] + found.counts["T"]) + 4 * (found.counts["G"] + found.counts["C"])
@@ -194,8 +221,15 @@ def wallace_tm(sequence: str) -> float:
 
 
 def salt_adjusted_tm(sequence: str, *, sodium_mm: float = 50.0) -> float:
-    """81.5 + 16.6·log10[Na+] + 0.41·GC% − 500/length (Howley et al. 1979)."""
+    """81.5 + 16.6·log10[Na+] + 0.41·GC% − 500/length (Howley et al. 1979).
 
+    Refused above ``TM_LIMIT``. Outside its range this rule does not fail
+    loudly: the 500/length term goes to nothing and it keeps returning
+    temperatures in the eighties for a whole plasmid, which is why it is
+    refused rather than left to be read as a melting temperature.
+    """
+
+    _check_tm_length(sequence)
     found = composition(sequence)
     if found.length == 0:
         return 0.0
@@ -277,3 +311,50 @@ def composition_csv(sequence: str, *, width: int = DEFAULT_WINDOW, step: int | N
     for (position, share), (_p, value), (_q, running) in zip(gc, skew, cumulative, strict=False):
         writer.writerow([position, share, "" if value is None else value, running])
     return buffer.getvalue()
+
+
+# -- what this module can say about its own method --------------------------
+PROVENANCE = MethodProvenance(
+    evidence=(
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "Base counts, GC share and GC skew were counted directly from the sequence."
+            ),
+            method="Base counting over the whole length, and over sliding windows",
+            limitations=(
+                "Ambiguous bases are counted in the denominator and reported "
+                "separately, so a sequence full of N reads as low in GC unless "
+                "that count is read with it."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "The cumulative GC skew curve and its turning points were "
+                "computed from the sequence."
+            ),
+            method="Cumulative (G - C) / (G + C) over sliding windows",
+            source_id="lobry_1996",
+            limitations=(
+                "A turn in the cumulative skew is where the curve turns. "
+                "CloneOne does not call a replication origin or terminus from "
+                "it, which needs more than a skew."
+            ),
+        ),
+        EvidenceRecord(
+            kind=EvidenceKind.DIRECT_CALCULATION,
+            statement=(
+                "Approximate melting temperatures were computed by the rule "
+                "named beside each value."
+            ),
+            method=("Wallace's rule at 14 bases or fewer, the salt-adjusted GC rule above that"),
+            source_id="wallace_1979",
+            limitations=(
+                "Both are approximations that ignore sequence order. Where a "
+                "nearest-neighbour value is available it is the one to trust."
+            ),
+        ),
+    ),
+    source_ids=("lobry_1996", "grigoriev_1998", "wallace_1979", "howley_1979"),
+)

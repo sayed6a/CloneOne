@@ -14,6 +14,9 @@ from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPlainTextEdit
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.tools.widgets import MetricRow, ResultTable
+from cloneone.services import nucleic_thermodynamics as science_nucleic_thermodynamics
+from cloneone.services import rna_structure as science_rna_structure
+from cloneone.services import sequence_composition as science_sequence_composition
 from cloneone.services.export_branding import safe_export_stem
 from cloneone.services.nucleic_thermodynamics import duplex
 from cloneone.services.rna_analysis import (
@@ -51,6 +54,7 @@ class RnaAnalysisScreen(ToolScreen):
     )
     run_label = "Analyse this RNA"
     method_text = METHOD
+    method_sources = (science_nucleic_thermodynamics, science_rna_structure, science_sequence_composition,)
 
     # -- settings ----------------------------------------------------------
 

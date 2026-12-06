@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 from cloneone.desktop.item_reader import read_item
 from cloneone.desktop.library_store import LibraryStore
 from cloneone.desktop.theme import COLOURS
+from cloneone.desktop.tools.provenance import method_note
 from cloneone.desktop.tools.widgets import (
     SECTION_HEADING_STYLE,
     FlowLayout,
@@ -107,6 +108,12 @@ class ToolScreen(QWidget):
     description = ""
     run_label = "Run"
     method_text = ""
+    # The science this screen calls into, so the method note can say where
+    # its numbers came from and which of them are predictions. List the
+    # computation modules themselves — each declares its own PROVENANCE —
+    # and the note is assembled from their declarations rather than from a
+    # sentence here that can drift out of step with them.
+    method_sources: tuple = ()
     # A reading screen, such as a Scientific Guide, works on no library item and
     # calculates nothing: it hides the sequence row and the Run button.
     needs_item = True
@@ -132,6 +139,18 @@ class ToolScreen(QWidget):
         self._settings_layout.addStretch(0)
         self.set_item(item_id)
 
+    # -- provenance --------------------------------------------------------
+
+    def set_method_sources(self, *sources: object) -> None:
+        """Rewrite the method note, citing these sources as well.
+
+        For a screen whose references are only known once it has a result:
+        pass the envelope. The declared ``method_sources`` are always
+        included, so a caller never has to repeat them.
+        """
+
+        self.method_box.setText(method_note(self.method_text, *self.method_sources, *sources))
+
     # -- building ----------------------------------------------------------
 
     def _build(self) -> None:
@@ -141,7 +160,10 @@ class ToolScreen(QWidget):
         self.reset_button.clicked.connect(self.reset)
         # What the tool does, what it does not establish and where its numbers
         # come from: read before running, not under the results.
-        self.method_box = HelpNote(self.method_text, title=self.title or "About this tool")
+        self.method_box = HelpNote(
+            method_note(self.method_text, *self.method_sources),
+            title=self.title or "About this tool",
+        )
         header = QHBoxLayout()
         header.addStretch(1)
         header.addWidget(self.method_box, 0, Qt.AlignmentFlag.AlignTop)
