@@ -8,6 +8,43 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Degenerate primers, covered (6 December 2026)
+
+- **Why they needed their own tests.** A degenerate primer carries IUPAC
+  ambiguity codes on purpose: one synthesis yields a pool of oligos, so a
+  single primer can prime a family of templates whose sequence is not known
+  exactly. The codes are the data. Every step has to carry them through
+  without resolving, deleting or miscounting them — and an uncomplemented
+  ambiguity code is precisely the fault that was found in the transcript
+  matcher a few entries above.
+- **What is now pinned.** All eleven complement pairs through the primer
+  path, with the complement of each degenerate position checked to cover the
+  same bases as the pool on the other strand; length preserved through reverse
+  complementing; the codes surviving construction of the full oligo behind its
+  leader, site and frame bases; the reported GC as a lower bound on the pool,
+  agreeing with the desktop services; both design entry points holding their
+  anchors when the template is degenerate at one or both ends; and a chosen
+  primer's coordinates addressing the sequence it claims to be.
+- **A finding recorded rather than fixed: the fallback Tm understates.**
+  primer3 refuses anything but A, C, G and T, so an ambiguous primer falls back
+  to the Wallace rule — which counts the four bases and nothing else, so a
+  degenerate position contributes zero degrees instead of the two to four it is
+  worth. The reported Tm sits below *every* oligo in the pool: 4 to 8 degrees
+  low for a primer with two N, 8 to 16 for one with four. The note already
+  tells the reader to confirm the value before ordering, but does not say in
+  which direction it is wrong. A floor is the safe way to err for annealing, so
+  this is pinned and named rather than changed; what should replace it — the
+  pool's range, its midpoint, or a refusal — is a decision, not a fix.
+- **The degeneracy fold is nowhere in the application.** The tests state it for
+  four primers, because fold is what decides whether a degenerate primer is
+  usable at all: the concentration of any one sequence in the tube is the total
+  divided by it, so a 256-fold primer ordered at 10 µM delivers each oligo at
+  about 39 nM. Documented as a gap.
+- Thirty-seven tests. Eight deliberate faults in the primer path — the old
+  translate-table reverse complement, the old GC convention, a mislabelled
+  nearest-neighbour Tm, an off-by-one coordinate, an unanchored terminal
+  primer among them — each fail the suite.
+
 ### One GC number, wherever you ask for it (6 December 2026)
 
 - **The same sequence read two ways.** `sequence_utils.gc_percent`, the
