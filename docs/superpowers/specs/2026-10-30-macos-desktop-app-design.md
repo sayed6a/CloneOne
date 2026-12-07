@@ -8,8 +8,8 @@ Repository: `CloneOne`, starting from `develop` = `main` = `10d129c`. Work branc
 
 CloneOne today is a Streamlit web application. Its public beta keeps every sequence in memory and has no
 place to keep work: the Project Directory is switched off, and `cloneone/storage/project.py` is a 17-line stub.
-The owner wants a macOS application that works like the desktop programs biologists already know, with
-Geneious Prime and UGENE as the reference: a library of folders on the left, the items in the chosen folder,
+The owner wants a macOS application that works like the desktop programs biologists already know:
+a library of folders on the left, the items in the chosen folder,
 a viewer for the selected item, and a permanent place on the Mac where sequences and tool results are saved.
 
 Success means a wet-lab scientist can keep a cloning project in CloneOne on their Mac: import the vector and
@@ -18,7 +18,7 @@ and find it again later, in Finder as well as in the app.
 
 ## 2. What the owner decided
 
-- Build a macOS app of CloneOne, with Geneious Prime and UGENE as the standard for how the workspace works.
+- Build a macOS app of CloneOne whose workspace works like the desktop programs biologists already know.
 - It must have a directory (folder tree) and a place for saving sequences.
 - The four-screen preview is approved: library window, running a tool, the save sheet, and the library folder on disk.
 - No option may repeat within a screen. Each action has exactly one place (section 6).
@@ -65,7 +65,7 @@ Anti-goals (the work fails if any of these happen, even if the app runs):
 2. **Chosen:** a Qt (PySide6) library window with native-style tree, tables and painted maps. CloneOne's tool
    screens are shown in a Qt WebEngine view. Trade-offs the owner accepted: about 400–600 MB app size, because Qt
    ships its own Chromium engine; the preview has to be redrawn in Qt; tool panels keep CloneOne's web look.
-3. Rebuild every tool natively in Qt, as UGENE does. Rejected: it rewrites about 13,000 lines of tested tool
+3. Rebuild every tool natively in Qt. Rejected: it rewrites about 13,000 lines of tested tool
    screens, and the earlier Reflex migration stalled at "partial migration candidate" for this reason.
 
 Sheets in this document mean window-modal dialogs. They are not Qt "sheet" windows: such a window never

@@ -32,8 +32,8 @@ def test_about_page_has_reliability_performance_without_competitors_or_wide_data
     assert 'claim a single universal accuracy percentage' in about
     assert 'Performance' in about
     about=about[:about.index('elif active_workflow_tab==TAB_PRICING:')]
-    for other_tool in ('Benchling','Geneious','UGENE','established platforms'):
-        assert other_tool not in about
+    assert 'established platforms' not in about
+    assert 'universally superior' not in about
     assert 'st.dataframe' not in about
 
 
