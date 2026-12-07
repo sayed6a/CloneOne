@@ -22,12 +22,13 @@ def test_public_router_has_no_authentication_gate_or_secret_template():
 def test_showcase_navigation_is_public_ad_free_and_has_legal_pages():
     source = _read("cloneone/ui/showcase.py")
     assert 'TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")' in source
-    assert 'HOME_SECTIONS = (' in source
-    assert '"learning",' in source
-    assert '"Learning & Courses",' in source
+    assert 'HOME_SECTIONS = (' not in source
+    assert '## Learning & Courses' in source
     assert 'def _render_resources() -> None:\n    st.markdown("# Resources")' in source
     assert '## Scientific Guides' in source
-    assert "def _render_downloads" not in source
+    resources = source[source.index("def _render_resources"):source.index("def _render_contact")]
+    assert "_render_learning()" in resources
+    assert "_render_downloads()" not in resources
     assert "def _render_install_guide" not in source
     assert (
         '_render_contact()\n'

@@ -23,20 +23,14 @@ def _source(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
-def test_home_is_one_overview_with_clickable_sections_and_no_about_tab():
+def test_home_is_information_tutorial_and_downloads_without_section_cards():
     source = _source("cloneone/ui/showcase.py")
-    assert 'st.markdown("# CloneOne Overview")' in source
-    for title in (
-        "Cloning Workflow",
-        "Basic Tools",
-        "Resources",
-        "Scientific Guides",
-        "Learning & Courses",
-        "About CloneOne",
-    ):
-        assert title in source
+    home = source[source.index("def _render_home"):source.index("def _render_resources")]
+    assert home.index("_render_tutorial()") < home.index("_render_downloads()")
+    assert "HOME_SECTIONS" not in source
+    assert "home_card_" not in source
     assert "showcase_home_section_v2137" not in source
-    assert '(("overview", "CloneOne Overview"), ("about", "About"))' not in source
+    assert 'DOWNLOAD_PLATFORMS = ("macOS", "Windows", "Linux")' in source
 
 
 def test_learning_catalog_has_every_approved_track_and_safe_structure():

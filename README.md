@@ -139,11 +139,12 @@ patient, clinical, confidential or proprietary sequence data to the public beta.
   the same restriction, Gibson, Golden Gate and homology/recombination engines
   as CDS cloning without redirecting the user to the CDS interface. Sequenced
   Construct Validation remains under Post-application Tools.
-- A one-page Home overview with informational Explore pages for tools,
-  resources, guides, learning and About CloneOne, plus 19
-  source-linked molecular-biology learning tracks. Explore pages do not launch tools.
-- Resources contains the public tutorial only; it does not expose CloneOne
-  application downloads or installation instructions.
+- Home holds three things only: what CloneOne is, the tutorial, and the
+  desktop downloads. Choose macOS, Windows or Linux to see that system's
+  download and install steps; Linux is shown as coming soon. Below them is the
+  shared trial code for the desktop app.
+- Resources holds the tutorial, the scientific guides and 19 source-linked
+  molecular-biology learning tracks.
 - Suggested Cloning Primers reuses the validated Primer3 service and exports
   detailed primer, amplicon, construct, annotation, map and report artifacts.
 
@@ -216,7 +217,8 @@ building it: `.venv\Scripts\python -m cloneone.desktop`.
 ## Private operator/developer installation
 
 These commands are for the private repository and approved deployment operators.
-CloneOne does not offer public source or binary downloads.
+The source stays private; the built desktop apps are offered on the Home page
+(see "Downloads and the trial code on Home" below).
 
 Python 3.12 is recommended; Python 3.11–3.13 are supported.
 
@@ -297,6 +299,34 @@ CLONEONE_PUBLIC_ANALYTICS_ENABLED
 ```
 
 The built-in support email is `support@cloneone.de`.
+
+### Downloads and the trial code on Home
+
+The repository is private, so its release files and Actions artifacts open only
+for people signed in with access. Put each installer on a public file host and
+give its link in Streamlit secrets (top-level keys reach the app as environment
+variables):
+
+```toml
+CLONEONE_DOWNLOAD_MAC_APPLE_URL = "https://…/CloneOne-2.20.0-macos-arm64.zip"
+CLONEONE_DOWNLOAD_WINDOWS_URL = "https://…/CloneOne-2.20.0-windows-x64-setup.exe"
+CLONEONE_DOWNLOAD_WINDOWS_ZIP_URL = "https://…/CloneOne-2.20.0-windows-x64.zip"
+CLONEONE_TRIAL_CODE = "XXXX-XXXX-XXXX-XXXX"
+```
+
+A download without a link, or with a link that is not http(s), shows as not
+available yet. The portable Windows copy is offered only when its link is set.
+Zip the Mac app with `ditto -c -k --keepParent dist/CloneOne.app
+CloneOne-<version>-macos-arm64.zip`, which keeps its signature intact.
+
+The trial code is the one everyone types into the desktop app. Make it with
+`tools/trial_keys.py code` (see that file), commit the updated
+`cloneone/data/trial_codes.json`, rebuild the apps so they carry it, and put the
+same code in `CLONEONE_TRIAL_CODE`. Home shows it only while the apps would
+accept it: it must be in `trial_codes.json`, verify against the public key, and
+its activate-by day must not have passed. After that day Home asks people to
+email for a code instead, so give a public code a longer `--activate-days` than
+the 30-day default.
 
 ## Public email contacts
 

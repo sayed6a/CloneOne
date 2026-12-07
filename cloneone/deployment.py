@@ -43,7 +43,6 @@ NAVIGATION_STATE_KEYS = frozenset(
         "showcase_install_platform_v2137",
         "showcase_support_section_v2137",
         "showcase_legal_section_v2140",
-        "showcase_home_page_v2160",
         "cloneone_tools_workspace_v2150",
         "basic_tools_domain_v2190",
         "basic_tools_active_v2137",

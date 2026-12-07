@@ -11,11 +11,9 @@ def request_top():
 def change_view(key, value):
     if key == TOP_KEY:
         # Every main-tab visit starts at its entry page; preferences are separate.
-        for child in ('showcase_home_page_v2160','showcase_resources_page_v2162',
-                      'showcase_course_v2150','showcase_guide_return','showcase_support_section_v2137',
-                      'showcase_legal_section_v2140','showcase_home_guide'):
+        for child in ('showcase_resources_page_v2162','showcase_course_v2150','showcase_guide_return',
+                      'showcase_support_section_v2137','showcase_legal_section_v2140'):
             st.session_state.pop(child,None)
-        st.session_state['showcase_home_page_v2160']='overview'
         st.session_state['showcase_resources_page_v2162']='overview'
     st.session_state[key]=value
     request_top()
@@ -23,8 +21,8 @@ def change_view(key, value):
 
 def render_scroll_reset(route=None):
     signature=tuple(str(st.session_state.get(k,'')) for k in (
-        'cloneone_surface_v2137',TOP_KEY,'showcase_home_page_v2160','showcase_resources_page_v2162',
-        'showcase_course_v2150','showcase_home_guide','cloneone_tools_workspace_v2150','basic_tools_domain_v2190',
+        'cloneone_surface_v2137',TOP_KEY,'showcase_resources_page_v2162',
+        'showcase_course_v2150','cloneone_tools_workspace_v2150','basic_tools_domain_v2190',
         'basic_tools_active_v2137','workflow_tabs'))+(str(route or ''),)
     changed=signature!=st.session_state.get('cloneone_visible_route')
     st.session_state['cloneone_visible_route']=signature

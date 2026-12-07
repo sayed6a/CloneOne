@@ -50,8 +50,7 @@ def render_common_style():
       [data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,
       [data-testid="stMarkdownContainer"] h3,[data-testid="stMarkdownContainer"] h4 {color:var(--co-fg) !important;}
       .cloneone-section-kicker {color:var(--co-accent) !important;}
-      [data-testid="stButton"] button, [data-testid="stDownloadButton"] button,
-      [class*="st-key-home_card_"] button {color:var(--co-accent) !important;border-color:var(--co-border) !important;background:var(--co-bg) !important;min-height:44px;touch-action:manipulation;}
+      [data-testid="stButton"] button, [data-testid="stDownloadButton"] button {color:var(--co-accent) !important;border-color:var(--co-border) !important;background:var(--co-bg) !important;min-height:44px;touch-action:manipulation;}
       button[kind="primary"], [data-testid="stButton"] button[kind="primary"],
       [class*="st-key-showcase_top_"] button[kind="primary"] {background:var(--co-active) !important;color:#fff !important;border-color:var(--co-active) !important;}
       button:focus-visible, input:focus-visible, textarea:focus-visible {outline:3px solid var(--co-accent) !important;outline-offset:2px;}

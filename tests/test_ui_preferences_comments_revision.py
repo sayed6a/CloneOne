@@ -17,20 +17,21 @@ def test_reset_preserves_display_preferences_but_discards_sequence():
     assert 'expr_cds' not in state
 
 
-def test_home_guide_returns_to_its_parent_and_main_tab_visits_reset():
+def test_resources_course_returns_to_its_parent_and_main_tab_visits_reset():
+    from cloneone.learning import COURSE_TRACKS
+    course=COURSE_TRACKS[0]
     app=AppTest.from_file(APP,default_timeout=30).run()
-    app.button(key='showcase_top_home_v2137').click().run()
-    app.button(key='home_card_guides_v2160').click().run()
-    app.button(key='home_resource_'+_stable_key('Cloning Strategy Guide')+'_v2163').click().run()
+    app.button(key='showcase_top_resources_v2137').click().run()
+    app.button(key='home_course_'+_stable_key(course.course_id)+'_v2150').click().run()
     assert not app.exception
-    assert app.session_state['showcase_top_nav_v2137']=='Home'
-    app.button(key='home_guide_back').click().run()
-    assert any(x.value=='## Scientific Guides:' for x in app.markdown)
+    assert any(x.value=='## '+course.title for x in app.markdown)
+    app.button(key='learning_back_v2162').click().run()
+    assert any(x.value=='## Learning & Courses' for x in app.markdown)
+    app.button(key='home_course_'+_stable_key(course.course_id)+'_v2150').click().run()
     app.button(key='showcase_top_tools_v2137').click().run()
-    app.button(key='showcase_top_home_v2137').click().run()
-    assert app.session_state['showcase_home_page_v2160']=='overview'
-    assert 'home_card_guides_v2160' in [x.key for x in app.button]
-    assert 'home_card_resources_v2160' not in [x.key for x in app.button]
+    app.button(key='showcase_top_resources_v2137').click().run()
+    assert 'showcase_course_v2150' not in app.session_state
+    assert any(x.value=='## Learning & Courses' for x in app.markdown)
 
 
 @pytest.mark.parametrize('language',['de','zh'])

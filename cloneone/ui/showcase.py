@@ -11,6 +11,7 @@ from cloneone.ui.navigation_state import change_view, request_top
 from branding import cloneone_logo_svg
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
+from cloneone.distribution import configured_downloads, shared_trial_code
 from cloneone.learning import COURSE_TRACKS, CourseTrack, course_lessons, get_course
 from cloneone.legal import (
     ADMIN_EMAIL,
@@ -35,34 +36,7 @@ from cloneone.ui.scientific_guides import (
 )
 
 TOP_NAVIGATION = ("Home", "Tools", "Resources", "Support")
-
-HOME_SECTIONS = (
-    (
-        "cloning",
-        "Cloning Workflow Guide",
-        "Move from GOI preparation through cloning, final-construct validation, primers and optional AI review.",
-    ),
-    (
-        "basic",
-        "Basic Tool Guide",
-        "Analyze sequences, design primers, map constructs and plan molecular designs with validated engines.",
-    ),
-    (
-        "guides",
-        "Scientific Guides",
-        "Select evidence-linked cloning, genome-integration and CRISPR guidance with clearly stated limitations.",
-    ),
-    (
-        "learning",
-        "Learning & Courses",
-        "Follow structured molecular-biology learning tracks from sequence retrieval to construct confirmation.",
-    ),
-    (
-        "about",
-        "About CloneOne",
-        "Understand CloneOne's scientific scope, public-service model and validation boundaries.",
-    ),
-)
+DOWNLOAD_PLATFORMS = ("macOS", "Windows", "Linux")
 
 
 def _stable_key(value: str) -> str:
@@ -90,14 +64,6 @@ def _open_tools(workspace: str, target: str = "", domain: str = "") -> None:
         st.session_state["workflow_tabs"] = target
 
 
-def _open_resource(page: str) -> None:
-    if st.session_state.get("showcase_top_nav_v2137", "Home") == "Home":
-        st.session_state["showcase_home_guide"] = page
-    else:
-        st.session_state["showcase_resources_page_v2162"] = page
-    request_top()
-
-
 def _showcase_css() -> None:
     st.markdown(
         """
@@ -111,14 +77,6 @@ def _showcase_css() -> None:
         [class*="st-key-showcase_top_"] button:hover,
         [class*="st-key-showcase_top_"] button[kind="primary"] {
             color: #ffffff !important; background: var(--co-active,#0065bd) !important; border-color: var(--co-active,#0065bd) !important;
-        }
-        [class*="st-key-home_card_"] button {
-            color: var(--co-accent,#0065bd) !important; background: transparent !important;
-            border: 1.5px solid var(--co-border,#0065bd) !important; border-radius: 12px !important;
-            min-height: 2.65rem; font-weight: 650;
-        }
-        [class*="st-key-home_card_"] button:hover {
-            color: #ffffff !important; background: var(--co-active,#0065bd) !important;
         }
         [data-testid="stVerticalBlockBorderWrapper"] {
             border-radius: 18px !important; border-color: rgba(0,101,189,.22) !important;
@@ -156,30 +114,6 @@ def _render_header() -> str:
             )
     st.divider()
     return st.session_state.get("showcase_top_nav_v2137", active)
-
-
-def _render_about() -> None:
-    st.markdown("## About CloneOne")
-    st.write(
-        "CloneOne is a focused molecular-cloning and sequence-analysis workbench. It keeps sequence "
-        "changes, method settings, predicted results, evidence and downloadable outputs visible across "
-        "a connected workflow. The public service is free, advertising-free and open without login."
-    )
-    st.markdown("### What CloneOne provides")
-    st.markdown(
-        "- GOI preparation and expression-oriented sequence design.\n"
-        "- Restriction cloning, Gibson Assembly, Golden Gate and recombination planning.\n"
-        "- Final-construct review, annotation, maps and primer design.\n"
-        "- Sequence operations, ORF analysis, translation, mapping, CRISPR planning and scientific guides.\n"
-        "- Memory-only public input handling with explicit downloads instead of server-side projects."
-    )
-    st.markdown("### Scientific reliability and scope")
-    st.write(
-        "Exact sequence operations are deterministic for the supplied input. Primer designs, ORF "
-        "ranking, motif matches, cloning plans and protein-property calculations remain in-silico "
-        "results with method-specific assumptions. They require experimental review and validation; "
-        "CloneOne is not a diagnostic or clinical system."
-    )
 
 
 def _course_button(course: CourseTrack) -> None:
@@ -231,207 +165,11 @@ def _render_learning() -> None:
         "Explore conceptual learning tracks, method-selection guidance and authoritative starting "
         "references. These outlines do not replace supervised laboratory training or a validated protocol."
     )
-    selected = st.session_state.get("showcase_course_v2150")
-    if selected in {course.course_id for course in COURSE_TRACKS}:
-        st.button(
-            "Back to Learning & Courses",
-            icon=":material/arrow_back:",
-            key="learning_back_v2162",
-            on_click=_set_state,
-            args=("showcase_course_v2150", ""),
-        )
-        _render_course_detail(selected)
-        return
     for start in range(0, len(COURSE_TRACKS), 3):
         columns = st.columns(3, gap="medium")
         for column, course in zip(columns, COURSE_TRACKS[start : start + 3], strict=False):
             with column, st.container(border=True):
                 _course_button(course)
-
-
-def _render_home_detail(section: str) -> None:
-    guide=st.session_state.get("showcase_home_guide")
-    views={"Cloning Strategy Guide":render_cloning_strategy_guide,
-           "Genome Integration Guide":render_genome_integration_guide,
-           "CRISPR-Cas System Guide":render_crispr_system_guide}
-    if section=="guides" and guide in views:
-        st.button("Back to Scientific Guides",key="home_guide_back",on_click=_set_state,args=("showcase_home_guide",""))
-        views[guide]()
-        return
-    st.button(
-        "Back to CloneOne Overview",
-        icon=":material/arrow_back:",
-        key="home_detail_back_v2160",
-        on_click=_set_state,
-        args=("showcase_home_page_v2160", "overview"),
-    )
-    if section == "about":
-        _render_about()
-        return
-    if section == "learning":
-        _render_learning()
-        return
-    if section == "cloning":
-        st.markdown("## Cloning Workflow Guide")
-        st.write(
-            "CloneOne's connected cloning workflow preserves explicit sequence hand-offs while keeping "
-            "every method choice under the user's control. This page explains the workflow; it does not "
-            "start a tool or transfer data."
-        )
-        stages = (
-            (
-                "GOI Optimization",
-                "Reviews the coding sequence, translation context and expression-oriented choices before cloning.",
-            ),
-            (
-                "GOI Cloning",
-                "Plans the selected assembly method and records the vector, insert, junctions and expected construct.",
-            ),
-            (
-                "Final Construct Validation",
-                "Checks the transferred final construct, translation, features and map without asking for the same sequence again.",
-            ),
-            (
-                "Suggested Cloning Primers",
-                "Reports each primer pair together with its amplicon, size, melting temperature and design checks.",
-            ),
-            (
-                "AI Review",
-                "Creates an optional, consent-based review preview; it does not automatically choose a model or transmit data.",
-            ),
-            (
-                "Sequenced Construct Validation",
-                "Post-application analysis compares the expected construct with sequencing evidence.",
-            ),
-        )
-        for title, description in stages:
-            st.markdown(f"### {title}")
-            st.write(description)
-        st.info(
-            "Workflow data move only through explicit in-session hand-offs and are cleared when the session is reset or expires."
-        )
-        return
-    if section == "basic":
-        st.markdown("## Basic Tool Guide")
-        st.write(
-            "Each Basic Tool can be used independently. Prokaryotic Analysis keeps the established "
-            "bacterial sequence tools together; Eukaryotic Analysis adds mammalian, insect, yeast and "
-            "Pichia-aware interpretation while reusing shared primer, mapping and design engines. This "
-            "guide is informational and contains no launch actions."
-        )
-        tools = (
-            (
-                "ORF Finder",
-                "Enumerates and ranks six-frame ORF candidates while keeping predictions separate from direct calculations.",
-            ),
-            (
-                "Translate",
-                "Translates selected DNA or RNA frames using an explicit NCBI genetic code.",
-            ),
-            (
-                "Eukaryotic CDS & Transcript Analysis",
-                "Lists imported exon/intron structures or bounded raw-sequence splice hypotheses, joins model exons, supports GenPept .gp annotations and translates only after manual selection.",
-            ),
-            (
-                "Protein Targeting & Secretion Analysis",
-                "Screens explicit protein motifs and hydrophobic regions without claiming model-based localization.",
-            ),
-            (
-                "Complement and Reverse",
-                "Calculates complement, reverse and reverse-complement sequences with IUPAC support.",
-            ),
-            (
-                "Design Primers",
-                "Designs and evaluates detection, cloning, qPCR, probe and sequencing primers.",
-            ),
-            (
-                "Find Restriction Sites & Map",
-                "Finds enzyme recognition sites and maps them on linear or circular DNA.",
-            ),
-            (
-                "Illustrate Plasmid/Vector/Multiple CDS",
-                "Draws annotated linear or circular illustrations from sequence features.",
-            ),
-            (
-                "Design and Generate Plasmid/Vector",
-                "Builds a host- and purpose-aware draft from explicit user-supplied sequences.",
-            ),
-            (
-                "Eukaryotic Expression Cassette Validator",
-                "Checks coordinate-assigned modules against transient, integrating, episomal or baculovirus-transfer intent.",
-            ),
-            (
-                "CRISPR-Cas Guide RNA and PAM Finder",
-                "Finds candidates using system-specific PAM or PFS rules and reports limitations.",
-            ),
-        )
-        for title, description in tools:
-            st.markdown(f"### {title}")
-            st.write(description)
-        st.warning(
-            "In-silico results require review and experimental validation; CloneOne does not establish biological function or safety."
-        )
-        return
-    if section == "resources":
-        st.markdown("## Resources guide")
-        st.write(
-            "Resources provides a continuous public tutorial for choosing inputs, reviewing settings, "
-            "interpreting evidence labels and preserving scientific results before a session ends. "
-            "CloneOne distribution downloads and installation instructions are not included."
-        )
-        return
-    if section == "guides":
-        st.markdown("## Scientific Guides:")
-        st.write(
-            "The three guide collections cover cloning strategy, genome integration and CRISPR-Cas "
-            "system selection. Each collection uses one strategy selector and displays the selected "
-            "evidence-linked guide directly below it, including limitations and CloneOne support status."
-        )
-        st.info(
-            "Guides are educational references. They contain no method ranking, tool launch, data hand-off, save or download action."
-        )
-        for title in (
-            "Cloning Strategy Guide",
-            "Genome Integration Guide",
-            "CRISPR-Cas System Guide",
-        ):
-            st.button(
-                title,
-                key=f"home_resource_{_stable_key(title)}_v2163",
-                on_click=_open_resource,
-                args=(title,),
-            )
-
-
-def _render_home() -> None:
-    page = st.session_state.get("showcase_home_page_v2160", "overview")
-    if page != "overview" and page in {item[0] for item in HOME_SECTIONS}:
-        _render_home_detail(page)
-        return
-    st.markdown(
-        '<div class="cloneone-section-kicker">Public molecular design workspace</div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown("# CloneOne Overview")
-    st.write(
-        "Explore CloneOne by section. Select a card to see what it contains, then open the relevant "
-        "workspace when ready. No login, subscription, payment or advertising is required."
-    )
-    for start in range(0, len(HOME_SECTIONS), 3):
-        columns = st.columns(3, gap="medium")
-        for column, (identifier, title, description) in zip(
-            columns, HOME_SECTIONS[start : start + 3], strict=False
-        ):
-            with column, st.container(border=True):
-                st.markdown(f"### {title}")
-                st.write(description)
-                st.button(
-                    "Explore",
-                    width="stretch",
-                    key=f"home_card_{identifier}_v2160",
-                    on_click=_set_state,
-                    args=("showcase_home_page_v2160", identifier),
-                )
 
 
 def _tool_card(title: str, description: str, workspace: str, target: str) -> None:
@@ -548,6 +286,149 @@ def _render_tutorial() -> None:
     )
 
 
+def _download_button(download: dict[str, str | bool], key: str, primary: bool = True) -> None:
+    if download["available"]:
+        st.link_button(
+            str(download["label"]),
+            str(download["url"]),
+            type="primary" if primary else "secondary",
+            icon=":material/download:",
+            width="stretch",
+        )
+        st.caption(str(download["artifact"]))
+    else:
+        st.button(
+            str(download["label"]),
+            icon=":material/download:",
+            width="stretch",
+            disabled=True,
+            key=key,
+        )
+        st.caption("This download is not available yet.")
+
+
+def _render_mac_download(download: dict[str, str | bool]) -> None:
+    st.markdown("### CloneOne for macOS")
+    st.caption("Needs a Mac with Apple silicon (M1 or later) and macOS 13 Ventura or later.")
+    _download_button(download, "home_download_mac")
+    st.markdown(
+        "1. Download the file and open it. Your Mac unzips it to **CloneOne.app**.\n"
+        "2. Drag **CloneOne.app** into your **Applications** folder.\n"
+        "3. Open CloneOne. The first time, macOS stops it because the app is not yet notarised "
+        "by Apple. Close the message, open **System Settings ▸ Privacy & Security**, scroll down "
+        "and choose **Open Anyway** next to CloneOne. This is needed only once.\n"
+        "4. When CloneOne asks for a trial key, type the trial code shown below.\n"
+        "5. Your work is saved in the folder **Documents ▸ CloneOne Library**. You can choose "
+        "another folder in **CloneOne ▸ Settings**."
+    )
+    st.info(
+        "Primer design needs Primer3, which the macOS app does not include. "
+        "The primer tools explain how to install it."
+    )
+
+
+def _render_windows_download(
+    installer: dict[str, str | bool], portable: dict[str, str | bool]
+) -> None:
+    st.markdown("### CloneOne for Windows")
+    st.caption("Needs Windows 10 or 11 (64-bit). No administrator rights are needed.")
+    _download_button(installer, "home_download_windows")
+    st.markdown(
+        "1. Download the installer and open it.\n"
+        "2. If Windows says **Windows protected your PC**, the program is not yet code-signed. "
+        "Choose **More info**, then **Run anyway**.\n"
+        "3. Follow the installer. It installs CloneOne for your user and adds it to the Start menu.\n"
+        "4. Open CloneOne from the Start menu. When it asks for a trial key, type the trial code "
+        "shown below.\n"
+        "5. Your work is saved in the folder **Documents\\CloneOne Library**. You can choose "
+        "another folder in the app's Settings."
+    )
+    if portable["available"]:
+        st.markdown("#### Portable copy")
+        st.write("Unzip it anywhere and run **CloneOne.exe**. Nothing is installed.")
+        _download_button(portable, "home_download_windows_portable", primary=False)
+
+
+def _render_trial_code() -> None:
+    st.markdown("### Trial code")
+    trial = shared_trial_code()
+    if trial is None:
+        st.info(
+            "The trial code will be shown here when the downloads open. "
+            f"Until then, ask for one at {CONTACT_EMAIL}."
+        )
+        return
+    st.write("CloneOne asks for a trial key the first time it opens. Type this code:")
+    st.code(trial.code, language=None)
+    st.caption(
+        f"Each computer can use CloneOne for {trial.days} days from the day the code is first "
+        f"entered. New installations must enter it by {trial.activate_by.isoformat()}."
+    )
+
+
+def _render_downloads() -> None:
+    st.markdown("## Download CloneOne")
+    st.write(
+        "The desktop app keeps your sequences, tool results and their history in a library "
+        "folder on your own computer. Every tool runs on your computer and sends nothing off it."
+    )
+    st.session_state.setdefault("home_download_platform", DOWNLOAD_PLATFORMS[0])
+    platform = st.segmented_control(
+        "Choose your computer",
+        DOWNLOAD_PLATFORMS,
+        key="home_download_platform",
+        width="stretch",
+    )
+    if platform not in DOWNLOAD_PLATFORMS:
+        st.caption("Choose macOS, Windows or Linux to see how to download CloneOne.")
+        return
+    downloads = configured_downloads()
+    with st.container(border=True):
+        if platform == "macOS":
+            _render_mac_download(downloads["mac"])
+        elif platform == "Windows":
+            _render_windows_download(downloads["windows"], downloads["windows-portable"])
+        else:
+            st.markdown("### CloneOne for Linux")
+            st.info(
+                "CloneOne for Linux is coming soon. Until it is ready, every CloneOne tool "
+                "works in your browser under **Tools**."
+            )
+            return
+    _render_trial_code()
+
+
+def _render_home() -> None:
+    st.markdown(
+        '<div class="cloneone-section-kicker">Molecular cloning and sequence design</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown("# CloneOne")
+    st.write(
+        "CloneOne is a focused workbench for molecular cloning and sequence analysis. It keeps "
+        "sequence changes, method settings, predicted results and outputs visible across one "
+        "connected workflow. Use it free in your browser under **Tools**. "
+        "No login, subscription, payment or advertising is required. "
+        "You can also download the desktop app to keep your work in a library on your own computer."
+    )
+    st.markdown("### What CloneOne provides")
+    st.markdown(
+        "- GOI preparation and expression-oriented sequence design.\n"
+        "- Restriction cloning, Gibson Assembly, Golden Gate and recombination planning.\n"
+        "- Final-construct review, annotation, maps and primer design.\n"
+        "- Sequence operations, ORF analysis, translation, mapping, CRISPR planning and "
+        "scientific guides."
+    )
+    st.caption(
+        "CloneOne produces in-silico results that need experimental review and validation. "
+        "It is not a diagnostic or clinical system."
+    )
+    st.divider()
+    _render_tutorial()
+    st.divider()
+    _render_downloads()
+
+
 def _render_resources() -> None:
     st.markdown("# Resources")
     page = st.session_state.get("showcase_resources_page_v2162", "overview")
@@ -556,6 +437,17 @@ def _render_resources() -> None:
         "Genome Integration Guide": render_genome_integration_guide,
         "CRISPR-Cas System Guide": render_crispr_system_guide,
     }
+    selected_course = st.session_state.get("showcase_course_v2150")
+    if selected_course in {course.course_id for course in COURSE_TRACKS}:
+        st.button(
+            "Back to Resources",
+            icon=":material/arrow_back:",
+            key="learning_back_v2162",
+            on_click=_set_state,
+            args=("showcase_course_v2150", ""),
+        )
+        _render_course_detail(selected_course)
+        return
     if page in views:
         st.button(
             "Back to Resources",
@@ -597,6 +489,8 @@ def _render_resources() -> None:
                 on_click=_set_state,
                 args=("showcase_resources_page_v2162", title),
             )
+    st.divider()
+    _render_learning()
 
 
 def _render_contact() -> None:
@@ -629,8 +523,8 @@ def _render_faq() -> None:
             "Project Directory is disabled. CloneOne does not save uploaded files or calculated results on the server.",
         ),
         (
-            "Can I install CloneOne from this page?",
-            "No. This public Resources page contains the tutorial only; it does not publish application downloads or installation instructions.",
+            "Can I install CloneOne on my computer?",
+            "Yes. Home ▸ Download CloneOne has the macOS and Windows apps, the steps to install them and the trial code. A Linux version is coming soon.",
         ),
         (
             "Do I need an account?",
