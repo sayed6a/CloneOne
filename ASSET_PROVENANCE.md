@@ -2,7 +2,7 @@
 
 | Asset | Purpose | Recorded provenance | Redistribution status |
 |---|---|---|---|
-| `cloneone/assets/cloneone_logo.png` | CloneOne application branding | Owner-provided project asset; creation/commissioning evidence must be retained by the rights holder | Published with the source as the project's identifier; use as the mark of another product is not permitted (see `TRADEMARKS.md`) |
+| `cloneone/assets/cloneone_logo.png` | CloneOne application branding | Owner-provided project asset; creation/commissioning evidence must be retained by the rights holder | Private deployment asset; no third-party reuse permission granted |
 
 SHA-256 for the currently reviewed logo:
 

@@ -11,7 +11,7 @@ from cloneone.ui.navigation_state import change_view, request_top
 from branding import cloneone_logo_svg
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
-from cloneone.distribution import configured_downloads, shared_trial_code
+from cloneone.distribution import LICENCE_FILES, configured_downloads, shared_trial_code
 from cloneone.learning import COURSE_TRACKS, CourseTrack, course_lessons, get_course
 from cloneone.legal import (
     ADMIN_EMAIL,
@@ -307,6 +307,13 @@ def _download_button(download: dict[str, str | bool], key: str, primary: bool = 
         st.caption("This download is not available yet.")
 
 
+def _render_primer3_note() -> None:
+    st.info(
+        "Primer design needs Primer3, which the app does not include. "
+        "The primer tools explain how to install it."
+    )
+
+
 def _render_mac_download(download: dict[str, str | bool]) -> None:
     st.markdown("### CloneOne for macOS")
     st.caption("Needs a Mac with Apple silicon (M1 or later) and macOS 13 Ventura or later.")
@@ -321,10 +328,7 @@ def _render_mac_download(download: dict[str, str | bool]) -> None:
         "5. Your work is saved in the folder **Documents ▸ CloneOne Library**. You can choose "
         "another folder in **CloneOne ▸ Settings**."
     )
-    st.info(
-        "Primer design needs Primer3, which the macOS app does not include. "
-        "The primer tools explain how to install it."
-    )
+    _render_primer3_note()
 
 
 def _render_windows_download(
@@ -343,6 +347,7 @@ def _render_windows_download(
         "5. Your work is saved in the folder **Documents\\CloneOne Library**. You can choose "
         "another folder in the app's Settings."
     )
+    _render_primer3_note()
     if portable["available"]:
         st.markdown("#### Portable copy")
         st.write("Unzip it anywhere and run **CloneOne.exe**. Nothing is installed.")
@@ -364,6 +369,25 @@ def _render_trial_code() -> None:
         f"Each computer can use CloneOne for {trial.days} days from the day the code is first "
         f"entered. New installations must enter it by {trial.activate_by.isoformat()}."
     )
+
+
+def _render_licence() -> None:
+    st.markdown("### Licence")
+    st.write(
+        "CloneOne is proprietary software. Installing or using the app means accepting the "
+        "CloneOne Licence below. The app also contains third-party software that keeps its own "
+        "licences; these texts are inside the app as well."
+    )
+    with st.expander("Licences and third-party notices"):
+        for licence in LICENCE_FILES:
+            st.download_button(
+                licence.label,
+                data=licence.path.read_bytes(),
+                file_name=licence.file_name,
+                mime="text/plain",
+                width="stretch",
+                key=f"home_licence_{_stable_key(licence.file_name)}",
+            )
 
 
 def _render_downloads() -> None:
@@ -396,6 +420,7 @@ def _render_downloads() -> None:
             )
             return
     _render_trial_code()
+    _render_licence()
 
 
 def _render_home() -> None:

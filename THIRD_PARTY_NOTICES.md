@@ -10,17 +10,16 @@ supplied by that package or its upstream project.
 | Biopython | `>=1.83` | Biopython License Agreement |
 | sgffp | `>=0.21,<0.22` | MIT |
 | pandas | `>=2.2` | BSD 3-Clause |
-| primer3-py and Primer3 | `>=2.0.3`, **not bundled** | GNU GPL v2. CloneOne does not ship it: the app bundle excludes it, and the tools that need it name it and the line that installs it into the person's own extras folder (`cloneone/extras.py`). Installing it is the person's own act on their own Mac. |
+| primer3-py and Primer3 | `>=2.0.3`, **not bundled** | GNU GPL v2. CloneOne does not ship it: the app bundle excludes it, and the tools that need it name it and the line that installs it into the person's own extras folder (`cloneone/extras.py`). Installing it is the person's own act on their own computer. |
 | ReportLab | `>=4.2` | BSD-style |
 | XlsxWriter | `>=3.2` | BSD 2-Clause |
 | Pillow | `>=10.0` | HPND/MIT-CMU-style project licence |
 | NumPy | `>=1.26` | BSD 3-Clause, with separately licensed bundled components |
 
-CloneOne's own source is published under GPL-3.0-or-later (see `LICENSE`), which
-is compatible with Primer3's GPL-2.0-or-later terms. The tag workflow verifies the
-source but does not create a source archive or binary package. Before
-distributing a binary package, generate a complete dependency inventory and
-preserve the notices each component requires.
+CloneOne itself is proprietary (see `LICENSE`). Neither desktop app carries
+Primer3 or primer3-py, which are published under the GNU GPL v2: the tools that
+need them ask the person to install them. The hosted web service runs Primer3 on
+its server and distributes no software.
 
 Scientific publications, data services and external databases cited in the
 interface are references, not bundled data licences. CloneOne 2.20.0 contains no
@@ -44,8 +43,8 @@ deployment does not install them.
 | PyInstaller | `==6.22.3` (build only) | GNU GPL v2 with the PyInstaller bootloader exception, which allows the bundled bootloader in applications under any licence |
 | pytest-qt | `==4.5.0` (development only) | MIT |
 
-The `CloneOne.app` built by `tools/build_macos_app.py` is ad-hoc signed for the
-owner's Mac only. It bundles the runtime dependencies above **except
+The `CloneOne.app` built by `tools/build_macos_app.py` is ad-hoc signed and not
+yet notarised by Apple. It bundles the runtime dependencies above **except
 primer3-py**, which is left out on purpose: Primer3 is published under the GNU
 General Public Licence version 2, which asks that software distributed with it
 be distributed under the same terms. The app therefore carries no GPL-licensed
@@ -60,18 +59,13 @@ Developer ID signature and Apple notarization.
 ## CloneOne for Windows
 
 The Windows app (`CloneOne.exe`, built by `tools/build_windows_app.py` on
-GitHub's Windows runners) carries the same runtime components as the Mac app,
-**including primer3-py and Primer3**: CloneOne is GPL-3.0-or-later and Primer3
-is GPL-2.0-or-later, so the two may be distributed together under GPL v3. The
-GPL v2 text travels in `licenses\GPL-2.0.txt`, and the C and Cython source of
-libprimer3 and its bindings travels inside the program in `_internal\primer3`.
-Primer3 was developed at the Whitehead Institute and Howard Hughes Medical
-Institute by Steve Rozen, Andreas Untergasser, Maido Remm, Triinu Koressaar,
-Helen Skaletsky and others; primer3-py is by Ben Pruitt, Nick Conway and
-contributors (https://github.com/libnano/primer3-py).
-
-Each build also carries `licenses\SOURCE.txt`, which names the repository
-commit it was built from, so the corresponding CloneOne source can be found.
+GitHub's Windows runners) carries the same runtime components as the Mac app
+and, like it, **leaves primer3-py and Primer3 out**; the build workflow checks
+that the built program does not contain them. Primer3 was developed at the
+Whitehead Institute and Howard Hughes Medical Institute by Steve Rozen, Andreas
+Untergasser, Maido Remm, Triinu Koressaar, Helen Skaletsky and others;
+primer3-py is by Ben Pruitt, Nick Conway and contributors
+(https://github.com/libnano/primer3-py).
 Qt stays in separate, replaceable DLLs in `_internal\PySide6` (LGPL v3).
 
 | Component | Constraint | Licence family / notice |

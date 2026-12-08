@@ -187,8 +187,8 @@ notarization first (see `THIRD_PARTY_NOTICES.md`).
 
 The same desktop app runs on Windows 10 and 11 (64-bit). The library is
 `Documents\CloneOne Library` in your user folder unless you choose another, and
-settings live in `%APPDATA%\CloneOne`. Unlike the Mac app, the Windows app
-includes Primer3, so primer design works straight after installing.
+settings live in `%APPDATA%\CloneOne`. Like the Mac app, it leaves Primer3 out:
+the primer tools say how to install it.
 
 **Download.** Each run of the *Windows app* workflow (repository › Actions ›
 Windows app) keeps a `CloneOne-windows` artifact holding:
@@ -207,7 +207,7 @@ SmartScreen says "Windows protected your PC": choose **More info › Run anyway*
 
 ```powershell
 py -3.13 -m venv .venv
-.venv\Scripts\python -m pip install -e ".[desktop]" "pyinstaller==6.22.3" primer3-py Pillow
+.venv\Scripts\python -m pip install -e ".[desktop]" "pyinstaller==6.22.3" Pillow
 .venv\Scripts\python tools\build_windows_app.py
 ```
 
@@ -319,6 +319,12 @@ available yet. The portable Windows copy is offered only when its link is set.
 Zip the Mac app with `ditto -c -k --keepParent dist/CloneOne.app
 CloneOne-<version>-macos-arm64.zip`, which keeps its signature intact.
 
+**Licence.** Home shows that CloneOne is proprietary and offers the texts that
+ship inside the apps: the CloneOne Licence (`LICENSE`), `THIRD_PARTY_NOTICES.md`
+and the licences of the bundled third-party software (`LICENCE_FILES` in
+`cloneone/distribution.py`). The Windows installer also shows `LICENSE` for the
+person to accept.
+
 The trial code is the one everyone types into the desktop app. Make it with
 `tools/trial_keys.py code` (see that file), commit the updated
 `cloneone/data/trial_codes.json`, rebuild the apps so they carry it, and put the
@@ -377,12 +383,13 @@ Do not commit virtual environments, generated reports, user datasets, secrets or
 deployment caches. See `PRIVACY.md`, `TERMS.md`, `SECURITY.md`, `DEVELOPMENT.md`
 and `CHANGELOG.md`.
 
-CloneOne is open source under the GNU General Public License, version 3 or (at
-your option) any later version (`GPL-3.0-or-later`). Copyright © 2026 Sayed
-Abdullah. See `LICENSE` for the full text and `COPYRIGHT.md` for the notice.
-Third-party components keep their own licences; see `THIRD_PARTY_NOTICES.md`,
-`TRADEMARKS.md` and `ASSET_PROVENANCE.md`. The CloneOne name and logo are not
-licensed for use as the mark of another product.
+CloneOne is proprietary. Copyright © 2026 Sayed Abdullah. All rights reserved.
+`LICENSE` holds the CloneOne Licence: the end-user terms for the macOS and
+Windows apps, and the notice that the source is not licensed to anyone without
+written authorization. See `COPYRIGHT.md`, `THIRD_PARTY_NOTICES.md`,
+`TRADEMARKS.md` and `ASSET_PROVENANCE.md`. Third-party components keep their
+own licences. Neither desktop app carries Primer3 (GNU GPL v2); the tools that
+need it ask the person to install it.
 
 CloneOne 2.20.0 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible

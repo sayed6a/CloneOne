@@ -6454,7 +6454,6 @@
   "3. Open CloneOne. The first time, macOS stops it because the app is not yet notarised by Apple. Close the message, open **System Settings ▸ Privacy & Security**, scroll down and choose **Open Anyway** next to CloneOne. This is needed only once.": "3. Öffnen Sie CloneOne. Beim ersten Mal stoppt macOS die App, weil sie noch nicht von Apple notariell beglaubigt ist. Schließen Sie die Meldung, öffnen Sie **Systemeinstellungen ▸ Datenschutz & Sicherheit**, scrollen Sie nach unten und wählen Sie neben CloneOne **Dennoch öffnen**. Das ist nur einmal nötig.",
   "4. When CloneOne asks for a trial key, type the trial code shown below.": "4. Wenn CloneOne nach einem Testschlüssel fragt, geben Sie den unten angezeigten Testcode ein.",
   "5. Your work is saved in the folder **Documents ▸ CloneOne Library**. You can choose another folder in **CloneOne ▸ Settings**.": "5. Ihre Arbeit wird im Ordner **Dokumente ▸ CloneOne Library** gespeichert. Einen anderen Ordner wählen Sie unter **CloneOne ▸ Settings**.",
-  "Primer design needs Primer3, which the macOS app does not include. The primer tools explain how to install it.": "Für das Primerdesign wird Primer3 benötigt, das in der macOS-App nicht enthalten ist. Die Primer-Werkzeuge erklären, wie Sie es installieren.",
   "Needs Windows 10 or 11 (64-bit). No administrator rights are needed.": "Erfordert Windows 10 oder 11 (64 Bit). Administratorrechte sind nicht nötig.",
   "1. Download the installer and open it.": "1. Laden Sie das Installationsprogramm herunter und öffnen Sie es.",
   "2. If Windows says **Windows protected your PC**, the program is not yet code-signed. Choose **More info**, then **Run anyway**.": "2. Meldet Windows **Der Computer wurde durch Windows geschützt**, liegt das daran, dass das Programm noch nicht signiert ist. Wählen Sie **Weitere Informationen** und dann **Trotzdem ausführen**.",
@@ -6469,5 +6468,14 @@
   "Each computer can use CloneOne for {p0} days from the day the code is first entered. New installations must enter it by {p1}.": "Jeder Computer kann CloneOne ab der ersten Eingabe des Codes {p0} Tage lang nutzen. Neue Installationen müssen ihn bis zum {p1} eingeben.",
   "CloneOne for Linux is coming soon. Until it is ready, every CloneOne tool works in your browser under **Tools**.": "CloneOne für Linux folgt in Kürze. Bis dahin funktioniert jedes CloneOne-Werkzeug in Ihrem Browser unter **Werkzeuge**.",
   "Can I install CloneOne on my computer?": "Kann ich CloneOne auf meinem Computer installieren?",
-  "Yes. Home ▸ Download CloneOne has the macOS and Windows apps, the steps to install them and the trial code. A Linux version is coming soon.": "Ja. Unter Startseite ▸ CloneOne herunterladen finden Sie die Apps für macOS und Windows, die Installationsschritte und den Testcode. Eine Linux-Version folgt in Kürze."
+  "Yes. Home ▸ Download CloneOne has the macOS and Windows apps, the steps to install them and the trial code. A Linux version is coming soon.": "Ja. Unter Startseite ▸ CloneOne herunterladen finden Sie die Apps für macOS und Windows, die Installationsschritte und den Testcode. Eine Linux-Version folgt in Kürze.",
+  "Licence": "Lizenz",
+  "Licences and third-party notices": "Lizenzen und Hinweise zu Drittanbietern",
+  "Third-party notices": "Hinweise zu Drittanbietern",
+  "Qt for Python licence (GNU LGPL v3)": "Lizenz von Qt for Python (GNU LGPL v3)",
+  "seqfold notice (MIT)": "seqfold-Hinweis (MIT)",
+  "CloneOne is proprietary software. Installing or using the app means accepting the CloneOne Licence below. The app also contains third-party software that keeps its own licences; these texts are inside the app as well.": "CloneOne ist proprietäre Software. Wer die App installiert oder nutzt, akzeptiert die unten stehende CloneOne-Lizenz. Die App enthält außerdem Software von Drittanbietern, für die jeweils eigene Lizenzen gelten; diese Texte sind auch in der App enthalten.",
+  "CloneOne Licence": "CloneOne-Lizenz",
+  "GNU GPL v3, on which the LGPL v3 builds": "GNU GPL v3, auf der die LGPL v3 aufbaut",
+  "Primer design needs Primer3, which the app does not include. The primer tools explain how to install it.": "Für das Primerdesign wird Primer3 benötigt, das in der App nicht enthalten ist. Die Primer-Werkzeuge erklären, wie Sie es installieren."
 }

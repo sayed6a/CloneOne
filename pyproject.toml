@@ -7,7 +7,7 @@ name = "cloneone"
 version = "2.20.0"
 description = "CloneOne molecular sequence design, expression, cloning and verification workspace"
 readme = "README.md"
-license = "GPL-3.0-or-later"
+license = "LicenseRef-Proprietary"
 requires-python = ">=3.11,<3.14"
 keywords = ["molecular biology", "cloning", "sequence design", "primer design", "bioinformatics"]
 classifiers = [

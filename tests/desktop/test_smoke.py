@@ -29,7 +29,7 @@ def test_the_smoke_run_passes_every_step(qtbot, tmp_path, monkeypatch):
     assert failed == []
     names = [step.name for step in run.steps]
     assert names[0] == "open a new library" and names[-1] == "close the window"
-    assert "design primers with Primer3" in names
+    assert "design primers, or ask for Primer3" in names
     assert [path.name for path in run.screenshots] == [
         "1-sequence-open.png",
         "2-save-sheet.png",
@@ -38,6 +38,22 @@ def test_the_smoke_run_passes_every_step(qtbot, tmp_path, monkeypatch):
     ]
     report = json.loads(run.write_report().read_text(encoding="utf-8"))
     assert report["passed"] is True
+
+
+def test_without_primer3_the_smoke_run_checks_the_tool_asks_for_it(qtbot, tmp_path, monkeypatch):
+    """The built apps leave Primer3 out, so this is the path the Windows build takes."""
+    from cloneone import desktop_bridge
+    from cloneone.desktop import smoke
+
+    monkeypatch.setenv(desktop_bridge.ENV_ROOT, str(tmp_path / "unused"))
+    monkeypatch.setattr(smoke.tempfile, "mkdtemp", lambda prefix="": str(tmp_path / "work"))
+    monkeypatch.setattr("cloneone.services.primer3_runtime.has_primer3", lambda: False)
+    monkeypatch.setattr("cloneone.desktop.tools.design_primers.has_primer3", lambda: False)
+
+    run = smoke.run(tmp_path / "smoke")
+    assert [(step.name, step.detail) for step in run.steps if not step.passed] == []
+    primers = next(step for step in run.steps if step.name == "design primers, or ask for Primer3")
+    assert "the tool asks for primer3-py" in primers.detail
 
 
 def test_the_report_becomes_annotations_and_fails_on_a_failed_step(tmp_path):

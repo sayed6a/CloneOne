@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from pathlib import Path
 from urllib.parse import urlparse
 
 from cloneone.licensing.keys import (
@@ -33,6 +34,7 @@ from cloneone.licensing.keys import (
 )
 
 TRIAL_CODE_VARIABLE = "CLONEONE_TRIAL_CODE"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,28 @@ DOWNLOAD_TARGETS = (
         "CLONEONE_DOWNLOAD_WINDOWS_ZIP_URL",
         "Portable copy (.zip)",
     ),
+)
+
+
+@dataclass(frozen=True)
+class LicenceFile:
+    label: str
+    path: Path
+    file_name: str
+
+
+# The texts that travel inside the desktop apps (see licenses/README.md), offered
+# on Home so they can be read before downloading.
+LICENCE_FILES = (
+    LicenceFile("CloneOne Licence", ROOT / "LICENSE", "CloneOne-Licence.txt"),
+    LicenceFile("Third-party notices", ROOT / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md"),
+    LicenceFile(
+        "Qt for Python licence (GNU LGPL v3)", ROOT / "licenses" / "LGPL-3.0.txt", "LGPL-3.0.txt"
+    ),
+    LicenceFile(
+        "GNU GPL v3, on which the LGPL v3 builds", ROOT / "licenses" / "GPL-3.0.txt", "GPL-3.0.txt"
+    ),
+    LicenceFile("seqfold notice (MIT)", ROOT / "licenses" / "MIT-seqfold.txt", "MIT-seqfold.txt"),
 )
 
 

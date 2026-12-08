@@ -1,7 +1,7 @@
 name: Windows app
 
 # Builds CloneOne for Windows (installer and portable zip) on GitHub's Windows
-# machines, checks the built program starts and carries Primer3, and keeps the
+# machines, checks the built program starts and leaves Primer3 out, and keeps the
 # result as a downloadable artifact of the run. Run it by hand from the Actions
 # tab, or by pushing a change to the desktop app or its packaging, or a v* tag.
 
@@ -86,8 +86,8 @@ jobs:
           python-version: "3.13"
           cache: pip
 
-      - name: Install CloneOne, PyInstaller and Primer3
-        run: python -m pip install -e ".[desktop]" "pyinstaller==6.22.3" primer3-py Pillow
+      - name: Install CloneOne and PyInstaller
+        run: python -m pip install -e ".[desktop]" "pyinstaller==6.22.3" Pillow
 
       - name: Make sure Inno Setup is installed
         shell: pwsh
@@ -101,7 +101,7 @@ jobs:
       - name: Build
         run: python tools/build_windows_app.py
 
-      - name: Check the built program starts and carries Primer3
+      - name: Check the built program starts and leaves Primer3 out
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP "self-test.txt"
@@ -110,8 +110,9 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
           Get-Content $out -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "CloneOne.exe --self-test exited with $($p.ExitCode)" }
-          if (-not (Select-String -Path $out -Pattern "^primer3 \d" -Quiet)) {
-            throw "Primer3 is not working inside the built program"
+          # CloneOne is proprietary: Primer3 (GPL v2) must not travel with it.
+          if (-not (Select-String -Path $out -Pattern "^primer3: not bundled" -Quiet)) {
+            throw "Primer3 is inside the built program; it must be left out"
           }
 
       - name: Keep the installer and the zip
@@ -125,7 +126,7 @@ jobs:
           retention-days: 30
 
       # The built program on the runner's real Windows display: a library, a
-      # sequence, every tool, ORF Finder saved to the library, Primer3, a tool
+      # sequence, every tool, ORF Finder saved to the library, the primer tool, a tool
       # menu, with screenshots. See cloneone/desktop/smoke.py.
       - name: Use the built program as a person would (smoke test)
         shell: pwsh

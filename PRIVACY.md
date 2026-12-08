@@ -73,8 +73,9 @@ way as the Mac app above, with these differences. The library is in
 and settings, the trial key and `trial.json` live in `%APPDATA%\CloneOne`.
 Windows has no Keychain or macOS preferences system, so the two trial times are
 kept in two places only: `trial.json` in the settings folder and
-`.cloneone\state.json` inside the library. Primer3 is included in the Windows
-app, so there is no separate install step and no request to PyPI. Uninstalling
+`.cloneone\state.json` inside the library. As on the Mac, Primer3 is not
+included: installing it is your own command, which fetches it from PyPI as
+described above. Uninstalling
 CloneOne removes the program but leaves your library and settings, which you
 can delete yourself.
 

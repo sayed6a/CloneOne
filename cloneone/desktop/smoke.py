@@ -111,6 +111,7 @@ def run(out_dir: Path) -> SmokeRun:
     from cloneone.desktop.item_list import modified_text
     from cloneone.desktop.main_window import ABOUT_TEXT, MainWindow
     from cloneone.desktop.tool_catalog import TOOL_SECTIONS, all_entries, entry_for_route
+    from cloneone.services.primer3_runtime import has_primer3
 
     smoke = SmokeRun(out_dir)
     app = QApplication.instance() or QApplication(["CloneOne"])
@@ -209,6 +210,13 @@ def run(out_dir: Path) -> SmokeRun:
         window.open_tool(entry_for_route("primer-design"))
         screen = window.tool_pane.native_screen()
         screen.set_item(record.item_id)
+        if not has_primer3():
+            # Neither app carries Primer3: the tool must say what to install.
+            said = screen.run_bar.status_label.text()
+            shot = smoke.screenshot(window, "primer-design")
+            if "primer3-py" not in said:
+                raise AssertionError(f"the tool does not say to install primer3-py: {said!r}; {shot}")
+            return f"Primer3 not installed; the tool asks for primer3-py; {shot}"
         _run_screen(screen, 120)
         rows = screen.primer_table.proxy.rowCount()
         shot = smoke.screenshot(window, "primer-design")
@@ -216,7 +224,7 @@ def run(out_dir: Path) -> SmokeRun:
             raise AssertionError(f"no primer pairs; {shot}")
         return f"{rows} primer pairs; {shot}"
 
-    smoke.step("design primers with Primer3", primer_design)
+    smoke.step("design primers, or ask for Primer3", primer_design)
 
     def tool_menu():
         section = TOOL_SECTIONS[0]
@@ -232,7 +240,7 @@ def run(out_dir: Path) -> SmokeRun:
     smoke.step("open a tool menu", tool_menu)
 
     def platform_words():
-        about_primer3 = "Primer3 is included" in ABOUT_TEXT
+        about_primer3 = "Primer3 is not included" not in ABOUT_TEXT
         return (
             f"{host.THIS_COMPUTER!r}, {host.SHOW_IN_FILE_MANAGER!r}, font {host.MONOSPACE_FONT!r}, "
             f"settings {host.support_dir()}, About says Primer3 included: {about_primer3}, "

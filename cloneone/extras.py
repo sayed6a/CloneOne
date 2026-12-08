@@ -2,10 +2,9 @@
 
 Primer3 — the program behind every melting temperature, hairpin, dimer and
 designed primer in CloneOne — is published under the GNU General Public
-Licence version 2 or later. The Windows app carries it. The Mac app still
-leaves it out, from the time CloneOne was not GPL-licensed: there the tools
-that need it say what to install and why, and start working the moment it is
-there.
+Licence version 2 or later, and CloneOne is proprietary, so neither the Mac
+nor the Windows app carries it: the tools that need it say what to install
+and why, and start working the moment it is there.
 
 Nothing here is a judgement about the licence. Primer3 is excellent work,
 freely given on terms its authors chose; this module is how CloneOne respects

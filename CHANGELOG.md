@@ -8,6 +8,23 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Proprietary again; Primer3 out of the Windows app (7 December 2026)
+
+- **CloneOne is proprietary.** `LICENSE` is the CloneOne Licence: end-user
+  terms for the macOS and Windows apps (use while the trial key is valid; no
+  redistribution, modification or reverse engineering beyond what the law or
+  the Qt LGPL allows; no warranty) and the notice that the source is not
+  licensed without written authorization. `pyproject.toml` declares
+  `LicenseRef-Proprietary`; `COPYRIGHT.md`, `TERMS.md`, `TRADEMARKS.md`,
+  `ASSET_PROVENANCE.md`, `THIRD_PARTY_NOTICES.md`, the README and the About box
+  say so. Both apps carry `LICENSE` in their licences folder.
+- **Primer3 is out of the Windows app**, as it is out of the Mac app: the spec
+  excludes it, the workflow no longer installs it and checks the built program
+  does not contain it, and the primer tools ask the person to install it. The
+  smoke test checks that request when Primer3 is absent.
+- **Home's licence section** says CloneOne is proprietary and offers the
+  CloneOne Licence, the third-party notices and the bundled libraries' licences.
+
 ### CloneOne for Windows (7 December 2026)
 
 - **The desktop app runs on Windows 10 and 11.** What differs between the two
