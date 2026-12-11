@@ -224,6 +224,34 @@ def test_restriction_cloning_reaches_a_final_construct(screen, qtbot, vector_doc
     assert [row["Primer"] for row in panel.primer_rows][:2] == ["RNA-For", "RNA-Rev"]
 
 
+def test_the_rna_construct_is_offered_as_genbank_as_well_as_fasta(screen, qtbot, vector_document):
+    """The cassette's features are mapped onto the construct; FASTA loses them."""
+
+    import io
+
+    from Bio import SeqIO
+    from PySide6.QtWidgets import QPushButton
+
+    panel = _clone(screen, vector_document)
+    labels = [
+        child.text() for child in panel.construct_group.findChildren(QPushButton) if child.text()
+    ]
+    assert "Save ligated RNA construct as FASTA to library" in labels
+    assert "Save annotated RNA construct as GenBank to library" in labels
+    saved = []
+    panel.saveRequested.connect(saved.append)
+    next(
+        child
+        for child in panel.construct_group.findChildren(QPushButton)
+        if child.text() == "Save annotated RNA construct as GenBank to library"
+    ).click()
+    assert len(saved) == 1 and saved[0].file_name.endswith(".gb")
+    record = SeqIO.read(io.StringIO(saved[0].data.decode("utf-8")), "genbank")
+    assert str(record.seq).upper() == panel.construct.sequence.upper()
+    assert len(record.features) == len(panel.construct.features)
+    assert record.features  # the cassette came through annotated, not bare
+
+
 def test_the_restriction_rows_are_the_services_rows(screen, qtbot, vector_document):
     record, document = vector_document
     panel = screen.cloning_panel

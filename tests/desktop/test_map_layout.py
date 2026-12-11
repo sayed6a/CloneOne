@@ -74,6 +74,10 @@ def test_left_side_labels_anchor_at_end():
         ({"type": "rep_origin", "label": "ori"}, "origin"),
         ({"type": "primer_bind", "label": "T7"}, "primer"),
         ({"type": "misc_feature", "label": "MCS"}, "site"),
+        ({"type": "misc_feature", "label": "Multiple cloning site"}, "site"),
+        ({"type": "misc_feature", "qualifiers": {"note": ["MCS"]}, "label": "MCS"}, "site"),
+        # What the workbench writes when a site it found is annotated.
+        ({"type": "restriction_site", "label": "EcoRI"}, "site"),
         ({"type": "promoter", "label": "T7 promoter"}, "promoter"),
         ({"type": "terminator", "label": "T7 terminator"}, "terminator"),
         ({"type": "protein_bind", "label": "lac operator"}, "region"),

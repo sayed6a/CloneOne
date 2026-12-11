@@ -1,14 +1,15 @@
 """The tools that work on the construct the workbench is holding.
 
 They sit down the left of the workbench and read the one record the three
-views read. Nothing here edits the sequence: a tool asks a question of the
-construct — where the enzymes cut it, what a stretch of it says — and answers
-by pointing at bases. Picking an answer selects those bases in the editor and
-shades them on the map, which is where the editing is done.
+views read. Nothing here edits the sequence: the panel asks a question of the
+construct — where the chosen enzymes cut it — and answers by pointing at
+bases. Every site found is marked in blue wherever the construct is drawn, on
+the ring, on the line and under the bases, so the answer is read off the map
+rather than off a table of numbers; picking a row selects that one site.
 
-The genetic code is the workbench's, not this panel's: a translation here and
-the frames under the bases are read with the one code, because two pickers for
-the same choice is two chances for them to disagree.
+Reading a stretch as protein is not here. The bases carry their reading frames
+under them, and the Translate tool does the full six-frame job, so a third
+translator in this panel was one more place for the same answer to differ.
 """
 
 from __future__ import annotations
@@ -16,8 +17,6 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
-    QHBoxLayout,
     QHeaderView,
     QLabel,
     QPushButton,
@@ -25,16 +24,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cloneone.desktop.tools.widgets import CheckCombo, ResultTable, SequenceBox
+from cloneone.desktop.tools.widgets import CheckCombo, ResultTable
 from cloneone.services.restriction_mapping import POPULAR_ENZYMES, scan_restriction_sites
-from cloneone.services.sequence_model import reverse_complement, translate
-
-#: How a selection may be read: on the strand it is written on, or the other.
-STRANDS = (("Plus strand", 1), ("Minus strand", -1))
-#: Where in the selection the reading starts. A selection is a stretch of
-#: DNA, not a gene: it need not begin on a codon boundary.
-OFFSETS = (("From base 1", 0), ("From base 2", 1), ("From base 3", 2))
-NO_SELECTION = "Select bases in the editor, or click a feature on the map."
 
 
 def _muted(text: str) -> QLabel:
@@ -51,11 +42,13 @@ def _heading(text: str) -> QLabel:
 
 
 class WorkbenchTools(QWidget):
-    """Restriction sites and translation, beside the construct they describe."""
+    """Restriction sites, beside the construct they were found in."""
 
     #: A stretch of the construct the reader picked out, 0-based, end-exclusive.
     regionChosen = Signal(int, int)
-    #: Every site the last scan found, for the views to shade.
+    #: Every site the last scan found, for the views to mark. Each is a dict
+    #: of ``enzyme``, ``start`` and ``end`` (0-based, end-exclusive), so a
+    #: view can write the enzyme's name beside the bases it cuts.
     sitesFound = Signal(list)
     #: Something the reader should be told.
     message = Signal(str)
@@ -77,7 +70,6 @@ class WorkbenchTools(QWidget):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(10)
         layout.addWidget(self._build_enzymes())
-        layout.addWidget(self._build_translation())
         layout.addStretch(1)
 
     # -- the enzymes -------------------------------------------------------
@@ -181,12 +173,24 @@ class WorkbenchTools(QWidget):
             for row in self._found
         ]
         self.site_table.show_rows(self._shown)
-        self.sitesFound.emit(
-            [
-                (int(row["recognition_start_0b"]), int(row["recognition_end_0b"]))
-                for row in self._found
-            ]
-        )
+        self.sitesFound.emit(self.marks())
+
+    def marks(self) -> list[dict]:
+        """The sites as the views mark them: named, and in base coordinates.
+
+        The views are given the enzyme's name along with its bases because a
+        blue block on its own says a site is there but not whose it is, and
+        the name is the whole point of having scanned.
+        """
+
+        return [
+            {
+                "enzyme": str(row["enzyme"]),
+                "start": int(row["recognition_start_0b"]),
+                "end": int(row["recognition_end_0b"]),
+            }
+            for row in self._found
+        ]
 
     def _choose_site(self, row: dict) -> None:
         """A row picked in the table points at the bases it was found in.
@@ -204,80 +208,6 @@ class WorkbenchTools(QWidget):
                 )
                 return
 
-    # -- the translation ---------------------------------------------------
-
-    def _build_translation(self) -> QWidget:
-        box = QWidget()
-        column = QVBoxLayout(box)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(6)
-        column.addWidget(_heading("Translate the selection"))
-
-        self.selection_label = _muted(NO_SELECTION)
-        column.addWidget(self.selection_label)
-
-        choices = QHBoxLayout()
-        choices.setContentsMargins(0, 0, 0, 0)
-        choices.setSpacing(6)
-        self.strand_box = QComboBox()
-        for label, value in STRANDS:
-            self.strand_box.addItem(label, value)
-        self.strand_box.setToolTip("Which strand the selected bases are read on")
-        choices.addWidget(self.strand_box, 1)
-        self.offset_box = QComboBox()
-        for label, value in OFFSETS:
-            self.offset_box.addItem(label, value)
-        self.offset_box.setToolTip("Where in the selection the first codon starts")
-        choices.addWidget(self.offset_box, 1)
-        column.addLayout(choices)
-
-        self.translate_button = QPushButton("Translate")
-        self.translate_button.setEnabled(False)
-        column.addWidget(self.translate_button)
-
-        self.protein_summary = _muted("")
-        column.addWidget(self.protein_summary)
-        self.protein_box = SequenceBox()
-        self.protein_box.hide()
-        column.addWidget(self.protein_box)
-
-        self.translate_button.clicked.connect(self.translate_selection)
-        self.strand_box.currentIndexChanged.connect(self._retranslate)
-        self.offset_box.currentIndexChanged.connect(self._retranslate)
-        return box
-
-    def protein(self) -> str:
-        return self.protein_box.text()
-
-    def translate_selection(self) -> None:
-        """Read the selected bases as protein, on the strand and frame chosen."""
-
-        if self.model is None or self._selection is None:
-            self.message.emit("Select the bases to translate first.")
-            return
-        start, end = self._selection
-        bases = self.model.region(start, end)
-        if int(self.strand_box.currentData() or 1) == -1:
-            bases = reverse_complement(bases)
-        bases = bases[int(self.offset_box.currentData() or 0) :]
-        residues = translate(bases, self._code)
-        self.protein_box.set_sequence(residues)
-        self.protein_box.setVisible(bool(residues))
-        remainder = len(bases) % 3
-        trailing = (
-            f" · {remainder} base{'s' if remainder != 1 else ''} left over" if remainder else ""
-        )
-        stops = residues.count("*")
-        self.protein_summary.setText(
-            f"{len(residues):,} residues · {stops} stop{'s' if stops != 1 else ''}{trailing}"
-        )
-
-    def _retranslate(self) -> None:
-        """Changing the strand or the frame re-reads what is already shown."""
-
-        if self.protein_box.text():
-            self.translate_selection()
-
     # -- what the workbench tells it ---------------------------------------
 
     def set_model(self, model) -> None:
@@ -289,20 +219,11 @@ class WorkbenchTools(QWidget):
         self._fill_sites()
 
     def set_genetic_code(self, code: int) -> None:
+        """The workbench's code, kept for whatever the panel reports with it."""
+
         self._code = int(code)
-        self._retranslate()
 
     def set_selection(self, selection: tuple[int, int] | None) -> None:
-        """What the editor has selected, which is what Translate reads."""
+        """What the editor has selected. The panel reads it; it never sets it."""
 
         self._selection = selection
-        self.translate_button.setEnabled(selection is not None)
-        if selection is None:
-            self.selection_label.setText(NO_SELECTION)
-            self.protein_box.set_sequence("")
-            self.protein_box.hide()
-            self.protein_summary.setText("")
-            return
-        start, end = selection
-        self.selection_label.setText(f"{start + 1:,}–{end:,} · {end - start:,} bp selected")
-        self._retranslate()

@@ -16,6 +16,8 @@ COLOURS = {
     "selection_soft": "#DCE6F3",
     "navy": "#073B7C",
     "teal": "#007C79",
+    "site": "#1565C0",
+    "site_soft": "#CFE3F7",
     "banner": "#FFF4D6",
     "banner_ink": "#5C4300",
     "leader": "#8D939C",

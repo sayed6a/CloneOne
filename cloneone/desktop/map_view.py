@@ -4,11 +4,17 @@ The map is read as well as drawn: a feature can be clicked, the selection is
 shown, categories of annotation can be put away, and the drawing can be zoomed
 into and moved about. What it never does is change the record; the view reports
 what was clicked and leaves the decision to whatever is holding it.
+
+Restriction sites are drawn too, in blue and named, but they are not features:
+they are what a scan found in the sequence a moment ago, not something the
+record says. They are given with ``set_sites`` and go when the sequence
+changes, which is why they are kept apart from the annotations.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF, QTransform
@@ -39,6 +45,15 @@ GRAB = 4.0
 # scaling the ring down to fit it. Zooming in buys room for proportionately
 # more, which is how the rest are read.
 LABELS_PER_SIDE = 16
+# How far outside the ring a restriction-site tick reaches.
+SITE_TICK = 11.0
+# On a line, the sites are marked on the axis and named under it, and the
+# annotation lanes move down by this much to leave the names their room.
+SITE_LANE = 18.0
+# Past this many sites the names are left off and the marks alone are drawn:
+# a ring hung with eighty labels says less than the blue ticks do, and the
+# panel's table has every one of them in full.
+MAX_NAMED_SITES = 24
 
 
 def _point(radius: float, angle: float) -> QPointF:
@@ -130,6 +145,7 @@ class MapView(QWidget):
         self._hidden: set[str] = set()
         self._selected = -1
         self._selection: tuple[int, int] | None = None
+        self._sites: list[dict] = []
         self._zoom = 1.0
         self._pan_from: tuple[QPointF, int, int] | None = None
         self._transform = QTransform()
@@ -147,6 +163,10 @@ class MapView(QWidget):
         )
         self._selected = -1
         self._selection = None
+        # A site is a position in the sequence that was scanned. This may be
+        # a different sequence, so the old answers are dropped rather than
+        # redrawn against bases they were not found in.
+        self._sites = []
         self.mode = self._chosen or self.topology_mode(document)
         self._apply_filter()
 
@@ -226,6 +246,40 @@ class MapView(QWidget):
     def clear_selection(self) -> None:
         self._selection = None
         self.update()
+
+    def set_sites(self, sites) -> None:
+        """Mark the restriction sites a scan found, each named by its enzyme.
+
+        Each is ``{"enzyme", "start", "end"}`` in base coordinates, or a bare
+        ``(start, end)`` pair. An empty list takes the marks away.
+        """
+
+        if self._document is None:
+            self._sites = []
+            return
+        length = len(self._document.sequence)
+        kept = []
+        for site in sites or ():
+            if isinstance(site, Mapping):
+                start, end = int(site.get("start", 0)), int(site.get("end", 0))
+                enzyme = str(site.get("enzyme") or "")
+            else:
+                start, end = (int(value) for value in site)
+                enzyme = ""
+            low, high = sorted((max(0, min(start, length)), max(0, min(end, length))))
+            if high > low:
+                kept.append({"enzyme": enzyme, "start": low, "end": high})
+        self._sites = sorted(kept, key=lambda site: (site["start"], site["end"]))
+        self._update_geometry()
+        self.update()
+
+    def sites(self) -> list[dict]:
+        return [dict(site) for site in self._sites]
+
+    def site_labels_drawn(self) -> bool:
+        """Whether there is room to write the enzyme names beside the marks."""
+
+        return 0 < len(self._sites) <= MAX_NAMED_SITES
 
     # -- zooming and moving ------------------------------------------------
 
@@ -316,6 +370,11 @@ class MapView(QWidget):
     def required_width(self) -> int:
         return int(self._available_width() * self._zoom)
 
+    def _linear_lane_top(self) -> float:
+        """Where the first annotation lane starts, below the site names."""
+
+        return 52.0 + (SITE_LANE if self._sites else 0.0)
+
     def required_height(self) -> int:
         """Linear maps grow one 40 px lane at a time; the viewer scrolls them."""
         if self.mode != "linear" or self._document is None:
@@ -323,7 +382,7 @@ class MapView(QWidget):
         usable = max(1.0, self.width() - 48)
         layout = linear_layout(self._spans, len(self._document.sequence), width_px=usable)
         lanes = 1 + max((feature.lane for feature in layout), default=-1)
-        return max(240, 72 + lanes * 40)
+        return max(240, int(20 + self._linear_lane_top() + lanes * 40))
 
     def _update_geometry(self) -> None:
         if self._laying_out:
@@ -388,8 +447,9 @@ class MapView(QWidget):
             margin = 24.0
             usable = max(1.0, self.width() - 2 * margin)
             hits = []
+            lane_top = self._linear_lane_top()
             for feature in linear_layout(self._spans, length, width_px=usable):
-                top = 52 + feature.lane * 40
+                top = lane_top + feature.lane * 40
                 x0 = margin + feature.x0 * usable
                 x1 = margin + feature.x1 * usable
                 if x0 - GRAB <= here.x() <= x1 + GRAB and top - GRAB <= here.y() <= top + 12 + GRAB:
@@ -521,8 +581,48 @@ class MapView(QWidget):
             self._paint_linear(painter)
         painter.end()
 
+    def _circular_sites(self, length: int, metrics) -> list[dict]:
+        """Where each site's tick and name go on the ring, in scene units."""
+
+        named = self.site_labels_drawn()
+        marks = []
+        taken: list[QRectF] = []
+        for site in self._sites:
+            middle = (site["start"] + site["end"]) / 2
+            angle = (middle / max(1, length)) * 2 * math.pi
+            inner = _point(RING + 2, angle)
+            outer = _point(RING + SITE_TICK, angle)
+            text = site["enzyme"] if named else ""
+            at = _point(RING + SITE_TICK + 3, angle)
+            right_half = math.sin(angle) >= 0
+            width = metrics.horizontalAdvance(text) if text else 0.0
+            x = at.x() if right_half else at.x() - width
+            y = at.y() + 3
+            if text:
+                # Enzymes that cut within a few bases of each other land on
+                # the same spot of the ring. The tick for each is still drawn
+                # — they are all real — but a name that would be printed over
+                # one already there is left to the panel's table.
+                box = QRectF(x - 1, y - 10, width + 2, 12)
+                if any(box.intersects(other) for other in taken):
+                    text = ""
+                    width = 0.0
+                else:
+                    taken.append(box)
+            marks.append(
+                {
+                    "inner": inner,
+                    "outer": outer,
+                    "text": text,
+                    "x": x,
+                    "y": y,
+                    "width": width,
+                }
+            )
+        return marks
+
     @staticmethod
-    def _circular_extent(features, metrics) -> tuple[float, float, float, float]:
+    def _circular_extent(features, metrics, sites=()) -> tuple[float, float, float, float]:
         """The drawing's real bounds, labels and leader lines included.
 
         The ring is a fixed size, but the labels around it are as wide as the
@@ -541,6 +641,13 @@ class MapView(QWidget):
             right = max(right, start + width, feature.leader[0], feature.leader[2])
             top = min(top, feature.label_y - 12, feature.leader[1], feature.leader[3])
             bottom = max(bottom, feature.label_y + 4, feature.leader[1], feature.leader[3])
+        for mark in sites or ():
+            # The ticks sit outside the ring and their names outside those, so
+            # a map scaled to the ring alone would cut the names in half.
+            left = min(left, mark["x"], mark["outer"].x())
+            right = max(right, mark["x"] + mark["width"], mark["outer"].x())
+            top = min(top, mark["y"] - 10, mark["outer"].y())
+            bottom = max(bottom, mark["y"] + 3, mark["outer"].y())
         return right - left, bottom - top, (left + right) / 2, (top + bottom) / 2
 
     def label_limit(self) -> int:
@@ -581,8 +688,12 @@ class MapView(QWidget):
         label_font = QFont()
         label_font.setPixelSize(12)
         features = circular_layout(self._spans, length, label_limit=self.label_limit())
+        site_font = QFont()
+        site_font.setPixelSize(10)
+        site_font.setBold(True)
+        site_marks = self._circular_sites(length, QFontMetricsF(site_font))
         content_w, content_h, centre_x, centre_y = self._circular_extent(
-            features, QFontMetricsF(label_font)
+            features, QFontMetricsF(label_font), site_marks
         )
         scale = min(self.width() / content_w, self.height() / content_h)
         painter.translate(self.width() / 2, self.height() / 2)
@@ -625,6 +736,14 @@ class MapView(QWidget):
                     feature.span.strand < 0 and index == 0
                 )
                 painter.drawPolygon(_band(a0, a1, feature.span.strand, head_here))
+        if site_marks:
+            painter.setFont(site_font)
+            for mark in site_marks:
+                painter.setPen(QPen(QColor(COLOURS["site"]), 1.4))
+                painter.drawLine(mark["inner"], mark["outer"])
+                if not mark["text"]:
+                    continue
+                painter.drawText(QPointF(mark["x"], mark["y"]), mark["text"])
         for feature in features:
             if not feature.labelled:
                 continue
@@ -682,12 +801,36 @@ class MapView(QWidget):
             text_x = min(max(margin, x - width / 2), margin + usable - width)
             painter.drawText(QPointF(text_x, 16), text)
             painter.drawLine(QPointF(x, 22), QPointF(x, 38))
+        if self._sites:
+            site_font = QFont()
+            site_font.setPixelSize(10)
+            site_font.setBold(True)
+            painter.setFont(site_font)
+            site_metrics = QFontMetricsF(site_font)
+            named = self.site_labels_drawn()
+            written_to = -1.0
+            for site in self._sites:
+                middle = (site["start"] + site["end"]) / 2
+                x = margin + middle / length * usable
+                painter.setPen(QPen(QColor(COLOURS["site"]), 1.4))
+                painter.drawLine(QPointF(x, 24), QPointF(x, 44))
+                if not (named and site["enzyme"]):
+                    continue
+                text = site["enzyme"]
+                width = site_metrics.horizontalAdvance(text)
+                # Names are written left to right and one is skipped rather
+                # than printed over its neighbour.
+                if x < written_to:
+                    continue
+                painter.drawText(QPointF(x + 2, 56), text)
+                written_to = x + 2 + width + 4
         label_font = QFont()
         label_font.setPixelSize(12)
         label_metrics = QFontMetricsF(label_font)
+        lane_top = self._linear_lane_top()
         for feature in linear_layout(self._spans, length, width_px=usable):
             chosen = feature.span.index == self._selected
-            y = 52 + feature.lane * 40
+            y = lane_top + feature.lane * 40
             x0 = margin + feature.x0 * usable
             x1 = margin + feature.x1 * usable
             painter.setPen(QPen(QColor(COLOURS["ink"]), 1.4) if chosen else Qt.PenStyle.NoPen)

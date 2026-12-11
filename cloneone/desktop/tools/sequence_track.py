@@ -55,6 +55,9 @@ MIN_BASE_WIDTH = 1.4
 MAX_BASE_WIDTH = 22.0
 LETTER_WIDTH = 7.0  # below this, bases are drawn as coloured blocks
 COMPLEMENT_ROW = 20.0
+# The strip above the bases where the names of the restriction sites found are
+# written. It is only asked for when there are sites to name.
+SITE_ROW = 13.0
 FRAME_ROW = 19.0
 # The six reading frames, in the order they are always listed.
 FRAMES = ("+1", "+2", "+3", "-1", "-2", "-3")
@@ -106,6 +109,8 @@ class SequenceTrackView(QWidget):
         self._frames: tuple[str, ...] = ()
         self._complement = False
         self._highlights: list[tuple[int, int]] = []
+        # Restriction sites a scan found: their bases, and whose they are.
+        self._sites: list[dict] = []
         self._code = 1
 
         self.band = _TrackBand(self)
@@ -391,6 +396,36 @@ class SequenceTrackView(QWidget):
     def highlights(self) -> list[tuple[int, int]]:
         return list(self._highlights)
 
+    def set_sites(self, sites) -> None:
+        """The restriction sites to mark in blue, each named by its enzyme.
+
+        A site is given as ``{"enzyme", "start", "end"}``, or as a bare
+        ``(start, end)`` pair where the caller has no name for it. They are
+        kept apart from the search highlights on purpose: a reader scanning
+        for enzymes and searching for a motif at the same time has to be able
+        to tell the two answers apart, so the sites are blue and the search
+        stays amber.
+        """
+
+        length = len(self._sequence)
+        kept = []
+        for site in sites or ():
+            if isinstance(site, Mapping):
+                start, end = int(site.get("start", 0)), int(site.get("end", 0))
+                enzyme = str(site.get("enzyme") or "")
+            else:
+                start, end = (int(value) for value in site)
+                enzyme = ""
+            low, high = sorted((max(0, min(start, length)), max(0, min(end, length))))
+            if high > low:
+                kept.append({"enzyme": enzyme, "start": low, "end": high})
+        self._sites = sorted(kept, key=lambda site: (site["start"], site["end"]))
+        self.band.refit()
+        self.band.update()
+
+    def sites(self) -> list[dict]:
+        return [dict(site) for site in self._sites]
+
     def feature_index_at(self, base: int) -> int:
         """Which annotation covers this base, the smallest first, or -1.
 
@@ -611,7 +646,10 @@ class _TrackBand(QWidget):
         complement = COMPLEMENT_ROW if view.complement_shown() else 0.0
         frames = view.frames_shown()
         translation = FRAME_ROW * len(frames) if frames else AMINO_ROW
-        self.setFixedHeight(int(RULER_ROW + lanes + BASE_ROW + complement + translation + 16))
+        sites = SITE_ROW if view.sites() else 0.0
+        self.setFixedHeight(
+            int(RULER_ROW + lanes + sites + BASE_ROW + complement + translation + 16)
+        )
 
     # -- painting ----------------------------------------------------------
 
@@ -635,6 +673,7 @@ class _TrackBand(QWidget):
         self._paint_focus(painter, first, last, width)
         self._paint_ruler(painter, first, last, width)
         rows = self._paint_features(painter, first, last, width)
+        self._paint_sites(painter, first, last, width, rows)
         self._paint_highlights(painter, first, last, width, rows)
         self._paint_selection(painter, first, last, width, rows)
         self._paint_marks(painter, first, last, width, rows)
@@ -732,13 +771,15 @@ class _TrackBand(QWidget):
         return self._rows(top + used * FEATURE_ROW + 4)
 
     def _rows(self, base_top: float) -> dict[str, float]:
-        """Where the bases, the complement and the translation are drawn."""
+        """Where the site names, the bases, the complement and the protein go."""
 
         complement = COMPLEMENT_ROW if self.view.complement_shown() else 0.0
+        names = SITE_ROW if self.view.sites() else 0.0
         return {
-            "bases": base_top,
-            "complement": base_top + BASE_ROW,
-            "amino": base_top + BASE_ROW + complement,
+            "sites": base_top,
+            "bases": base_top + names,
+            "complement": base_top + names + BASE_ROW,
+            "amino": base_top + names + BASE_ROW + complement,
         }
 
     def _paint_bases(
@@ -765,6 +806,60 @@ class _TrackBand(QWidget):
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(colour)
                 painter.drawRect(QRectF(x, top + 4, max(1.0, width - 0.5), BASE_ROW - 12))
+
+    def _paint_sites(
+        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
+    ) -> None:
+        """The restriction sites found, as blue DNA with the enzyme named.
+
+        The recognition bases themselves are tinted, so the site is read on
+        the sequence where the reader is already looking. The name goes in the
+        strip above, and is dropped where two sites are too close together to
+        write both: the blue stays, and the table has the rest.
+        """
+
+        sites = self.view.sites()
+        if not sites:
+            return
+        font = QFont()
+        font.setPixelSize(9)
+        font.setBold(True)
+        painter.setFont(font)
+        metrics = QFontMetricsF(font)
+        block_top = rows["bases"]
+        block_height = rows["complement"] - rows["bases"]
+        written_to = -1.0
+        for site in sites:
+            start, end = site["start"], site["end"]
+            if end <= first or start >= last:
+                continue
+            left = self._x(max(start, first), first, width)
+            right = self._x(min(end, last), first, width)
+            span = max(2.0, right - left)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(COLOURS["site_soft"]))
+            painter.drawRect(QRectF(left, block_top, span, block_height))
+            # A rule under the recognition bases and a line round them. Zoomed
+            # out, the bases are painted as solid blocks over the tint and it
+            # is the outline that still says a site is here.
+            painter.setBrush(QColor(COLOURS["site"]))
+            painter.drawRect(QRectF(left, block_top + block_height - 2.0, span, 2.0))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(COLOURS["site"]), 1.0))
+            painter.drawRect(QRectF(left, block_top, span, block_height))
+            name = site["enzyme"]
+            if not name:
+                continue
+            needed = metrics.horizontalAdvance(name) + 6
+            if left < written_to:
+                continue
+            painter.setPen(QColor(COLOURS["site"]))
+            painter.drawText(
+                QRectF(left, rows["sites"], max(needed, span), SITE_ROW - 2),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                name,
+            )
+            written_to = left + needed
 
     def _paint_highlights(
         self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]

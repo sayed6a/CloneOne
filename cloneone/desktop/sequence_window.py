@@ -251,11 +251,17 @@ class SequenceWindow(QWidget):
         return page
 
     def _build_workbench_tab(self) -> QWidget:
-        """The editable view: one record, drawn as a ring, a line and bases."""
+        """The editable view: one record, drawn as a ring, a line and bases.
+
+        Without the annotation editor down the side: reading a plasmid from
+        the library is looking at it, and the map and the bases are what the
+        window is for. Correcting the annotation is Final Construct
+        Annotation's work, and that tool asks for the panel.
+        """
 
         from cloneone.desktop.workbench import PlasmidWorkbench
 
-        self.workbench = PlasmidWorkbench(self.document)
+        self.workbench = PlasmidWorkbench(self.document, show_feature_panel=False)
         self.workbench.saveRequested.connect(self._keep_edited)
         return self.workbench
 

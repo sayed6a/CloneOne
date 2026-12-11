@@ -8,10 +8,14 @@ annotations and recalculates the frames, and every view is redrawn from it.
 There is no second copy of the sequence anywhere in here to fall out of step.
 
 Down the left are the tools that ask the construct questions — where the
-restriction enzymes cut it, what a stretch of it translates to — and answer by
-pointing at bases, which the views then select. They read the record; they do
-not edit it. Down the right is the annotation that is chosen, and the fields
-that change it.
+restriction enzymes cut it — and answer by pointing at bases, which the views
+then mark and select. They read the record; they do not edit it.
+
+Down the right, where the host asks for it, is the annotation that is chosen
+and the fields that change it. Reading a plasmid is not correcting it: the
+workbench a library item opens in is for looking, scanning and editing bases,
+and gives the whole window to the construct. Final Construct Annotation, whose
+work is correcting what the cloning produced, asks for the panel.
 
 Nothing is written to the library until the reader asks: ``saveRequested``
 carries the edited record out, and until then the original is what is on disk.
@@ -238,7 +242,13 @@ class PlasmidWorkbench(QWidget):
     #: The reader asked for the edited record to be kept.
     saveRequested = Signal(object)
 
-    def __init__(self, document: SequenceDocument, parent: QWidget | None = None):
+    def __init__(
+        self,
+        document: SequenceDocument,
+        parent: QWidget | None = None,
+        *,
+        show_feature_panel: bool = True,
+    ):
         super().__init__(parent)
         self.model = SequenceModel(document)
         self._selected = -1
@@ -261,8 +271,9 @@ class PlasmidWorkbench(QWidget):
         self.editor = SequenceTrackView()
         self.editor.set_drag_action(DRAG_SELECT)
         self.editor.set_edit_mode(EDIT_REQUEST)
-        self.panel = FeaturePanel()
-        self.panel.setFixedWidth(280)
+        self.panel = FeaturePanel() if show_feature_panel else None
+        if self.panel is not None:
+            self.panel.setFixedWidth(280)
 
         self.tools = WorkbenchTools()
         self.tools_scroll = QScrollArea()
@@ -291,11 +302,14 @@ class PlasmidWorkbench(QWidget):
         middle = QSplitter(Qt.Orientation.Horizontal)
         middle.addWidget(self.tools_scroll)
         middle.addWidget(self.split)
-        middle.addWidget(self.panel)
         middle.setStretchFactor(0, 0)
         middle.setStretchFactor(1, 1)
-        middle.setStretchFactor(2, 0)
-        middle.setSizes([260, 700, 280])
+        if self.panel is not None:
+            middle.addWidget(self.panel)
+            middle.setStretchFactor(2, 0)
+            middle.setSizes([260, 700, 280])
+        else:
+            middle.setSizes([260, 980])
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -441,11 +455,12 @@ class PlasmidWorkbench(QWidget):
         self.editor.selectionChanged.connect(self._editor_selection)
         self.editor.featureChosen.connect(self.select_feature)
         self.editor.editRequested.connect(self.apply_edit)
-        self.panel.applyRequested.connect(self._apply_feature_changes)
-        self.panel.deleteRequested.connect(self._delete_feature)
-        self.panel.annotateRequested.connect(self._annotate_selection)
+        if self.panel is not None:
+            self.panel.applyRequested.connect(self._apply_feature_changes)
+            self.panel.deleteRequested.connect(self._delete_feature)
+            self.panel.annotateRequested.connect(self._annotate_selection)
         self.tools.regionChosen.connect(self.select_region)
-        self.tools.sitesFound.connect(self.editor.set_highlights)
+        self.tools.sitesFound.connect(self.show_sites)
         self.tools.message.connect(self.notice.inform)
 
     # -- loading and reloading --------------------------------------------
@@ -478,6 +493,10 @@ class PlasmidWorkbench(QWidget):
         if self._tools_sequence != self.model.sequence:
             self._tools_sequence = self.model.sequence
             self.tools.set_model(self.model)
+        # A reload hands the map a document again, which drops the site marks
+        # with it. Where the sequence is the same the sites still hold, so
+        # they go back; where it changed the panel has already cleared them.
+        self.show_sites(self.tools.marks())
         self.tools.set_selection(self.editor.selection())
         self._show_selected()
         self._describe()
@@ -562,6 +581,8 @@ class PlasmidWorkbench(QWidget):
         self._show_selected()
 
     def _show_selected(self) -> None:
+        if self.panel is None:
+            return
         if 0 <= self._selected < len(self.model.features):
             feature = self.model.features[self._selected]
             self.panel.show_feature(feature, self.model.feature_sequence(self._selected))
@@ -582,6 +603,18 @@ class PlasmidWorkbench(QWidget):
             self.map_view.set_selection(start, end)
         finally:
             self._syncing = False
+
+    def show_sites(self, sites) -> None:
+        """Mark the sites a scan found wherever the construct is drawn.
+
+        The bases they were found in are tinted blue under the sequence and
+        ticked on the map, so the same answer is read in the ring, the line
+        and the letters rather than only in the panel's table.
+        """
+
+        marks = list(sites or ())
+        self.editor.set_sites(marks)
+        self.map_view.set_sites(marks)
 
     def select_region(self, start: int, end: int) -> None:
         """Pick out a stretch of the construct everywhere it is drawn.

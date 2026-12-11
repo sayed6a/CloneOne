@@ -1,9 +1,9 @@
-"""The tools beside the workbench: what cuts the construct, and what it says.
+"""The tools beside the workbench: what cuts the construct, and where.
 
 The panel answers in bases. Every test here checks that the answer is the
-right stretch of this construct and that choosing it selects those bases in
-the views, because a tool that reports a site the reader cannot then find is
-of no use to them.
+right stretch of this construct, that it is marked in every view that draws
+the construct, and that choosing it selects those bases, because a tool that
+reports a site the reader cannot then find is of no use to them.
 """
 
 from __future__ import annotations
@@ -12,14 +12,11 @@ import pytest
 
 from cloneone.desktop.workbench import PlasmidWorkbench
 from cloneone.desktop.workbench_tools import WorkbenchTools
-from cloneone.services.sequence_model import reverse_complement
 
-from .test_workbench import GENE, GENE_AT, SEQUENCE, plasmid
+from .test_workbench import SEQUENCE, plasmid
 
 ECORI_AT = SEQUENCE.index("GAATTC")
 BAMHI_AT = SEQUENCE.index("GGATCC")
-# ATG + (AAA CCC GGG ACT) × 24 + TAA
-GENE_PROTEIN = "M" + "KPGT" * 24 + "*"
 
 
 @pytest.fixture
@@ -46,6 +43,49 @@ def test_the_tools_are_on_the_left_of_the_workbench(bench):
     middle = bench.tools_scroll.parentWidget()
     order = [middle.widget(index) for index in range(middle.count())]
     assert order == [bench.tools_scroll, bench.split, bench.panel]
+
+
+def test_the_annotation_panel_can_be_left_off(qtbot):
+    """Reading a plasmid is not correcting it, so the column is not forced on.
+
+    Without the panel the construct has the rest of the window, and nothing
+    that drew it or answered about it is lost: the tools, the three views and
+    the editor all work the same.
+    """
+
+    widget = PlasmidWorkbench(plasmid(), show_feature_panel=False)
+    qtbot.addWidget(widget)
+    widget.resize(1300, 760)
+    widget.show()
+    qtbot.wait(2)
+    assert widget.panel is None
+    middle = widget.tools_scroll.parentWidget()
+    order = [middle.widget(index) for index in range(middle.count())]
+    assert order == [widget.tools_scroll, widget.split]
+    # Choosing a feature still picks it out everywhere it is drawn.
+    index = next(
+        i for i, feature in enumerate(widget.model.features) if feature["label"] == "test gene"
+    )
+    widget.select_feature(index)
+    assert widget.selected_feature() == index
+    assert widget.map_view.selected() == index
+    # And the enzymes still answer, and still mark their sites.
+    widget.tools.scan()
+    assert widget.tools.sites()
+    assert widget.editor.sites() == widget.map_view.sites()
+
+
+def test_the_panel_no_longer_translates(bench):
+    """Translation lives in the frames under the bases and in Translate.
+
+    Three ways to read the same codons is three answers to keep in step, so
+    the panel beside the enzymes does not offer a fourth.
+    """
+
+    assert not hasattr(bench.tools, "translate_button")
+    assert not hasattr(bench.tools, "protein_box")
+    assert not hasattr(bench.tools, "strand_box")
+    assert bench.frame_box.choices()  # the frames are still there
 
 
 def test_the_numbered_lines_below_the_editor_are_gone(bench):
@@ -112,9 +152,58 @@ def test_choosing_a_site_selects_those_bases_in_the_editor_and_the_map(bench):
 def test_every_site_found_is_marked_in_the_editor(bench):
     bench.tools.scan()
     bench.tools.unique_only.setChecked(True)
-    marked = bench.editor.highlights()
-    assert (ECORI_AT, ECORI_AT + 6) in marked
+    marked = bench.editor.sites()
+    assert {"enzyme": "EcoRI", "start": ECORI_AT, "end": ECORI_AT + 6} in marked
     assert len(marked) == len(bench.tools.sites())
+
+
+def test_every_site_found_is_marked_on_the_map(bench):
+    """The sequence is one of three views, and the sites belong in all of them."""
+
+    bench.tools.scan()
+    assert bench.map_view.sites() == bench.editor.sites()
+    assert {"enzyme": "BamHI", "start": BAMHI_AT, "end": BAMHI_AT + 6} in bench.map_view.sites()
+
+
+def test_the_marks_carry_the_name_of_the_enzyme(bench):
+    """A blue block says a site is there; the name says whose it is."""
+
+    bench.tools.scan()
+    named = {site["enzyme"] for site in bench.tools.marks()}
+    assert {"EcoRI", "BamHI"} <= named
+    assert all(site["end"] > site["start"] for site in bench.tools.marks())
+
+
+def test_the_search_highlight_is_not_the_site_marking(bench):
+    """Two answers at once, so the reader has to be able to tell them apart."""
+
+    bench.tools.scan()
+    sites = bench.editor.sites()
+    assert len(sites) > 1
+    bench.find_field.setText("GAATTC")
+    bench.find_next()
+    # The search marked one place; the scan's own marks are untouched beside it.
+    assert bench.editor.highlights() == [(ECORI_AT, ECORI_AT + 6)]
+    assert bench.editor.sites() == sites
+
+
+def test_an_edit_takes_the_marks_off_every_view(bench):
+    bench.tools.scan()
+    assert bench.editor.sites()
+    bench.apply_edit({"action": "insert", "start": 10, "text": "AAAA"})
+    assert bench.editor.sites() == []
+    assert bench.map_view.sites() == []
+
+
+def test_the_marks_survive_a_reload_that_leaves_the_bases_alone(bench):
+    """Annotating does not change a base, so the sites found still hold."""
+
+    bench.tools.scan()
+    before = bench.editor.sites()
+    bench.select_region(ECORI_AT, ECORI_AT + 6)
+    bench._annotate_selection({"label": "EcoRI site", "type": "restriction_site", "strand": 1})
+    assert bench.editor.sites() == before
+    assert bench.map_view.sites() == before
 
 
 def test_choosing_no_enzymes_says_so_rather_than_scanning_nothing(bench):
@@ -139,109 +228,3 @@ def test_scanning_again_after_an_edit_finds_the_moved_site(bench):
     bench.apply_edit({"action": "insert", "start": 10, "text": "AAAA"})
     bench.tools.scan()
     assert _site(bench, "EcoRI")["recognition_start_0b"] == ECORI_AT + 4
-
-
-# -- translating the selection ---------------------------------------------
-
-
-def test_the_protein_box_stays_away_until_there_is_a_protein(bench):
-    """An empty box beside an empty summary says nothing and takes the room."""
-
-    assert bench.tools.protein_box.isHidden()
-    bench.select_region(*GENE_AT)
-    bench.tools.translate_selection()
-    assert not bench.tools.protein_box.isHidden()
-    bench.tools.set_selection(None)
-    assert bench.tools.protein_box.isHidden()
-
-
-def test_nothing_selected_means_nothing_to_translate(bench):
-    assert not bench.tools.translate_button.isEnabled()
-    bench.tools.translate_selection()
-    assert bench.tools.protein() == ""
-
-
-def test_the_selected_gene_translates_to_its_protein(bench):
-    bench.select_feature(
-        next(
-            index
-            for index, feature in enumerate(bench.model.features)
-            if feature["label"] == "test gene"
-        )
-    )
-    assert bench.tools.translate_button.isEnabled()
-    bench.tools.translate_selection()
-    assert bench.tools.protein() == GENE_PROTEIN
-    assert bench.model.region(*GENE_AT) == GENE
-
-
-def test_the_summary_counts_the_residues_and_the_stops(bench):
-    bench.select_region(*GENE_AT)
-    bench.tools.translate_selection()
-    text = bench.tools.protein_summary.text()
-    assert f"{len(GENE_PROTEIN):,} residues" in text
-    assert "1 stop" in text
-
-
-def test_bases_left_over_at_the_end_are_reported(bench):
-    """A selection is a stretch of DNA, not a gene: it need not be whole codons."""
-
-    bench.select_region(GENE_AT[0], GENE_AT[0] + 10)
-    bench.tools.translate_selection()
-    assert bench.tools.protein() == "MKP"
-    assert "1 base left over" in bench.tools.protein_summary.text()
-
-
-def test_the_minus_strand_reads_the_other_way(bench):
-    from cloneone.services.sequence_model import translate
-
-    bench.select_region(*GENE_AT)
-    bench.tools.strand_box.setCurrentIndex(1)
-    bench.tools.translate_selection()
-    assert bench.tools.protein() == translate(reverse_complement(GENE), 1)
-    assert bench.tools.protein() != GENE_PROTEIN
-
-
-def test_the_frame_offset_starts_the_reading_later(bench):
-    bench.select_region(*GENE_AT)
-    bench.tools.offset_box.setCurrentIndex(1)
-    bench.tools.translate_selection()
-    # ATG AAA CCC … read from the second base is TGA AAC CCG …
-    assert bench.tools.protein().startswith("*NP")
-
-
-def test_changing_the_strand_re_reads_what_is_already_shown(bench):
-    bench.select_region(*GENE_AT)
-    bench.tools.translate_selection()
-    before = bench.tools.protein()
-    bench.tools.strand_box.setCurrentIndex(1)
-    assert bench.tools.protein() != before
-
-
-def test_the_workbench_genetic_code_is_the_one_the_tools_read_with(bench):
-    """One code for the frames and the panel: two pickers could disagree.
-
-    Read from the second base the gene opens TGA AAC CCG, and TGA is the
-    codon the vertebrate mitochondrial code reads as tryptophan where the
-    standard code stops. The protein in the panel has to follow the box.
-    """
-
-    bench.select_region(*GENE_AT)
-    bench.tools.offset_box.setCurrentIndex(1)
-    bench.tools.translate_selection()
-    assert bench.tools.protein().startswith("*NP")
-    index = bench.code_box.findData(2)  # vertebrate mitochondrial
-    assert index >= 0
-    bench.code_box.setCurrentIndex(index)
-    assert bench.tools._code == 2
-    assert bench.tools.protein().startswith("WNP")
-
-
-def test_a_new_selection_clears_the_protein_of_the_old_one(bench):
-    bench.select_region(*GENE_AT)
-    bench.tools.translate_selection()
-    assert bench.tools.protein()
-    bench.editor.clear_selection()
-    bench.tools.set_selection(None)
-    assert bench.tools.protein() == ""
-    assert not bench.tools.translate_button.isEnabled()

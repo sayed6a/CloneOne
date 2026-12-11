@@ -63,7 +63,7 @@ from cloning_workflow_tools import (
 )
 from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
 from primer_tools import build_cloning_primer, optimize_terminal_annealing_primers, suggest_ladder
-from sequence_utils import reverse_complement
+from sequence_utils import make_genbank, reverse_complement
 
 NO_VECTOR = "Choose the expression vector this RNA cassette goes into."
 NOT_CIRCULAR_RESTRICTION = (
@@ -561,6 +561,28 @@ class RnaCloningPanel(QWidget):
         group.add_widget(button)
         return button
 
+    def _genbank_row(self, group: FormGroup, label: str, result, name: str) -> QPushButton:
+        """The finished RNA construct as GenBank, with its annotations kept.
+
+        ``finalize_construct`` has already mapped the cassette's features onto
+        the construct, and FASTA would throw every one of them away.
+        """
+
+        topology = str((result.metadata or {}).get("topology") or "circular")
+        features = [dict(feature) for feature in (result.features or [])]
+        button = QPushButton(label)
+        button.clicked.connect(
+            lambda _checked=False: self.saveRequested.emit(
+                ToolOutput(
+                    data=make_genbank(result.sequence, name, topology, features).encode("utf-8"),
+                    file_name=safe_export_stem(name, fallback="rna_construct") + ".gb",
+                    mime="text/plain",
+                )
+            )
+        )
+        group.add_widget(button)
+        return button
+
     def _prepare(self) -> None:
         self._clear_downstream()
         if self.method() == "Restriction cloning":
@@ -864,6 +886,12 @@ class RnaCloningPanel(QWidget):
         )
         self._save_row(
             group, "Save ligated RNA construct as FASTA to library", result.sequence, construct_name
+        )
+        self._genbank_row(
+            group,
+            "Save annotated RNA construct as GenBank to library",
+            result,
+            construct_name,
         )
         if rows:
             table = ResultTable()

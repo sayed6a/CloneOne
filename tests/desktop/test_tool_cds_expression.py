@@ -191,6 +191,66 @@ def test_restriction_cloning_reaches_a_cloned_vector(screen, qtbot, vector_docum
     assert panel.digest.digested_insert in panel.digested_fasta()
 
 
+def _buttons(group) -> list[str]:
+    from PySide6.QtWidgets import QPushButton
+
+    return [child.text() for child in group.findChildren(QPushButton) if child.text()]
+
+
+def test_the_cloned_vector_is_offered_as_genbank_as_well_as_fasta(screen, qtbot, vector_document):
+    """FASTA loses the annotations; the construct is offered annotated too."""
+
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.action_button.click()
+    panel.digest_button.click()
+    labels = _buttons(panel.construct_group)
+    assert "Save cloned vector as FASTA to library" in labels
+    assert "Save annotated cloned vector as GenBank to library" in labels
+
+
+def test_the_saved_genbank_carries_the_backbone_and_the_gene(
+    screen, qtbot, vector_document, library
+):
+    """The point of the format: what FASTA would have thrown away.
+
+    The vector's own annotation has been remapped onto the construct by the
+    cloning, and the gene that was put in is named as the person named it.
+    Both have to be in the file, over the right bases.
+    """
+
+    import io
+
+    from Bio import SeqIO
+    from PySide6.QtWidgets import QPushButton
+
+    panel = _cloning(screen, qtbot, vector_document)
+    panel.action_button.click()
+    panel.digest_button.click()
+    saved = []
+    panel.saveRequested.connect(saved.append)
+    button = next(
+        child
+        for child in panel.construct_group.findChildren(QPushButton)
+        if child.text() == "Save annotated cloned vector as GenBank to library"
+    )
+    button.click()
+    assert len(saved) == 1
+    output = saved[0]
+    assert output.file_name.endswith(".gb")
+    record = SeqIO.read(io.StringIO(output.data.decode("utf-8")), "genbank")
+    assert str(record.seq).upper() == panel.construct.sequence.upper()
+    assert record.annotations["topology"] == "circular"
+    labels = {str((feature.qualifiers.get("label") or [""])[0]) for feature in record.features}
+    assert "ColE1 ori" in labels  # the backbone annotation, remapped
+    assert panel.insert_name() in labels  # the gene, where the ligation put it
+    gene = next(
+        feature
+        for feature in record.features
+        if str((feature.qualifiers.get("label") or [""])[0]) == panel.insert_name()
+    )
+    assert str(gene.extract(record.seq)).upper() == panel.digest.digested_insert.upper()
+
+
 def test_a_linear_vector_cannot_be_ligated(screen, qtbot, vector_document):
     panel = _cloning(screen, qtbot, vector_document)
     panel.circular_check.setChecked(False)

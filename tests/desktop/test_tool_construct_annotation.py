@@ -132,6 +132,28 @@ def test_the_construct_opens_in_the_plasmid_workbench(screen, qtbot):
     ]
 
 
+def test_this_tool_keeps_the_annotation_editor(screen, qtbot):
+    """Correcting what the cloning produced is this tool's whole purpose.
+
+    The plain workbench a library item opens in leaves the editor off, so the
+    one place an annotation can be renamed, moved or deleted has to be here.
+    """
+
+    _read(screen, qtbot)
+    panel = screen.workbench.panel
+    assert panel is not None
+    index = next(
+        i
+        for i, feature in enumerate(screen.workbench.model.features)
+        if feature.get("label") == "fimH"
+    )
+    screen.workbench.select_feature(index)
+    assert panel.title.text() == "fimH"
+    panel.name_field.setText("fimH corrected")
+    panel.apply_button.click()
+    assert screen.workbench.model.features[index]["label"] == "fimH corrected"
+
+
 def test_the_review_does_not_edit_the_bases_as_well(screen, qtbot):
     """One construct, one editor: two would be two constructs before long."""
 

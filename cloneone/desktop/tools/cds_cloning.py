@@ -73,11 +73,13 @@ from cloning_workflow_tools import (
     verify_prepared_restriction_plan,
 )
 from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
+from final_review_tools import metadata_auto_annotations
 from golden_gate_tools import internal_sites, overhang_report
 from primer_tools import build_cloning_primer, optimize_terminal_annealing_primers, suggest_ladder
 from restriction_tools import commercial_site_scan, cut_positions, restriction_sites
 from sequence_utils import (
     coding_boundary_summary,
+    make_genbank,
     remove_terminal_stop_codon,
     reverse_complement,
     validate_dna,
@@ -752,6 +754,31 @@ class CdsCloningPanel(QWidget):
         group.add_widget(button)
         return button
 
+    def _genbank_button(self, group: FormGroup, label: str, result, name: str):
+        """Save a finished construct as GenBank, annotations and all.
+
+        FASTA carries the bases and nothing else, so a construct saved that
+        way loses the backbone's annotations and the GOI that was put into it.
+        The GenBank record keeps both: the vector's own features as the
+        cloning remapped them, and the gene named as the person named it.
+        """
+
+        topology = str((result.metadata or {}).get("topology") or "circular")
+        goi = self.insert_name() or str((result.metadata or {}).get("goi_name") or "GOI")
+        features = metadata_auto_annotations(result, goi)
+        button = QPushButton(label)
+        button.clicked.connect(
+            lambda _checked=False: self.saveRequested.emit(
+                ToolOutput(
+                    data=make_genbank(result.sequence, name, topology, features).encode("utf-8"),
+                    file_name=safe_export_stem(name, fallback="cloneone") + ".gb",
+                    mime="text/plain",
+                )
+            )
+        )
+        group.add_widget(button)
+        return button
+
     def _start(self) -> None:
         self._clear_downstream()
         method = self.method()
@@ -1139,6 +1166,12 @@ class CdsCloningPanel(QWidget):
             f">{name}_cloned_vector\n{result.sequence}\n",
             f"{name}_cloned_vector",
             ".fasta",
+        )
+        self._genbank_button(
+            group,
+            "Save annotated cloned vector as GenBank to library",
+            result,
+            f"{name}_cloned_vector",
         )
         caption = QLabel(ANNOTATE_NEXT)
         caption.setObjectName("muted")
