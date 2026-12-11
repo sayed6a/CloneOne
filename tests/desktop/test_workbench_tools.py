@@ -206,6 +206,48 @@ def test_the_marks_survive_a_reload_that_leaves_the_bases_alone(bench):
     assert bench.map_view.sites() == before
 
 
+def test_every_enzyme_is_ticked_to_begin_with_and_the_tick_says_so(bench):
+    from PySide6.QtCore import Qt
+
+    assert bench.tools.enzyme_box.selected() == bench.tools.enzyme_box.choices()
+    assert bench.tools.all_enzymes.checkState() == Qt.CheckState.Checked
+
+
+def test_the_tick_clears_the_whole_list_and_fills_it_again(bench):
+    """Forty enzymes unticked one at a time is nobody's idea of a morning."""
+
+    from PySide6.QtCore import Qt
+
+    bench.tools.all_enzymes.click()
+    assert bench.tools.enzyme_box.selected() == []
+    assert bench.tools.all_enzymes.checkState() == Qt.CheckState.Unchecked
+    bench.tools.all_enzymes.click()
+    assert bench.tools.enzyme_box.selected() == bench.tools.enzyme_box.choices()
+    assert bench.tools.all_enzymes.checkState() == Qt.CheckState.Checked
+
+
+def test_the_tick_shows_part_ticked_when_only_some_are_taken(bench):
+    """It reports the list rather than overruling it."""
+
+    from PySide6.QtCore import Qt
+
+    bench.tools.enzyme_box.set_selected(["EcoRI", "BamHI"])
+    # Ticking a row in the drop-down is what announces the change; the setter
+    # is the same change made from code, so it is announced here too.
+    bench.tools.enzyme_box.selectionChanged.emit()
+    assert bench.tools.all_enzymes.checkState() == Qt.CheckState.PartiallyChecked
+    # Clicking from part-ticked takes the rest rather than clearing the two.
+    bench.tools.all_enzymes.click()
+    assert bench.tools.enzyme_box.selected() == bench.tools.enzyme_box.choices()
+
+
+def test_clearing_the_list_with_the_tick_leaves_nothing_to_scan(bench):
+    bench.tools.all_enzymes.click()
+    bench.tools.scan()
+    assert bench.tools.sites() == []
+    assert "at least one" in bench.tools.enzyme_summary.text()
+
+
 def test_choosing_no_enzymes_says_so_rather_than_scanning_nothing(bench):
     bench.tools.enzyme_box.set_selected([])
     bench.tools.scan()

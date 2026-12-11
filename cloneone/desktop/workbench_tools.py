@@ -14,7 +14,7 @@ translator in this panel was one more place for the same answer to differ.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QHeaderView,
@@ -86,6 +86,14 @@ class WorkbenchTools(QWidget):
         self.enzyme_box.setToolTip("Which enzymes the construct is scanned for")
         column.addWidget(self.enzyme_box)
 
+        # Every enzyme is ticked to begin with, which is a long list to clear
+        # one at a time when only two or three are wanted. This empties it and
+        # fills it again in one click.
+        self.all_enzymes = QCheckBox("All enzymes")
+        self.all_enzymes.setTristate(True)
+        self.all_enzymes.setToolTip("Tick every enzyme in the list, or clear them all")
+        column.addWidget(self.all_enzymes)
+
         self.unique_only = QCheckBox("Unique cutters only")
         self.unique_only.setToolTip(
             "Show only the enzymes that cut this construct exactly once, "
@@ -116,7 +124,37 @@ class WorkbenchTools(QWidget):
         self.scan_button.clicked.connect(self.scan)
         self.unique_only.toggled.connect(self._fill_sites)
         self.site_table.rowSelected.connect(self._choose_site)
+        self.all_enzymes.clicked.connect(self._take_all_enzymes)
+        self.enzyme_box.selectionChanged.connect(self._follow_enzymes)
+        self._follow_enzymes()
         return box
+
+    def _take_all_enzymes(self) -> None:
+        """The tick was clicked: take every enzyme, or none of them.
+
+        Qt walks a three-state box round to part-ticked on its own, which is
+        not a state a person can ask for here — the list is either all of it
+        or none of it — so the click decides from what is ticked now.
+        """
+
+        wanted = len(self.enzyme_box.selected()) < len(self.enzyme_box.choices())
+        self.enzyme_box.set_selected(self.enzyme_box.choices() if wanted else [])
+        self._follow_enzymes()
+
+    def _follow_enzymes(self) -> None:
+        """Show on the tick what the list itself says: all, none, or some."""
+
+        chosen = len(self.enzyme_box.selected())
+        state = (
+            Qt.CheckState.Checked
+            if chosen and chosen == len(self.enzyme_box.choices())
+            else Qt.CheckState.Unchecked
+            if not chosen
+            else Qt.CheckState.PartiallyChecked
+        )
+        blocked = self.all_enzymes.blockSignals(True)
+        self.all_enzymes.setCheckState(state)
+        self.all_enzymes.blockSignals(blocked)
 
     def scan(self) -> None:
         """Ask the record where the chosen enzymes cut it."""

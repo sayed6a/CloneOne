@@ -464,3 +464,82 @@ def test_pointing_at_nothing_clears_the_tip(packed):
     packed.setToolTip("something")
     packed._describe_under(QPointF(2, 2))
     assert packed.toolTip() == ""
+
+
+# -- the restriction sites the panel found ---------------------------------
+
+
+def _many_sites(count: int = 40) -> list[dict]:
+    """Sites spread evenly round the construct, named so each is its own."""
+
+    step = LENGTH // count
+    return [
+        {"enzyme": f"Enz{index}", "start": index * step, "end": index * step + 6}
+        for index in range(count)
+    ]
+
+
+def test_sites_are_marked_and_named_on_the_ring(view):
+    view.set_sites(_many_sites(6))
+    view.grab()
+    assert len(view.sites()) == 6
+    assert view.named_sites() == [f"Enz{index}" for index in range(6)]
+
+
+# A small map to start from, so that enlarging it four times over in these
+# tests still paints a pixmap of a sane size.
+SMALL = (320, 240)
+
+
+def _zoom_in(view: MapView, zoom: float) -> None:
+    """Zoom the map and grow it, which is what the scroll area round it does."""
+
+    view.set_zoom(zoom)
+    view.resize(int(SMALL[0] * zoom), int(SMALL[1] * zoom))
+    view.grab()
+
+
+def test_a_crowded_ring_names_what_fits_and_zooming_names_more(view):
+    """Forty sites cannot all be named at once; the map does not pretend.
+
+    What is written is what there is room for, and the rest arrive as the
+    ring is enlarged under names that grow more slowly than it does. The
+    tick for every site is drawn at every zoom: none of them is hidden.
+    """
+
+    view.resize(*SMALL)
+    view.set_sites(_many_sites(40))
+    view.grab()
+    close = len(view.named_sites())
+    assert 0 < close < 40, "a ring this size cannot carry forty names"
+    _zoom_in(view, 4.0)
+    assert len(view.named_sites()) > close
+    assert set(view.named_sites()) <= {site["enzyme"] for site in view.sites()}
+
+
+def test_the_line_names_more_of_them_when_it_is_stretched(view):
+    """The same bargain on the linear map, where zoom lengthens the axis."""
+
+    view.set_mode("linear")
+    view.resize(*SMALL)
+    view.set_sites(_many_sites(40))
+    view.grab()
+    close = len(view.named_sites())
+    _zoom_in(view, 4.0)
+    assert len(view.named_sites()) > close
+
+
+def test_an_annotation_lets_the_one_underneath_show_through(view):
+    """A gene and the CDS inside it are drawn at the one radius.
+
+    Painted solid, whichever went down second would rub the other out, and a
+    record full of nested features would read as the smallest ones only.
+    """
+
+    from cloneone.desktop.map_view import FEATURE_ALPHA, _feature_colour
+
+    assert _feature_colour("cds").alpha() == FEATURE_ALPHA
+    assert FEATURE_ALPHA < 255
+    # The one being looked at is drawn solid; it is the subject, and it
+    # carries an outline of its own as well.
+    assert _feature_colour("cds", chosen=True).alpha() == 255
