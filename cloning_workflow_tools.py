@@ -8,7 +8,7 @@ import math
 from cloning_tools import ConstructResult, restriction_construct
 from enzyme_data import ENZYMES
 from primer_tools import optimize_terminal_annealing_primers
-from restriction_tools import cut_positions, enzyme_ends_compatible
+from restriction_tools import cut_positions, enzyme_ends_compatible, recognition_hits
 from sequence_utils import reverse_complement, validate_dna
 
 
@@ -279,26 +279,6 @@ def _map_features_to_fragment(vector_features, intervals: list[tuple[int, int]])
     return mapped
 
 
-def _reverse_fragment_features(features: list[dict], length: int) -> list[dict]:
-    """Transform fragment-relative features onto its reverse-complement representation."""
-    out=[]
-    for feature in features or []:
-        f=dict(feature)
-        parts=[]
-        for part in feature.get("parts") or [{"start":feature.get("start",0),"end":feature.get("end",0),"strand":feature.get("strand",0)}]:
-            s=int(part.get("start",0) or 0); e=int(part.get("end",0) or 0)
-            strand=int(part.get("strand",feature.get("strand",0)) or 0)
-            parts.append({"start":length-e,"end":length-s,"strand":(-strand if strand else 0)})
-        parts.sort(key=lambda x:x["start"])
-        f["parts"]=parts
-        f["start"]=min(x["start"] for x in parts)
-        f["end"]=max(x["end"] for x in parts)
-        strand=int(feature.get("strand",0) or 0)
-        f["strand"]=-strand if strand else 0
-        out.append(f)
-    return out
-
-
 def _fragment_row(fragment_id, sequence, start_cut, end_cut, start_enzyme, end_enzyme, intervals, wraps_origin, vector_features):
     labels = _feature_labels_for_intervals(vector_features, intervals)
     ori_hits, marker_hits = _backbone_evidence(labels)
@@ -321,6 +301,20 @@ def _fragment_row(fragment_id, sequence, start_cut, end_cut, start_enzyme, end_e
     }
 
 
+def _rebuilds_site(one: str, other: str) -> bool:
+    """Would ligating these two ends write the recognition sequence back?
+
+    Two ends reform a site when they were cut from the same recognition
+    sequence, which is why isoschizomers are compared by their site and not by
+    their name.  Ends that are merely compatible do not: XhoI and SalI both
+    leave a TCGA overhang, but joining them gives a hybrid that is neither.
+    """
+    first, second = ENZYMES.get(one), ENZYMES.get(other)
+    if not first or not second:
+        return False
+    return str(first["site"]).upper() == str(second["site"]).upper()
+
+
 def _ligation_orientation(fragment: dict, digest: RestrictionDigestPreview) -> dict:
     """Resolve a physical dsDNA fragment into a sequence orientation for ligation.
 
@@ -328,6 +322,13 @@ def _ligation_orientation(fragment: dict, digest: RestrictionDigestPreview) -> d
     and ``end`` labels are not a biological requirement. CloneOne evaluates both
     sequence representations and chooses the one that places matching enzyme ends
     together while keeping the prepared GOI in its designed 5′→3′ orientation.
+
+    Where both representations would ligate, the one that writes the recognition
+    sequences back is preferred.  Blunt ends make that choice matter: they are
+    all mutually compatible, so the first representation tried always ligates,
+    but joining an EcoRV end to a SmaI end abolishes both sites and inverts the
+    GOI, where pairing each end with its own enzyme keeps both and the designed
+    orientation.
     """
     if fragment["start_enzyme"] == "linear-end" or fragment["end_enzyme"] == "linear-end":
         return {
@@ -337,32 +338,45 @@ def _ligation_orientation(fragment: dict, digest: RestrictionDigestPreview) -> d
             "messages": ["The selected linear-vector fragment does not carry two restriction-generated ends required by this circular ligation model."],
         }
 
-    direct_left = enzyme_ends_compatible(fragment["end_enzyme"], digest.insert_start_enzyme)
-    direct_right = enzyme_ends_compatible(digest.insert_end_enzyme, fragment["start_enzyme"])
-    if direct_left and direct_right:
-        return {
-            "ok": True,
-            "orientation": "forward",
-            "sequence": fragment["sequence"],
-            "vector_left_enzyme": fragment["end_enzyme"],
-            "vector_right_enzyme": fragment["start_enzyme"],
-            "left_pair": (fragment["end_enzyme"], digest.insert_start_enzyme),
-            "right_pair": (digest.insert_end_enzyme, fragment["start_enzyme"]),
-            "messages": [],
-        }
+    left_end, right_end = digest.insert_start_enzyme, digest.insert_end_enzyme
+    candidates = []
+    for orientation, vector_left, vector_right in (
+        ("forward", fragment["end_enzyme"], fragment["start_enzyme"]),
+        ("reverse-complement", fragment["start_enzyme"], fragment["end_enzyme"]),
+    ):
+        if not (enzyme_ends_compatible(vector_left, left_end) and enzyme_ends_compatible(right_end, vector_right)):
+            continue
+        rebuilt = int(_rebuilds_site(vector_left, left_end)) + int(_rebuilds_site(right_end, vector_right))
+        candidates.append((rebuilt, orientation, vector_left, vector_right))
 
-    reverse_left = enzyme_ends_compatible(fragment["start_enzyme"], digest.insert_start_enzyme)
-    reverse_right = enzyme_ends_compatible(digest.insert_end_enzyme, fragment["end_enzyme"])
-    if reverse_left and reverse_right:
+    if candidates:
+        # Most sites rebuilt wins; a tie keeps the fragment as it is stored.
+        rebuilt, orientation, vector_left, vector_right = max(
+            candidates, key=lambda row: (row[0], row[1] == "forward")
+        )
+        sequence = (
+            fragment["sequence"]
+            if orientation == "forward"
+            else reverse_complement(fragment["sequence"])
+        )
+        messages = []
+        if rebuilt < 2:
+            messages.append(
+                f"The ligatable ends available on fragment {fragment['id']} do not write both "
+                f"recognition sequences back, so the product cannot be cut out again with "
+                f"{left_end} and {right_end}. Ends of this chemistry also fix no orientation, "
+                f"so the GOI may be inserted either way round."
+            )
         return {
             "ok": True,
-            "orientation": "reverse-complement",
-            "sequence": reverse_complement(fragment["sequence"]),
-            "vector_left_enzyme": fragment["start_enzyme"],
-            "vector_right_enzyme": fragment["end_enzyme"],
-            "left_pair": (fragment["start_enzyme"], digest.insert_start_enzyme),
-            "right_pair": (digest.insert_end_enzyme, fragment["end_enzyme"]),
-            "messages": [],
+            "orientation": orientation,
+            "sequence": sequence,
+            "vector_left_enzyme": vector_left,
+            "vector_right_enzyme": vector_right,
+            "left_pair": (vector_left, left_end),
+            "right_pair": (right_end, vector_right),
+            "sites_rebuilt": rebuilt,
+            "messages": messages,
         }
 
     return {
@@ -491,12 +505,123 @@ def selected_fragment_ligation_check(digest: RestrictionDigestPreview, fragment_
     return bool(resolved.get("ok")), list(resolved.get("messages") or [])
 
 
+def _insert_cut_on_its_other_strand(digest: RestrictionDigestPreview) -> str:
+    """The digested insert, sliced at its bottom-strand cut boundaries.
+
+    A digested piece is held as the slice between its *top-strand* cut
+    boundaries, and the two strands of a sticky end are not cut at the same
+    base: NdeI (``CA^TATG``) is offset by two, XhoI (``C^TCGAG``) by four. An
+    insert that goes into the backbone the other way round is therefore paired
+    against the backbone's bottom strand, and has to be sliced on its own
+    bottom strand to match. Slicing both the same way duplicates the overhang
+    at one junction and deletes it at the other, which destroys both
+    recognition sites and shifts the reading frame. The offset is zero for
+    blunt enzymes, so this returns the same slice for them.
+    """
+    prepared = digest.prepared_insert or ""
+    cuts = [int(position) - 1 for position in digest.insert_cut_positions]
+    if not prepared or len(cuts) != 2:
+        return digest.digested_insert
+    boundaries: list[int] = []
+    enzymes = (digest.insert_start_enzyme, digest.insert_end_enzyme)
+    for top_cut, enzyme in zip(sorted(cuts), enzymes, strict=True):
+        bottom = next(
+            (
+                int(pair["bottom"])
+                for hit in recognition_hits(prepared, enzyme, False)
+                for pair in hit["cuts"]
+                if pair.get("top") == top_cut and pair.get("bottom") is not None
+            ),
+            None,
+        )
+        if bottom is None or not 0 <= bottom <= len(prepared):
+            return digest.digested_insert
+        boundaries.append(bottom)
+    first, second = sorted(boundaries)
+    return prepared[first:second]
+
+
+def _parent_origin_in_fragment(fragment: dict) -> int | None:
+    """Where the parent vector's first base sits inside this fragment's sequence.
+
+    A fragment is a run of the vector, or two runs where it crosses the origin,
+    and ``source_intervals`` lists them in the order the sequence holds them.
+    The vector's first base is in the fragment only when one of those runs
+    starts at it; a backbone that does not carry it has no parent numbering to
+    inherit, and ``None`` says so.
+    """
+    running = 0
+    for start, end in fragment.get("source_intervals") or ():
+        span = max(0, int(end) - int(start))
+        if int(start) == 0 and span:
+            return running
+        running += span
+    return None
+
+
+def _rotated_features(features: list[dict], offset: int, length: int) -> list[dict]:
+    """Move fragment-relative features onto a construct rotated by ``offset``.
+
+    A feature that crosses the rotated origin is kept as the two stretches it
+    really covers, not as one run from its lowest base to its highest, which
+    would claim it spans nearly the whole plasmid.
+    """
+    if not offset:
+        return [dict(feature) for feature in features or []]
+    out: list[dict] = []
+    for feature in features or []:
+        source = feature.get("parts") or [{
+            "start": feature.get("start", 0),
+            "end": feature.get("end", 0),
+            "strand": feature.get("strand", 0),
+        }]
+        parts: list[dict] = []
+        for part in source:
+            first = int(part.get("start", 0) or 0)
+            last = int(part.get("end", 0) or 0)
+            if last <= first:
+                continue
+            strand = int(part.get("strand", feature.get("strand", 0)) or 0)
+            moved = (first - offset) % length
+            finish = moved + (last - first)
+            if finish <= length:
+                parts.append({"start": moved, "end": finish, "strand": strand})
+                continue
+            pieces = [
+                {"start": moved, "end": length, "strand": strand},
+                {"start": 0, "end": finish - length, "strand": strand},
+            ]
+            # Parts are held in the order the feature is read, so a feature on
+            # the lower strand is read from the piece after the origin.
+            if strand == -1:
+                pieces.reverse()
+            parts.extend(pieces)
+        if not parts:
+            continue
+        moved_feature = dict(feature)
+        moved_feature["parts"] = parts
+        moved_feature["start"] = min(piece["start"] for piece in parts)
+        moved_feature["end"] = max(piece["end"] for piece in parts)
+        out.append(moved_feature)
+    return out
+
+
 def ligate_selected_restriction_fragment(digest: RestrictionDigestPreview, fragment_id: str) -> ConstructResult:
     """Create an intentionally rough, unannotated circular ligation product.
 
-    The selected physical vector fragment is oriented so the prepared GOI remains
-    in its designed forward sequence orientation. This prevents false NdeI/XhoI
-    mismatches caused only by the string orientation of a dsDNA digest fragment.
+    The construct is written in the parent vector's own frame: the selected
+    backbone fragment is kept exactly as the vector stores it, and the GOI is
+    written on whichever strand the chosen pair of ends puts it. The sequence is
+    then turned so that the vector's first base is the construct's first base,
+    which is what a cloned plasmid is conventionally numbered by — upstream of
+    the insertion every coordinate is the vector's own, and downstream they
+    shift by the change in size. It also keeps both junctions away from the
+    origin, where a recognition site split across base 1 is hard to read.
+
+    Where the gene runs against the vector's numbering, as it does in pET-26b(+)
+    and the other pET vectors, the GOI is annotated on the lower strand. That is
+    what the molecule is: the plasmid cannot both keep its own numbering and
+    carry the gene on its upper strand.
     """
     fragment = next((f for f in digest.vector_fragments if f["id"] == fragment_id), None)
     if not fragment:
@@ -505,35 +630,64 @@ def ligate_selected_restriction_fragment(digest: RestrictionDigestPreview, fragm
     if not resolved.get("ok"):
         return ConstructResult(False, " ".join(resolved.get("messages") or []))
 
-    backbone = resolved["sequence"]
-    insert = digest.digested_insert
+    backbone = fragment["sequence"]
+    reversed_insert = resolved["orientation"] == "reverse-complement"
+    # A fragment is stored as the slice between its top-strand cut boundaries.
+    # The partner that goes in the other way round has to be sliced at its
+    # bottom-strand boundaries instead, because the two strands of a sticky end
+    # are not cut at the same base: slicing both the same way duplicates the
+    # overhang at one junction and deletes it at the other, which destroys both
+    # recognition sites and shifts the reading frame.
+    insert = (
+        reverse_complement(_insert_cut_on_its_other_strand(digest))
+        if reversed_insert
+        else digest.digested_insert
+    )
+    insert_strand = -1 if reversed_insert else 1
     seq = backbone + insert
     lj = len(backbone)
     rj = len(seq)
-    backbone_features=list(fragment.get("features") or [])
-    if resolved["orientation"] == "reverse-complement":
-        backbone_features=_reverse_fragment_features(backbone_features,len(backbone))
+    features = list(fragment.get("features") or [])
+
+    origin = _parent_origin_in_fragment(fragment)
+    if origin:
+        seq = seq[origin:] + seq[:origin]
+        lj -= origin
+        rj -= origin
+        features = _rotated_features(features, origin, len(seq))
+
+    numbering_note = (
+        "The construct is numbered from the parent vector's first base, so coordinates up to the insertion point are the vector's own and those after it shift by the change in size."
+        if origin is not None
+        else "The selected backbone does not carry the parent vector's first base, so the vector's numbering cannot be inherited and the construct is numbered from the backbone's own first base."
+    )
     orientation_note = (
-        "Backbone sequence representation was reverse-complemented for the final rough sequence so the designed GOI remains in its forward orientation."
-        if resolved["orientation"] == "reverse-complement"
-        else "Backbone sequence representation already matched the designed GOI orientation."
+        f"The chosen pair of ends places the GOI on the lower strand of the vector's own numbering, which is how {digest.insert_start_enzyme}/{digest.insert_end_enzyme} cloning into a vector whose cassette runs against its numbering comes out."
+        if reversed_insert
+        else "The GOI reads forward on the vector's own numbering."
     )
     notes = [
         f"Backbone fragment {fragment_id} was selected manually for ligation.",
+        numbering_note,
         orientation_note,
         f"Junction 1: {resolved['left_pair'][0]} vector end ↔ {resolved['left_pair'][1]} GOI end.",
         f"Junction 2: {resolved['right_pair'][0]} GOI end ↔ {resolved['right_pair'][1]} vector end.",
+        *(resolved.get("messages") or ()),
         "This first-pass ligation output is deliberately unannotated. Continue to Final Cloned Annotation and Review to annotate and verify the expected construct.",
     ]
-    return ConstructResult(True, "Rough circular restriction-ligation product generated.", seq, insert, lj, rj, notes, backbone_features, {
+    return ConstructResult(True, "Rough circular restriction-ligation product generated.", seq, insert, lj, rj, notes, features, {
         "method": "restriction",
         "rough_unannotated": True,
-        "source_vector_annotations_retained": len(backbone_features),
+        "source_vector_annotations_retained": len(features),
         "backbone_fragment_id": fragment_id,
         "backbone_sequence_orientation": resolved["orientation"],
+        "insert_strand": insert_strand,
+        "parent_numbering": origin is not None,
+        "parent_origin_offset": origin,
         "left_enzyme": digest.insert_start_enzyme,
         "right_enzyme": digest.insert_end_enzyme,
     })
+
 
 def ligate_restriction_plan(vector, prepared_insert, left, right=None, mode="double", circular=True, vector_features=None) -> ConstructResult:
     """Compatibility wrapper retained for older callers/tests.

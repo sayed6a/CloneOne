@@ -257,9 +257,14 @@ def goi_annotation_feature(cr: ConstructResult, name: str) -> dict | None:
     if not (0 <= start < end <= len(cr.sequence)):
         return None
     label=(name or "GOI").strip() or "GOI"
+    # The GOI is on whichever strand the ligation put it on. Cloning into a
+    # vector whose cassette runs against its own numbering, as pET-26b(+)'s
+    # does, leaves the gene on the lower strand, and saying otherwise would
+    # annotate the wrong strand of a correct molecule.
+    strand=-1 if int((cr.metadata or {}).get('insert_strand') or 1)==-1 else 1
     return {
-        "type":"misc_feature", "start":start, "end":end, "strand":1, "label":label,
-        "parts":[{"start":start,"end":end,"strand":1}],
+        "type":"misc_feature", "start":start, "end":end, "strand":strand, "label":label,
+        "parts":[{"start":start,"end":end,"strand":strand}],
         "qualifiers":{
             "label":[label],
             "note":["GOI region derived from CloneOne ligation boundaries. CDS identity and genetic code were not supplied; add a known CDS annotation to establish coding integrity."],

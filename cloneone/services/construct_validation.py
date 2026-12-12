@@ -40,8 +40,19 @@ def finalize_construct(result, payload, *, circular=True):
     if len(hits)==1:
         hit=hits[0]
         orientation=hit['strand']
-        checks.append(finding('Payload sequence orientation','PASS' if orientation==1 else 'FAIL' if orientation==-1 else 'UNVERIFIED',
-                              'Relative to supplied coding-strand sequence; palindromes cannot establish orientation.'))
+        # The strand the payload is expected on. A construct written in the
+        # parent vector's own frame carries the payload on the lower strand
+        # whenever the vector's cassette runs against its numbering, as
+        # pET-26b(+)'s does; that is the molecule being correct, not wrong, so
+        # the check is against the designed strand and not against 'forward'.
+        designed=-1 if int((result.metadata or {}).get('insert_strand') or 1)==-1 else 1
+        detail=('Relative to supplied coding-strand sequence; palindromes cannot establish orientation.'
+                if designed==1 else
+                'The design places the payload on the lower strand of the vector\'s own numbering; '
+                'orientation is checked against that. Palindromes cannot establish orientation.')
+        checks.append(finding('Payload sequence orientation',
+                              'PASS' if orientation==designed else 'FAIL' if orientation is not None else 'UNVERIFIED',
+                              detail))
         if orientation is not None:
             mapped=map_insert_features(payload.features,hit['start'],payload.length,len(result.sequence),strand=orientation)
             existing=[f for f in result.features or [] if not f.get('cloneone_payload_feature')]
