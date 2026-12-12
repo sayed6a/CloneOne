@@ -24,6 +24,19 @@ RESTRICTION_STEPS = (
     "4 · Ligation & clone",
 )
 DIGEST_MODE_LABELS = ("Double enzyme — directional", "Single enzyme — non-directional")
+INSERT_ORIENTATION_LABELS = (
+    "Forward — reads with the vector's numbering",
+    "Reverse — reads against the vector's numbering",
+)
+INSERT_ORIENTATION_NOTE = (
+    "Overlap and Type IIS assembly put the payload wherever it is pointed, so the orientation is "
+    "a design choice rather than something the chemistry fixes. Choose reverse where the vector's "
+    "expression cassette runs against the vector's own numbering, as every pET vector's does: "
+    "there the gene belongs on the lower strand, and inserting it forward would point it away "
+    "from the promoter. The supplied sequence is never altered — only the strand it is written "
+    "on, and the primers follow. Restriction cloning takes its orientation from the cut ends "
+    "instead, so it offers no choice here."
+)
 GIBSON_LINEARIZATION = ("PCR / sequence-defined opening", "Restriction-enzyme linearization")
 
 CLONING_METHOD_NOTE = (

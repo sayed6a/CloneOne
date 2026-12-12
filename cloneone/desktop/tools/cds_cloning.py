@@ -45,6 +45,8 @@ from cloneone.services.cloning_tables import (
     GIBSON_NOTE,
     GOLDEN_GATE_NOTE,
     INCOMPATIBLE_FRAGMENT,
+    INSERT_ORIENTATION_LABELS,
+    INSERT_ORIENTATION_NOTE,
     LADDER_NOTE,
     RECOMBINATION_NOTE,
     SCAN_NOTE,
@@ -392,6 +394,12 @@ class CdsCloningPanel(QWidget):
         self.overlap_spin.setValue(20)
         self.overlap_row = group.add_row("Assembly overlap length", self.overlap_spin)
         self.overlap_label = group.label_for(self.overlap_spin)
+        self.orientation_box = QComboBox()
+        for index, label in enumerate(INSERT_ORIENTATION_LABELS):
+            self.orientation_box.addItem(label, 1 if index == 0 else -1)
+        self.orientation_box.currentIndexChanged.connect(lambda _index: self._follow_method())
+        self.orientation_row = group.add_row("GOI orientation in the vector", self.orientation_box)
+        self.orientation_label = group.label_for(self.orientation_box)
 
         self.type_iis_box = QComboBox()
         for name in TYPE_IIS:
@@ -470,6 +478,16 @@ class CdsCloningPanel(QWidget):
         right = left if self.digest_mode() == "single" else str(self.right_box.currentData())
         return list(dict.fromkeys([left, right]))
 
+    def insert_strand(self) -> int:
+        """Which strand of the vector the assembly engines write the GOI on.
+
+        Restriction cloning does not read this: there the cut ends fix the
+        orientation, and the ligation engine reports which strand they put the
+        gene on rather than being told.
+        """
+
+        return -1 if int(self.orientation_box.currentData() or 1) == -1 else 1
+
     def plan(self) -> dict:
         left = str(self.left_box.currentData())
         right = left if self.digest_mode() == "single" else str(self.right_box.currentData())
@@ -503,6 +521,8 @@ class CdsCloningPanel(QWidget):
             widget.setVisible((gibson and not by_enzyme) or golden)
         for widget in (self.overlap_row, self.overlap_label):
             widget.setVisible(gibson)
+        for widget in (self.orientation_row, self.orientation_label):
+            widget.setVisible(gibson or golden)
         for widget in (
             self.type_iis_row,
             self.type_iis_label,
@@ -522,7 +542,7 @@ class CdsCloningPanel(QWidget):
             widget.setVisible(homology)
         for widget in (self.enzyme_table, self.first_table, self.scan_section):
             widget.setVisible(restriction)
-        self.method_note.setText(
+        note = (
             GIBSON_NOTE
             if gibson
             else GOLDEN_GATE_NOTE
@@ -531,6 +551,9 @@ class CdsCloningPanel(QWidget):
             if homology
             else ""
         )
+        if (gibson or golden) and self.insert_strand() == -1:
+            note = f"{note} {INSERT_ORIENTATION_NOTE}"
+        self.method_note.setText(note)
         self.method_note.setVisible(bool(self.method_note.text()))
         self.action_button.setText(
             {
@@ -1062,6 +1085,7 @@ class CdsCloningPanel(QWidget):
             self.overlap_spin.value(),
             self.vector.features,
             circular=self.circular(),
+            strand=self.insert_strand(),
         )
         self.primer_rows = [
             {
@@ -1090,6 +1114,7 @@ class CdsCloningPanel(QWidget):
             self.right_overhang.text().upper(),
             self.vector.features,
             enzyme=enzyme,
+            strand=self.insert_strand(),
         )
         metadata = result.metadata or {}
         self.primer_rows = [

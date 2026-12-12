@@ -36,6 +36,10 @@ from cloneone.desktop.tools.widgets import (
     SequenceBox,
     SvgFigure,
 )
+from cloneone.services.cloning_tables import (
+    INSERT_ORIENTATION_LABELS,
+    INSERT_ORIENTATION_NOTE,
+)
 from cloneone.services.construct_validation import finalize_construct
 from cloneone.services.export_branding import safe_export_stem
 from cloneone.services.project_results import fasta_record_text
@@ -304,6 +308,14 @@ class RnaCloningPanel(QWidget):
         self.arm_spin.setValue(40)
         self.arm_row = group.add_row("Homology-arm length", self.arm_spin)
         self.arm_label = group.label_for(self.arm_spin)
+        self.orientation_box = QComboBox()
+        for index, label in enumerate(INSERT_ORIENTATION_LABELS):
+            self.orientation_box.addItem(label, 1 if index == 0 else -1)
+        self.orientation_box.currentIndexChanged.connect(lambda _index: self._follow_method())
+        self.orientation_row = group.add_row(
+            "Cassette orientation in the vector", self.orientation_box
+        )
+        self.orientation_label = group.label_for(self.orientation_box)
         self.enzyme_box = QComboBox()
         for enzyme in TYPE_IIS:
             self.enzyme_box.addItem(enzyme, enzyme)
@@ -336,6 +348,16 @@ class RnaCloningPanel(QWidget):
 
     def method(self) -> str:
         return str(self.method_box.currentData())
+
+    def insert_strand(self) -> int:
+        """Which strand of the vector the assembly engines write the cassette on.
+
+        Restriction cloning does not read this: there the cut ends fix the
+        orientation, and the ligation engine reports which strand they put the
+        cassette on rather than being told.
+        """
+
+        return -1 if int(self.orientation_box.currentData() or 1) == -1 else 1
 
     def digest_mode(self) -> str:
         return (
@@ -388,6 +410,8 @@ class RnaCloningPanel(QWidget):
             widget.setVisible(gibson)
         for widget in (self.arm_row, self.arm_label):
             widget.setVisible(homology)
+        for widget in (self.orientation_row, self.orientation_label):
+            widget.setVisible(not restriction)
         for widget in (
             self.enzyme_row,
             self.enzyme_label,
@@ -397,7 +421,10 @@ class RnaCloningPanel(QWidget):
             self.right_overhang_label,
         ):
             widget.setVisible(golden)
-        self.method_note.setText(OVERHANG_NOTE if golden else HOMOLOGY_NOTE if homology else "")
+        note = OVERHANG_NOTE if golden else HOMOLOGY_NOTE if homology else ""
+        if not restriction and self.insert_strand() == -1:
+            note = f"{note} {INSERT_ORIENTATION_NOTE}".strip()
+        self.method_note.setText(note)
         self.method_note.setVisible(bool(self.method_note.text()))
         self.action_button.setText(
             {
@@ -755,6 +782,7 @@ class RnaCloningPanel(QWidget):
                 self.overlap_spin.value(),
                 self.vector.features,
                 circular=circular,
+                strand=self.insert_strand(),
             )
             self.primer_rows = self._cassette_primers(forward, reverse)
         elif method == "Golden Gate":
@@ -767,6 +795,7 @@ class RnaCloningPanel(QWidget):
                 self.right_overhang.text().upper(),
                 self.vector.features,
                 enzyme=enzyme,
+                strand=self.insert_strand(),
             )
             result.metadata = dict(result.metadata or {}, enzyme=enzyme)
         else:
@@ -777,6 +806,7 @@ class RnaCloningPanel(QWidget):
                 self.arm_spin.value(),
                 self.vector.features,
                 circular=circular,
+                strand=self.insert_strand(),
             )
             self.primer_rows = self._cassette_primers(forward, reverse)
         self.candidate = result

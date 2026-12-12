@@ -49,7 +49,7 @@ def _circular_slice(sequence,start,length):
     return ''.join(sequence[i%len(sequence)] for i in range(start,start+length))
 
 
-def _overlap_design(vector,insert,pos,length,vector_features,method,circular=True):
+def _overlap_design(vector,insert,pos,length,vector_features,method,circular=True,*,strand=1):
     from cloneone.services.analysis_identity import fingerprint
     vector,insert=vector.upper(),insert.upper()
     if not vector or not insert or set(vector+insert)-set('ACGT'):
@@ -58,41 +58,57 @@ def _overlap_design(vector,insert,pos,length,vector_features,method,circular=Tru
         return ConstructResult(False,'Insertion coordinate/overlap length is outside the vector.'),'',''
     if not circular and (pos<length or pos+length>len(vector)):
         return ConstructResult(False,'Linear vector has insufficient sequence on one or both overlap ends.'),'',''
+    # The payload goes in on whichever strand the design asks for. A vector that
+    # numbers its backbone against its own cassette, as pET-26b(+) does, carries
+    # the gene on its lower strand; writing the payload forwards there would
+    # point it away from the promoter. Only the strand it is written on changes
+    # here - the supplied coding sequence itself is never altered, and the
+    # primer tails are designed from the strand actually being amplified.
+    strand=-1 if int(strand)==-1 else 1
+    body=reverse_complement(insert) if strand==-1 else insert
     left=_circular_slice(vector,pos-length,length) if circular else vector[pos-length:pos]
     right=_circular_slice(vector,pos,length) if circular else vector[pos:pos+length]
-    fp=left+insert[:20]; rp=reverse_complement(right)+reverse_complement(insert[-20:])
-    seq=vector[:pos]+insert+vector[pos:]
-    mapped=remap_features_for_replacement(vector_features or [],pos,pos,len(insert))
-    mapped.append({'type':'misc_feature','start':pos,'end':pos+len(insert),'strand':1,'label':'insert'})
+    fp=left+body[:20]; rp=reverse_complement(right)+reverse_complement(body[-20:])
+    seq=vector[:pos]+body+vector[pos:]
+    mapped=remap_features_for_replacement(vector_features or [],pos,pos,len(body))
+    mapped.append({'type':'misc_feature','start':pos,'end':pos+len(body),'strand':strand,'label':'insert'})
     from cloneone.services.feature_coordinates import sequence_occurrences
     repeats=any(len(sequence_occurrences(vector,x,circular=circular))!=1 for x in (left,right))
     metadata={'method':method,'topology':'circular' if circular else 'linear',
               'left_overlap':left,'right_overlap':right,'left_arm':left,'right_arm':right,
-              'parent_fingerprint':fingerprint(vector,insert,pos,length,method,circular),
+              'insert_strand':strand,
+              'parent_fingerprint':fingerprint(vector,insert,pos,length,method,circular,strand),
               'preparation':'Inverse PCR linearizes the vector at the insertion boundary',
               'vector_forward_primer':_circular_slice(vector,pos,min(20,len(vector))),
               'vector_reverse_primer':reverse_complement(_circular_slice(vector,pos-min(20,len(vector)),min(20,len(vector)))),
-              'vector_fragment':vector[pos:]+vector[:pos], 'insert_fragment':left+insert+right,
+              'vector_fragment':vector[pos:]+vector[:pos], 'insert_fragment':left+body+right,
               'junction_check':'PASS: exact overlap geometry','repeat_ambiguity':repeats,
               'scope':'Plasmid overlap assembly; genomic recombination requires a separate explicit locus/replacement interval'}
     notes=[f'Left overlap: {left}',f'Right overlap: {right}',metadata['preparation']]
+    if strand==-1: notes.append('The payload is written on the lower strand of the vector, so the construct reads it in the opposite direction to the vector\'s own numbering. The supplied sequence is unchanged.')
     if repeats: notes.append('UNVERIFIED specificity: repeated overlap sequences; check alternative assemblies and PCR targets.')
-    return ConstructResult(True,'Overlap construct sequence and PCR preparation designed.',seq,insert,pos,pos+len(insert),notes,mapped,metadata),fp,rp
+    return ConstructResult(True,'Overlap construct sequence and PCR preparation designed.',seq,body,pos,pos+len(body),notes,mapped,metadata),fp,rp
 
 
-def gibson_design(vector,insert,pos,overlap=20,vector_features=None,*,circular=True):
-    return _overlap_design(vector,insert,pos,overlap,vector_features,'gibson',circular)
+def gibson_design(vector,insert,pos,overlap=20,vector_features=None,*,circular=True,strand=1):
+    return _overlap_design(vector,insert,pos,overlap,vector_features,'gibson',circular,strand=strand)
 
 
-def homology_design(vector,insert,pos,arm=40,vector_features=None,*,circular=True):
-    return _overlap_design(vector,insert,pos,arm,vector_features,'homology',circular)
+def homology_design(vector,insert,pos,arm=40,vector_features=None,*,circular=True,strand=1):
+    return _overlap_design(vector,insert,pos,arm,vector_features,'homology',circular,strand=strand)
 
 
-def golden_gate_design(vector,insert,pos,left_oh,right_oh,vector_features=None,*,enzyme='BsaI'):
+def golden_gate_design(vector,insert,pos,left_oh,right_oh,vector_features=None,*,enzyme='BsaI',strand=1):
     """PCR-prepared two-fragment Type IIS assembly, with explicit junction scars.
 
     User overhangs are added between vector and unchanged payload. They are not
     silently treated as bases already present in either input. All primers are 5′→3′.
+
+    ``strand`` says which strand of the construct the payload is written on. The
+    overhangs are the junctions with the vector and stay where they are put; it
+    is the payload between them that turns, so that a vector numbering its
+    backbone against its own cassette can be assembled without the gene ending
+    up pointed away from the promoter.
     """
     from restriction_tools import recognition_hits
     from cloneone.services.analysis_identity import fingerprint
@@ -100,6 +116,8 @@ def golden_gate_design(vector,insert,pos,left_oh,right_oh,vector_features=None,*
     if not vector or not insert or set(vector+insert+left_oh+right_oh)-set('ACGT'):
         return ConstructResult(False,'Golden Gate requires A/C/G/T sequences and defined overhangs.')
     if not 0<=pos<=len(vector): return ConstructResult(False,'Insertion position is outside the vector.')
+    strand=-1 if int(strand)==-1 else 1
+    insert=reverse_complement(insert) if strand==-1 else insert
     meta=ENZYMES.get(enzyme)
     if not meta: return ConstructResult(False,'Unknown Type IIS enzyme.')
     site=meta['site']; top=meta['cut_top']; bottom=len(site)+meta['cut_bottom']; width=bottom-top
@@ -136,16 +154,18 @@ def golden_gate_design(vector,insert,pos,left_oh,right_oh,vector_features=None,*
     added=left_oh+insert+right_oh; offset=pos+width
     mapped=remap_features_for_replacement(vector_features or [],pos,pos,len(added))
     mapped.extend([{'type':'misc_feature','label':'Type IIS left junction','start':pos,'end':offset,'strand':1},
-                   {'type':'misc_feature','label':'insert','start':offset,'end':offset+len(insert),'strand':1},
+                   {'type':'misc_feature','label':'insert','start':offset,'end':offset+len(insert),'strand':strand},
                    {'type':'misc_feature','label':'Type IIS right junction','start':offset+len(insert),'end':pos+len(added),'strand':1}])
     metadata={'method':'golden_gate','enzyme':enzyme,'left_overhang':left_oh,'right_overhang':right_oh,
               'payload_preparation':payload,'vector_preparation':backbone_product,'junction_check':'PASS',
-              'recognition_sites_removed':True,'parent_fingerprint':fingerprint(vector,insert,pos,left_oh,right_oh,enzyme),
+              'recognition_sites_removed':True,'insert_strand':strand,
+              'parent_fingerprint':fingerprint(vector,insert,pos,left_oh,right_oh,enzyme,strand),
               'primer_scope':'Fixed terminal annealing segments; inspect thermodynamics and local specificity before ordering',
               'added_junction_bases':left_oh+right_oh}
     return ConstructResult(True,'Golden Gate sequence verified against PCR-fragment cleavage and ligation geometry.',
         sequence,insert,offset,offset+len(insert),
         [f'{width}-nt junction sequences {left_oh}/{right_oh} are added outside the unchanged payload.',
+         *(['The payload is written on the lower strand of the vector, between the overhangs as given. The supplied sequence is unchanged.'] if strand==-1 else []),
          'Cleavage geometry is checked; reaction efficiency and host expression are not established.'],mapped,metadata)
 
 def edit_replace(cr,start,end,new_seq):
