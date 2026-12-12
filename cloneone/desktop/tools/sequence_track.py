@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from cloneone.desktop import host
+from cloneone.desktop.map_layout import normalised_site, site_pieces
 from cloneone.desktop.theme import COLOURS
 
 # How much sequence is shown either side of the gene when the view opens.
@@ -405,6 +406,9 @@ class SequenceTrackView(QWidget):
         for enzymes and searching for a motif at the same time has to be able
         to tell the two answers apart, so the sites are blue and the search
         stays amber.
+
+        ``end`` runs past the last base where the site crosses the origin, and
+        both stretches it covers are then tinted.
         """
 
         length = len(self._sequence)
@@ -416,9 +420,9 @@ class SequenceTrackView(QWidget):
             else:
                 start, end = (int(value) for value in site)
                 enzyme = ""
-            low, high = sorted((max(0, min(start, length)), max(0, min(end, length))))
-            if high > low:
-                kept.append({"enzyme": enzyme, "start": low, "end": high})
+            bounds = normalised_site(start, end, length)
+            if bounds is not None:
+                kept.append({"enzyme": enzyme, "start": bounds[0], "end": bounds[1]})
         self._sites = sorted(kept, key=lambda site: (site["start"], site["end"]))
         self.band.refit()
         self.band.update()
@@ -829,37 +833,43 @@ class _TrackBand(QWidget):
         block_top = rows["bases"]
         block_height = rows["complement"] - rows["bases"]
         written_to = -1.0
+        length = len(self.view._sequence)
         for site in sites:
-            start, end = site["start"], site["end"]
-            if end <= first or start >= last:
-                continue
-            left = self._x(max(start, first), first, width)
-            right = self._x(min(end, last), first, width)
-            span = max(2.0, right - left)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(COLOURS["site_soft"]))
-            painter.drawRect(QRectF(left, block_top, span, block_height))
-            # A rule under the recognition bases and a line round them. Zoomed
-            # out, the bases are painted as solid blocks over the tint and it
-            # is the outline that still says a site is here.
-            painter.setBrush(QColor(COLOURS["site"]))
-            painter.drawRect(QRectF(left, block_top + block_height - 2.0, span, 2.0))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(COLOURS["site"]), 1.0))
-            painter.drawRect(QRectF(left, block_top, span, block_height))
-            name = site["enzyme"]
-            if not name:
-                continue
-            needed = metrics.horizontalAdvance(name) + 6
-            if left < written_to:
-                continue
-            painter.setPen(QColor(COLOURS["site"]))
-            painter.drawText(
-                QRectF(left, rows["sites"], max(needed, span), SITE_ROW - 2),
-                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                name,
-            )
-            written_to = left + needed
+            # A site that crosses the origin covers two stretches of sequence;
+            # each is tinted, and the name is written against the first of them
+            # that is on screen, once.
+            named = False
+            for start, end in site_pieces(site["start"], site["end"], length):
+                if end <= first or start >= last:
+                    continue
+                left = self._x(max(start, first), first, width)
+                right = self._x(min(end, last), first, width)
+                span = max(2.0, right - left)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(COLOURS["site_soft"]))
+                painter.drawRect(QRectF(left, block_top, span, block_height))
+                # A rule under the recognition bases and a line round them.
+                # Zoomed out, the bases are painted as solid blocks over the
+                # tint and it is the outline that still says a site is here.
+                painter.setBrush(QColor(COLOURS["site"]))
+                painter.drawRect(QRectF(left, block_top + block_height - 2.0, span, 2.0))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(QColor(COLOURS["site"]), 1.0))
+                painter.drawRect(QRectF(left, block_top, span, block_height))
+                name = site["enzyme"]
+                if not name or named:
+                    continue
+                needed = metrics.horizontalAdvance(name) + 6
+                if left < written_to:
+                    continue
+                painter.setPen(QColor(COLOURS["site"]))
+                painter.drawText(
+                    QRectF(left, rows["sites"], max(needed, span), SITE_ROW - 2),
+                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                    name,
+                )
+                written_to = left + needed
+                named = True
 
     def _paint_highlights(
         self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]

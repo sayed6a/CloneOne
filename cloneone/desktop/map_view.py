@@ -27,6 +27,7 @@ from cloneone.desktop.map_layout import (
     circular_layout,
     feature_spans,
     linear_layout,
+    normalised_site,
 )
 from cloneone.desktop.theme import COLOURS
 
@@ -78,6 +79,14 @@ def _feature_colour(key: str, *, chosen: bool = False) -> QColor:
     if not chosen:
         colour.setAlpha(FEATURE_ALPHA)
     return colour
+
+
+def _site_middle(site: Mapping, length: int) -> float:
+    """Where a site's mark belongs, measured round the origin where it wraps."""
+
+    if length <= 0:
+        return 0.0
+    return ((site["start"] + site["end"]) / 2) % length
 
 
 def _point(radius: float, angle: float) -> QPointF:
@@ -279,6 +288,10 @@ class MapView(QWidget):
 
         Each is ``{"enzyme", "start", "end"}`` in base coordinates, or a bare
         ``(start, end)`` pair. An empty list takes the marks away.
+
+        ``end`` runs past the last base where the site crosses the origin, which
+        is how the mark is placed at the site's real middle rather than at the
+        middle of the part before the origin.
         """
 
         if self._document is None:
@@ -293,9 +306,9 @@ class MapView(QWidget):
             else:
                 start, end = (int(value) for value in site)
                 enzyme = ""
-            low, high = sorted((max(0, min(start, length)), max(0, min(end, length))))
-            if high > low:
-                kept.append({"enzyme": enzyme, "start": low, "end": high})
+            bounds = normalised_site(start, end, length)
+            if bounds is not None:
+                kept.append({"enzyme": enzyme, "start": bounds[0], "end": bounds[1]})
         self._sites = sorted(kept, key=lambda site: (site["start"], site["end"]))
         self._update_geometry()
         self.update()
@@ -645,7 +658,7 @@ class MapView(QWidget):
         wanted: list[tuple[float, float, float, str]] = []
         painter.setPen(QPen(QColor(COLOURS["site"]), 1.2))
         for site in self._sites:
-            middle = (site["start"] + site["end"]) / 2
+            middle = _site_middle(site, length)
             angle = (middle / max(1, length)) * 2 * math.pi
             # Inside the ring: the annotation bands sit on the ring itself
             # and their names outside it, so a mark drawn out there lands
@@ -864,7 +877,7 @@ class MapView(QWidget):
             site_metrics = QFontMetricsF(site_font)
             written_to = -1.0
             for site in self._sites:
-                middle = (site["start"] + site["end"]) / 2
+                middle = _site_middle(site, length)
                 x = margin + middle / length * usable
                 painter.setPen(QPen(QColor(COLOURS["site"]), 1.4))
                 painter.drawLine(QPointF(x, 24), QPointF(x, 44))

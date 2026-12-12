@@ -12,6 +12,8 @@ from cloneone.desktop.map_layout import (
     feature_spans,
     linear_layout,
     map_label,
+    normalised_site,
+    site_pieces,
 )
 
 
@@ -201,3 +203,39 @@ def test_the_spans_a_map_is_drawn_from_carry_the_short_name():
     )
     (span,) = feature_spans(document)
     assert span.label == "repeat_region"
+
+
+# -- restriction sites, including those that cross the origin ---------------
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "length", "expected"),
+    [
+        (10, 16, 100, [(10, 16)]),  # an ordinary site
+        (94, 100, 100, [(94, 100)]),  # one that ends on the last base
+        (97, 103, 100, [(97, 100), (0, 3)]),  # one that crosses the origin
+        (99, 105, 100, [(99, 100), (0, 5)]),  # one that crosses it almost whole
+        (10, 10, 100, []),  # nothing to mark
+    ],
+)
+def test_a_site_is_the_stretches_it_covers(start, end, length, expected):
+    """A site that crosses the origin is two stretches, as a feature is."""
+
+    assert site_pieces(start, end, length) == expected
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "length", "expected"),
+    [
+        (10, 16, 100, (10, 16)),  # left alone
+        (97, 103, 100, (97, 103)),  # the end is kept past the last base
+        (-3, 3, 100, (97, 103)),  # a site given from before the origin
+        (10, 10, 100, None),  # no span at all
+        (0, 500, 100, (0, 100)),  # longer than the molecule, clipped to it
+        (10, 16, 0, None),  # nothing to measure against
+    ],
+)
+def test_a_site_is_held_with_its_end_unwrapped(start, end, length, expected):
+    """The views need the unwrapped end to tell a wrapping site from a clipped one."""
+
+    assert normalised_site(start, end, length) == expected

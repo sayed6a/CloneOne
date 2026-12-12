@@ -300,6 +300,40 @@ class LinearFeature:
     labelled: bool = True
 
 
+def site_pieces(start: int, end: int, length: int) -> list[tuple[int, int]]:
+    """The stretches of sequence a restriction site covers.
+
+    A site that crosses the origin is two stretches, the same way a feature
+    that crosses it is: a recognition sequence can begin near the last base of
+    a plasmid and finish just after the first, and marking only the part before
+    the origin leaves the rest of it unmarked. ``end`` is the site's end
+    unwrapped, so it runs past ``length`` where the site wraps.
+    """
+
+    if length <= 0 or end <= start:
+        return []
+    if end <= length:
+        return [(start, end)]
+    return [(start, length), (0, min(end - length, start))]
+
+
+def normalised_site(start: int, end: int, length: int) -> tuple[int, int] | None:
+    """A site as the views hold it: start inside the molecule, end possibly past it.
+
+    Keeping ``end`` unwrapped is what lets the views tell a wrapping site from
+    one that merely reaches the last base, and the midpoint of a wrapping site
+    be worked out at all. A site longer than the molecule is clipped to it.
+    """
+
+    if length <= 0:
+        return None
+    low, high = sorted((int(start), int(end)))
+    span = min(high - low, length)
+    if span <= 0:
+        return None
+    return low % length, low % length + span
+
+
 def linear_layout(
     spans: Sequence[FeatureSpan], length: int, *, width_px: float, char_px: float = 7.0
 ) -> list[LinearFeature]:

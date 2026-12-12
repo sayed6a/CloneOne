@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import pytest
 
+from cloneone.core.contracts import MoleculeType, SequenceDocument
+from cloneone.desktop.map_layout import site_pieces
+from cloneone.desktop.map_view import _site_middle
 from cloneone.desktop.workbench import PlasmidWorkbench
 from cloneone.desktop.workbench_tools import WorkbenchTools
 
@@ -270,3 +273,79 @@ def test_scanning_again_after_an_edit_finds_the_moved_site(bench):
     bench.apply_edit({"action": "insert", "start": 10, "text": "AAAA"})
     bench.tools.scan()
     assert _site(bench, "EcoRI")["recognition_start_0b"] == ECORI_AT + 4
+
+
+# -- a site that crosses the origin ----------------------------------------
+
+WRAPPED = "GAG" + "ACGT" * 60 + "AAGCTT" + "ACGT" * 60 + "CTC"
+WRAPPED_LENGTH = len(WRAPPED)
+
+
+def _wrapped_plasmid() -> SequenceDocument:
+    """A plasmid whose XhoI site begins near its last base and ends after its first."""
+
+    return SequenceDocument(
+        name="pWRAP",
+        sequence=WRAPPED,
+        molecule_type=MoleculeType.DNA,
+        topology="circular",
+        features=[],
+    )
+
+
+@pytest.fixture
+def wrapped(qtbot) -> PlasmidWorkbench:
+    widget = PlasmidWorkbench(_wrapped_plasmid(), show_feature_panel=False)
+    qtbot.addWidget(widget)
+    widget.resize(1300, 760)
+    widget.show()
+    qtbot.wait(2)
+    return widget
+
+
+def test_a_site_across_the_origin_is_found_and_kept_whole(wrapped):
+    """CTC at the end and GAG at the start is one XhoI site, not none.
+
+    A circular molecule has no real end, so a recognition sequence can begin
+    near the last base and finish after the first. The views are given its
+    end unwrapped, which is what keeps it one site rather than a stub.
+    """
+
+    wrapped.tools.enzyme_box.set_selected(["XhoI", "HindIII"])
+    wrapped.tools.scan()
+    site = _site(wrapped, "XhoI")
+    assert site["recognition_start_0b"] == WRAPPED_LENGTH - 3
+    mark = next(row for row in wrapped.map_view.sites() if row["enzyme"] == "XhoI")
+    assert mark["start"] == WRAPPED_LENGTH - 3
+    assert mark["end"] == WRAPPED_LENGTH + 3, "the site's end was clipped to the last base"
+    assert wrapped.editor.sites() == wrapped.map_view.sites()
+
+
+def test_both_stretches_of_a_wrapped_site_are_marked(wrapped):
+    """The three bases before the origin and the three after it are all its own."""
+
+    wrapped.tools.enzyme_box.set_selected(["XhoI"])
+    wrapped.tools.scan()
+    mark = next(row for row in wrapped.editor.sites() if row["enzyme"] == "XhoI")
+    assert site_pieces(mark["start"], mark["end"], WRAPPED_LENGTH) == [
+        (WRAPPED_LENGTH - 3, WRAPPED_LENGTH),
+        (0, 3),
+    ]
+    # Drawing it is where a clipped end used to show: the view must paint both
+    # stretches without reaching for bases the molecule does not have.
+    wrapped.editor.band.grab()
+    wrapped.map_view.grab()
+    wrapped.map_view.set_mode("linear")
+    wrapped.map_view.grab()
+    assert wrapped.map_view.named_sites() == ["XhoI"]
+
+
+def test_the_mark_for_a_wrapped_site_sits_inside_the_molecule(wrapped):
+    """Its middle is round the origin, so the mark lands there and not past the end."""
+
+    wrapped.tools.enzyme_box.set_selected(["XhoI"])
+    wrapped.tools.scan()
+    mark = next(row for row in wrapped.map_view.sites() if row["enzyme"] == "XhoI")
+    middle = _site_middle(mark, WRAPPED_LENGTH)
+    assert middle == 0.0
+    assert 0 <= middle < WRAPPED_LENGTH
