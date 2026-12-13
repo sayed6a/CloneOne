@@ -47,10 +47,27 @@ BASE_COLOURS = {
     "U": "#C62828",
 }
 STOP_COLOUR = "#C62828"
+# An annotation only vouches for a reading frame if it could hold one. A
+# promoter or an origin is kept as an annotation and never lights up a frame.
+CODING_TYPES = ("cds", "gene", "orf", "sig_peptide")
+# What CloneOne writes on the insert it annotates from the ligation boundaries.
+# The in-session marker is a Python flag and does not survive GenBank, so the
+# note it also writes is what a reopened construct is recognised by.
+GOI_NOTE = "goi region derived from cloneone ligation boundaries"
+# How far from an annotation's 5' end a start codon is still taken as its own.
+# A cloning boundary is the cut site, not the ATG: cloning with NdeI leaves the
+# annotation a few bases short of the CATATG that supplies the start codon.
+START_SEARCH = 9
+# How much of each the run and its annotation must be of the other to be called
+# the same thing. Without the first, a start codon that happens to lie near the
+# annotation and stops immediately would light up a few residues of a long
+# gene; without the second, a one-base annotation left behind by a digest would
+# claim the whole reading frame that runs through it.
+ORF_COVERS_ANNOTATION = 0.8
+ANNOTATION_COVERS_ORF = 0.5
 FEATURE_ROW = 26.0
 RULER_ROW = 18.0
 BASE_ROW = 26.0
-AMINO_ROW = 24.0
 SIDE = 10.0
 MIN_BASE_WIDTH = 1.4
 MAX_BASE_WIDTH = 22.0
@@ -113,6 +130,10 @@ class SequenceTrackView(QWidget):
         # Restriction sites a scan found: their bases, and whose they are.
         self._sites: list[dict] = []
         self._code = 1
+        # The runs each frame's annotations vouch for, worked out once per
+        # construct rather than on every repaint, and dropped whenever the
+        # bases, the annotations or the genetic code change under them.
+        self._runs: dict[str, list[tuple[int, int]]] = {}
 
         self.band = _TrackBand(self)
         self.band.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -158,6 +179,7 @@ class SequenceTrackView(QWidget):
 
         self._sequence = str(sequence or "").upper()
         self._features = [dict(feature) for feature in features]
+        self._forget_runs()
         length = len(self._sequence)
         start = 0 if focus_start is None else max(0, min(int(focus_start), length))
         end = length if focus_end is None else max(start, min(int(focus_end), length))
@@ -267,6 +289,26 @@ class SequenceTrackView(QWidget):
             codon = _reverse_complement(codon)
         return _translate_codon(codon, self._code)
 
+    def frame_runs(self, frame: str) -> list[tuple[int, int]]:
+        """The Met-to-stop runs this frame's own annotations answer for.
+
+        Empty where no coding annotation on the frame's strand begins with a
+        start codon in it, which is the usual case for five of the six frames.
+        """
+
+        name = str(frame or "").replace("\u2212", "-")
+        if name not in self._runs:
+            anchor, strand = self.frame_reading(name)
+            self._runs[name] = frame_orfs(
+                self._sequence, self._features, anchor, strand, code=self._code
+            )
+        return self._runs[name]
+
+    def _forget_runs(self) -> None:
+        """The construct changed, so what its frames read has to be worked out again."""
+
+        self._runs = {}
+
     def frame_reading(self, frame: str) -> tuple[int, int]:
         """Where a named frame's codons begin, and which strand it reads.
 
@@ -286,6 +328,26 @@ class SequenceTrackView(QWidget):
         """The amino acid of the codon that contains this base, or ''."""
 
         return self.residue_at(self.codon_start(index))
+
+    def caret_residue(self) -> str:
+        """What to say the base under the cursor codes for, named by its frame.
+
+        Nothing, until a frame is chosen. A residue read from whichever frame
+        the view happened to open on is the same claim the protein row used to
+        make, and no truer for being one letter long.
+        """
+
+        frames = self.frames_shown()
+        if frames:
+            frame = frames[0]
+            anchor, strand = self.frame_reading(frame)
+            index = self._caret - ((self._caret - anchor) % 3)
+            residue = self.residue_at(index, strand)
+            shown = frame.replace("-", "\u2212")
+            return f"{shown} {residue}" if residue else ""
+        if self._frame:
+            return self.translation_at(self._caret)
+        return ""
 
     # -- what is selected --------------------------------------------------
 
@@ -350,6 +412,7 @@ class SequenceTrackView(QWidget):
         """Read the codons with this NCBI table; the bases are untouched."""
 
         self._code = int(code)
+        self._forget_runs()
         self.band.update()
         self._describe()
 
@@ -541,7 +604,7 @@ class SequenceTrackView(QWidget):
     def _describe(self) -> None:
         start, end = self._focus
         shown = f"{self._offset + 1:,}–{min(len(self._sequence), self._offset + self.visible_bases()):,}"
-        residue = self.translation_at(self._caret)
+        residue = self.caret_residue()
         selected = ""
         if self._selection is not None:
             low, high = self._selection
@@ -605,6 +668,7 @@ class SequenceTrackView(QWidget):
         """Take remapped annotations without moving, rezooming or re-centring."""
 
         self._features = [dict(feature) for feature in features]
+        self._forget_runs()
         length = len(self._sequence)
         if focus_start is not None:
             start = max(0, min(int(focus_start), length))
@@ -620,12 +684,14 @@ class SequenceTrackView(QWidget):
 
         self._sequence = str(sequence or "").upper()
         self._caret = min(self._caret, len(self._sequence))
+        self._forget_runs()
         self._apply_frame()
         self._sync()
 
     def _edit(self, sequence: str, caret: int) -> None:
         self._sequence = sequence
         self._caret = max(0, min(caret, len(sequence)))
+        self._forget_runs()
         self._apply_frame()
         self._sync()
         self.sequenceEdited.emit(self._sequence)
@@ -648,8 +714,7 @@ class _TrackBand(QWidget):
         view = self.view
         lanes = FEATURE_ROW * 2 if view.features_shown() else 14.0
         complement = COMPLEMENT_ROW if view.complement_shown() else 0.0
-        frames = view.frames_shown()
-        translation = FRAME_ROW * len(frames) if frames else AMINO_ROW
+        translation = FRAME_ROW * len(view.frames_shown())
         sites = SITE_ROW if view.sites() else 0.0
         self.setFixedHeight(
             int(RULER_ROW + lanes + sites + BASE_ROW + complement + translation + 16)
@@ -684,10 +749,11 @@ class _TrackBand(QWidget):
         self._paint_bases(painter, first, last, width, rows)
         if view.complement_shown():
             self._paint_complement(painter, first, last, width, rows)
+        # No frame, no translation. Every sequence reads as something in all
+        # six frames, so a protein row drawn by default says nothing about the
+        # construct and disagrees with its annotations for no reason.
         if view.frames_shown():
             self._paint_frames(painter, first, last, width, rows)
-        else:
-            self._paint_translation(painter, first, last, width, rows)
         self._paint_caret(painter, first, last, width, rows)
         painter.end()
 
@@ -762,7 +828,9 @@ class _TrackBand(QWidget):
             colour.setAlpha(150)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(colour)
-            painter.drawRoundedRect(QRectF(left, y, max(2.0, right - left), 13), 3, 3)
+            self._paint_feature_bar(
+                painter, left, right, y, bar_direction(feature, start, end)
+            )
             label = str(feature.get("label") or feature.get("type") or "")
             if label and right - left > metrics.horizontalAdvance(label) + 8:
                 painter.setPen(QColor("#FFFFFF"))
@@ -773,6 +841,44 @@ class _TrackBand(QWidget):
                 )
         used = min(2, max(1, len(lanes)))
         return self._rows(top + used * FEATURE_ROW + 4)
+
+    def _paint_feature_bar(
+        self, painter: QPainter, left: float, right: float, y: float, strand: int
+    ) -> None:
+        """One annotation's bar, pointed the way it is read where that is known.
+
+        A bar too short to carry a head is drawn square: a two-pixel arrow
+        reads as noise rather than as a direction.
+        """
+
+        span = max(2.0, right - left)
+        head = min(7.0, span / 2)
+        if strand not in (-1, 1) or head < 3.0:
+            painter.drawRoundedRect(QRectF(left, y, span, 13), 3, 3)
+            return
+        top, middle, bottom = y, y + 6.5, y + 13
+        if strand == 1:
+            points = [
+                QPointF(left, top),
+                QPointF(left + span - head, top),
+                QPointF(left + span, middle),
+                QPointF(left + span - head, bottom),
+                QPointF(left, bottom),
+            ]
+        else:
+            points = [
+                QPointF(left + span, top),
+                QPointF(left + head, top),
+                QPointF(left, middle),
+                QPointF(left + head, bottom),
+                QPointF(left + span, bottom),
+            ]
+        painter.drawPolygon(points)
+
+    def _translation_height(self) -> float:
+        """How far the rows under the bases reach, which may be not at all."""
+
+        return FRAME_ROW * len(self.view.frames_shown())
 
     def _rows(self, base_top: float) -> dict[str, float]:
         """Where the site names, the bases, the complement and the protein go."""
@@ -882,7 +988,7 @@ class _TrackBand(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(colour)
         top = rows["bases"]
-        height = rows["amino"] - top + AMINO_ROW - 6
+        height = rows["amino"] - top + self._translation_height()
         for start, end in self.view.highlights():
             if end <= first or start >= last:
                 continue
@@ -944,8 +1050,13 @@ class _TrackBand(QWidget):
         """One row for each reading frame asked for, with its residues.
 
         The residues are the translation of the bases above them, read on the
-        frame's own strand: nothing here is an annotation, so a frame cannot
-        disagree with the sequence it is drawn from.
+        frame's own strand. A frame on its own establishes nothing, so they are
+        drawn plain: every sequence reads as something in all six. Where a
+        coding annotation on the frame's strand does begin with a start codon
+        in it, that one run is picked out from its methionine through its stop
+        codon, which is what the annotation says is translated. A frame the
+        annotations do not answer for stays plain, and that is the answer - it
+        is how the reader sees which frame the insert actually went in on.
         """
 
         view = self.view
@@ -954,12 +1065,27 @@ class _TrackBand(QWidget):
         label_font.setPixelSize(9)
         residue_font = QFont(host.MONOSPACE_FONT)
         residue_font.setPixelSize(max(8, min(13, int(width * 1.5))))
+        bold_font = QFont(residue_font)
+        bold_font.setBold(True)
         for row, frame in enumerate(view.frames_shown()):
             anchor, strand = view.frame_reading(frame)
             top = rows["amino"] + row * FRAME_ROW
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(COLOURS["line_soft"]))
             painter.drawRect(QRectF(0, top + 1, self.width(), FRAME_ROW - 3))
+            runs = view.frame_runs(frame)
+            coding = {index for begin, end in runs for index in range(begin, end, 3)}
+            # The run itself, behind the residues, so a glance finds the gene
+            # before any letter is read.
+            tint = QColor(COLOURS["site_soft"])
+            for begin, end in runs:
+                if end <= first or begin >= last:
+                    continue
+                left = self._x(max(begin, first), first, width)
+                right = self._x(min(end, last), first, width)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(tint)
+                painter.drawRect(QRectF(left, top + 1, max(2.0, right - left), FRAME_ROW - 3))
             codons = max(0, (len(sequence) - anchor) // 3)
             start = first - ((first - anchor) % 3)
             painter.setFont(residue_font)
@@ -972,12 +1098,18 @@ class _TrackBand(QWidget):
                 number = (index - anchor) // 3
                 place = number + 1 if strand == 1 else codons - number
                 x = self._x(index, first, width)
-                painter.setPen(QColor(STOP_COLOUR if residue == "*" else COLOURS["ink"]))
+                translated = index in coding
+                painter.setFont(bold_font if translated else residue_font)
+                if residue == "*":
+                    painter.setPen(QColor(STOP_COLOUR))
+                else:
+                    painter.setPen(QColor(COLOURS["ink"] if translated else COLOURS["muted"]))
                 painter.drawText(
                     QRectF(x, top, width * 3, FRAME_ROW - 2),
                     int(Qt.AlignmentFlag.AlignCenter),
                     residue,
                 )
+                painter.setFont(residue_font)
                 if width * 3 >= 34 and place % 10 == 0:
                     painter.setFont(label_font)
                     painter.setPen(QColor(COLOURS["muted"]))
@@ -1029,33 +1161,6 @@ class _TrackBand(QWidget):
                 str(mark.get("label") or ""),
             )
 
-    def _paint_translation(
-        self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
-    ) -> None:
-        view = self.view
-        sequence = view.sequence()
-        top = rows["amino"]
-        anchor = view._frame_anchor
-        font = QFont(host.MONOSPACE_FONT)
-        font.setPixelSize(max(9, min(15, int(width * 1.6))))
-        painter.setFont(font)
-        start = first - ((first - anchor) % 3)
-        for index in range(start, last, 3):
-            if index < 0 or index + 3 > len(sequence):
-                continue
-            residue = view.residue_at(index)
-            if not residue:
-                continue
-            x = self._x(index, first, width)
-            box = QRectF(x, top, width * 3, AMINO_ROW - 4)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(COLOURS["line_soft"]))
-            painter.drawRect(QRectF(x + 0.5, top + 2, max(1.0, width * 3 - 1), AMINO_ROW - 8))
-            if width * 3 < 9:
-                continue
-            painter.setPen(QColor(STOP_COLOUR if residue == "*" else COLOURS["ink"]))
-            painter.drawText(box, int(Qt.AlignmentFlag.AlignCenter), residue)
-
     def _paint_caret(
         self, painter: QPainter, first: int, last: int, width: float, rows: dict[str, float]
     ) -> None:
@@ -1064,7 +1169,7 @@ class _TrackBand(QWidget):
             return
         x = self._x(caret, first, width)
         painter.setPen(QPen(QColor(COLOURS["navy"]), 2))
-        painter.drawLine(x, rows["bases"] - 2, x, rows["amino"] + AMINO_ROW - 6)
+        painter.drawLine(x, rows["bases"] - 2, x, rows["amino"] + self._translation_height())
 
     # -- moving and editing ------------------------------------------------
 
@@ -1183,6 +1288,27 @@ def _feature_ranges(feature: Mapping[str, object]) -> list[tuple[int, int]]:
     return [(start, end)] if end > start else []
 
 
+def bar_direction(feature: Mapping[str, object], start: int, end: int) -> int:
+    """Which way to point this piece of an annotation's bar, or 0 for no head.
+
+    Only the piece carrying the 3' end is pointed, so an annotation split
+    across the origin is not drawn with a head on each half. An annotation that
+    does not say which strand it is on is drawn without one: a guessed
+    direction reads as information.
+    """
+
+    strand = int(feature.get("strand") or 0)
+    if strand not in (-1, 1):
+        return 0
+    ranges = _feature_ranges(feature)
+    if not ranges:
+        return 0
+    # Pieces are held in reading order on either strand, so the last of them
+    # carries the 3' end wherever the origin falls.
+    last_start, last_end = ranges[-1]
+    return strand if (last_start, last_end) == (start, end) else 0
+
+
 def _feature_length(feature: Mapping[str, object]) -> int:
     return sum(end - start for start, end in _feature_ranges(feature))
 
@@ -1192,6 +1318,131 @@ _COMPLEMENT = str.maketrans("ACGTUNRYSWKMBDHVacgtunryswkmbdhv", "TGCAANYRSWMKVHD
 
 def _reverse_complement(sequence: str) -> str:
     return sequence.translate(_COMPLEMENT)[::-1]
+
+
+def is_coding_annotation(feature: Mapping[str, object]) -> bool:
+    """Could this annotation hold a reading frame?
+
+    A coding type says so outright. So does the insert CloneOne annotated from
+    its ligation boundaries, which is a ``misc_feature`` because the cloning
+    stage is not told the genetic code: it is recognised by the flag in session
+    and by the note it carries once the construct has been through a file.
+    """
+
+    if feature.get("cloneone_goi"):
+        return True
+    if str(feature.get("type") or "").casefold() in CODING_TYPES:
+        return True
+    notes = (feature.get("qualifiers") or {}).get("note") or ()
+    if isinstance(notes, str):
+        notes = (notes,)
+    return any(GOI_NOTE in str(note).casefold() for note in notes)
+
+
+def _feature_five_prime(feature: Mapping[str, object], strand: int) -> int | None:
+    """The base an annotation is read from, on the strand it is read on."""
+
+    ranges = _feature_ranges(feature)
+    if not ranges:
+        return None
+    return min(start for start, _end in ranges) if strand == 1 else max(
+        end for _start, end in ranges
+    ) - 1
+
+
+def frame_orfs(
+    sequence: str,
+    features: Sequence[Mapping[str, object]],
+    anchor: int,
+    strand: int,
+    *,
+    code: int = 1,
+    window: int = START_SEARCH,
+) -> list[tuple[int, int]]:
+    """The Met-to-stop runs this frame reads where an annotation vouches for one.
+
+    A frame on its own establishes nothing: every sequence reads as something
+    in all six, which is why a frame's residues are drawn plain. A run is
+    returned only where a coding annotation lies on the frame's strand and the
+    frame finds a start codon within ``window`` bases of that annotation's 5'
+    end. It then ends at the first in-frame stop codon, which is what would be
+    translated and nothing beyond it. An annotation whose frame holds no start,
+    or no stop after one, returns nothing and is left unhighlighted - that is
+    the answer, not a failure.
+
+    Runs come back as half-open plus-strand spans whichever strand is read, so
+    they can be laid straight back onto the sequence.
+    """
+
+    text = str(sequence or "").upper()
+    length = len(text)
+    if length < 3 or strand not in (1, -1):
+        return []
+    anchor %= 3
+    step = 3 if strand == 1 else -3
+
+    def residue(index: int) -> str:
+        if index < 0 or index + 3 > length:
+            return ""
+        codon = text[index : index + 3]
+        return _translate_codon(_reverse_complement(codon) if strand == -1 else codon, code)
+
+    runs: list[tuple[int, int]] = []
+    for feature in features or ():
+        if not is_coding_annotation(feature):
+            continue
+        if int(feature.get("strand") or 1) != strand:
+            continue
+        five_prime = _feature_five_prime(feature, strand)
+        if five_prime is None:
+            continue
+        # The codon index is the span's left edge on either strand: a
+        # minus-strand codon covers index..index+2 and is read back from
+        # index+2, so its 5' base sits two further along.
+        expected = five_prime if strand == 1 else five_prime - 2
+        # Candidates in this frame only, nearest the 5' end first, walking in
+        # the direction the frame is translated.
+        low, high = expected - window, expected + window
+        candidates = [i for i in range(low, high + 1) if i % 3 == anchor]
+        candidates.sort(reverse=strand == -1)
+        start = next((i for i in candidates if residue(i) == "M"), None)
+        if start is None:
+            continue
+        index = start
+        span = None
+        while 0 <= index and index + 3 <= length:
+            if residue(index) == "*":
+                first, last = sorted((start, index))
+                span = (first, last + 3)
+                break
+            index += step
+        if span is not None and _same_thing(span, feature):
+            runs.append(span)
+    # One run can answer for two annotations - a gene and the CDS inside it, or
+    # the stub a digest left where a leader used to be - and is drawn once.
+    return sorted(set(runs))
+
+
+def _same_thing(span: tuple[int, int], feature: Mapping[str, object]) -> bool:
+    """Is this reading frame's run the thing the annotation annotates?
+
+    Asked both ways round, because overlap alone is not agreement: a few
+    residues of a long gene is not that gene, and a long frame running through
+    a one-base stub is not that stub.
+    """
+
+    ranges = _feature_ranges(feature)
+    annotated = sum(end - start for start, end in ranges)
+    if annotated <= 0:
+        return False
+    shared = sum(
+        max(0, min(end, span[1]) - max(start, span[0])) for start, end in ranges
+    )
+    run = span[1] - span[0]
+    return (
+        shared >= ORF_COVERS_ANNOTATION * annotated
+        and shared >= ANNOTATION_COVERS_ORF * run
+    )
 
 
 def _translate_codon(codon: str, code: int = 1) -> str:
