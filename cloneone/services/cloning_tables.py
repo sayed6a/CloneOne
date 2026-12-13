@@ -185,8 +185,15 @@ def ladder_rows(
     right_ladder: str,
     forward_annealing: str,
     reverse_annealing: str,
+    frame_bases: str = "",
 ) -> list[dict[str, str]]:
-    """The two cloning primers CloneOne recommends, part by part."""
+    """The two cloning primers CloneOne recommends, part by part.
+
+    ``frame_bases`` sit between the forward primer's site and the gene, where
+    the cloning site fuses the gene to something the vector already encodes and
+    the two have to share a reading frame. The column is shown either way, so
+    an empty cell says plainly that nothing was added.
+    """
 
     from enzyme_data import ENZYMES
 
@@ -196,6 +203,7 @@ def ladder_rows(
             "Recommended ladder": left_ladder,
             "Restriction enzyme": left,
             "Site": ENZYMES[left]["site"],
+            "Frame bases": (frame_bases or "").upper(),
             "GOI annealing region": forward_annealing,
         },
         {
@@ -203,6 +211,7 @@ def ladder_rows(
             "Recommended ladder": right_ladder,
             "Restriction enzyme": right,
             "Site": ENZYMES[right]["site"],
+            "Frame bases": "",
             "GOI annealing region": reverse_annealing,
         },
     ]

@@ -78,7 +78,30 @@ AFFINITY_TAGS = {
 }
 # Annotation words that name a fusion partner too long to match by motif.
 PARTNER_WORDS = ("gst", "mbp", "maltose", "thioredoxin", "trx", "sumo", "nusa", "halotag")
+# Tag names as vectors actually spell them. Keywords match at word edges, so
+# "tag" alone misses pET-26b(+)'s own "6xHis" annotation - and that tag is the
+# whole point of cloning into a pET vector's C-terminal end.
+TAG_NAMES = (
+    "his6",
+    "6xhis",
+    "8xhis",
+    "10xhis",
+    "hexahistidine",
+    "polyhistidine",
+    "his-tag",
+    "histag",
+    "strep",
+    "strep-ii",
+    "flag",
+    "myc",
+    "c-myc",
+    "s-tag",
+    "t7-tag",
+    "avitag",
+    "softag",
+)
 ELEMENT_WORDS = (
+    *TAG_NAMES,
     "signal",
     "leader",
     "peptide",
@@ -254,6 +277,8 @@ class FrameIntegrity:
     gene_end: int | None = None
     shift: int = 0
     bases_to_add: int = 0
+    filler: str = ""
+    gene_keeps_stop: bool = False
     stop_before_gene: int | None = None
     elements: list[Element] = field(default_factory=list)
     protein: str = ""
@@ -334,8 +359,15 @@ def _stop_between(reading: str, start: int, gene_start: int) -> int | None:
     return None
 
 
-def _motif_elements(protein: str, start: int, gene_start: int) -> list[Element]:
-    """Tags and signal peptides read from the protein, not from annotations."""
+def _motif_elements(
+    protein: str, start: int, gene_start: int, gene_end: int | None = None
+) -> list[Element]:
+    """Tags and signal peptides read from the protein, not from annotations.
+
+    Looked for on both sides of the payload. A C-terminal tag the vector file
+    never annotated is still a tag, and whether it is reached is exactly what
+    the person cloning into a tagging vector wants to know.
+    """
 
     found: list[Element] = []
     for name, motif in {**SIGNAL_PEPTIDES, **AFFINITY_TAGS}.items():
@@ -346,6 +378,10 @@ def _motif_elements(protein: str, start: int, gene_start: int) -> list[Element]:
         element_end = element_start + len(motif) * 3
         if element_end <= gene_start:
             found.append(Element(name, element_start, element_end, True, 0, source="translation"))
+        elif gene_end is not None and element_start >= gene_end:
+            found.append(
+                Element(name, element_start, element_end, True, 0, True, source="translation")
+            )
     return found
 
 
@@ -392,7 +428,15 @@ def check_frame_integrity(
     result = FrameIntegrity(status=INTACT, strand=strand)
     result.gene_start, result.gene_end = gene_start, gene_end
 
-    rbs = ribosome_binding_site(reading, [f for _s, _e, f in read_features], before=read_gene_start)
+    # The features are handed over with the coordinates they were mapped into,
+    # not the construct's own: ``before`` is a reading-frame index, so a
+    # minus-strand cassette would otherwise be measured against the wrong end
+    # and pick up a site thousands of bases away.
+    rbs = ribosome_binding_site(
+        reading,
+        [dict(feature, start=begin, end=finish) for begin, finish, feature in read_features],
+        before=read_gene_start,
+    )
     if rbs is not None:
         result.rbs = (to_construct(rbs[0]), to_construct(rbs[1]), rbs[2])
     else:
@@ -428,6 +472,7 @@ def check_frame_integrity(
         result.status = SHIFTED
         result.findings.append(SHIFT_NOTE.format(shift=result.shift))
         filler = suggested_filler(reading, read_gene_start, result.bases_to_add)
+        result.filler = filler
         result.advice.append(
             SHIFT_ADVICE.format(add=result.bases_to_add)
             + (f" {filler} would do, and makes no stop codon." if filler else "")
@@ -459,7 +504,7 @@ def check_frame_integrity(
                     shift,
                 )
             )
-    for element in _motif_elements(result.protein, start, read_gene_start):
+    for element in _motif_elements(result.protein, start, read_gene_start, read_gene_end):
         # An element the annotations already named is not named twice.
         if not any(
             element.name.lower() in known.name.lower()
@@ -474,6 +519,10 @@ def check_frame_integrity(
                     to_construct(element.end),
                     True,
                     0,
+                    # Which side of the payload it was found on, which is the
+                    # whole difference between a fusion partner ahead of the
+                    # gene and a tag after it.
+                    element.after_gene,
                     source="translation",
                 )
             )
@@ -487,6 +536,7 @@ def check_frame_integrity(
     # Anything the vector encodes after the gene is only reached when the
     # gene's own stop codon is out of the way.
     gene_stop = reading[read_gene_end - 3 : read_gene_end] in STOPS
+    result.gene_keeps_stop = gene_stop
     for f_start, f_end, feature in read_features:
         if not _is_element(feature) or f_start < read_gene_end:
             continue

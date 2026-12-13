@@ -66,8 +66,12 @@ from cloneone.services.cloning_tables import (
 from cloneone.services.export_branding import safe_export_stem
 from cloning_tools import gibson_design, golden_gate_design
 from cloning_workflow_tools import (
+    STOP_CODON_HINT,
+    FusionFrame,
     design_recombination_construct,
     digest_restriction_plan,
+    frame_bases_for_fusion,
+    fusion_frame_in_construct,
     ligate_selected_restriction_fragment,
     prepare_insert_with_restriction_sites,
     selected_fragment_ligation_check,
@@ -117,6 +121,8 @@ class CdsCloningPanel(QWidget):
         self.optimized_goi = ""
         self.prepared = ""
         self.prepared_check = None
+        self.fusion = FusionFrame()
+        self.fusion_notices: list = []
         self.digest = None
         self.construct = None
         self.primer_rows: list[dict] = []
@@ -724,6 +730,8 @@ class CdsCloningPanel(QWidget):
         self._map_saved = set()
         self.prepared = ""
         self.prepared_check = None
+        self.fusion = FusionFrame()
+        self.fusion_notices = []
         self.digest = None
         self.construct = None
         self.primer_rows = []
@@ -822,8 +830,34 @@ class CdsCloningPanel(QWidget):
         forward, reverse = optimize_terminal_annealing_primers(insert, target_tm=60.0)
         other_forward = [] if plan["mode"] == "single" else [ENZYMES[plan["right"]]["site"]]
         other_reverse = [] if plan["mode"] == "single" else [ENZYMES[plan["left"]]["site"]]
-        left_ladder = suggest_ladder(ENZYMES[plan["left"]]["site"], other_forward, "", forward)
         right_ladder = suggest_ladder(ENZYMES[plan["right"]]["site"], other_reverse, "", reverse)
+        # Some sites sit inside something the vector itself encodes - the NcoI
+        # site of pET-26b(+) lies downstream of its pelB leader - and a gene
+        # cloned there is translated as a fusion to it. Ask the vector what
+        # this pair of ends gives before building anything, so the bases that
+        # keep the gene in that frame are carried by the primer rather than
+        # left to be discovered in the finished construct.
+        self.fusion = frame_bases_for_fusion(
+            self.vector_sequence(),
+            insert,
+            plan["left"],
+            plan["right"],
+            plan["mode"],
+            suggest_ladder(ENZYMES[plan["left"]]["site"], other_forward, "", forward),
+            reverse_complement(right_ladder),
+            True,
+            self.vector.features if self.vector else None,
+            hint=STOP_CODON_HINT,
+        )
+        # The bases go on the primer, never into the construct: what is built
+        # stays the honest product of the two enzymes chosen, and the warning
+        # beside it says what that costs. The ladder is checked against them
+        # because the primer carries both, but it is cut away on digestion and
+        # so changes nothing in the clone.
+        frame_bases = self.fusion.filler
+        left_ladder = suggest_ladder(
+            ENZYMES[plan["left"]]["site"], other_forward, frame_bases, forward
+        )
         self.prepared = prepare_insert_with_restriction_sites(
             insert,
             plan["left"],
@@ -844,7 +878,7 @@ class CdsCloningPanel(QWidget):
             {
                 "Primer": "C-For",
                 "Sequence 5′→3′": build_cloning_primer(
-                    forward, ENZYMES[plan["left"]]["site"], left_ladder, ""
+                    forward, ENZYMES[plan["left"]]["site"], left_ladder, frame_bases
                 ),
                 "Restriction enzyme": plan["left"],
             },
@@ -857,6 +891,47 @@ class CdsCloningPanel(QWidget):
             },
         ]
         self._show_prepared(left_ladder, right_ladder, forward, reverse)
+
+    def _assembly_fusion(self, result, position: int, remedy: str) -> None:
+        """Read a designed construct for a frame its payload shares but is out of.
+
+        The overlap and Type IIS engines put the payload where they are
+        pointed, so here the frame turns on the insertion point rather than on
+        a pair of cut ends. A point one base out gives the same frameshift the
+        wrong cloning site does, and the construct is left uncorrected either
+        way: only the remedy differs, because what the user can change differs.
+        """
+
+        if not result.success:
+            self.fusion = FusionFrame()
+            return
+        self.fusion = fusion_frame_in_construct(
+            result.sequence,
+            result.features,
+            self.insert_sequence(),
+            site=f"Inserting at base {position + 1}",
+            remedy=remedy,
+            hint=STOP_CODON_HINT,
+        )
+
+    def _add_fusion_warning(self, group) -> None:
+        """Say that this site fuses the gene to the vector, where it does.
+
+        A bar of its own: the step's other notices share one label, and this is
+        not a thing to be overwritten by the next message that passes.
+        """
+
+        pairs = [(self.fusion.warning, self.fusion.note)] if self.fusion.fuses else []
+        pairs += [(extra.warning, extra.note) for extra in self.fusion.extras]
+        for warning, text in pairs:
+            bar = NoticeBar()
+            group.add_widget(bar)
+            bar.warn(warning)
+            note = QLabel(text)
+            note.setObjectName("muted")
+            note.setWordWrap(True)
+            group.add_widget(note)
+            self.fusion_notices.append(bar)
 
     def _show_prepared(self, left_ladder, right_ladder, forward, reverse) -> None:
         plan = self.plan()
@@ -875,6 +950,7 @@ class CdsCloningPanel(QWidget):
                 right_ladder=right_ladder,
                 forward_annealing=forward,
                 reverse_annealing=reverse,
+                frame_bases=self.fusion.filler,
             )
         )
         box = SequenceBox()
@@ -894,6 +970,7 @@ class CdsCloningPanel(QWidget):
                 self.prepared_notice.warn(restriction_message(warning))
             if self.prepared_check.valid:
                 self.prepared_notice.inform(SECOND_VERIFICATION_PASSED)
+        self._add_fusion_warning(group)
         self._save_button(
             group,
             "Save prepared GOI as FASTA to library",
@@ -1012,6 +1089,9 @@ class CdsCloningPanel(QWidget):
             notice.fail(result.message)
             return
         notice.inform(f"Ligated construct: {len(result.sequence):,} bp")
+        # Said again here because this is the sequence people take away, and it
+        # is the one the frame bases are missing from.
+        self._add_fusion_warning(group)
         self._finish(result, group, step=6)
 
     # -- the final map ------------------------------------------------------
@@ -1102,6 +1182,8 @@ class CdsCloningPanel(QWidget):
             },
         ]
         group = self._add_group("3  Gibson assembly model")
+        self._assembly_fusion(result, int(position), "position")
+        self._add_fusion_warning(group)
         self._finish(result, group, step=4)
 
     def _run_golden_gate(self) -> None:
@@ -1126,6 +1208,8 @@ class CdsCloningPanel(QWidget):
             for direction in ("forward", "reverse")
         ]
         group = self._add_group("3  Golden Gate construct model")
+        self._assembly_fusion(result, self.position_spin.value() - 1, "overhang")
+        self._add_fusion_warning(group)
         self._finish(result, group, step=4)
 
     def _run_recombination(self) -> None:

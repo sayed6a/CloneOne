@@ -57,7 +57,10 @@ from cloneone.services.rna_expression import (
 )
 from cloning_tools import gibson_design, golden_gate_design, homology_design
 from cloning_workflow_tools import (
+    FusionFrame,
     digest_restriction_plan,
+    frame_bases_for_fusion,
+    fusion_frame_in_construct,
     ligate_selected_restriction_fragment,
     prepare_insert_with_restriction_sites,
     restriction_digest_svg,
@@ -108,6 +111,8 @@ class RnaCloningPanel(QWidget):
         self.vector_item_id: str | None = None
         self.prepared: str = ""
         self.prepared_check = None
+        self.fusion = FusionFrame()
+        self.fusion_notices: list = []
         self.digest = None
         self.candidate = None
         self.construct = None
@@ -536,6 +541,8 @@ class RnaCloningPanel(QWidget):
         self.construct_group = None
         self.prepared = ""
         self.prepared_check = None
+        self.fusion = FusionFrame()
+        self.fusion_notices = []
         self.digest = None
         self.candidate = None
         self.construct = None
@@ -623,17 +630,31 @@ class RnaCloningPanel(QWidget):
         vector_sequence = self._vector_sequence()
         circular = self.vector.topology == "circular"
         forward, reverse = optimize_terminal_annealing_primers(insert, target_tm=60.0)
-        left_ladder = suggest_ladder(
-            ENZYMES[plan["left"]]["site"],
-            [] if plan["mode"] == "single" else [ENZYMES[plan["right"]]["site"]],
-            "",
-            forward,
-        )
+        other_forward = [] if plan["mode"] == "single" else [ENZYMES[plan["right"]]["site"]]
         right_ladder = suggest_ladder(
             ENZYMES[plan["right"]]["site"],
             [] if plan["mode"] == "single" else [ENZYMES[plan["left"]]["site"]],
             "",
             reverse,
+        )
+        # Ask the vector whether these ends fuse the cassette to something it
+        # already encodes. Nothing is added to the construct - the bases ride
+        # on the forward primer and the warning rides with the results.
+        self.fusion = frame_bases_for_fusion(
+            vector_sequence,
+            insert,
+            plan["left"],
+            plan["right"],
+            plan["mode"],
+            suggest_ladder(ENZYMES[plan["left"]]["site"], other_forward, "", forward),
+            reverse_complement(right_ladder),
+            circular,
+            self.vector.features if self.vector else None,
+            "cassette",
+        )
+        frame_bases = self.fusion.filler
+        left_ladder = suggest_ladder(
+            ENZYMES[plan["left"]]["site"], other_forward, frame_bases, forward
         )
         self.prepared = prepare_insert_with_restriction_sites(
             insert,
@@ -650,7 +671,7 @@ class RnaCloningPanel(QWidget):
             {
                 "Primer": "RNA-For",
                 "Sequence 5′→3′": build_cloning_primer(
-                    forward, ENZYMES[plan["left"]]["site"], left_ladder, ""
+                    forward, ENZYMES[plan["left"]]["site"], left_ladder, frame_bases
                 ),
                 "Restriction enzyme": plan["left"],
             },
@@ -663,6 +684,40 @@ class RnaCloningPanel(QWidget):
             },
         ]
         self._show_prepared()
+
+    def _assembly_fusion(self, result, position: int, remedy: str) -> None:
+        """Read a designed construct for a frame its payload shares but is out of."""
+
+        if not result.success:
+            self.fusion = FusionFrame()
+            return
+        self.fusion = fusion_frame_in_construct(
+            result.sequence,
+            result.features,
+            self._insert_sequence(),
+            site=f"Inserting at base {position + 1}",
+            subject="cassette",
+            remedy=remedy,
+        )
+
+    def _add_fusion_warning(self, group) -> None:
+        """Say that this site fuses the cassette to the vector, where it does.
+
+        A bar of its own: the step's other notices share one label, and this is
+        not a thing to be overwritten by the next message that passes.
+        """
+
+        pairs = [(self.fusion.warning, self.fusion.note)] if self.fusion.fuses else []
+        pairs += [(extra.warning, extra.note) for extra in self.fusion.extras]
+        for warning, text in pairs:
+            bar = NoticeBar()
+            group.add_widget(bar)
+            bar.warn(warning)
+            note = QLabel(text)
+            note.setObjectName("muted")
+            note.setWordWrap(True)
+            group.add_widget(note)
+            self.fusion_notices.append(bar)
 
     def _show_prepared(self) -> None:
         plan = self.restriction_plan()
@@ -683,6 +738,7 @@ class RnaCloningPanel(QWidget):
         for warning in self.prepared_check.warnings:
             if not self.prepared_check.errors:
                 self.prepared_notice.warn(restriction_message(warning))
+        self._add_fusion_warning(group)
         counts = QLabel(
             "Prepared recognition-site counts: "
             + ", ".join(
@@ -810,6 +866,11 @@ class RnaCloningPanel(QWidget):
             )
             self.primer_rows = self._cassette_primers(forward, reverse)
         self.candidate = result
+        # The insertion point decides the frame here, as the cut ends do in
+        # restriction cloning. Golden Gate can carry the correction on its
+        # fusion overhang; the overlap engines carry it on the primer tail.
+        remedy = "overhang" if method == "Golden Gate" else "position"
+        self._assembly_fusion(result, position, remedy)
         self._show_candidate()
 
     @staticmethod
@@ -847,6 +908,7 @@ class RnaCloningPanel(QWidget):
             table = ResultTable()
             group.add_widget(table)
             table.show_rows(self.primer_rows)
+        self._add_fusion_warning(group)
         if payload.get("top_strand_fragment"):
             digest_group = self._add_group("4  Digest")
             caption = QLabel(DIGEST_NOTE)
@@ -903,6 +965,9 @@ class RnaCloningPanel(QWidget):
         )
         name_rna_construct_features(result, self.cassette)
         self.construct = result
+        # Said again here because this is the sequence people take away, and it
+        # is the one the frame bases are missing from.
+        self._add_fusion_warning(group)
 
         caption = QLabel(f"Ligated sequence · {len(result.sequence):,} bp. {LIGATION_NOTE}")
         caption.setObjectName("muted")

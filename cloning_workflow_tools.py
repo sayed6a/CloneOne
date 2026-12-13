@@ -47,6 +47,113 @@ class RestrictionDigestPreview:
     notes: list[str] = field(default_factory=list)
 
 
+# How the frame can be put right, by what the method lets the user change. The
+# construct is never corrected for them: these say what to change and clone again.
+FUSION_REMEDY = {
+    "primer": (
+        "The {bases} base(s) that would correct it are carried by the forward primer, between "
+        "the recognition site and the {subject}'s first base: amplifying with that primer gives "
+        "an insert {bases} base(s) longer than the one shown here, and a clone that reads "
+        "through {upstream} in frame. Clone from those primers to get it."
+    ),
+    "position": (
+        "Moving the insertion point by {bases} base(s) would correct it, or carrying {bases} "
+        "extra base(s) on the 5' end of the insert, which the assembly primer's tail can do. "
+        "Either gives a clone that reads through {upstream} in frame."
+    ),
+    "overhang": (
+        "Carrying {bases} extra base(s) on the 5' fusion overhang would correct it, or moving "
+        "the insertion point by {bases}. Either gives a clone that reads through {upstream} in "
+        "frame."
+    ),
+}
+FUSION_NOTE = (
+    "{site} sits inside what the vector already encodes: a {subject} placed there is translated "
+    "as a fusion to {upstream}, and has to be read in that same frame. As built, the {subject} "
+    "lands {shift} base(s) out of it. Nothing is added to the construct here \u2014 it is left "
+    "exactly as this plan builds it, so what is shown is what the plan gives. {remedy} The "
+    "sequence shown is the uncorrected one."
+)
+# Two more ways a payload fails to be translated as intended. Neither is an
+# upstream fusion, so neither is put right by moving the payload into frame.
+STOP_WARNING = (
+    "Translation ends before the {subject}: an in-frame stop codon at base {where} sits "
+    "between the start codon and the {subject}, so the {subject} is not translated at all."
+)
+STOP_NOTE = (
+    "{site} leaves an in-frame stop codon at base {where}, between the start codon and the "
+    "{subject}. A ribosome stops there, so the {subject} is not translated however well its "
+    "own frame reads. Seventeen commercially available enzymes carry a stop codon in one of "
+    "their three frames \u2014 XbaI, SpeI, NheI, AvrII and their isoschizomers all do, and they "
+    "sit in most multiple cloning sites. Another site, or this one in another frame, is what "
+    "fixes it: adding bases cannot, because the stop is in the sequence itself. Nothing is "
+    "changed here."
+)
+TAG_STOPPED_WARNING = (
+    "{name} is not translated: the {subject}'s own stop codon at base {where} ends translation "
+    "before it."
+)
+TAG_STOPPED_NOTE = (
+    "The vector encodes {name} after the {subject}, but the {subject} keeps its own stop codon "
+    "at base {where}, and a ribosome stops there. The tag is in the construct and will not "
+    "appear in the protein. Clone the {subject} without its terminal stop codon to read "
+    "through into the tag.{hint} Nothing is changed here."
+)
+# Named only where the screen actually offers it, so the advice stays true.
+STOP_CODON_HINT = " On this screen, that is the option to remove the terminal stop codon."
+TAG_SHIFTED_WARNING = (
+    "{name} follows the {subject} but is {shift} base(s) out of its frame, so what is read "
+    "there is not that tag."
+)
+TAG_SHIFTED_NOTE = (
+    "The vector encodes {name} after the {subject}, and translation reaches it, but it is "
+    "{shift} base(s) out of the {subject}'s frame: what is read there is not the tag. The "
+    "{subject}'s own length decides this, so it is corrected by cloning a {subject} whose "
+    "length keeps the tag in frame, not by anything at this junction. Nothing is changed here."
+)
+
+
+@dataclass
+class FrameWarning:
+    """One thing wrong with how a finished construct would be translated."""
+
+    kind: str
+    warning: str
+    note: str
+
+
+FUSION_WARNING = (
+    "{site} fuses the {subject} to {upstream}, and as built the {subject} is {shift} base(s) "
+    "out of that frame. {bases} base(s) would correct it \u2014 the construct shown does not "
+    "include them."
+)
+
+
+@dataclass
+class FusionFrame:
+    """Whether a cloning site fuses the gene to something the vector encodes.
+
+    Nothing here changes a construct. ``bases`` is what the forward primer
+    should carry to keep the gene in the vector's frame, and ``warning`` says
+    so where the results are shown; the construct is built from the ends as
+    they are, so what CloneOne displays stays the honest product of the two
+    enzymes the user picked.
+    """
+
+    fuses: bool = False
+    shift: int = 0
+    bases: int = 0
+    filler: str = ""
+    upstream: str = ""
+    site: str = ""
+    note: str = ""
+    warning: str = ""
+    # Problems that are not an upstream fusion, so not put right by moving the
+    # payload into frame: a stop codon before it, or a C-terminal tag it never
+    # reaches. They are reported beside the fusion warning, not instead of it.
+    extras: list = field(default_factory=list)
+
+
 @dataclass
 class RecombinationDesign:
     success: bool
@@ -703,6 +810,193 @@ def ligate_restriction_plan(vector, prepared_insert, left, right=None, mode="dou
     if not digest.success:
         return ConstructResult(False, digest.message)
     return ligate_selected_restriction_fragment(digest, digest.recommended_fragment_id)
+
+
+def frame_bases_for_fusion(
+    vector,
+    insert,
+    left,
+    right=None,
+    mode="double",
+    left_ladder="",
+    right_ladder="",
+    circular=True,
+    vector_features=None,
+    subject="gene",
+    hint="",
+) -> FusionFrame:
+    """Work out what keeps the insert in the frame the vector already reads.
+
+    Some cloning sites sit inside something the vector itself encodes. In
+    pET-26b(+) the NcoI site lies downstream of the pelB leader, so a gene
+    cloned there is translated as a fusion to that leader and has to share its
+    frame; the NdeI site upstream of it removes the leader instead, and a gene
+    cloned there begins its own protein. Which of the two a pair of enzymes
+    gives is a property of the vector, not something the user should have to
+    work out, so it is worked out here.
+
+    The construct is built once with nothing added, and read the way a ribosome
+    would read it. If the gene lands out of the frame translation begins in,
+    the bases that would fix it are returned, to be carried by the forward
+    primer's tail, together with the warning to show beside the results. The
+    construct itself is never corrected: it is what the chosen ends give, and
+    silently padding it would hide the choice the user is making. No fusion is
+    invented either - a gene that starts its own protein needs no bases and
+    gets none.
+
+    ``subject`` is what the payload is called in the warning, so the RNA screen
+    can say cassette where the CDS screen says gene.
+    """
+
+    from cloneone.services.frame_integrity import check_frame_integrity
+
+    try:
+        trial = digest_restriction_plan(
+            vector,
+            prepare_insert_with_restriction_sites(
+                insert, left, right, mode, left_ladder, right_ladder, ""
+            ),
+            left,
+            right,
+            mode,
+            circular,
+            vector_features,
+        )
+        if not trial.success or not trial.recommended_fragment_id:
+            return FusionFrame()
+        clone = ligate_selected_restriction_fragment(trial, trial.recommended_fragment_id)
+        check = check_frame_integrity(clone.sequence, clone.features, gene_sequence=insert)
+    except (ValueError, KeyError, IndexError):
+        # A plan that cannot be built at all is not this function's business to
+        # report: the checks the screen already runs say what is wrong with it.
+        return FusionFrame()
+
+    return _fusion_from_check(
+        check, site=f"The {_enzyme_pair(left, right, mode)[0]} site", subject=subject,
+        remedy="primer", hint=hint,
+    )
+
+
+def _extra_warnings(check, *, site: str, subject: str, hint: str = "") -> list[FrameWarning]:
+    """What else would stop this construct being translated as intended.
+
+    Neither of these is an upstream fusion. A stop codon between the start
+    codon and the payload ends translation whatever frame the payload is in,
+    and a C-terminal tag is reached only when the payload's own stop codon is
+    out of the way and its length keeps the tag in frame.
+    """
+
+    extras: list[FrameWarning] = []
+    if check.stop_before_gene:
+        where = check.stop_before_gene
+        extras.append(
+            FrameWarning(
+                "stop-before-payload",
+                STOP_WARNING.format(subject=subject, where=where),
+                STOP_NOTE.format(site=site, subject=subject, where=where),
+            )
+        )
+    for element in check.elements:
+        if not element.after_gene:
+            continue
+        if check.gene_keeps_stop:
+            # The payload's own stop codon, in the plasmid's numbering: at the
+            # high end of the gene when it reads with the numbering, and at the
+            # low end when it reads against it, as a pET cassette does.
+            where = (
+                (check.gene_end or 0) - 2
+                if check.strand == 1
+                else (check.gene_start or 0) + 1
+            )
+            extras.append(
+                FrameWarning(
+                    "c-terminal-tag",
+                    TAG_STOPPED_WARNING.format(
+                        name=element.name, subject=subject, where=where
+                    ),
+                    TAG_STOPPED_NOTE.format(
+                        name=element.name, subject=subject, where=where, hint=hint
+                    ),
+                )
+            )
+        elif not element.in_frame:
+            extras.append(
+                FrameWarning(
+                    "c-terminal-tag",
+                    TAG_SHIFTED_WARNING.format(
+                        name=element.name, subject=subject, shift=element.shift
+                    ),
+                    TAG_SHIFTED_NOTE.format(
+                        name=element.name, subject=subject, shift=element.shift
+                    ),
+                )
+            )
+    return extras
+
+
+def _fusion_from_check(
+    check, *, site: str, subject: str, remedy: str, hint: str = ""
+) -> FusionFrame:
+    """Turn a frame-integrity result into the warnings to show, or nothing."""
+
+    extras = _extra_warnings(check, site=site, subject=subject, hint=hint)
+    upstream = next(
+        (e.name for e in reversed(check.elements) if e.in_frame and not e.after_gene), ""
+    )
+    # A shift measured against a chance initiator in an unannotated vector
+    # would warn about a partner it cannot name, which tells the user nothing
+    # they can act on. The extras stand on their own either way.
+    if not check.shift or not upstream:
+        return FusionFrame(extras=extras)
+    parts = {
+        "bases": check.bases_to_add,
+        "shift": check.shift,
+        "upstream": upstream,
+        "subject": subject,
+        "site": site,
+    }
+    return FusionFrame(
+        fuses=True,
+        shift=check.shift,
+        bases=check.bases_to_add,
+        filler=check.filler or "G" * check.bases_to_add,
+        upstream=upstream,
+        site=site,
+        note=FUSION_NOTE.format(
+            remedy=FUSION_REMEDY[remedy].format(**parts), **parts
+        ),
+        warning=FUSION_WARNING.format(**parts),
+        extras=extras,
+    )
+
+
+def fusion_frame_in_construct(
+    sequence,
+    features,
+    insert,
+    *,
+    site="This insertion point",
+    subject="gene",
+    remedy="position",
+    hint="",
+) -> FusionFrame:
+    """Read a finished construct and say whether its payload is out of frame.
+
+    The same question as :func:`frame_bases_for_fusion` asks of a restriction
+    plan, asked of a construct that already exists however it was built. The
+    overlap and Type IIS engines place the payload wherever they are pointed,
+    so there the frame turns on the insertion point rather than on a pair of
+    cut ends - and a point one base out gives exactly the same frameshift that
+    the wrong cloning site does. Nothing is changed here either.
+    """
+
+    from cloneone.services.frame_integrity import check_frame_integrity
+
+    try:
+        check = check_frame_integrity(sequence, features, gene_sequence=insert)
+    except (ValueError, KeyError, IndexError):
+        return FusionFrame()
+    return _fusion_from_check(check, site=site, subject=subject, remedy=remedy, hint=hint)
 
 
 def _enzyme_color(name: str) -> str:
