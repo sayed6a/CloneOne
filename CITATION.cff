@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use CloneOne in work you publish, please cite it as below."
+title: "CloneOne: a molecular sequence design, expression, cloning and verification workspace"
+abstract: >-
+  CloneOne is a desktop and web workspace for molecular biology: sequence
+  design and annotation, primer design with local off-target analysis,
+  restriction, Gibson and Golden Gate cloning strategies, plasmid and vector
+  design, expression-host analysis, construct validation and Sanger
+  verification. It runs as a native application on macOS and Windows and as a
+  Streamlit web application.
+type: software
+authors:
+  - given-names: Sayed
+    family-names: Abdullah
+repository-code: "https://github.com/sayed6a/CloneOne"
+license: GPL-3.0-or-later
+version: 2.20.0
+date-released: "2026-11-21"
+keywords:
+  - molecular biology
+  - cloning
+  - sequence design
+  - primer design
+  - plasmid design
+  - bioinformatics

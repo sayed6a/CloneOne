@@ -1,0 +1,52 @@
+name: Feature or tool request
+description: Suggest a new capability, or a change to how a tool works
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        CloneOne is used to plan real experiments, so a change to how a tool
+        calculates something is a scientific decision as much as a coding one.
+        The more you can say about the method, the better.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What experiment or step is hard today?
+      description: Describe the work you are trying to do, not the feature you have in mind.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like CloneOne to do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: method
+    attributes:
+      label: The method behind it
+      description: >-
+        If this is a calculation or a rule, what should it be, and what is it
+        based on? A paper, a protocol or a reference implementation all help.
+      placeholder: "e.g. SantaLucia (1998) nearest-neighbour parameters, PNAS 95:1460"
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where would it belong?
+      options:
+        - The native app (Mac/Windows)
+        - The web application
+        - Both
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do instead at the moment?
+      description: Another program, a spreadsheet, or by hand — and what it costs you.

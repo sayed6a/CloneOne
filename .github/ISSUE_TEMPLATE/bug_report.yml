@@ -1,0 +1,84 @@
+name: Bug report
+description: Something in CloneOne behaves wrongly
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this.
+
+        **Do not paste real patient, clinical or confidential sequence data.**
+        Use a synthetic sequence that shows the same problem. If the problem is
+        a security or privacy one, do not open an issue — follow
+        [SECURITY.md](https://github.com/sayed6a/CloneOne/blob/main/SECURITY.md) instead.
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where does it happen?
+      options:
+        - CloneOne for Mac (native app)
+        - CloneOne for Windows (native app)
+        - Web application (Streamlit)
+        - Command line / library use
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: CloneOne version
+      description: "Help › About in the app, or `cloneone --version`."
+      placeholder: "2.20.0"
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and Python
+      description: Python only matters if you run from source.
+      placeholder: "macOS 15.2 on Apple silicon; Python 3.12"
+    validations:
+      required: true
+
+  - type: input
+    id: tool
+    attributes:
+      label: Which tool or screen?
+      placeholder: "Design Plasmid/Vector, guided mode"
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, in order, with a synthetic sequence we can use too.
+      placeholder: |
+        1. Load the sequence below as the backbone
+        2. Choose Gibson Assembly
+        3. Run
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+      description: For a scientific result, say what the right answer is and why.
+    validations:
+      required: true
+
+  - type: textarea
+    id: sequence
+    attributes:
+      label: A synthetic sequence that shows it
+      description: Paste it, or attach a .gb/.fasta file. Leave empty if not relevant.
+      render: text
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error text, if any
+      description: The whole message or traceback, not a screenshot of part of it.
+      render: text

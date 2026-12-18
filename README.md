@@ -371,11 +371,26 @@ qualified review of the source-linked CRISPR rule catalog and Scientific Guides
 is also required. Do not replace the
 blank value with an unverified home address.
 
+## Contributing
+
+Bug reports, tool requests and pull requests are welcome. `CONTRIBUTING.md`
+covers how to propose a change, how to run the tests
+(`pip install -e ".[dev,desktop]"`, then `python -m pytest -q`) and what a
+change should come with; `DEVELOPMENT.md` covers setting the project up.
+Contributions are licensed under GPL-3.0-or-later, the same as CloneOne.
+
+Participation is governed by `CODE_OF_CONDUCT.md`. Security and privacy
+problems go to **support@cloneone.de** as `SECURITY.md` describes, never into a
+public issue. Please keep real patient, clinical and confidential sequence data
+out of issues and pull requests, and use synthetic sequences instead.
+
+If you use CloneOne in work you publish, `CITATION.cff` has the citation.
+
 ## Repository and licensing
 
 Do not commit virtual environments, generated reports, user datasets, secrets or
-deployment caches. See `PRIVACY.md`, `TERMS.md`, `SECURITY.md`, `DEVELOPMENT.md`
-and `CHANGELOG.md`.
+deployment caches. See `PRIVACY.md`, `TERMS.md`, `SECURITY.md`, `DEVELOPMENT.md`,
+`CONTRIBUTING.md` and `CHANGELOG.md`.
 
 CloneOne is open source under the GNU General Public License, version 3 or (at
 your option) any later version (`GPL-3.0-or-later`). Copyright © 2026 Sayed
