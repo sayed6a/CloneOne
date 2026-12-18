@@ -6454,6 +6454,7 @@
   "3. Open CloneOne. The first time, macOS stops it because the app is not yet notarised by Apple. Close the message, open **System Settings ▸ Privacy & Security**, scroll down and choose **Open Anyway** next to CloneOne. This is needed only once.": "3. 打开 CloneOne。首次打开时，由于该应用尚未经过 Apple 公证，macOS 会阻止它运行。关闭提示后，打开 **系统设置 ▸ 隐私与安全性**，向下滚动，在 CloneOne 旁选择 **仍要打开**。此操作只需一次。",
   "4. When CloneOne asks for a trial key, type the trial code shown below.": "4. 当 CloneOne 要求输入试用密钥时，输入下方显示的试用码。",
   "5. Your work is saved in the folder **Documents ▸ CloneOne Library**. You can choose another folder in **CloneOne ▸ Settings**.": "5. 您的工作保存在 **文稿 ▸ CloneOne Library** 文件夹中。您可以在 **CloneOne ▸ Settings** 中选择其他文件夹。",
+  "Primer design needs Primer3, which the macOS app does not include. The primer tools explain how to install it.": "引物设计需要 Primer3，但 macOS 应用不包含它。引物工具会说明如何安装。",
   "Needs Windows 10 or 11 (64-bit). No administrator rights are needed.": "需要 Windows 10 或 11（64 位）。无需管理员权限。",
   "1. Download the installer and open it.": "1. 下载安装程序并打开。",
   "2. If Windows says **Windows protected your PC**, the program is not yet code-signed. Choose **More info**, then **Run anyway**.": "2. 如果 Windows 提示 **Windows 已保护你的电脑**，这是因为该程序尚未进行代码签名。请选择 **更多信息**，然后选择 **仍要运行**。",
@@ -6468,14 +6469,5 @@
   "Each computer can use CloneOne for {p0} days from the day the code is first entered. New installations must enter it by {p1}.": "每台电脑自首次输入该代码之日起可使用 CloneOne {p0} 天。新安装必须在 {p1} 之前输入。",
   "CloneOne for Linux is coming soon. Until it is ready, every CloneOne tool works in your browser under **Tools**.": "CloneOne Linux 版即将推出。在此之前，所有 CloneOne 工具都可以在浏览器中通过 **工具** 使用。",
   "Can I install CloneOne on my computer?": "我可以在自己的电脑上安装 CloneOne 吗？",
-  "Yes. Home ▸ Download CloneOne has the macOS and Windows apps, the steps to install them and the trial code. A Linux version is coming soon.": "可以。在“首页 ▸ 下载 CloneOne”中可以找到 macOS 和 Windows 应用、安装步骤和试用码。Linux 版即将推出。",
-  "Licence": "许可证",
-  "Licences and third-party notices": "许可证和第三方声明",
-  "Third-party notices": "第三方声明",
-  "Qt for Python licence (GNU LGPL v3)": "Qt for Python 许可证（GNU LGPL v3）",
-  "seqfold notice (MIT)": "seqfold 声明（MIT）",
-  "CloneOne is proprietary software. Installing or using the app means accepting the CloneOne Licence below. The app also contains third-party software that keeps its own licences; these texts are inside the app as well.": "CloneOne 是专有软件。安装或使用本应用即表示接受下方的 CloneOne 许可协议。本应用还包含第三方软件，这些软件各自适用其许可证；相关文本也包含在应用中。",
-  "CloneOne Licence": "CloneOne 许可协议",
-  "GNU GPL v3, on which the LGPL v3 builds": "GNU GPL v3（LGPL v3 以其为基础）",
-  "Primer design needs Primer3, which the app does not include. The primer tools explain how to install it.": "引物设计需要 Primer3，但应用中不包含它。引物工具会说明如何安装。"
+  "Yes. Home ▸ Download CloneOne has the macOS and Windows apps, the steps to install them and the trial code. A Linux version is coming soon.": "可以。在“首页 ▸ 下载 CloneOne”中可以找到 macOS 和 Windows 应用、安装步骤和试用码。Linux 版即将推出。"
 }

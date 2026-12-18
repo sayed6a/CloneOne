@@ -8,6 +8,41 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Open source again, under GPL-3.0-or-later (18 December 2026)
+
+CloneOne is free software and its repository is public. The proprietary turn of
+7 December is undone: what that day changed about licensing is changed back,
+and the Primer3 decision that travelled with it is changed back too.
+
+- **`LICENSE` carries the GNU General Public License version 3** once more, and
+  `pyproject.toml` declares `GPL-3.0-or-later` in place of
+  `LicenseRef-Proprietary`. `COPYRIGHT.md`, `TERMS.md`, `TRADEMARKS.md`,
+  `ASSET_PROVENANCE.md`, `THIRD_PARTY_NOTICES.md`, `PRIVACY.md`, the README,
+  `licenses/README.md`, the About box, Home's licence section in all three
+  languages, and the Windows installer and file version all say so again.
+- **The name and the logo are still not a licence to brand another product.**
+  `TRADEMARKS.md` says again what the GPL does and does not grant: copy, modify
+  and redistribute the source, but give a modified version its own name while
+  saying truthfully that it is based on CloneOne. The logo is published with the
+  source as the project's identifier.
+- **The Windows app carries Primer3 again.** It was taken out only because the
+  proprietary licence could not carry GPL v2 code; GPL v3 can. The build
+  installs primer3-py, the C and Cython source of libprimer3 and its bindings
+  travels inside the program in `_internal\primer3`, the GPL v2 text travels in
+  `licenses\GPL-2.0.txt`, and each build carries `licenses\SOURCE.txt` naming
+  the commit it was built from, so the corresponding source can be found.
+  Primer design works straight after installing on Windows.
+- **The Mac app still leaves Primer3 out**, and now says why honestly: that is
+  where it was left when CloneOne could not carry GPL code, and it is a
+  packaging choice rather than a licence requirement now that the two licences
+  fit together. The tools that need it still name it and the exact command.
+- **The Mac app's signing note is current**: ad-hoc signed and not yet notarised
+  by Apple, rather than signed for the owner's Mac only.
+
+The repository holds no signing key: `tools/trial_keys.py` refuses to create
+the trial-key private key anywhere inside the project, so only the public key
+and the generated trial codes are committed.
+
 ### Mac app: off-targets, copyable bases, a reset that resets (18 December 2026)
 
 - **Off-target analysis is part of designing a primer.** The Mac screen never

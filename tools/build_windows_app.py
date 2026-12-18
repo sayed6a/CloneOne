@@ -1,7 +1,7 @@
 """Build CloneOne for Windows with PyInstaller, then zip it and make an installer.
 
 Run on Windows (x64), from the repository, in a Python that has CloneOne's
-desktop extra and PyInstaller installed:
+desktop extra, primer3-py and PyInstaller installed:
 
     python tools/build_windows_app.py                 # dist/CloneOne, the zip and the installer
     python tools/build_windows_app.py --no-installer  # skip the installer
@@ -31,6 +31,7 @@ SPEC = ROOT / "packaging" / "CloneOne-windows.spec"
 INSTALLER_SCRIPT = ROOT / "packaging" / "windows" / "CloneOne.iss"
 LOGO = ROOT / "cloneone" / "assets" / "cloneone_logo.png"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
+REPOSITORY = "https://github.com/sayed6a/CloneOne"
 INNO_DEFAULTS = (
     Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Inno Setup 6",
     Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Inno Setup 6",
@@ -49,6 +50,17 @@ def app_version(root: Path = ROOT) -> str:
 def artifact_name(version: str, kind: str) -> str:
     """``CloneOne-2.20.0-windows-x64.zip`` or ``CloneOne-2.20.0-windows-x64-setup``."""
     return f"CloneOne-{version}-windows-x64{'-setup' if kind == 'setup' else '.zip'}"
+
+
+def check_primer3() -> None:
+    """The Windows app carries Primer3; a build without it would lose primer design."""
+    from importlib.util import find_spec
+
+    if find_spec("primer3") is None:
+        raise SystemExit(
+            "primer3-py is not installed in this Python, and the Windows app carries it.\n"
+            "    python -m pip install primer3-py"
+        )
 
 
 def make_ico(png: Path, out_dir: Path) -> Path:
@@ -78,7 +90,7 @@ def version_file_text(version: str) -> str:
         "FileDescription": "CloneOne",
         "FileVersion": version,
         "InternalName": "CloneOne",
-        "LegalCopyright": "Copyright (c) 2026 Sayed Abdullah. All rights reserved.",
+        "LegalCopyright": "Copyright (c) 2026 Sayed Abdullah. GPL-3.0-or-later.",
         "OriginalFilename": "CloneOne.exe",
         "ProductName": "CloneOne",
         "ProductVersion": version,
@@ -97,6 +109,35 @@ def version_file_text(version: str) -> str:
   ]
 )
 """
+
+
+def source_note_text(version: str, commit: str) -> str:
+    """Where the source of this exact build is, as the GPL asks a binary to say."""
+    where = f"{REPOSITORY}/tree/{commit}" if commit else REPOSITORY
+    return (
+        f"CloneOne {version} for Windows\n\n"
+        "CloneOne is free software under the GNU General Public License, version 3 or\n"
+        "later (GPL-3.0.txt). The complete source code of this build is at:\n\n"
+        f"    {where}\n\n"
+        "Primer3 and primer3-py (GPL-2.0.txt) are included; their C and Cython source\n"
+        "travels inside this program, in the folder _internal\\primer3\\.\n"
+        "Qt for Python (PySide6) is used under the LGPL v3 (LGPL-3.0.txt); its DLLs are\n"
+        "separate files in _internal\\PySide6 and may be replaced. See\n"
+        "THIRD_PARTY_NOTICES.md for every component and its licence.\n"
+    )
+
+
+def git_commit(root: Path = ROOT) -> str:
+    sha = os.environ.get("GITHUB_SHA", "")
+    if sha:
+        return sha
+    try:
+        done = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def zip_folder(folder: Path, archive: Path) -> Path:
@@ -147,6 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     if sys.platform != "win32":
         raise SystemExit("Build the Windows app on Windows; PyInstaller does not cross-compile.")
     check_trial_public_key()
+    check_primer3()
     compiler = None if args.no_installer else find_inno_compiler()
     if not args.no_installer and compiler is None:
         raise SystemExit(
@@ -159,10 +201,13 @@ def main(argv: list[str] | None = None) -> int:
     icon = make_ico(LOGO, work / "icon")
     version_file = work / "version_info.txt"
     version_file.write_text(version_file_text(version), encoding="utf-8")
+    source_note = work / "SOURCE.txt"
+    source_note.write_text(source_note_text(version, git_commit()), encoding="utf-8")
     env = dict(
         os.environ,
         CLONEONE_ICON=str(icon),
         CLONEONE_VERSION_FILE=str(version_file),
+        CLONEONE_SOURCE_NOTE=str(source_note),
     )
     subprocess.run(pyinstaller_command(SPEC, args.dist, work), cwd=ROOT, env=env, check=True)
     app = args.dist / "CloneOne"

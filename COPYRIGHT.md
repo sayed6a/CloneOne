@@ -2,17 +2,25 @@
 
 ## Rights holder
 
-CloneOne original software and documentation: Copyright © 2026 Sayed Abdullah.
-All rights reserved, subject to any mandatory employment, institutional or other
-third-party rights established by applicable law or written agreement.
+CloneOne original software and documentation: Copyright © 2026 Sayed Abdullah,
+subject to any mandatory employment, institutional or other third-party rights
+established by applicable law or written agreement.
 
 ## Licence
 
-CloneOne is proprietary software. The desktop apps for macOS and Windows are
-used under the CloneOne Licence in [LICENSE](LICENSE); the source code is not
-licensed to anyone without the rights holder's written authorization.
+CloneOne is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. The full text is in [LICENSE](LICENSE).
+
+CloneOne is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
 Third-party components keep their own licences; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The GPL licenses the code and
+documentation; it grants no right to use the CloneOne name or logo as a mark for
+another product (see [TRADEMARKS.md](TRADEMARKS.md)).
 
 ## Service operator
 

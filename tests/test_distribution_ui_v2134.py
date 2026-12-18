@@ -97,30 +97,3 @@ def test_shared_trial_code_is_hidden_unless_the_app_would_accept_it(monkeypatch,
     monkeypatch.setenv("CLONEONE_TRIAL_CODE","ABCD-EFGH-JKLM-NPQR")
     _use_codes(monkeypatch,path,ed25519.public_key(bytes(32)))
     assert shared_trial_code() is None
-
-
-def test_every_licence_text_offered_on_home_is_present_and_shipped_with_the_apps():
-    from cloneone.distribution import LICENCE_FILES
-    root=Path(__file__).resolve().parents[1]
-    for spec in ("CloneOne.spec","CloneOne-windows.spec"):
-        text=(root/"packaging"/spec).read_text(encoding="utf-8")
-        assert 'ROOT / "LICENSE"' in text and "THIRD_PARTY_NOTICES.md" in text, spec
-        for licence in LICENCE_FILES:
-            assert licence.path.is_file() and licence.path.stat().st_size > 0
-            if licence.path.parent.name == "licenses":
-                assert f'"{licence.path.name}"' in text, (spec, licence.path.name)
-    assert "Proprietary" in (root/"pyproject.toml").read_text(encoding="utf-8")
-    assert (root/"LICENSE").read_text(encoding="utf-8").startswith("CloneOne Licence")
-
-
-def test_home_says_proprietary_and_offers_the_licence_texts(monkeypatch):
-    from streamlit.testing.v1 import AppTest
-    app_path=str(Path(__file__).resolve().parents[1]/"cloneone"/"ui"/"application.py")
-    app=AppTest.from_file(app_path,default_timeout=30).run()
-    assert not app.exception
-    assert "### Licence" in [item.value for item in app.markdown]
-    assert any("CloneOne is proprietary software" in item.value for item in app.markdown)
-    labels=[button.label for button in app.get("download_button")]
-    assert labels[0] == "CloneOne Licence" and "Third-party notices" in labels
-    assert not any("source" in label.casefold() for label in labels)
-    assert not any("GPL v2" in label for label in labels)

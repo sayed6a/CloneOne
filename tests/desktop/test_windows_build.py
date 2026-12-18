@@ -45,8 +45,7 @@ def test_the_version_file_is_valid_pyinstaller_syntax():
     assert seen["FixedFileInfo"][0][1]["filevers"] == (2, 20, 0, 0)
     strings = {args[0]: args[1] for args, _ in seen["StringStruct"]}
     assert strings["ProductVersion"] == "2.20.0"
-    assert "All rights reserved" in strings["LegalCopyright"]
-    assert "GPL" not in strings["LegalCopyright"]
+    assert "GPL-3.0-or-later" in strings["LegalCopyright"]
     assert build.version_tuple("2.20") == (2, 20, 0, 0)
 
 
@@ -59,6 +58,14 @@ def test_the_icon_is_a_multi_size_ico(tmp_path):
         assert image.format == "ICO"
         sizes = image.info.get("sizes") or set()
     assert (256, 256) in sizes and (16, 16) in sizes
+
+
+def test_the_source_note_points_at_the_exact_commit():
+    build = _build()
+    note = build.source_note_text("2.20.0", "abc123")
+    assert "https://github.com/sayed6a/CloneOne/tree/abc123" in note
+    assert "GPL-3.0.txt" in note and "GPL-2.0.txt" in note and "LGPL-3.0.txt" in note
+    assert "tree/" not in build.source_note_text("2.20.0", "")
 
 
 def test_the_zip_unpacks_as_one_folder(tmp_path):
@@ -102,17 +109,17 @@ def test_the_build_refuses_to_run_off_windows(monkeypatch):
         build.main([])
 
 
-def test_the_windows_spec_leaves_primer3_and_the_web_server_out():
+def test_the_windows_spec_carries_primer3_and_no_web_server():
     text = SPEC.read_text(encoding="utf-8")
-    assert 'collect_submodules("primer3")' not in text
-    assert 'collect_data_files("primer3"' not in text
+    assert 'collect_data_files("primer3", include_py_files=True)' in text
+    assert 'collect_submodules("primer3")' in text
     excluded = text[text.index("EXCLUDED = [") : text.index("]", text.index("EXCLUDED = ["))]
-    for name in ('"primer3"', '"streamlit"', '"pandas"', '"pyarrow"', '"PySide6.QtWebEngineCore"'):
+    assert '"primer3"' not in excluded
+    for name in ('"streamlit"', '"pandas"', '"pyarrow"', '"PySide6.QtWebEngineCore"'):
         assert name in excluded, name
-    # CloneOne's own licence and Qt's travel with it; Primer3's does not.
-    assert 'ROOT / "LICENSE"' in text and "LGPL-3.0.txt" in text
-    assert "GPL-2.0.txt" not in text and "SOURCE_NOTE" not in text
+    assert "GPL-2.0.txt" in text and "LGPL-3.0.txt" in text
     assert "BUNDLE(" not in text and "target_arch" not in text
+    assert (ROOT / "licenses" / "GPL-2.0.txt").read_text().startswith("GNU GENERAL PUBLIC LICENSE")
 
 
 def test_the_mac_spec_still_leaves_primer3_out():

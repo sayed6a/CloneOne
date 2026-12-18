@@ -57,10 +57,12 @@ from cloneone.desktop.trial_view import TrialButton, TrialKeyDialog
 from cloneone.desktop.viewer import ViewerTabs
 from cloneone.desktop_bridge import list_pending
 
-# CloneOne is proprietary, so neither app carries Primer3 (GNU GPL v2); the
-# tools that need it ask the person to install it themselves.
+# Primer3 travels with the Windows app. The Mac app still leaves it out, from
+# the time CloneOne was not GPL-licensed, and asks the person to install it.
 PRIMER3_SENTENCE = (
-    "Primer3 is not included: it is published under the GNU GPL v2, and the tools that "
+    "Primer3 is included, under the GNU GPL v2 or later."
+    if host.IS_WINDOWS
+    else "Primer3 is not included: it is published under the GNU GPL v2, and the tools that "
     "need it say how to install it."
 )
 
@@ -69,8 +71,8 @@ PRIMER3_SENTENCE = (
 # be plain that its output is a calculation, not a result.
 ABOUT_TEXT = (
     f"Molecular sequence design, cloning and verification for {host.THIS_COMPUTER}.<br><br>"
-    "Copyright © 2026 Sayed Abdullah. All rights reserved. CloneOne is proprietary software, "
-    "used under the CloneOne Licence in Help ▸ Licences.<br><br>"
+    "Copyright © 2026 Sayed Abdullah. CloneOne is free software under the GNU General "
+    "Public License, version 3 or later, and comes with no warranty.<br><br>"
     "<b>For research use.</b> CloneOne's output is calculated from the sequence you give it. "
     "It is not a diagnostic, clinical or medical device, it establishes neither expression nor "
     "function, and every design it produces is to be confirmed at the bench before it is "

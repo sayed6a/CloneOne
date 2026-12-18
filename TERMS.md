@@ -81,11 +81,11 @@ closing the application.
 
 ## CloneOne intellectual property and third-party rights
 
-CloneOne's original source, documentation, visual identity and interface assets
-are protected to the extent provided by applicable law. Access to the hosted
-service does not grant a licence to copy, modify, reverse engineer, redistribute
-or create a competing derivative from proprietary CloneOne material. The
-CloneOne desktop apps are used under the CloneOne Licence (`LICENSE`).
+CloneOne's source code and documentation are open source under the GNU General
+Public License, version 3 or any later version; the licence and source are
+published with the project. The CloneOne name and logo are not licensed for use
+as the mark of another product (see `TRADEMARKS.md`). These Terms govern use of
+the hosted service and do not restrict the rights the GPL grants for the source.
 
 Third-party software, scientific methods, publications, database links, product
 names and trademarks remain subject to their owners' rights and applicable

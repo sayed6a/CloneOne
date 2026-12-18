@@ -25,7 +25,6 @@ datas += [
     (str(ROOT / "licenses" / name), "licenses")
     for name in ("LGPL-3.0.txt", "GPL-3.0.txt", "MIT-seqfold.txt", "README.md")
 ]
-datas.append((str(ROOT / "LICENSE"), "licenses"))
 datas.append((str(ROOT / "THIRD_PARTY_NOTICES.md"), "licenses"))
 for package in ("Bio", "sgffp", "reportlab", "pypdf", "xlsxwriter"):
     try:

@@ -490,16 +490,18 @@ def test_the_about_box_carries_the_notices_a_shared_app_needs(window):
 
     assert f"CloneOne {__version__}" in f"CloneOne {__version__}"
     assert "Copyright © 2026 Sayed Abdullah" in ABOUT_TEXT
-    assert "All rights reserved" in ABOUT_TEXT and "proprietary" in ABOUT_TEXT
-    assert "General Public License, version 3" not in ABOUT_TEXT
+    assert "GNU General Public License, version 3 or later" in ABOUT_TEXT
+    assert "All rights reserved" not in ABOUT_TEXT
     # A tool that designs experiments says what its output is not.
     assert "research use" in ABOUT_TEXT.casefold()
     assert "not a diagnostic" in ABOUT_TEXT.casefold()
     assert "confirmed at the bench" in ABOUT_TEXT
     # The licences it stands on, including the two that constrain sharing.
     assert "LGPL v3" in ABOUT_TEXT and "PySide6" in ABOUT_TEXT
-    # Neither app carries Primer3, on any system.
-    assert "GPL v2" in ABOUT_TEXT and "Primer3 is not included" in ABOUT_TEXT
+    from cloneone.desktop.host import IS_WINDOWS
+
+    primer3 = "Primer3 is included" if IS_WINDOWS else "Primer3 is not included"
+    assert "GPL v2" in ABOUT_TEXT and primer3 in ABOUT_TEXT
     assert "REBASE" in ABOUT_TEXT
     assert "Help ▸ Licences" in ABOUT_TEXT
     # And what it does with the person's sequences.
