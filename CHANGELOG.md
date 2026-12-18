@@ -8,6 +8,37 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Protein properties checked against outside values (18 December 2026)
+
+The protein properties came from Biopython's `ProteinAnalysis` and the suite
+checked the wiring around them, never the numbers themselves, so their
+correctness rested on trusting the dependency. Four UniProtKB proteins are now
+vendored under `tests/science/data/` — lysozyme C, haemoglobin alpha, bovine
+serum albumin and bovine cationic trypsin — and the properties are checked
+against values CloneOne did not produce.
+
+- **Mass is checked against UniProt's own `molWeight`**, a curated database
+  figure rather than a second run of the same formula. All four agree inside
+  the 1 Da their rounding allows; the worst case is 0.64 Da. Residue counts
+  match exactly.
+- **The extinction coefficients are recomputed from Gill and von Hippel's
+  published per-residue constants** rather than read back from Biopython, and
+  match exactly at both the reduced and the all-cystine limit.
+- **GRAVY is cross-checked against the other Kyte–Doolittle table** in the
+  repository, the one `protein_profiling` carries, so a transcription slip in
+  either would now show. The aliphatic index is recomputed from Ikai's formula.
+- **Theoretical pI has no outside anchor and the test says so.** Transcribing
+  the Bjellqvist pKa set from memory would invent the ground truth the test
+  exists to supply, and Biopython's table cannot check Biopython. What is
+  verified is that net charge is zero at the reported pI, which catches a value
+  that is not a root of the charge equation but not the wrong root of the right
+  one. The instability index is left uncovered for the same kind of reason.
+- **The repository audit that asked for this test is in
+  `docs/protein_production/`**, with a 45-row gap matrix. It records one
+  correction: it had the molecular formula down as missing, and the formula is
+  in fact already rendered. The ground-truth test found that by failing against
+  the shape the audit asserted.
+
 ### The tests name their encoding, so Windows can run them (18 December 2026)
 
 Once the workflows installed a Qt binding, the tests ran on Windows for the

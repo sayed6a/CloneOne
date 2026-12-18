@@ -28,6 +28,7 @@ numbering it converts explicitly and says so.
 from __future__ import annotations
 
 import functools
+import json
 from pathlib import Path
 
 from Bio import SeqIO
@@ -44,6 +45,54 @@ PUC19 = "pUC19_L09137.2.gb"
 #: A truncated or replaced fixture has to fail rather than redefine the
 #: molecule.
 PUBLISHED_LENGTH = {PBR322: 4361, PUC19: 2686}
+
+
+# -- reference proteins ----------------------------------------------------
+
+#: UniProtKB entries vendored under ``data/`` as the API returned them. Each
+#: carries the sequence and UniProt's own ``molWeight``, so a mass check
+#: compares CloneOne against a curated database value rather than against a
+#: second implementation of the same formula.
+#:
+#: UniProt rounds ``molWeight`` to whole daltons, which is why the mass test
+#: allows 1 Da rather than demanding equality. The entries are precursors, as
+#: deposited: the signal peptide is part of the sequence and part of the mass,
+#: so both sides describe the same molecule.
+PROTEIN_ACCESSIONS = ("P00698", "P69905", "P02769", "P00760")
+
+#: What each accession is, for a failure message that names the molecule.
+PROTEIN_NAMES = {
+    "P00698": "Lysozyme C, Gallus gallus",
+    "P69905": "Haemoglobin subunit alpha, Homo sapiens",
+    "P02769": "Serum albumin, Bos taurus",
+    "P00760": "Cationic trypsin, Bos taurus",
+}
+
+
+@functools.cache
+def uniprot(accession: str) -> dict:
+    """The vendored UniProtKB record, parsed."""
+
+    path = DATA / f"uniprot_{accession}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def protein_sequence(accession: str) -> str:
+    """The deposited amino-acid sequence."""
+
+    return uniprot(accession)["sequence"]["value"]
+
+
+def protein_mass_da(accession: str) -> int:
+    """UniProt's own average mass, in daltons, rounded as they publish it."""
+
+    return uniprot(accession)["sequence"]["molWeight"]
+
+
+def protein_length(accession: str) -> int:
+    """UniProt's own residue count."""
+
+    return uniprot(accession)["sequence"]["length"]
 
 
 @functools.cache
