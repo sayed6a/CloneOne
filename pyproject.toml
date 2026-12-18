@@ -76,3 +76,25 @@ addopts = "-ra"
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+
+[tool.bandit]
+# Read by the security workflow via `bandit -c pyproject.toml`. Bandit only
+# loads this section when it is pointed at the file.
+#
+# These four rules do not apply to this codebase, and each fires on a shape of
+# code rather than on anything reachable by an attacker. Rules that would catch
+# a real mistake, in particular B608 (SQL injection) and B105 (hardcoded
+# secrets), stay on, and the few false positives they raise are marked one by
+# one at the line with `# nosec` and a reason.
+#
+# B404 only notes that `subprocess` is imported, which CloneOne does to run
+#   folding and matching workers and to start Streamlit.
+# B603 fires on every argv-list `subprocess.run`. What it warns about is an
+#   untrusted command line: nothing here uses `shell=True`, every call passes a
+#   list whose program is `sys.executable`, and sequence data reaches the worker
+#   on stdin rather than in an argument.
+# B406 fires on importing from `xml.sax.saxutils`. The import is `escape`,
+#   which escapes text on the way out; no XML is parsed.
+# B101 fires on every `assert`. The ones in `cloneone` narrow a type after a
+#   guard that has already raised, so removing them under `-O` drops no check.
+skips = ["B404", "B603", "B406", "B101"]

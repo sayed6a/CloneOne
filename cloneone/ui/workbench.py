@@ -311,7 +311,7 @@ def _mouse_choice(label,options,key,default=None,columns=None,help_text=None):
     cols=st.columns(ncols)
     for i,opt in enumerate(options):
         selected=(st.session_state.get(key)==opt)
-        suffix=hashlib.sha1(str(opt).encode()).hexdigest()[:8]
+        suffix=hashlib.sha1(str(opt).encode(), usedforsecurity=False).hexdigest()[:8]
         cols[i % ncols].button(
             str(opt),
             key=f"{key}_click_{suffix}",
@@ -896,7 +896,7 @@ def _uploaded_sequence_editor(uploaded_file,key_prefix,feature_selection=True,la
         return clean_sequence(selected_seq),record_view
 
     raw=uploaded_file.getvalue()
-    signature=hashlib.sha1(raw).hexdigest()[:10]
+    signature=hashlib.sha1(raw, usedforsecurity=False).hexdigest()[:10]
     edited=st.text_area(
         label,
         value=selected_seq,
@@ -940,7 +940,7 @@ def _sequence_input_control(label,key_prefix,default="",height=140,feature_selec
             uploaded,f"{key_prefix}_file",feature_selection=feature_selection,label=label,editable=False
         )
         if uploaded is not None and file_seq:
-            sig=hashlib.sha1(uploaded.getvalue()).hexdigest()
+            sig=hashlib.sha1(uploaded.getvalue(), usedforsecurity=False).hexdigest()
             if st.session_state.get(load_sig_key)!=sig:
                 st.session_state[text_key]=file_seq
                 st.session_state[load_sig_key]=sig
@@ -1144,7 +1144,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
                     expr_file,"expr_upload",feature_selection=True,label="GOI sequence",editable=False
                 )
                 if expr_file is not None and file_seq:
-                    sig=hashlib.sha1(expr_file.getvalue()).hexdigest()
+                    sig=hashlib.sha1(expr_file.getvalue(), usedforsecurity=False).hexdigest()
                     current_expr=clean_sequence(st.session_state.get("expr_cds", ""))
                     if st.session_state.get("expr_upload_loaded_sig_v2123")!=sig or not current_expr:
                         st.session_state["expr_cds"]=file_seq
@@ -1157,7 +1157,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
                     st.session_state["expr_loaded_record_v2124"]=copy.deepcopy(uploaded_record)
 
         detected_goi_name=suggested_gene_name(_expr_record)
-        goi_name_sig=hashlib.sha1((expr_input+"|"+detected_goi_name).encode()).hexdigest() if expr_input else ""
+        goi_name_sig=hashlib.sha1((expr_input+"|"+detected_goi_name).encode(), usedforsecurity=False).hexdigest() if expr_input else ""
         if goi_name_sig and st.session_state.get("expr_goi_name_sig_v293")!=goi_name_sig:
             st.session_state["expr_goi_name_v293"]=detected_goi_name
             st.session_state["expr_goi_name_sig_v293"]=goi_name_sig
@@ -1179,7 +1179,7 @@ elif active_workflow_tab==TAB_EXPRESSION:
         expr_input,_expr_record=_parse_dna_entry(expr_text,_expr_record)
 
         if expr_input:
-            expr_fingerprint=hashlib.sha1(expr_input.encode()).hexdigest()
+            expr_fingerprint=hashlib.sha1(expr_input.encode(), usedforsecurity=False).hexdigest()
             previous_fingerprint=st.session_state.get("expr_input_fingerprint_v2124")
             if previous_fingerprint and previous_fingerprint!=expr_fingerprint:
                 _invalidate_expression_results_for_new_input()
@@ -1553,7 +1553,7 @@ elif active_workflow_tab==TAB_INPUTS:
                     vf,"vector_upload",feature_selection=False,label="Vector sequence",editable=False
                 )
                 if vf is not None and file_vector:
-                    sig=hashlib.sha1(vf.getvalue()).hexdigest()
+                    sig=hashlib.sha1(vf.getvalue(), usedforsecurity=False).hexdigest()
                     if st.session_state.get("vector_upload_loaded_sig_v2123")!=sig:
                         st.session_state["vector_sequence_input_v23"]=file_vector
                         st.session_state["vector_upload_loaded_sig_v2123"]=sig
@@ -1609,7 +1609,7 @@ elif active_workflow_tab==TAB_INPUTS:
                     inf,"insert_upload",feature_selection=True,label="Insert sequence",editable=False
                 )
                 if inf is not None and file_insert:
-                    sig=hashlib.sha1(inf.getvalue()).hexdigest()
+                    sig=hashlib.sha1(inf.getvalue(), usedforsecurity=False).hexdigest()
                     if st.session_state.get("insert_upload_loaded_sig_v2123")!=sig:
                         st.session_state["insert_sequence_input"]=file_insert
                         st.session_state["insert_upload_loaded_sig_v2123"]=sig
@@ -1624,7 +1624,7 @@ elif active_workflow_tab==TAB_INPUTS:
             detected_insert_name=suggested_gene_name(_insert_record)
             if not detected_insert_name and insert_raw and insert_raw==st.session_state.get("expression_insert_for_cloning",""):
                 detected_insert_name=str(st.session_state.get("expression_goi_name_v293","") or "")
-            insert_name_sig=hashlib.sha1((insert_raw+"|"+detected_insert_name).encode()).hexdigest() if insert_raw else ""
+            insert_name_sig=hashlib.sha1((insert_raw+"|"+detected_insert_name).encode(), usedforsecurity=False).hexdigest() if insert_raw else ""
             if insert_name_sig and st.session_state.get("insert_name_sig_v293")!=insert_name_sig:
                 st.session_state["insert_name_v293"]=detected_insert_name
                 st.session_state["insert_name_sig_v293"]=insert_name_sig
@@ -2095,7 +2095,7 @@ elif active_workflow_tab==TAB_CONSTRUCT:
                 review_upload,"review_source_file_v29",feature_selection=False,label="Cloned-vector sequence",editable=False
             )
             if review_upload is not None and file_review:
-                sig=hashlib.sha1(review_upload.getvalue()).hexdigest()
+                sig=hashlib.sha1(review_upload.getvalue(), usedforsecurity=False).hexdigest()
                 if st.session_state.get("review_upload_loaded_sig_v2123")!=sig:
                     st.session_state["review_paste_v29"]=file_review
                     st.session_state["review_upload_loaded_sig_v2123"]=sig
@@ -2703,7 +2703,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                         assembly_record=assembly_records[int(idx)]
                     _show_sequence_import_warning(assembly_record)
                     if assembly_file is not None and assembly_record.get("sequence"):
-                        sig=hashlib.sha1(assembly_file.getvalue()).hexdigest()
+                        sig=hashlib.sha1(assembly_file.getvalue(), usedforsecurity=False).hexdigest()
                         if st.session_state.get("assembly_upload_loaded_sig_v2123")!=sig:
                             st.session_state["assembly_paste_v211"]=assembly_record["sequence"]
                             st.session_state["assembly_upload_loaded_sig_v2123"]=sig

@@ -8,6 +8,40 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### The static security scan passes, and is read (18 December 2026)
+
+With the dependency scan fixed, the security workflow reached its static scan
+for the first time and failed there on 50 findings. None was a way in, but the
+High ones named a real smell and are changed in code rather than silenced. Of
+its last hundred runs before today, this workflow failed a hundred times.
+
+- **Every `hashlib.sha1` call says `usedforsecurity=False`.** The nineteen uses
+  are widget keys, signatures that tell an upload has changed, and ids such as
+  `feature-…` and `transcript-alignment:…`; not one authenticates anything.
+  The flag says so, and it lets the calls work on a host in FIPS mode, where
+  plain SHA-1 raises. The digests are unchanged to the byte, so no stored key
+  or id moves. `scientific_evidence.py` already did this with MD5.
+- **The four SQL warnings were read and are marked, not skipped.** In the
+  library index only `_COLUMNS`, which is the record's field names, and the
+  `ACTIVE_STATUSES` constant are ever put into a statement; every value from
+  outside, the `LIKE` pattern included, is bound to a `?`. Each of the four
+  carries `# nosec B608` and the reason, so a real injection somewhere else is
+  still caught.
+- **The five "hardcoded password" warnings are marked one by one** for the same
+  reason. They are the name of an environment variable, the name of a session
+  key, and the word `PASS` in tables of outcomes. Turning the rule off would be
+  easier and would be the wrong trade in a public repository.
+- **Four rules that match a shape of code are skipped in `pyproject.toml`**,
+  each with its reason: importing `subprocess`, calling it with a list of
+  arguments, importing `escape` from `xml.sax.saxutils`, and `assert`. Nothing
+  in the tree passes `shell=True`, every call runs `sys.executable`, and
+  sequence data reaches a worker on its standard input rather than in an
+  argument. `escape` escapes text on the way out and parses nothing. The
+  asserts narrow a type after a guard that has already raised.
+- **The workflow passes `-c pyproject.toml`.** Bandit ignores `[tool.bandit]`
+  unless it is pointed at the file, so without this the reasons above would be
+  written down and have no effect.
+
 ### Streamlit 1.67.0 clears a vulnerable Pillow (18 December 2026)
 
 The security workflow's dependency scan was failing, and the cause was not a

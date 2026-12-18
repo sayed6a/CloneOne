@@ -192,7 +192,8 @@ class LibraryIndex:
             "ALTER TABLE items RENAME TO items_v1;"
             "DROP INDEX IF EXISTS items_sha256;"
             + _ITEMS_TABLE
-            + f"INSERT INTO items ({columns}) SELECT {columns} FROM items_v1;"
+            # Only _COLUMNS, the dataclass field names, is interpolated.
+            + f"INSERT INTO items ({columns}) SELECT {columns} FROM items_v1;"  # nosec B608
             "DROP TABLE items_v1;"
             "UPDATE meta SET value = '2' WHERE key = 'schema_version';"
             "COMMIT;"
@@ -223,7 +224,9 @@ class LibraryIndex:
 
     def _records(self, where: str, parameters: Sequence = ()) -> list[ItemRecord]:
         rows = self._query(
-            f"SELECT {', '.join(_COLUMNS)} FROM items WHERE {where} "
+            # _COLUMNS is the dataclass field names and every caller passes a
+            # literal `where`; the values themselves are bound to ?.
+            f"SELECT {', '.join(_COLUMNS)} FROM items WHERE {where} "  # nosec B608
             "ORDER BY name COLLATE NOCASE, rel_path",
             parameters,
         )
@@ -247,7 +250,9 @@ class LibraryIndex:
             f"{column} = excluded.{column}" for column in _COLUMNS if column != "item_id"
         )
         self._write(
-            f"INSERT INTO items ({', '.join(_COLUMNS)}) VALUES ({placeholders}) "
+            # _COLUMNS, ? placeholders counted from it, and column names in
+            # the update clause: no caller value reaches the statement text.
+            f"INSERT INTO items ({', '.join(_COLUMNS)}) VALUES ({placeholders}) "  # nosec B608
             f"ON CONFLICT(item_id) DO UPDATE SET {updates}",
             values,
         )
@@ -354,7 +359,9 @@ class LibraryIndex:
 
         since_epoch = datetime.fromisoformat(since_iso).timestamp()
         where = (
-            f"{self._active_clause()} AND (mtime >= ? OR created_at >= ? OR item_id IN "
+            # _active_clause quotes the ACTIVE_STATUSES constant; the dates
+            # are bound to ?.
+            f"{self._active_clause()} AND (mtime >= ? OR created_at >= ? OR item_id IN "  # nosec B608
             "(SELECT item_id FROM opened WHERE at >= ?))"
         )
         parameters: list = [since_epoch, since_iso, since_iso]

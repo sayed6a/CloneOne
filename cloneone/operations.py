@@ -311,7 +311,7 @@ def deployment_readiness(
 def format_deployment_readiness(report: Mapping) -> str:
     lines = [f"CloneOne {report['cloneone_version']} Deployment Readiness", "=" * 40]
     for check in report["checks"]:
-        marker = {"pass": "PASS", "warn": "WARN", "fail": "FAIL"}[check["status"]]
+        marker = {"pass": "PASS", "warn": "WARN", "fail": "FAIL"}[check["status"]]  # nosec B105
         lines.append(f"[{marker}] {check['name']}: {check['detail']}")
     lines.append("")
     lines.append("RESULT: READY" if report["ready"] else "RESULT: NOT READY")

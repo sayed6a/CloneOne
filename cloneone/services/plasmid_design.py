@@ -832,7 +832,7 @@ def _feature(
     source: str,
 ) -> dict[str, Any]:
     return {
-        "feature_id": f"feature-{hashlib.sha1(f'{label}:{start}:{end}'.encode()).hexdigest()[:10]}",
+        "feature_id": f"feature-{hashlib.sha1(f'{label}:{start}:{end}'.encode(), usedforsecurity=False).hexdigest()[:10]}",
         "label": label,
         "type": "CDS" if category in {"CDS", "marker", "copy-number control"} else "misc_feature",
         "category": category,

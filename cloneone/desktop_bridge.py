@@ -26,9 +26,9 @@ from cloneone.desktop.library_index import LibraryIndex, utc_now
 from cloneone.desktop.library_store import folder_label
 
 ENV_DESKTOP = "CLONEONE_DESKTOP"
-ENV_TOKEN = "CLONEONE_DESKTOP_TOKEN"
+ENV_TOKEN = "CLONEONE_DESKTOP_TOKEN"  # nosec B105
 ENV_ROOT = "CLONEONE_LIBRARY_ROOT"
-SESSION_TOKEN_KEY = "cloneone_desktop_token_ok"
+SESSION_TOKEN_KEY = "cloneone_desktop_token_ok"  # nosec B105
 SESSION_ROUTE_KEY = "cloneone_desktop_route"
 SESSION_INPUTS_KEY = "cloneone_desktop_inputs"
 PENDING_DIR = Path(".cloneone") / "pending"

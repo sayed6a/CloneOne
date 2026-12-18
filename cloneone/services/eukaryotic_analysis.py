@@ -693,7 +693,7 @@ def align_transcript_to_genome(
         )
         parts.append({"start": start, "end": end, "strand": strand})
         intervals.append((transcript_start, transcript_start + size))
-    model_id = f"transcript-alignment:{hashlib.sha1((genomic_document.record_id + transcript_document.record_id).encode()).hexdigest()[:12]}"
+    model_id = f"transcript-alignment:{hashlib.sha1((genomic_document.record_id + transcript_document.record_id).encode(), usedforsecurity=False).hexdigest()[:12]}"
     label = f"{transcript_document.name} aligned transcript"
     exons, introns = _splice_components(
         genomic_document,
@@ -890,7 +890,7 @@ def _explicit_exon_models(document: SequenceDocument) -> list[dict[str, Any]]:
         parts.sort(key=lambda item: item["start"], reverse=strand == -1)
         if not parts:
             continue
-        model_id = f"exon-model:{group_index}:{hashlib.sha1('|'.join(source_ids).encode()).hexdigest()[:10]}"
+        model_id = f"exon-model:{group_index}:{hashlib.sha1('|'.join(source_ids).encode(), usedforsecurity=False).hexdigest()[:10]}"
         label = f"{group_label} exon model"
         exons, introns = _splice_components(
             document,
@@ -1242,7 +1242,7 @@ def _raw_splice_models_for_strand(
                             )
                             for part_start, part_end in oriented_parts
                         ]
-                        digest = hashlib.sha1(f"{strand}:{signature}".encode("ascii")).hexdigest()[
+                        digest = hashlib.sha1(f"{strand}:{signature}".encode("ascii"), usedforsecurity=False).hexdigest()[
                             :12
                         ]
                         model_id = f"raw-splice:{strand}:{digest}"

@@ -33,7 +33,10 @@ jobs:
         run: python -m pip install --upgrade pip-audit bandit[toml]
       - name: Scan dependencies for vulnerable packages
         run: python -m pip_audit -r requirements.txt --progress-spinner off
+      # -c is what makes bandit read [tool.bandit] in pyproject.toml, where the
+      # rules that do not apply to this codebase are skipped with a reason.
+      # Without it the skips are ignored and the scan fails on them.
       - name: Run static application security scan
-        run: bandit -r cloneone admin_app.py -q -f txt
+        run: bandit -c pyproject.toml -r cloneone admin_app.py -q -f txt
       - name: Run security and application tests
         run: python -m pytest -q

@@ -36,7 +36,7 @@ NO_GOI_ANNOTATION = (
 )
 NO_CODING_DIFFERENCE = "No coding-sequence differences detected in the selected CDS."
 NO_CONFLICT = "No consensus differences or read conflicts detected for this clone."
-ASSEMBLY_PASS = "PASS — the sequenced vector matches the expected final cloned vector."
+ASSEMBLY_PASS = "PASS — the sequenced vector matches the expected final cloned vector."  # nosec B105
 ASSEMBLY_DIFFERS = "Differences were detected between the sequenced vector and expected construct."
 PACKAGE_NOTE = (
     "The package is generated automatically and contains the PDF report, CSV summary, project "
@@ -100,7 +100,7 @@ def clone_summary_rows(clone_results: Sequence[Mapping[str, Any]]) -> list[dict[
 def clone_verdict_metrics(clone_results: Sequence[Mapping[str, Any]]) -> list[tuple[str, str]]:
     """How many clones passed, warned and failed."""
 
-    counts = {"PASS": 0, "WARNING": 0, "FAIL": 0}
+    counts = {"PASS": 0, "WARNING": 0, "FAIL": 0}  # nosec B105
     for result in clone_results:
         counts[str(result["Result"])] = counts.get(str(result["Result"]), 0) + 1
     return [

@@ -151,7 +151,7 @@ def _clear_session() -> None:
 
 
 def _tool_key(label: str) -> str:
-    return hashlib.sha1(label.encode("utf-8")).hexdigest()[:10]
+    return hashlib.sha1(label.encode("utf-8"), usedforsecurity=False).hexdigest()[:10]
 
 
 def _render_sidebar() -> str:

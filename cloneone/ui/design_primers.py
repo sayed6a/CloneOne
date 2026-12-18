@@ -529,7 +529,8 @@ def render_design_primers_tool() -> None:
                                 f"{document.record_id}|{region.start_0b}|{region.end_0b}|"
                                 f"{settings['forward_enzyme']}|{settings['reverse_enzyme']}|"
                                 f"{settings['start_control']}|{settings['stop_control']}"
-                            ).encode()
+                            ).encode(),
+                            usedforsecurity=False,
                         ).hexdigest()[:12]
                         confirmed = st.checkbox(
                             "I understand the selected enzyme(s) cut inside the target and want to continue",

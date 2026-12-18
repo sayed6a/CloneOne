@@ -349,7 +349,8 @@ def find_guides(
             (
                 f"{document.record_id}|{rule.rule_id}|{site['strand']}|"
                 f"{site['target_start_0b']}|{site['target_end_0b']}|{target_sequence}"
-            ).encode()
+            ).encode(),
+            usedforsecurity=False,
         ).hexdigest()[:14]
         guides.append(
             GuideCandidate(

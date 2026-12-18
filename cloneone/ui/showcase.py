@@ -40,7 +40,7 @@ DOWNLOAD_PLATFORMS = ("macOS", "Windows", "Linux")
 
 
 def _stable_key(value: str) -> str:
-    return hashlib.sha1(value.encode("utf-8")).hexdigest()[:10]
+    return hashlib.sha1(value.encode("utf-8"), usedforsecurity=False).hexdigest()[:10]
 
 
 def _set_state(key: str, value: str) -> None:
