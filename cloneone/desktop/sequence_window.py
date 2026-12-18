@@ -203,14 +203,14 @@ class SequenceWindow(QWidget):
         applies to it.
         """
 
-        from cloneone.desktop.sequence_view import SequenceView
+        from cloneone.desktop.sequence_view import SequencePanel
 
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(8)
         layout.addWidget(self.overview)
-        self.residues = SequenceView()
+        self.residues = SequencePanel(unit="residues")
         self.residues.set_sequence(self.document.sequence)
         layout.addWidget(self.residues, 1)
         note = QLabel(RESIDUE_NOTE)
@@ -261,7 +261,9 @@ class SequenceWindow(QWidget):
 
         from cloneone.desktop.workbench import PlasmidWorkbench
 
-        self.workbench = PlasmidWorkbench(self.document, show_feature_panel=False)
+        self.workbench = PlasmidWorkbench(
+            self.document, show_feature_panel=False, name=self.name
+        )
         self.workbench.saveRequested.connect(self._keep_edited)
         return self.workbench
 

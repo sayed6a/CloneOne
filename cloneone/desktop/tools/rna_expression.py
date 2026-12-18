@@ -118,6 +118,16 @@ class RnaExpressionScreen(ToolScreen):
         """The output was emptied, so every widget that was in it is gone."""
 
         self.handoff_button = None
+
+    def on_reset(self) -> None:
+        """The cassette and the vector are loaded here, so both are let go."""
+
+        self.cassette = None
+        self.construct = None
+        self.preferred_method = ""
+        if self.cloning_panel is not None:
+            self.cloning_panel.clear_inputs()
+        self.notice.inform(PREPARE_FIRST)
         if self.cloning_panel is not None:
             self.cloning_panel.forget_output_sections()
 

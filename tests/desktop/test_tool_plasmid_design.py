@@ -6,6 +6,7 @@ import pytest
 
 from cloneone import desktop_bridge as bridge
 from cloneone.desktop.tools.plasmid_design import PlasmidDesignScreen
+from cloneone.core.contracts import FindingSeverity
 from cloneone.services.plasmid_design import (
     ASSEMBLY_METHODS,
     DESIGN_PURPOSES,
@@ -216,6 +217,111 @@ def test_the_screen_says_what_is_still_missing(qtbot, library, write_genbank, de
     assert not widget.run_bar.button.isEnabled()
     assert widget.run_bar.status_label.text() == blockers[0]
     assert widget.guided_notes.isVisibleTo(widget.guided_group)
+
+
+@pytest.fixture
+def no_mcs_screen(qtbot, library, write_genbank, desktop_env):
+    """A backbone with every module an expression plasmid needs except a cloning site."""
+
+    project = library.create_project("Q")
+    folder = library.create_folder(project, "Vectors")
+    sequence = ORI + FILLER + MARKER + FILLER + PROMOTER + LINKER + TERM + FILLER
+    after_marker = len(ORI) + 2 * len(FILLER) + len(MARKER)
+    write_genbank(
+        library.root / folder / "noMcs.gb",
+        sequence,
+        topology="circular",
+        features=(
+            ("rep_origin", 0, len(ORI), 1, "ColE1 ori"),
+            ("CDS", len(ORI) + len(FILLER), len(ORI) + len(FILLER) + len(MARKER), 1, "AmpR"),
+            ("promoter", after_marker, after_marker + len(PROMOTER), 1, "lac promoter"),
+            (
+                "misc_feature",
+                after_marker + len(PROMOTER),
+                after_marker + len(PROMOTER) + len(LINKER),
+                1,
+                "assembly linker",
+            ),
+            (
+                "terminator",
+                after_marker + len(PROMOTER) + len(LINKER),
+                len(sequence) - len(FILLER),
+                1,
+                "rrnB terminator",
+            ),
+        ),
+    )
+    library.scan()
+    record = library.index.by_path(f"{folder}/noMcs.gb")
+    widget = PlasmidDesignScreen(library, item_id=record.item_id)
+    qtbot.addWidget(widget)
+    return widget
+
+
+def test_gibson_and_golden_gate_do_not_ask_for_a_cloning_site(no_mcs_screen):
+    """They make their own junctions, so a polylinker is not a requirement."""
+
+    widget = no_mcs_screen
+    assert widget.vector_type() == "Expression plasmid"
+    for method in ("Gibson Assembly", "Golden Gate", "Other explicit assembly"):
+        widget.assembly_box.setCurrentIndex(widget.assembly_box.findData(method))
+        assert not widget.mcs_required(), method
+        # Nothing to fill in, nothing blocking, and the note says why.
+        assert not widget.mcs_row.isVisibleTo(widget.guided_group), method
+        assert not any("MCS" in text for text in widget.blockers()), method
+        assert method in widget.mcs_note.text()
+        assert not widget.read_settings()["design_context"]["require_mcs"]
+        # No cloning site is built into the construct unasked, either.
+        components, _blockers, _context = widget.guided_components()
+        assert not [c for c in components if c.category == "MCS/assembly"], method
+
+
+def test_a_restriction_plan_still_asks_for_a_cloning_site(no_mcs_screen):
+    widget = no_mcs_screen
+    widget.assembly_box.setCurrentIndex(widget.assembly_box.findData("Restriction / MCS"))
+    assert widget.mcs_required()
+    assert widget.mcs_row.isVisibleTo(widget.guided_group)
+    assert not widget.add_mcs_check.isVisibleTo(widget.guided_group)
+    widget.mcs_list.clearSelection()
+    assert any("MCS site" in text for text in widget.blockers())
+
+
+def test_a_cloning_site_can_still_be_asked_for_with_gibson(no_mcs_screen):
+    """Wanted for later cloning, it is ticked on rather than taken for granted."""
+
+    widget = no_mcs_screen
+    widget.assembly_box.setCurrentIndex(widget.assembly_box.findData("Gibson Assembly"))
+    assert widget.add_mcs_check.isVisibleTo(widget.guided_group)
+    widget.add_mcs_check.setChecked(True)
+    assert widget.mcs_row.isVisibleTo(widget.guided_group)
+    components, blockers, _context = widget.guided_components()
+    assert blockers == []
+    assert [c.name for c in components if c.category == "MCS/assembly"] == [
+        "Multiple cloning site"
+    ]
+
+
+def test_several_cloning_sites_are_a_caution_not_a_blocker(no_mcs_screen, qtbot):
+    """A backbone that already carries the chosen sites no longer stops the design.
+
+    Every site the person picks is built into the new cloning site, so a
+    backbone carrying any of them has that enzyme twice. That is worth saying
+    and worth planning around; it is not a reason to withhold the design.
+    """
+
+    widget = no_mcs_screen
+    widget.cargo_box.setCurrentIndex(widget.cargo_box.findData("Multiple cloning site"))
+    assert len(widget.mcs_enzymes()) > 1
+    _run(widget, qtbot)
+
+    design = widget.result
+    repeated = [issue for issue in design.issues if issue.code == "mcs-site-not-unique"]
+    assert repeated, "this backbone shares sites with the chosen MCS"
+    assert all(issue.severity is FindingSeverity.WARNING for issue in repeated)
+    assert not design.has_errors
+    # So the design is there to look at and to hand on.
+    assert design.document.sequence
+    assert all(button.isEnabled() for button in widget.handoff_buttons.values())
 
 
 def test_a_t7_promoter_is_blocked_until_the_polymerase_is_confirmed(screen):

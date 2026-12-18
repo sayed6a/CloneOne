@@ -30,7 +30,6 @@ from cloneone.desktop.tools.screen import ToolOutput
 from cloneone.desktop.tools.widgets import (
     FormGroup,
     HelpNote,
-    ImageView,
     NoticeBar,
     ResultTable,
     SequenceBox,
@@ -93,7 +92,11 @@ DIGEST_NOTE = (
     "Type IIS top-strand fragments calculated from the prepared products and cleavage geometry."
 )
 LIGATION_NOTE = "This intermediate product precedes manual validation."
-ROUGH_MAP_CAPTION = "Rough ligation product; not the final edited map"
+ILLUSTRATE_NEXT = (
+    "Recommended next step: read and annotate this construct in Final Construct "
+    "Annotation. Its illustration is drawn there, from the annotation as corrected, "
+    "rather than here from the ligation product."
+)
 
 
 class RnaCloningPanel(QWidget):
@@ -532,6 +535,19 @@ class RnaCloningPanel(QWidget):
 
         self._hosted = []
         self._clear_downstream()
+
+    def clear_inputs(self) -> None:
+        """Let go of the cassette and the vector, as if nothing had been loaded."""
+
+        self.cassette = None
+        self.plan = None
+        self.vector = None
+        self.vector_item_id = None
+        self.vector_label.setText("No vector chosen.")
+        self.cassette_label.setText("No RNA cassette loaded.")
+        self.architecture_table.show_rows([])
+        self._clear_downstream()
+        self._follow_method()
 
     def _clear_downstream(self) -> None:
         for title, _group in self._hosted:
@@ -992,40 +1008,11 @@ class RnaCloningPanel(QWidget):
             table = ResultTable()
             group.add_widget(table)
             table.show_rows(rows)
-        if (result.metadata or {}).get("topology") == "circular":
-            self.map_button = QPushButton("Generate rough circular construct map (600 dpi)")
-            self.map_button.clicked.connect(lambda: self._draw_rough_map(construct_name))
-            group.add_widget(self.map_button)
-            self.map_view = ImageView()
-            self.map_view.hide()
-            group.add_widget(self.map_view)
-            self.map_caption = QLabel(ROUGH_MAP_CAPTION)
-            self.map_caption.setObjectName("muted")
-            self.map_caption.hide()
-            group.add_widget(self.map_caption)
+        next_step = QLabel(ILLUSTRATE_NEXT)
+        next_step.setObjectName("muted")
+        next_step.setWordWrap(True)
+        group.add_widget(next_step)
         self._fold_steps()
         # Last, so that whatever a screen adds from the construct comes
         # after the construct itself.
         self.constructReady.emit(result)
-
-    def _draw_rough_map(self, name: str) -> None:
-        from visualization import final_map_artifacts
-
-        artifacts = final_map_artifacts(
-            len(self.construct.sequence),
-            self.construct.features,
-            name,
-            topology="circular",
-            dpi=600,
-        )
-        self.map_view.show_png(artifacts["preview_png"])
-        self.map_view.show()
-        self.map_caption.show()
-        self.map_button.setText("Regenerate rough circular construct map (600 dpi)")
-        self.saveRequested.emit(
-            ToolOutput(
-                data=artifacts["tiff"],
-                file_name=safe_export_stem(name, fallback="rna_construct") + ".tiff",
-                mime="image/tiff",
-            )
-        )

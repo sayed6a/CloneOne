@@ -144,18 +144,16 @@ class ConstructReviewPanel(QWidget):
         self.frame_anchor: int | None = None
         self.gene_sequence = ""
         self.integrity = None
-        # The RNA workflow reads its DNA in a text editor and draws its own final
-        # map; the CDS workflow reads it in the track view and takes the map from
-        # the cloning stage. Whatever a workflow does not use stays None.
+        # The name the loaded construct came under. The illustration and the
+        # exports are titled with it unless the person types another.
+        self._default_name = ""
+        # The RNA workflow reads its DNA in a text editor; the CDS workflow
+        # reads it in the track view. Whatever a workflow does not use stays None.
         self.editor: QPlainTextEdit | None = None
         self.track: SequenceTrackView | None = None
         self.goi_name_field: QLineEdit | None = None
         self.features_table: ResultTable | None = None
         self.unresolved_table: ResultTable | None = None
-        self.dpi_box: QComboBox | None = None
-        self.map_button: QPushButton | None = None
-        self.map_view: ImageView | None = None
-        self.map_caption: QLabel | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -174,6 +172,7 @@ class ConstructReviewPanel(QWidget):
         circular: bool | None = None,
         frame_anchor: int | None = None,
         gene_sequence: str = "",
+        name: str = "",
     ) -> None:
         """Take a finished construct in for review.
 
@@ -181,6 +180,12 @@ class ConstructReviewPanel(QWidget):
         the cloning stage's reading-frame check found driving translation. The
         view then shows the amino acids the ribosome would read rather than the
         annotation's own frame.
+
+        ``name`` is what the construct is called where it was loaded from —
+        the name it was saved under. It titles the illustration and the
+        exports when the construct carries no name of its own. A stage that
+        has already named what it hands over, such as the annotation stage
+        naming the corrected copy beside the original, keeps that name.
         """
 
         prepared = prepare_review_construct(construct)
@@ -201,7 +206,10 @@ class ConstructReviewPanel(QWidget):
             0 if prepared.metadata.get("topology") == "circular" else 1
         )
         self.topology_box.blockSignals(False)
-        self.name_field.setText(str(prepared.metadata.get("goi_name") or "Final cloned construct"))
+        self._default_name = str(prepared.metadata.get("goi_name") or name or "").strip()
+        self.name_field.blockSignals(True)
+        self.name_field.setText(self._default_name)
+        self.name_field.blockSignals(False)
         self.code_box.setCurrentIndex(max(0, self.code_box.findData(self._initial_code())))
         self._fill_candidates()
         # The review opens up to date with the DNA it was handed.
@@ -925,56 +933,62 @@ class ConstructReviewPanel(QWidget):
     # -- the map and the exports -------------------------------------------
 
     def _build_map_group(self, layout) -> None:
-        group = FormGroup(
-            "Final Construct Map & Illustration" if self.rna else "Export final construct"
-        )
+        group = FormGroup("Final Construct Map & Illustration")
         layout.addWidget(group)
-        self.name_field = QLineEdit("Final cloned construct")
+        # Named after the construct that was loaded, which ``load`` fills in.
+        # Never after the program: a title nobody wrote is a title nobody
+        # recognizes on the illustration it ends up on.
+        self.name_field = QLineEdit("")
+        self.name_field.setPlaceholderText("The construct's own name")
+        self.name_field.textChanged.connect(lambda _text: self._name_changed())
         group.add_row("Construct name", self.name_field)
         self.topology_box = QComboBox()
         self.topology_box.addItem("Circular", "circular")
         self.topology_box.addItem("Linear", "linear")
         self.topology_box.currentIndexChanged.connect(lambda _index: self._topology_changed())
-        group.add_row("Map topology" if self.rna else "Topology", self.topology_box)
-        if self.rna:
-            self.dpi_box = QComboBox()
-            for dpi in (600, 300):
-                self.dpi_box.addItem(f"{dpi} dpi", dpi)
-            self.dpi_row = group.add_row("Illustration resolution", self.dpi_box)
-            self.dpi_label = group.label_for(self.dpi_box)
-            for widget in (self.dpi_row, self.dpi_label):
-                widget.setVisible(False)
+        group.add_row("Map topology", self.topology_box)
+        # An RNA cassette is illustrated at 600 dpi and says so; a DNA
+        # construct is offered the choice the web page offers.
+        self.dpi_box = QComboBox()
+        for dpi in (600, 300):
+            self.dpi_box.addItem(f"{dpi} dpi", dpi)
+        self.dpi_row = group.add_row("Illustration resolution", self.dpi_box)
+        self.dpi_label = group.label_for(self.dpi_box)
+        for widget in (self.dpi_row, self.dpi_label):
+            widget.setVisible(not self.rna)
 
         self.ack_check = QCheckBox(ACK_RNA if self.rna else ACK_CDS)
         self.ack_check.toggled.connect(lambda _on: self._update_ready())
         group.add_widget(self.ack_check)
         self.ready_notice = NoticeBar()
         group.add_widget(self.ready_notice)
-        if self.rna:
-            self.map_button = QPushButton("Generate final map")
-            self.map_button.setObjectName("primary")
-            self.map_button.clicked.connect(self._generate_map)
-            group.add_widget(self.map_button)
-            self.map_view = ImageView()
-            # Double-clicking the map saves it, the same export its button does.
-            self.map_view.saveRequested.connect(lambda: self._export("tiff"))
-            self.map_view.hide()
-            group.add_widget(self.map_view)
-            self.map_caption = QLabel("")
-            self.map_caption.setObjectName("muted")
-            self.map_caption.hide()
-            group.add_widget(self.map_caption)
+        # The illustration is drawn here, and only here: the cloning stages
+        # hand the construct on rather than drawing it from a sequence whose
+        # annotation has not been read yet.
+        self.map_button = QPushButton("Generate final map")
+        self.map_button.setObjectName("primary")
+        self.map_button.clicked.connect(self._generate_map)
+        group.add_widget(self.map_button)
+        self.map_view = ImageView()
+        # Double-clicking the map saves it, the same export its button does.
+        self.map_view.saveRequested.connect(lambda: self._export("tiff"))
+        self.map_view.hide()
+        group.add_widget(self.map_view)
+        self.map_caption = QLabel("")
+        self.map_caption.setObjectName("muted")
+        self.map_caption.setWordWrap(True)
+        self.map_caption.hide()
+        group.add_widget(self.map_caption)
 
         row = QWidget()
         buttons = QHBoxLayout(row)
         buttons.setContentsMargins(0, 0, 0, 0)
         self.export_buttons = {}
-        # The CDS map is drawn and saved in the cloning stage, so this stage
-        # exports the reviewed sequence only.
         exports = (
             ("Save updated sequence (.fasta) to library", "fasta"),
             ("Save GenBank (.gb) to library", "genbank"),
-        ) + ((("Save illustration (.tiff) to library", "tiff"),) if self.rna else ())
+            ("Save illustration (.tiff) to library", "tiff"),
+        )
         for label, kind in exports:
             button = QPushButton(label)
             button.clicked.connect(lambda _checked=False, which=kind: self._export(which))
@@ -1013,14 +1027,31 @@ class ConstructReviewPanel(QWidget):
         if not ready:
             self.ready_notice.warn(NOT_READY_RNA if self.rna else NOT_READY_CDS)
 
+    def _name_changed(self) -> None:
+        """A map drawn under the old name is no longer this construct's map."""
+
+        if self.map_artifacts is None:
+            return
+        self.map_artifacts = None
+        self.map_view.hide()
+        self.map_caption.hide()
+        self._update_ready()
+
     def construct_name(self) -> str:
-        return self.name_field.text().strip() or "Final cloned construct"
+        """What the illustration and the exports are titled.
+
+        The construct's own name, as it was loaded, unless the person has
+        typed another. ``_default_name`` is the record's name, not a phrase
+        this tool invented.
+        """
+
+        return self.name_field.text().strip() or self._default_name or "construct"
 
     def _generate_map(self) -> None:
         from visualization import final_map_artifacts
 
         topology = str(self.topology_box.currentData())
-        dpi = 600 if self.rna or self.dpi_box is None else int(self.dpi_box.currentData())
+        dpi = 600 if self.rna else int(self.dpi_box.currentData())
         sites = [
             {
                 "enzyme": hit["enzyme"],
@@ -1047,7 +1078,8 @@ class ConstructReviewPanel(QWidget):
         self.map_view.show_png(self.map_artifacts["preview_png"])
         self.map_view.show()
         self.map_caption.setText(
-            f"{self.construct_name()} · {len(self.construct.sequence):,} bp · {topology} · {dpi} dpi"
+            f"{self.construct_name()} · {len(self.construct.sequence):,} bp"
+            f" · {topology} · {dpi} dpi"
         )
         self.map_caption.show()
         self._update_ready()

@@ -230,3 +230,62 @@ def test_the_workbench_tools_reach_this_construct_too(screen, qtbot):
     assert "XhoI" in found
     site = next(row for row in tools.sites() if row["enzyme"] == "XhoI")
     assert CONSTRUCT[site["recognition_start_0b"] : site["recognition_end_0b"]] == "CTCGAG"
+
+
+# -- the name a construct is shown under -----------------------------------
+
+
+@pytest.fixture
+def legacy_item(library):
+    """A record an older CloneOne wrote: its LOCUS line is the program's name.
+
+    Until this release the GenBank exporter put ``CloneOne`` in the LOCUS
+    line, so every such file reads back under that name. The saved name is
+    the one on the record in the library, and that is the one a person
+    recognises, so it is the one the screen has to use.
+    """
+
+    from Bio import SeqIO
+    from Bio.Seq import Seq
+    from Bio.SeqFeature import FeatureLocation, SeqFeature
+    from Bio.SeqRecord import SeqRecord
+
+    project = library.create_project("Older run")
+    folder = library.create_folder(project, "Constructs")
+    record = SeqRecord(Seq(CONSTRUCT), id="CloneOne", name="CloneOne", description="CloneOne")
+    record.annotations["molecule_type"] = "DNA"
+    record.annotations["topology"] = "circular"
+    record.features.append(
+        SeqFeature(
+            FeatureLocation(len(BEFORE), len(BEFORE) + len(GENE), strand=1),
+            type="CDS",
+            qualifiers={"label": ["fimH"]},
+        )
+    )
+    path = library.root / folder / "pET26b-fimH-v1.gb"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    SeqIO.write(record, path, "genbank")
+    library.scan()
+    return library.index.by_path(f"{folder}/pET26b-fimH-v1.gb")
+
+
+def test_the_construct_is_named_as_it_was_saved_not_as_the_file_says(qtbot, library, legacy_item):
+    """The library record's name wins over the name inside the file."""
+
+    screen = ConstructAnnotationScreen(library, item_id=legacy_item.item_id)
+    qtbot.addWidget(screen)
+    assert screen.document is not None
+    # The file really does read back under the program's name.
+    assert screen.document.name == "CloneOne"
+    assert screen.construct_name() == "pET26b-fimH-v1"
+
+
+def test_the_saved_name_titles_the_illustration_and_the_map(qtbot, library, legacy_item):
+    """Nothing a person sees is titled 'CloneOne' rather than their construct."""
+
+    screen = ConstructAnnotationScreen(library, item_id=legacy_item.item_id)
+    qtbot.addWidget(screen)
+    with qtbot.waitSignal(screen.runFinished, timeout=60000):
+        screen.run_bar.button.click()
+    assert screen.review_panel.construct_name() == "pET26b-fimH-v1 annotated"
+    assert screen.workbench.map_view.title() == "pET26b-fimH-v1"

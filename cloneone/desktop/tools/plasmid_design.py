@@ -61,6 +61,7 @@ from cloneone.services.plasmid_design import (
     detect_plasmid_modules,
     detected_module_rows,
     intended_component_host,
+    mcs_is_required,
     missing_design_requirements,
     module_host_role,
     normalized_plasmid_features,
@@ -107,6 +108,10 @@ NO_MODULES = (
     "identified in the supplied annotations. Add verified modules in Manual assembly."
 )
 NOT_DNA = "A plasmid design starts from a DNA backbone."
+MCS_NOT_NEEDED = (
+    "{} makes its own junctions, so no multiple cloning site is required and none is added. "
+    "Tick the box below only if you want a cloning site built into the vector for later use."
+)
 BLOCKED_BY_ERRORS = (
     "This design is blocked by validation errors. Draft exports remain available for review, but "
     "tool hand-offs are disabled until the errors are corrected."
@@ -304,6 +309,19 @@ class PlasmidDesignScreen(ToolScreen):
             self.cargo_box.addItem(mode, mode)
         self.cargo_box.currentIndexChanged.connect(lambda _index: self._refresh())
         self.guided_group.add_row("Cargo region", self.cargo_box)
+
+        # Only a plan that cuts into a polylinker has to have one. For Gibson,
+        # Golden Gate or another explicit assembly a cloning site is something
+        # to ask for, so nothing is built into the construct unasked.
+        self.mcs_note = QLabel("")
+        self.mcs_note.setObjectName("muted")
+        self.mcs_note.setWordWrap(True)
+        self.guided_group.add_widget(self.mcs_note)
+        self.add_mcs_check = QCheckBox(
+            "Also build in a multiple cloning site, for cloning into this vector later"
+        )
+        self.add_mcs_check.toggled.connect(lambda _on: self._refresh())
+        self.guided_group.add_widget(self.add_mcs_check)
 
         self.mcs_list = QListWidget()
         self.mcs_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
@@ -504,6 +522,22 @@ class PlasmidDesignScreen(ToolScreen):
     def mcs_enzymes(self) -> list[str]:
         return [item.text() for item in self.mcs_list.selectedItems()]
 
+    def mcs_required(self) -> bool:
+        """Whether this plan has to carry a multiple cloning site."""
+
+        return mcs_is_required(self.assembly_method(), self.cargo_mode())
+
+    def defines_mcs(self, categories: set[str]) -> bool:
+        """Whether this screen is building the cloning site itself.
+
+        Not when the backbone already carries one, and not when the method
+        makes its own junctions and nobody has asked for one.
+        """
+
+        if "MCS/assembly" in categories:
+            return False
+        return self.mcs_required() or self.add_mcs_check.isChecked()
+
     # -- the backbone and the other supplied records -----------------------
 
     def on_item_loaded(self, document) -> None:
@@ -599,6 +633,11 @@ class PlasmidDesignScreen(ToolScreen):
         self.extra_names = []
         self.source_list.clear()
         self._read_modules()
+
+    def on_reset(self) -> None:
+        """The records carried in beside the backbone go with the reset."""
+
+        self._clear_sources()
 
     def source_documents(self) -> list:
         if self.document is None:
@@ -709,7 +748,7 @@ class PlasmidDesignScreen(ToolScreen):
         context: dict = {
             "design_mode": "Guided default",
             "assembly_method": self.assembly_method(),
-            "require_mcs": self.vector_type() == "Expression plasmid",
+            "require_mcs": self.mcs_required(),
             "require_linker": self.vector_type() == "Expression plasmid",
         }
         categories = {str(feature.get("category") or "") for feature in backbone.features}
@@ -779,20 +818,16 @@ class PlasmidDesignScreen(ToolScreen):
                 components.append(component)
 
         context["cargo_mode"] = self.cargo_mode()
-        needs_mcs = (
-            self.vector_type() == "Expression plasmid"
-            or self.assembly_method() == "Restriction / MCS"
-            or self.cargo_mode() == "Multiple cloning site"
-        )
+        needs_mcs = self.mcs_required()
         context["require_mcs"] = needs_mcs
-        define_mcs = needs_mcs and "MCS/assembly" not in categories
+        define_mcs = self.defines_mcs(categories)
         if define_mcs:
             enzymes = self.mcs_enzymes()
-            if not enzymes:
+            if not enzymes and needs_mcs:
                 blockers.append(
                     "Select at least one distinct MCS site or select an annotated acceptor region."
                 )
-            if self.require_five_check.isChecked() and len(enzymes) < 5:
+            if enzymes and self.require_five_check.isChecked() and len(enzymes) < 5:
                 blockers.append(
                     "Select at least five distinct sites or turn off the five-site preference."
                 )
@@ -918,12 +953,13 @@ class PlasmidDesignScreen(ToolScreen):
         self.t7_check.setVisible(str(self.promoter_system_box.currentData()) == "T7")
         self.editors["goi_promoter"].setVisible("promoter" not in categories)
 
-        needs_mcs = (
-            self.vector_type() == "Expression plasmid"
-            or self.assembly_method() == "Restriction / MCS"
-            or self.cargo_mode() == "Multiple cloning site"
-        )
-        define_mcs = needs_mcs and "MCS/assembly" not in categories
+        needs_mcs = self.mcs_required()
+        define_mcs = self.defines_mcs(categories)
+        # The tick is the way in when the method does not need a cloning site:
+        # it is offered only where one could be built and is not needed.
+        self.add_mcs_check.setVisible(not needs_mcs and "MCS/assembly" not in categories)
+        self.mcs_note.setText("" if needs_mcs else MCS_NOT_NEEDED.format(self.assembly_method()))
+        self.mcs_note.setVisible(bool(self.mcs_note.text()))
         for widget in (
             self.mcs_row,
             self.mcs_label,
@@ -973,6 +1009,8 @@ class PlasmidDesignScreen(ToolScreen):
             vector_type=self.vector_type(),
             propagation_host=self.propagation_host(),
             expression_host=self.expression_host(),
+            assembly_method=self.assembly_method(),
+            cargo_mode=self.cargo_mode(),
         )
         if missing:
             blockers.append(
@@ -991,7 +1029,7 @@ class PlasmidDesignScreen(ToolScreen):
             "propagation_host": self.propagation_host(),
             "expression_host": self.expression_host(),
             "assembly_method": self.assembly_method(),
-            "require_mcs": self.vector_type() == "Expression plasmid",
+            "require_mcs": self.mcs_required(),
             "require_linker": self.vector_type() == "Expression plasmid",
             "detected_modules": self.selected_modules(),
             "detected_module_count": len(self.selected_modules()),

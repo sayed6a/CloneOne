@@ -86,7 +86,13 @@ ESSENTIAL_CATEGORIES = {
     # A GOI is optional.  Expression backbones still need propagation,
     # selection, transcriptional control and a termination/polyadenylation
     # boundary before an assembly can be considered structurally ready.
-    "Expression plasmid": ("origin", "marker", "promoter", "MCS/assembly", "terminator"),
+    #
+    # A multiple cloning site is not in that list.  It is the junction one
+    # cloning method uses: Gibson joins on homology overlaps and Golden Gate
+    # on Type IIS overhangs, and neither needs a polylinker to insert into.
+    # An MCS is therefore required only where the plan actually cuts into
+    # one -- see ``mcs_is_required``.
+    "Expression plasmid": ("origin", "marker", "promoter", "terminator"),
     "Shuttle vector": ("origin", "marker"),
     "Phagemid": ("origin", "marker", "packaging signal"),
     "Viral vector": ("promoter", "CDS", "terminator", "packaging signal"),
@@ -890,6 +896,26 @@ def _essential_categories(vector_type: str, host: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(required))
 
 
+# The cloning strategy a plan has unless it names another: cutting the vector
+# with restriction enzymes and ligating into a polylinker.
+DEFAULT_ASSEMBLY_METHOD = "Restriction / MCS"
+
+
+def mcs_is_required(assembly_method: str, cargo_mode: str = "") -> bool:
+    """Whether this plan has to have a multiple cloning site in it.
+
+    One rule for both pages, so the Mac screen and the web page ask for the
+    same thing. A restriction plan cuts into a polylinker, and a design whose
+    cargo region *is* a cloning site plainly needs one. Gibson Assembly,
+    Golden Gate and another explicit assembly make their own junctions, so
+    for those an MCS is something a person may add, not something to wait for.
+    """
+
+    return str(assembly_method) == DEFAULT_ASSEMBLY_METHOD or (
+        str(cargo_mode) == "Multiple cloning site"
+    )
+
+
 def _repeat_issues(sequence: str) -> list[DesignIssue]:
     issues: list[DesignIssue] = []
     if re.search(r"A{9,}|C{9,}|G{9,}|T{9,}", sequence):
@@ -960,9 +986,12 @@ def _validate_design(
     ):
         essential.append("CDS")
     if (
-        (
-            design_context.get("assembly_method") == "Restriction / MCS"
-            or design_context.get("cargo_mode") == "Multiple cloning site"
+        mcs_is_required(
+            # A plan that names no method is the default one, which cuts into
+            # a polylinker: saying nothing must not quietly drop the
+            # requirement for a caller that never chose another method.
+            str(design_context.get("assembly_method") or DEFAULT_ASSEMBLY_METHOD),
+            str(design_context.get("cargo_mode") or ""),
         )
         and design_context.get("require_mcs", True)
         and "MCS/assembly" not in categories
@@ -1251,8 +1280,13 @@ def _validate_design(
             issues.append(
                 DesignIssue(
                     "mcs-site-not-unique",
-                    f"{enzyme} occurs {site_count} times in the complete design; an intended MCS site should be unique unless the plan explicitly accounts for every occurrence.",
-                    FindingSeverity.ERROR,
+                    f"{enzyme} occurs {site_count} times in the complete design; an intended MCS site should be unique unless the plan explicitly accounts for every occurrence. Cut with this enzyme and every occurrence is cut, so either choose another site for the insertion or account for each one.",
+                    # A caution, not a blocker: a backbone that already carries
+                    # the sites a person picked for its cloning site is the
+                    # ordinary case, and stopping the whole design over it left
+                    # nothing to look at. The design is assembled and the
+                    # enzymes that are not unique are named.
+                    FindingSeverity.WARNING,
                 )
             )
     if design_context.get("mcs_in_frame"):
@@ -1470,7 +1504,7 @@ DESIGN_PURPOSES = (
 )
 TOPOLOGY_LABELS = ("Circular plasmid", "Linear DNA construct")
 ASSEMBLY_METHODS = (
-    "Restriction / MCS",
+    DEFAULT_ASSEMBLY_METHOD,
     "Gibson Assembly",
     "Golden Gate",
     "Other explicit assembly",
@@ -1612,11 +1646,15 @@ def missing_design_requirements(
     vector_type: str,
     propagation_host: str,
     expression_host: str,
+    assembly_method: str = DEFAULT_ASSEMBLY_METHOD,
+    cargo_mode: str = "",
 ) -> list[str]:
     """The mandatory modules an assembly is still missing.
 
     This is the gate a design page applies before it offers to assemble, so
-    the person is told what is missing instead of meeting a failed run.
+    the person is told what is missing instead of meeting a failed run. The
+    cloning method is part of the question: only a plan that cuts into a
+    polylinker has to have one.
     """
 
     categories = [str(feature.get("category") or "") for feature in backbone.features] + [
@@ -1624,13 +1662,15 @@ def missing_design_requirements(
     ]
     missing: list[str] = []
     if vector_type == "Expression plasmid":
-        for category, label in (
+        wanted = [
             ("origin", "origin"),
             ("marker", "selection marker"),
             ("promoter", "promoter"),
-            ("MCS/assembly", "MCS/acceptor region"),
             ("terminator", "terminator/polyA"),
-        ):
+        ]
+        if mcs_is_required(assembly_method, cargo_mode):
+            wanted.insert(3, ("MCS/assembly", "MCS/acceptor region"))
+        for category, label in wanted:
             present = category in categories or (category == "terminator" and "polyA" in categories)
             if not present:
                 missing.append(label)

@@ -10,7 +10,9 @@ from cloneone.desktop.tools.design_primers import DesignPrimersScreen
 from cloneone.services.primer_design import (
     PrimerMode,
     adaptive_detection_range,
+    analyze_local_specificity,
     design_detection_primers,
+    off_target_site_rows,
     primer_csv,
     primer_rows,
     validate_target_region,
@@ -90,9 +92,55 @@ def test_detection_primers_match_the_service(screen, qtbot):
         product_max=screen.detection_max.value(),
         target_tm=screen.detection_tm.value(),
     )
+    # The screen searches every design for off-target sites, so the service
+    # envelope is searched too before the rows are compared.
+    analyze_local_specificity(expected, screen.document, [])
     rows = [screen.primer_table.row_at(i) for i in range(screen.primer_table.row_count())]
     assert rows == primer_rows(expected, screen.document)
     assert screen.shown_sections() == ["Primer results"]
+
+
+def test_the_off_target_search_runs_with_every_design(screen, qtbot):
+    """No background is needed: the target itself is searched and reported."""
+
+    _run(screen, qtbot)
+    specificity = screen.result.results["specificity"]
+    assert specificity["background_record_count"] == 0
+    assert "genome-wide specificity was not assessed" in specificity["background_statement"]
+    assert screen.has_result_section("Off-target analysis")
+    assert screen.off_target_table is not None
+    rows = [
+        screen.off_target_table.row_at(index)
+        for index in range(screen.off_target_table.row_count())
+    ]
+    assert rows == off_target_site_rows(screen.result)
+
+
+def test_an_off_target_site_in_the_template_is_listed(qtbot, library, write_genbank, monkeypatch):
+    """A primer that binds twice in its own template is reported, and shown."""
+
+    project = library.create_project("P")
+    folder = library.create_folder(project, "Inserts")
+    # The first 120 bases again at the far end: whichever forward primer
+    # Primer3 picks near the start has a second, exact site downstream.
+    repeated = TEMPLATE + "GGTTCCAATTGGAACCTTAACGGTTCCAA" + TEMPLATE[:120]
+    write_genbank(library.root / folder / "repeat.gb", repeated)
+    library.scan()
+    monkeypatch.setenv(bridge.ENV_DESKTOP, "1")
+    monkeypatch.setenv(bridge.ENV_TOKEN, TOKEN)
+    monkeypatch.setenv(bridge.ENV_ROOT, str(library.root))
+    record = library.index.by_path(f"{folder}/repeat.gb")
+    screen = DesignPrimersScreen(library, item_id=record.item_id)
+    qtbot.addWidget(screen)
+    screen.end.setValue(120)
+    _run(screen, qtbot)
+
+    sites = off_target_site_rows(screen.result)
+    assert sites, "a repeated template should give at least one alternative site"
+    assert screen.off_target_table.row_count() == len(sites)
+    # Found, so the section opens rather than waiting behind its tick.
+    assert "Off-target analysis" in screen.shown_sections()
+    assert all(row["Searched"] == "Target sequence" for row in sites)
 
 
 def test_the_primer_csv_is_the_service_csv(screen, qtbot):

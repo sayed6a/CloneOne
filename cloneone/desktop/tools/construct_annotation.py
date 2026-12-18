@@ -116,6 +116,19 @@ class ConstructAnnotationScreen(ToolScreen):
         )
         super().on_item_loaded(document)
 
+    def construct_name(self) -> str:
+        """What this construct is called: the name it was saved under.
+
+        The library record's name, not the one inside the file. A record
+        written by another program — or by an older CloneOne, which put its
+        own name in the GenBank LOCUS line — carries a name that has nothing
+        to do with the construct, and that name should never reach a title.
+        """
+
+        if self.item_name:
+            return self.item_name
+        return str(getattr(self.document, "name", "") or "construct")
+
     def read_settings(self) -> dict:
         return {"circular": self.circular.isChecked()}
 
@@ -147,7 +160,7 @@ class ConstructAnnotationScreen(ToolScreen):
         if not construct.success:
             raise ValueError(construct.message or "CloneOne could not read that construct.")
         # The name the exports are written under: the original, kept.
-        construct.metadata["goi_name"] = f"{document.name} {ANNOTATED_SUFFIX}"
+        construct.metadata["goi_name"] = f"{self.construct_name()} {ANNOTATED_SUFFIX}"
         # The gene's own first base, so the codon view reads its codons as
         # codons rather than in the frame the record happens to start in.
         gene = self._annotated_gene(construct)
@@ -179,7 +192,9 @@ class ConstructAnnotationScreen(ToolScreen):
 
         # The construct itself, drawn and editable: the ring, the line and
         # the bases, all one record. This is where an edit is made.
-        self.workbench = PlasmidWorkbench(self._workbench_document(construct))
+        self.workbench = PlasmidWorkbench(
+            self._workbench_document(construct), name=self.construct_name()
+        )
         self.workbench.saveRequested.connect(self._keep_edited)
         self.workbench.documentChanged.connect(self._reread_timer.start)
         self.add_result_section("The construct", self.workbench, shown=True)
@@ -195,6 +210,7 @@ class ConstructAnnotationScreen(ToolScreen):
             circular=self._is_circular(construct),
             frame_anchor=self._frame_anchor,
             gene_sequence=self._gene_sequence,
+            name=self.construct_name(),
         )
         # Put the panel's own DNA editor away only once it holds a construct,
         # so the note it shows is written over the measurement, not under it.
@@ -243,19 +259,22 @@ class ConstructAnnotationScreen(ToolScreen):
         if not construct.success:
             self.notice.fail(construct.message or "CloneOne could not read the edited construct.")
             return
-        construct.metadata["goi_name"] = f"{self.document.name} {ANNOTATED_SUFFIX}"
+        construct.metadata["goi_name"] = f"{self.construct_name()} {ANNOTATED_SUFFIX}"
         self.review_panel.load(
             construct,
             circular=document.topology == "circular",
             frame_anchor=self._frame_anchor,
             gene_sequence=self._gene_sequence,
+            name=self.construct_name(),
         )
         self.review_panel.use_external_editor(WORKBENCH_NOTE)
 
     def _keep_edited(self, document) -> None:
         """The edited construct on its way to the Save sheet, as a new record."""
 
-        stem = safe_export_stem(f"{self.document.name} {ANNOTATED_SUFFIX}", fallback="construct")
+        stem = safe_export_stem(
+            f"{self.construct_name()} {ANNOTATED_SUFFIX}", fallback="construct"
+        )
         try:
             text = genbank_export(document, document.features, topology=document.topology)
             suffix = "gb"

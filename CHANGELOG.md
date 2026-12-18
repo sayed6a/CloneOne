@@ -8,6 +8,54 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Mac app: off-targets, copyable bases, a reset that resets (18 December 2026)
+
+- **Off-target analysis is part of designing a primer.** The Mac screen never
+  ran the local specificity search, and then read a result key the service does
+  not produce, so no off-target result could ever appear; the web page did run
+  it, so this was a Mac-only gap. Every design now searches the target itself,
+  and any background record added to it, and the output carries an *Off-target
+  analysis* section: each alternative binding site with its identity, its
+  mismatch positions counted from the primer's 5' end, its 3' mismatches and a
+  risk score, and the products a facing pair of those sites could give. Both
+  pages format those rows from one place, `off_target_site_rows` and
+  `unintended_product_rows`.
+- **The sequence can be selected and copied.** The viewer's Sequence tab was
+  painted, with no selection to make, so it now offers *Copy sequence* and a
+  *Selectable text* switch that puts real text in place of the painted view.
+  A sequence past two million bases stays painted, and copy still takes all of
+  it. The protein tab does the same for residues.
+- **Gibson Assembly and Golden Gate no longer ask for a multiple cloning site.**
+  They make their own junctions. One rule, `mcs_is_required`, decides this for
+  the Mac screen and the web page together: a restriction plan needs a
+  polylinker, and so does a design whose cargo region is itself a cloning site;
+  for the rest a cloning site is something a person may tick to build in for
+  later use, not something the tool waits for.
+- **Several restriction sites are a caution, not a blocker.** A site that
+  occurs more than once used to stop the analysis. It is a warning now, saying
+  that cutting with that enzyme cuts every occurrence, and the design proceeds.
+- **Reset tool resets the tool.** It emptied the output and left the sequence
+  and every setting as they were. Each screen now remembers what its settings
+  were before anybody touched them and puts them all back — menus, numbers,
+  sliders, tick-boxes, selections and typed text — unloads the sequence, and
+  clears the notice. Screens holding records of their own, such as a background
+  genome or a vector and insert, let go of them too. A standing note under the
+  Run bar says what running again replaces and what Reset tool clears.
+- **The construct is illustrated once, where its annotation has been read.**
+  The illustration step is gone from both cloning stages, which now point at
+  Final Construct Annotation; that stage draws it for a CDS construct as well
+  as an RNA one. Drawing it at the end of cloning drew it from features nobody
+  had checked yet.
+- **A construct is shown under the name it was saved with.** The GenBank
+  exporter put `CloneOne` in the LOCUS line, so every construct written by
+  CloneOne read back named after the program, and that name reached the
+  workbench map title, the illustration and the annotation. The exporter now
+  writes the construct's own name, and the name a record carries in the library
+  is what titles its map, its illustration and its exports — so a file already
+  written the old way no longer shows that name anywhere. The review panel's
+  name field starts empty, with the construct's name as its placeholder,
+  instead of the invented "Final cloned construct".
+
 ### Proprietary again; Primer3 out of the Windows app (7 December 2026)
 
 - **CloneOne is proprietary.** `LICENSE` is the CloneOne Licence: end-user

@@ -112,6 +112,93 @@ def test_reset_clears_the_results_and_the_message(screen, qtbot):
     assert widget.result is None
 
 
+def test_reset_puts_the_settings_back_and_lets_the_sequence_go(screen, qtbot):
+    """Reset tool means the whole screen, not only the output under it."""
+
+    widget, _record = screen
+    widget.label_field.setText("changed")
+    with qtbot.waitSignal(widget.runFinished, timeout=5000):
+        widget.run_bar.button.click()
+
+    widget.reset_button.click()
+
+    assert widget.label_field.text() == "count"
+    assert widget.document is None
+    assert widget.item_id is None
+    assert not widget.run_bar.button.isEnabled()
+    assert "Choose" in widget.run_bar.status_label.text()
+
+
+def test_reset_puts_every_kind_of_setting_back(qtbot, library):
+    """Boxes, ticks, numbers, fields and lists all return to how they opened."""
+
+    from PySide6.QtWidgets import (
+        QCheckBox,
+        QComboBox,
+        QDoubleSpinBox,
+        QListWidget,
+        QSpinBox,
+    )
+
+    class ManySettings(ToolScreen):
+        route = "many-settings"
+        title = "Many Settings"
+        needs_item = False
+
+        def build_settings(self):
+            group = self.add_settings_group("1  Settings")
+            self.box = QComboBox()
+            for name in ("first", "second", "third"):
+                self.box.addItem(name, name)
+            group.add_row("Choice", self.box)
+            self.tick = QCheckBox("A preference")
+            group.add_widget(self.tick)
+            self.number = QSpinBox()
+            self.number.setRange(0, 100)
+            self.number.setValue(20)
+            group.add_row("Number", self.number)
+            self.decimal = QDoubleSpinBox()
+            self.decimal.setValue(1.5)
+            group.add_row("Decimal", self.decimal)
+            self.field = group.add_row("Field", QLineEdit("start"))
+            self.chooser = QListWidget()
+            self.chooser.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
+            for name in ("one", "two", "three"):
+                self.chooser.addItem(name)
+            self.chooser.item(0).setSelected(True)
+            group.add_row("Chooser", self.chooser)
+
+    widget = ManySettings(library)
+    qtbot.addWidget(widget)
+
+    widget.box.setCurrentIndex(2)
+    widget.tick.setChecked(True)
+    widget.number.setValue(95)
+    widget.decimal.setValue(9.5)
+    widget.field.setText("typed over")
+    widget.chooser.item(0).setSelected(False)
+    widget.chooser.item(2).setSelected(True)
+
+    widget.reset()
+
+    assert widget.box.currentIndex() == 0
+    assert not widget.tick.isChecked()
+    assert widget.number.value() == 20
+    assert widget.decimal.value() == 1.5
+    assert widget.field.text() == "start"
+    assert [item.text() for item in widget.chooser.selectedItems()] == ["one"]
+
+
+def test_a_screen_is_told_when_it_has_been_reset(screen):
+    """A sequence a screen loaded beside the main one is let go of there."""
+
+    widget, _record = screen
+    calls = []
+    widget.on_reset = lambda: calls.append(True)
+    widget.reset_button.click()
+    assert calls == [True]
+
+
 def test_without_a_readable_item_the_run_button_explains_itself(qtbot, library):
     widget = StubScreen(library, item_id=None)
     qtbot.addWidget(widget)

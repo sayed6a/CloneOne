@@ -1415,6 +1415,61 @@ def analyze_local_specificity(
     return result
 
 
+def off_target_site_rows(envelope: ResultEnvelope) -> list[dict]:
+    """Every alternative binding site the local search found, worst risk first.
+
+    The target itself is searched as well as any background record, so a
+    primer that binds a second place in the very sequence it was designed on
+    is reported even when no genome was supplied.
+    """
+
+    specificity = envelope.results.get("specificity") or {}
+    sites = list(specificity.get("target_alternative_sites") or []) + list(
+        specificity.get("background_sites") or []
+    )
+    return [
+        {
+            "Primer": site["primer"],
+            "Found in": site["record"],
+            "Searched": "Target sequence" if site.get("scope") == "target" else "Background record",
+            "Coordinates (1-based)": site["coordinates_1b"],
+            "Strand": site["strand"],
+            "Identity (%)": site["identity_percent"],
+            "Mismatches": site["mismatch_count"],
+            "Mismatch positions from 5′": ", ".join(
+                str(position) for position in site["mismatch_positions_from_primer_5_prime"]
+            ),
+            "3′ mismatches": len(site["three_prime_mismatch_positions"]),
+            "Risk score": site["risk_score"],
+            "Matched sequence": site["matched_sequence"],
+        }
+        for site in sorted(sites, key=lambda row: -row["risk_score"])
+    ]
+
+
+def unintended_product_rows(envelope: ResultEnvelope) -> list[dict]:
+    """The products a facing pair of off-target sites could give."""
+
+    specificity = envelope.results.get("specificity") or {}
+    return [
+        {
+            "Found in": product["record"],
+            "Forward primer": product["forward_primer"],
+            "Reverse primer": product["reverse_primer"],
+            "Coordinates (1-based)": product["coordinates_1b"],
+            "Predicted size (bp)": product["predicted_size_bp"],
+            "Forward identity (%)": product["forward_identity_percent"],
+            "Reverse identity (%)": product["reverse_identity_percent"],
+            "3′ mismatches (fwd/rev)": (
+                f"{product['forward_three_prime_mismatches']}/"
+                f"{product['reverse_three_prime_mismatches']}"
+            ),
+            "Assessment": product["risk_label"],
+        }
+        for product in specificity.get("unintended_products") or []
+    ]
+
+
 def _primer_template_export_fields(
     primer: dict,
     document: SequenceDocument | None,

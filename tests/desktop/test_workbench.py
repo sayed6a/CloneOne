@@ -8,6 +8,8 @@ annotate a selection, delete an annotation, and undo the lot.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QKeyEvent
@@ -500,3 +502,28 @@ def test_the_legend_names_the_colours_in_use(bench):
 def test_which_category_a_feature_belongs_to_can_be_asked(bench):
     assert bench.category_of(_index(bench, "lac promoter")) == "promoter"
     assert bench.category_of(999) == ""
+
+
+# -- the name the map is titled with ---------------------------------------
+
+
+def test_the_map_is_titled_with_the_record_name_by_default(qtbot):
+    """With nothing said, the map shows the name the document carries."""
+
+    bench = PlasmidWorkbench(plasmid())
+    qtbot.addWidget(bench)
+    assert bench.map_view.title() == "pBENCH"
+
+
+def test_a_given_name_titles_the_map_instead(qtbot):
+    """What a construct was saved under beats the name inside its file.
+
+    A record written by another program — or by an older CloneOne, which put
+    its own name in the GenBank LOCUS line — carries a name that has nothing
+    to do with the construct, so the caller can say what it is really called.
+    """
+
+    document = replace(plasmid(), name="CloneOne")
+    bench = PlasmidWorkbench(document, name="pET26b-fimH")
+    qtbot.addWidget(bench)
+    assert bench.map_view.title() == "pET26b-fimH"

@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from PySide6.QtWidgets import QLabel
 
 from cloneone import desktop_bridge as bridge
 from cloneone.desktop.tools.cds_expression import CdsExpressionScreen
@@ -442,15 +443,16 @@ def test_every_stage_is_in_the_output_once_the_workflow_is_run(screen, qtbot, ve
         "3  Prepared GOI",
         "4  Digested sequences",
         "5  Cloned vector",
-        "6  Final construct map",
         "Suggested Cloning Primers",
         "AI Review",
     ):
         assert title in screen._sections
     # Validation is not repeated here: it is Final Construct Annotation's tab.
     assert "Final Construct Validation" not in screen._sections
-    # What is left open is the construct and its map; the working is a tick away.
-    assert screen.shown_sections() == ["5  Cloned vector", "6  Final construct map"]
+    # Neither is the illustration: it is drawn there, over the corrected annotation.
+    assert "6  Final construct map" not in screen._sections
+    # What is left open is the construct itself; the working is a tick away.
+    assert screen.shown_sections() == ["5  Cloned vector"]
 
 
 # -- the reading frame at the junction ------------------------------------
@@ -590,42 +592,37 @@ def test_digest_and_ligation_are_one_step(screen, qtbot, vector_document):
     assert panel.ligate_button.text() == "Ligate this fragment instead"
 
 
-# -- the final map, and the order the steps come in ------------------------
+# -- where the illustration is drawn, and the order the steps come in -------
 
 
-def test_the_cloning_stage_draws_the_final_map(screen, qtbot, vector_document, library):
-    """The map is the cloning stage's last step, and it saves as a TIFF."""
+def test_the_cloning_stage_does_not_draw_the_illustration(screen, qtbot, vector_document):
+    """The ligation product is not illustrated here, and says where it is.
 
-    saved = []
-    screen.resultProduced.connect(lambda output, _ids: saved.append(output))
+    An illustration drawn straight off the ligation product is drawn from
+    features that have not been read or corrected yet, so it is drawn once,
+    in Final Construct Annotation, and this stage points there.
+    """
+
     panel = _full_workflow(screen, qtbot, vector_document)
-    assert panel.map_button.text() == "Generate final map"
-    assert panel.map_artifacts is None
-    panel.map_button.click()
-    assert panel.map_artifacts is not None
-    assert panel.map_view.isVisibleTo(panel.map_group)
-    assert f"{len(panel.construct.sequence):,} bp" in panel.map_caption.text()
-    assert panel.map_button.text() == "Regenerate final map"
-    buttons = [
-        child
-        for child in panel.map_group.findChildren(type(panel.map_button))
-        if child.text() == "Save final map as TIFF to library"
-    ]
-    assert len(buttons) == 1
-    buttons[0].click()
-    assert saved[-1].data == panel.map_artifacts["tiff"]
-    assert saved[-1].file_name.endswith(".tiff")
+    for attribute in ("map_button", "map_view", "map_caption", "map_group", "map_artifacts"):
+        assert not hasattr(panel, attribute)
+    note = next(
+        label.text()
+        for label in panel.construct_group.findChildren(QLabel)
+        if "Recommended next step" in label.text()
+    )
+    assert "Final Construct Annotation" in note
+    assert "illustration is drawn" in note
 
 
 def test_the_output_follows_the_order_of_the_run(screen, qtbot, vector_document):
-    """Prepared GOI, digested sequences, cloned vector, map, primers, review."""
+    """Prepared GOI, digested sequences, cloned vector, primers, review."""
 
     _full_workflow(screen, qtbot, vector_document)
     assert list(screen._sections) == [
         "3  Prepared GOI",
         "4  Digested sequences",
         "5  Cloned vector",
-        "6  Final construct map",
         "Suggested Cloning Primers",
         "AI Review",
     ]
@@ -689,15 +686,22 @@ def test_a_base_typed_in_the_view_changes_the_construct(screen, qtbot, vector_do
     assert review.construct.sequence == review.original.sequence
 
 
-def test_validation_drops_the_annotation_editor_and_the_map(screen, qtbot, vector_document):
-    """Features are not added here, and the map was drawn in the cloning stage."""
+def test_validation_drops_the_annotation_editor_but_draws_the_map(
+    screen, qtbot, vector_document
+):
+    """Features are not added here, but the illustration is drawn here.
+
+    This is the one place the construct is illustrated, from the annotation
+    as it has been read and corrected, so the map and its TIFF export are
+    part of the review rather than of the cloning stage.
+    """
 
     _full_workflow(screen, qtbot, vector_document)
     review = _review(screen)
     assert review.goi_name_field is None
     assert not hasattr(review, "new_label")
-    assert review.map_button is None
-    assert set(review.export_buttons) == {"fasta", "genbank"}
+    assert review.map_button is not None
+    assert set(review.export_buttons) == {"fasta", "genbank", "tiff"}
     # The construct is read without its annotations; the export still has them.
     assert review.features_table is None
     assert not review.track.features_shown()
@@ -783,8 +787,8 @@ def test_the_working_is_put_away_once_the_construct_exists(screen, qtbot, vector
     panel.action_button.click()
     assert screen.shown_sections() == ["3  Prepared GOI"]
     panel.digest_button.click()
-    # The construct and its map stay open; the working is unticked.
-    assert screen.shown_sections() == ["5  Cloned vector", "6  Final construct map"]
+    # The construct stays open; the working is unticked.
+    assert screen.shown_sections() == ["5  Cloned vector"]
     for title in ("3  Prepared GOI", "4  Digested sequences"):
         assert title in screen._sections
     # Nothing is lost: a step comes back on its tick.

@@ -28,7 +28,7 @@ from cloneone.desktop.item_list import day_month_year, length_text
 from cloneone.desktop.library_store import LibraryStore
 from cloneone.desktop.map_layout import TYPE_COLOURS, colour_key, feature_label
 from cloneone.desktop.map_view import MapView
-from cloneone.desktop.sequence_view import SequenceView
+from cloneone.desktop.sequence_view import SequencePanel
 from cloneone.desktop.trace_view import TraceView
 from cloneone.desktop.worker import run_in_background
 
@@ -121,7 +121,9 @@ class ViewerTabs(QWidget):
             self.map_page.addWidget(page)
         self._message_page = message_page
 
-        self.sequence_view = SequenceView()
+        # The panel, not the bare painted view: the Sequence tab offers the
+        # bases as text too, so a piece of them can be selected and copied.
+        self.sequence_view = SequencePanel()
         self.features_table = _table(FEATURE_COLUMNS)
         for column, width in enumerate((220, 120, 80, 80, 60)):
             self.features_table.setColumnWidth(column, width)

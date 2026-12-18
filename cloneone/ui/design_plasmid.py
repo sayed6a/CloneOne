@@ -35,6 +35,7 @@ from cloneone.services.plasmid_design import (
     detect_plasmid_modules,
     detected_module_rows,
     intended_component_host,
+    mcs_is_required,
     missing_design_requirements,
     module_choice_label,
     module_host_role,
@@ -444,7 +445,7 @@ def _guided_components(
     context: dict = {
         "assembly_method": assembly_method,
         "design_mode": "Guided default",
-        "require_mcs": vector_type == "Expression plasmid",
+        "require_mcs": mcs_is_required(assembly_method),
         "require_linker": vector_type == "Expression plasmid",
     }
     context.update(detected_context or {})
@@ -578,16 +579,26 @@ def _guided_components(
         key="design_plasmid_cargo_mode_v2160",
     )
     context["cargo_mode"] = cargo_mode
-    needs_mcs = (
-        vector_type == "Expression plasmid"
-        or assembly_method == "Restriction / MCS"
-        or cargo_mode == "Multiple cloning site"
-    )
+    needs_mcs = mcs_is_required(assembly_method, cargo_mode)
     context["require_mcs"] = needs_mcs
-    if needs_mcs and "MCS/assembly" not in existing_categories:
+    define_mcs = needs_mcs
+    if not needs_mcs and "MCS/assembly" not in existing_categories:
         st.info(
-            "This design requires a user-supplied MCS/acceptor region. Define one below or select an annotated region from the uploaded records; the region is retained for later cloning even when the assembly method is Gibson or Golden Gate."
+            f"{assembly_method} makes its own junctions, so no multiple cloning site is required "
+            "and none is added. Ask for one only if you want a cloning site built into the vector "
+            "for later use."
         )
+        define_mcs = st.checkbox(
+            "Also build in a multiple cloning site, for cloning into this vector later",
+            value=False,
+            key="design_plasmid_add_mcs_v2200",
+        )
+    if define_mcs and "MCS/assembly" not in existing_categories:
+        if needs_mcs:
+            st.info(
+                "This design requires a user-supplied MCS/acceptor region. Define one below or "
+                "select an annotated region from the uploaded records."
+            )
         common = tuple(conventional_site_addition_names())
         preferred = tuple(
             name for name in ("EcoRI", "BamHI", "HindIII", "XhoI", "PstI") if name in common
@@ -610,10 +621,10 @@ def _guided_components(
             key="design_plasmid_mcs_spacer_v2160",
             help="This is a non-coding DNA spacer, not a peptide linker. Eight bases is a preference, not a universal rule.",
         )
-        if not enzymes:
+        if not enzymes and needs_mcs:
             st.error("Select at least one distinct MCS site or select an annotated acceptor region.")
             ready = False
-        if require_five and len(enzymes) < 5:
+        if enzymes and require_five and len(enzymes) < 5:
             st.error("Select at least five distinct sites or turn off the five-site preference.")
             ready = False
         context["mcs_in_frame"] = st.checkbox(
@@ -637,7 +648,7 @@ def _guided_components(
         except ValueError as exc:
             st.error(str(exc))
             ready = False
-    elif needs_mcs:
+    elif "MCS/assembly" in existing_categories:
         st.success("An annotated multiple cloning/acceptor region is already present in the selected backbone.")
 
     if not any(category in existing_categories for category in ("linker", "DNA spacer")):
@@ -921,7 +932,7 @@ def render_design_plasmid_tool() -> None:
             "propagation_host": propagation_host,
             "expression_host": expression_host,
             "assembly_method": assembly_method,
-            "require_mcs": vector_type == "Expression plasmid",
+            "require_mcs": mcs_is_required(assembly_method),
             "require_linker": vector_type == "Expression plasmid",
         }
         context.update(detected_context)
@@ -968,6 +979,7 @@ def render_design_plasmid_tool() -> None:
                 vector_type=vector_type,
                 propagation_host=propagation_host,
                 expression_host=expression_host,
+                assembly_method=assembly_method,
             )
             if missing:
                 st.error(

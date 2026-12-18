@@ -124,6 +124,15 @@ class CdsExpressionScreen(ToolScreen):
         if self.cloning_panel is not None:
             self.cloning_panel.forget_output_sections()
 
+    def on_reset(self) -> None:
+        """Both molecules are loaded in this screen's own tabs, so both are let go."""
+
+        self.construct = None
+        self.preferred_method = ""
+        if self.cloning_panel is not None:
+            self.cloning_panel.clear_inputs()
+        self.notice.inform(OPTIMIZE_FIRST)
+
     def _build_last_stages(self, construct) -> None:
         """Suggested primers, then the optional AI review."""
 

@@ -13,14 +13,22 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractButton,
+    QAbstractSlider,
+    QAbstractSpinBox,
     QCheckBox,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QListWidget,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSplitter,
     QSplitterHandle,
+    QTextEdit,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -41,6 +49,13 @@ from cloneone.desktop.tools.widgets import (
 from cloneone.desktop.worker import run_in_background
 
 OUTPUT_HINT = "Output appears here when the tool is run."
+#: Under the Run button, so a person who has changed a setting is never left
+#: wondering whether the output they are looking at is still the answer.
+RERUN_NOTE = (
+    "Change a setting and run again to apply it: the output below is replaced each time, and "
+    "nothing accumulates. Reset tool, at the top, clears the whole screen — the sequence, every "
+    "setting and the output — so the next piece of work starts from nothing."
+)
 # How the page is shared before anything has been run, and afterwards.
 # Tall enough to hold the two keys that put one view away.
 PANE_HANDLE_HEIGHT = 18
@@ -131,12 +146,19 @@ class ToolScreen(QWidget):
         super().__init__(parent)
         self.store = store
         self.item_id: str | None = None
+        # What the library calls the loaded item: the name it was saved under.
+        # A file's own internal name can be anything the writing program put
+        # there, so this is what a title or a map should carry.
+        self.item_name = ""
         self.document = None
         self.result = None
         self._save_buttons: dict[str, QPushButton] = {}
         self._build()
         self.build_settings()
         self._settings_layout.addStretch(0)
+        # What every setting was before anybody touched it, so Reset tool can
+        # put the whole screen back rather than only emptying the output.
+        self._default_settings = self._settings_snapshot()
         self.set_item(item_id)
 
     # -- provenance --------------------------------------------------------
@@ -190,6 +212,9 @@ class ToolScreen(QWidget):
         self.run_bar = RunBar(self.run_label)
         self.run_bar.runRequested.connect(self.start_run)
         self.run_bar.cancelRequested.connect(self.cancel_run)
+        self.rerun_note = QLabel(RERUN_NOTE)
+        self.rerun_note.setObjectName("muted")
+        self.rerun_note.setWordWrap(True)
 
         # Only the main result is shown at first; the rest are ticked on when wanted.
         self.sections_bar = QFrame()
@@ -238,7 +263,7 @@ class ToolScreen(QWidget):
         self.output_hint.setWordWrap(True)
 
         self.input_page = self._build_view(
-            [header, input_group, self.settings_area, self.run_bar, self.notice]
+            [header, input_group, self.settings_area, self.run_bar, self.rerun_note, self.notice]
         )
         self.results_page = self._build_view(
             [
@@ -256,9 +281,12 @@ class ToolScreen(QWidget):
             self.input_group.hide()
         if not self.needs_run:
             self.run_bar.hide()
+            # Nothing is run here, so there is no "run again" to explain.
+            self.rerun_note.hide()
         if not self.needs_item:
             self.input_group.hide()
             self.run_bar.hide()
+            self.rerun_note.hide()
             # Disabled too, so nothing can start a calculation that does not exist.
             self.run_bar.set_ready(False, "")
 
@@ -455,6 +483,7 @@ class ToolScreen(QWidget):
     def set_item(self, item_id: str | None) -> None:
         """Load the library item this tool works on, and say what is wrong if it cannot."""
         self.item_id = item_id
+        self.item_name = ""
         self._handed_ids = []
         if not self.needs_item:
             # A reading screen takes no item: remembering the id keeps the tool
@@ -468,6 +497,7 @@ class ToolScreen(QWidget):
             self.item_label.setText("No item chosen.")
             self.run_bar.set_ready(False, "Choose a sequence from the library first.")
             return
+        self.item_name = str(record.name or "")
         self.item_label.setText(self._item_description(record))
         content = read_item(self.store.root / record.rel_path)
         if content.error or not content.documents:
@@ -487,6 +517,7 @@ class ToolScreen(QWidget):
         """
 
         self.item_id = None
+        self.item_name = str(getattr(document, "name", "") or "")
         self._handed_ids = [str(item_id) for item_id in input_ids if item_id]
         self.document = None
         self.clear_results()
@@ -591,11 +622,104 @@ class ToolScreen(QWidget):
         drops it here, so nothing points at a widget Qt has deleted.
         """
 
+    # -- putting the screen back -------------------------------------------
+
+    def _settings_widgets(self) -> list[QWidget]:
+        """Every control in the settings view, whichever group holds it."""
+
+        return self.settings_area.findChildren(QWidget)
+
+    @staticmethod
+    def _widget_value(widget: QWidget):
+        """What this control holds, or None when it holds nothing to restore.
+
+        Order matters: a spin box owns a QLineEdit and a combo box may own
+        one too, so the containers are asked before the field inside them.
+        """
+
+        if isinstance(widget, QComboBox):
+            return ("index", widget.currentIndex())
+        if isinstance(widget, QAbstractSpinBox):
+            value = getattr(widget, "value", None)
+            return None if value is None else ("value", value())
+        if isinstance(widget, QAbstractSlider):
+            return ("value", widget.value())
+        if isinstance(widget, QAbstractButton):
+            return ("checked", widget.isChecked()) if widget.isCheckable() else None
+        if isinstance(widget, QListWidget):
+            return ("rows", [index.row() for index in widget.selectedIndexes()])
+        if isinstance(widget, QLineEdit):
+            return ("text", widget.text())
+        if isinstance(widget, QPlainTextEdit):
+            return ("text", widget.toPlainText())
+        if isinstance(widget, QTextEdit):
+            return ("text", widget.toPlainText())
+        return None
+
+    @staticmethod
+    def _restore_value(widget: QWidget, held) -> None:
+        kind, value = held
+        if kind == "index" and isinstance(widget, QComboBox):
+            # The items may have been rebuilt by another setting since: a row
+            # that is no longer there leaves the box where it is.
+            if 0 <= value < widget.count():
+                widget.setCurrentIndex(value)
+        elif kind == "value":
+            widget.setValue(value)
+        elif kind == "checked":
+            # An exclusive radio button cannot be unchecked directly; turning
+            # its own default on moves the group off whatever was chosen.
+            if widget.isChecked() != value and (value or not widget.autoExclusive()):
+                widget.setChecked(value)
+        elif kind == "rows" and isinstance(widget, QListWidget):
+            widget.clearSelection()
+            for row in value:
+                item = widget.item(row)
+                if item is not None:
+                    item.setSelected(True)
+        elif kind == "text":
+            if isinstance(widget, QLineEdit):
+                widget.setText(value)
+            else:
+                widget.setPlainText(value)
+
+    def _settings_snapshot(self) -> list[tuple[QWidget, object]]:
+        held = []
+        for widget in self._settings_widgets():
+            value = self._widget_value(widget)
+            if value is not None:
+                held.append((widget, value))
+        return held
+
     def reset(self) -> None:
+        """Put the tool back as it opened: no sequence, no settings, no output.
+
+        Emptying the output alone left the screen saying it had been run on a
+        sequence that was still loaded under settings that were still chosen,
+        which is not what "Reset tool" says it does. The library item is let
+        go of as well, so the next run starts from a sequence chosen now.
+        """
+
         self.clear_results()
+        for widget, value in self._default_settings:
+            # A widget the screen rebuilt since is gone; its default goes with it.
+            try:
+                self._restore_value(widget, value)
+            except RuntimeError:
+                continue
+        # Last, because restoring a setting can start the screen's own
+        # follow-on work: unloading the item leaves nothing for it to act on.
+        self.set_item(None)
         self.notice.clear()
-        if self.document is not None:
-            self.run_bar.set_ready(True, "")
+        self.on_reset()
+
+    def on_reset(self) -> None:
+        """The screen was reset: a subclass drops state it keeps of its own.
+
+        Sequences loaded beside the main one — a background genome, a vector,
+        an imported module — are not settings widgets, so each screen that
+        holds any lets go of them here.
+        """
 
     def _save(self, build: Callable[[], ToolOutput]) -> None:
         try:

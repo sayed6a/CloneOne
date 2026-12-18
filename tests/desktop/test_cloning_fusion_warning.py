@@ -13,6 +13,7 @@ padding it quietly would hide the choice being made.
 from __future__ import annotations
 
 import pytest
+from PySide6.QtWidgets import QLabel
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.desktop.tools.cds_cloning import CdsCloningPanel
@@ -225,7 +226,7 @@ def test_gibson_is_told_to_move_the_point_not_to_change_a_primer_tail_only(cds, 
     _assemble(cds, "Gibson Assembly", _leader_start(pet_like) + 3)
     note = next(
         label.text()
-        for label in cds.findChildren(type(cds.map_caption))
+        for label in cds.findChildren(QLabel)
         if "Moving the insertion point" in label.text()
     )
     assert "Moving the insertion point by 2 base(s)" in note

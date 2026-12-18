@@ -214,8 +214,15 @@ def rna_review_details(result, feature=None):
 
 
 def annotated_genbank(name, sequence, features, *, topology='circular', provenance=None):
-    """Newly designed sequence export using exactly the displayed feature model."""
-    record=SeqRecord(Seq(sequence),id=re.sub(r'[^A-Za-z0-9_.-]','_',name)[:40] or 'construct',name='CloneOne',description=name)
+    """Newly designed sequence export using exactly the displayed feature model.
+
+    The LOCUS name is the construct's own name, not the program's. A reader
+    takes the record's name as the sequence's name, so a file written under
+    'CloneOne' comes back into the library, the workbench and every map title
+    as 'CloneOne' rather than as the construct the person saved.
+    """
+    identifier=re.sub(r'[^A-Za-z0-9_.-]','_',name)[:40] or 'construct'
+    record=SeqRecord(Seq(sequence),id=identifier,name=identifier[:16],description=name)
     summary={k:v for k,v in (provenance or {}).items() if k in
              {'method','enzyme','result_fingerprint','parent_fingerprint','payload_sha256','final_sha256'}}
     record.annotations={'molecule_type':'DNA','topology':topology,

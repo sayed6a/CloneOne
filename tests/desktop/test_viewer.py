@@ -167,6 +167,50 @@ def test_sequence_tab_formats_lines(qtbot, viewer, library, folder):
     assert viewer.sequence_view.visible_lines()[0].startswith("        1  ATGGTGAGCA")
 
 
+def test_the_sequence_tab_copies_the_bases(qtbot, viewer, library, folder):
+    """The painted letters cannot be selected, so a key puts them on the clipboard."""
+
+    from PySide6.QtGui import QGuiApplication
+
+    record = library.new_sequence(folder, "EGFP", EGFP)
+    _show(qtbot, viewer, record.item_id)
+    panel = viewer.sequence_view
+    assert panel.copy_button.isEnabled()
+    panel.copy_button.click()
+    # The bases alone: no positions and no block gaps to strip out again.
+    assert QGuiApplication.clipboard().text() == EGFP
+    assert "84 bases copied" in panel.message.text()
+
+
+def test_the_sequence_tab_offers_the_bases_as_selectable_text(qtbot, viewer, library, folder):
+    record = library.new_sequence(folder, "EGFP", EGFP)
+    _show(qtbot, viewer, record.item_id)
+    panel = viewer.sequence_view
+    assert not panel.showing_text()
+    panel.select_button.setChecked(True)
+    assert panel.showing_text()
+    assert panel.text.isReadOnly()
+    # The same numbered lines, all of them, not only the ones on screen.
+    assert panel.text.toPlainText().splitlines() == panel.numbered_lines()
+    assert panel.text.toPlainText().startswith("        1  ATGGTGAGCA")
+    panel.select_button.setChecked(False)
+    assert not panel.showing_text()
+
+
+def test_another_item_puts_the_selectable_text_away_again(qtbot, viewer, library, folder):
+    """Each record opens on the painted view, holding no other record's text."""
+
+    first = library.new_sequence(folder, "EGFP", EGFP)
+    second = library.new_sequence(folder, "Short", "ACGTACGTAC")
+    _show(qtbot, viewer, first.item_id)
+    viewer.sequence_view.select_button.setChecked(True)
+    _show(qtbot, viewer, second.item_id)
+    panel = viewer.sequence_view
+    assert not panel.showing_text()
+    panel.select_button.setChecked(True)
+    assert panel.text.toPlainText() == "        1  ACGTACGTAC"
+
+
 # -- the shape of a map is a way of looking, not a property of the record --
 
 

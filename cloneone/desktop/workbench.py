@@ -248,9 +248,18 @@ class PlasmidWorkbench(QWidget):
         parent: QWidget | None = None,
         *,
         show_feature_panel: bool = True,
+        name: str = "",
     ):
+        """``name`` is what the construct is called where it was opened from.
+
+        The map is titled with it. Without one the record's own name is used,
+        which for a file written elsewhere may be the writing program's name
+        rather than the construct's.
+        """
+
         super().__init__(parent)
         self.model = SequenceModel(document)
+        self._name = str(name or "")
         self._selected = -1
         self._matches: list[tuple[int, int]] = []
         self._match = -1
@@ -471,6 +480,7 @@ class PlasmidWorkbench(QWidget):
         document = self.model.document()
         selection = self.editor.selection()
         zoom = self.map_view.zoom()
+        self.map_view.set_title(self._name)
         self.map_view.set_document(document)
         if zoom > 1.0:
             self.map_view.set_zoom(zoom)

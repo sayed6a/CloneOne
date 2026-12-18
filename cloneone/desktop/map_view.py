@@ -182,6 +182,11 @@ class MapView(QWidget):
         # The enzyme names the last paint had room for, so what the map says
         # can be asked of it rather than read off the screen.
         self._named_sites: list[str] = []
+        # What the map is titled. The record's own name unless a host tells
+        # the view what the record is called where it was opened from: a file
+        # can hold any name its writer put in it, and the person knows the
+        # construct by the name it was saved under.
+        self._title = ""
         self._zoom = 1.0
         self._pan_from: tuple[QPointF, int, int] | None = None
         self._transform = QTransform()
@@ -191,6 +196,19 @@ class MapView(QWidget):
         self.setMouseTracking(True)
 
     # -- what is drawn -----------------------------------------------------
+
+    def set_title(self, name: str) -> None:
+        """Title the map with this name instead of the record's own."""
+
+        self._title = str(name or "")
+        self.update()
+
+    def title(self) -> str:
+        """The name the map is drawn with."""
+
+        if self._title:
+            return self._title
+        return str(getattr(self._document, "name", "") or "")
 
     def set_document(self, document: SequenceDocument) -> None:
         self._document = document
@@ -828,7 +846,7 @@ class MapView(QWidget):
         title.setPixelSize(16)
         title.setBold(True)
         painter.setFont(title)
-        name = QFontMetricsF(title).elidedText(document.name, Qt.TextElideMode.ElideRight, 180)
+        name = QFontMetricsF(title).elidedText(self.title(), Qt.TextElideMode.ElideRight, 180)
         painter.setPen(QColor(COLOURS["ink"]))
         painter.drawText(QRectF(-100, -22, 200, 22), Qt.AlignmentFlag.AlignCenter, name)
         sub = QFont()

@@ -679,7 +679,7 @@ class MainWindow(QMainWindow):
         from cloneone.desktop.workbench import PlasmidWorkbench
 
         label = name or getattr(document, "name", "") or "Construct"
-        workbench = PlasmidWorkbench(document, show_feature_panel=False)
+        workbench = PlasmidWorkbench(document, show_feature_panel=False, name=label)
         workbench.saveRequested.connect(
             lambda edited, title=label: self._keep_edited_construct(edited, title)
         )

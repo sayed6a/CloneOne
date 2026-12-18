@@ -40,14 +40,17 @@ from cloneone.services.primer_design import (
     LONG_READ_PROFILES,
     PrimerMode,
     adaptive_detection_range,
+    analyze_local_specificity,
     design_cloning_primers,
     design_detection_primers,
     design_qpcr_primers,
     design_sequencing_primers,
     primer_csv,
     primer_rows,
+    off_target_site_rows,
     screen_terminal_restriction_sites,
     terminal_screen_rows,
+    unintended_product_rows,
     validate_target_region,
 )
 from enzyme_data import conventional_site_addition_names
@@ -75,6 +78,8 @@ class DesignPrimersScreen(ToolScreen):
 
     def __init__(self, store, item_id=None, parent=None):
         self.backgrounds: list = []
+        self.off_target_table: ResultTable | None = None
+        self.unintended_table: ResultTable | None = None
         # Whether a chosen enzyme cuts inside the target; visibility is not a
         # reliable test, because a screen that is not on show reports hidden.
         self._confirmation_needed = False
@@ -380,6 +385,11 @@ class DesignPrimersScreen(ToolScreen):
         self.backgrounds = []
         self.background_list.clear()
 
+    def on_reset(self) -> None:
+        """The background genome is loaded here, so Reset tool lets go of it too."""
+
+        self._clear_backgrounds()
+
     # -- the cloning pre-screen -------------------------------------------
 
     def _prescreen(self) -> None:
@@ -509,12 +519,19 @@ class DesignPrimersScreen(ToolScreen):
             else:
                 settings["upstream_context"] = self.upstream_context.value()
                 settings["downstream_context"] = self.downstream_context.value()
-        return {"mode": mode, "settings": settings, "region": self.region()}
+        return {
+            "mode": mode,
+            "settings": settings,
+            "region": self.region(),
+            # Read here, on the window's thread, so the calculation never
+            # reaches into the widgets it is running beside.
+            "backgrounds": list(self.backgrounds),
+        }
 
     def running_text(self) -> str:
         if self.backgrounds:
             return "Designing primers and screening the background for off-target matches…"
-        return "Designing primers…"
+        return "Designing primers and searching the target for off-target matches…"
 
     def run(self, document, prepared):
         region = prepared["region"]
@@ -522,15 +539,21 @@ class DesignPrimersScreen(ToolScreen):
             raise ValueError("Choose a target region inside the sequence first.")
         mode = prepared["mode"]
         settings = prepared["settings"]
+        backgrounds = prepared["backgrounds"]
         designers = {
             PrimerMode.DETECTION: design_detection_primers,
             PrimerMode.CLONING: design_cloning_primers,
             PrimerMode.QPCR: design_qpcr_primers,
             PrimerMode.SEQUENCING: design_sequencing_primers,
         }
-        total = document.length + sum(item.length for item in self.backgrounds)
+        total = document.length + sum(item.length for item in backgrounds)
         with guarded_operation("primer_design", total):
-            return designers[mode](document, region, **settings)
+            envelope = designers[mode](document, region, **settings)
+            # The off-target search is part of designing a primer, not a
+            # second thing to ask for: every design is searched against its
+            # own target, and against any background that was added.
+            analyze_local_specificity(envelope, document, backgrounds)
+        return envelope
 
     # -- results -----------------------------------------------------------
 
@@ -573,11 +596,7 @@ class DesignPrimersScreen(ToolScreen):
                 probe_layout.addWidget(box)
             self.add_result_section("TaqMan probe", probes)
 
-        specificity = envelope.results.get("specificity") or {}
-        if specificity:
-            table = ResultTable(empty_text="No alternative binding site was found.")
-            table.show_rows(list(specificity.get("binding_sites") or []))
-            self.add_result_section("Local specificity", table)
+        self._show_off_targets(envelope.results.get("specificity") or {})
 
         self.add_save_button(
             "Save primer table as CSV to library",
@@ -587,3 +606,58 @@ class DesignPrimersScreen(ToolScreen):
                 mime="text/csv",
             ),
         )
+
+    def _show_off_targets(self, specificity: dict) -> None:
+        """What the local off-target search found, shown with the primers.
+
+        The search is run with every design, so this section is always here
+        and says what was searched even when nothing was found: an empty
+        table and no statement would read as "not checked".
+        """
+
+        if not specificity:
+            self.off_target_table = None
+            self.unintended_table = None
+            return
+        self.off_target_table = ResultTable(
+            empty_text="No alternative binding site above 79% identity was found."
+        )
+        self.unintended_table = ResultTable(
+            empty_text="No facing pair of off-target sites could give a product."
+        )
+        panel = QWidget()
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(8)
+        for statement in (
+            specificity.get("target_statement"),
+            specificity.get("background_statement"),
+        ):
+            if statement:
+                line = QLabel(str(statement))
+                line.setWordWrap(True)
+                column.addWidget(line)
+        column.addWidget(QLabel("<b>Individual alternative binding sites</b>"))
+        column.addWidget(self.off_target_table)
+        column.addWidget(QLabel("<b>Plausible unintended primer-pair products</b>"))
+        column.addWidget(self.unintended_table)
+        method = QLabel(str(specificity.get("method_note") or ""))
+        method.setObjectName("muted")
+        method.setWordWrap(True)
+        column.addWidget(method)
+
+        sites = off_target_site_rows(self.result)
+        products = unintended_product_rows(self.result)
+        self.off_target_table.show_rows(sites)
+        self.unintended_table.show_rows(products)
+        # Shown when there is something to see, so a hit is never left behind
+        # a tick nobody turns on; folded away when the search came back clean.
+        self.add_result_section(
+            "Off-target analysis", panel, shown=bool(sites or products)
+        )
+
+    def on_results_cleared(self) -> None:
+        """The output was emptied: nothing here points at a deleted widget."""
+
+        self.off_target_table = None
+        self.unintended_table = None
