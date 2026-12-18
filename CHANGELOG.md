@@ -8,6 +8,36 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Streamlit 1.67.0 clears a vulnerable Pillow (18 December 2026)
+
+The security workflow's dependency scan was failing, and the cause was not a
+package CloneOne names. Streamlit 1.62.0 required `pillow<13`, which held
+Pillow at 12.3.0, and every 12.x release carries 42 advisories that are fixed
+only in 13.0.0. Streamlit 1.67.0 allows `pillow<14`, so the pin moved.
+
+- **Streamlit is pinned to `1.67.0`** in `pyproject.toml`, `requirements.txt`
+  and the third-party notices. `pip-audit -r requirements.txt`, the command the
+  workflow runs, reports no known vulnerabilities again.
+- **The lockfile had to be told.** `uv lock` keeps a version it has already
+  resolved when nothing forces it up, and `reportlab>=4.2` was satisfied by the
+  locked 5.0.1, which accepts any `pillow>=9.0.0`. The lock therefore still
+  pinned the vulnerable Pillow after Streamlit had moved. It now holds Pillow
+  13.0.0 and reportlab 5.1.3. The workflows resolve from `requirements.txt` and
+  never read the lock, so only a `uv sync` would have installed the vulnerable
+  build.
+- **The lock also covers the desktop extra now**, which it had never carried:
+  PySide6, shiboken6, PyInstaller and pytest-qt are in it, and `blinker`,
+  `httptools` and `toml` are gone from it.
+- **Two tests reached into a private Streamlit property.** In 1.67 the
+  `AppTest.session_state` object is a restricted wrapper that no longer exposes
+  `filtered_state`. Its own iteration and `items()` give the same filtered view
+  of session state, so both tests use that documented mapping instead. No
+  application code was involved.
+- **The styling was checked against the new frontend.** Every `data-testid` the
+  CSS depends on that resolved under 1.62 still resolves under 1.67, including
+  the two that suppress Streamlit's own appearance menu. Four resolve to
+  nothing, as they already did under 1.62.
+
 ### Open source again, under GPL-3.0-or-later (18 December 2026)
 
 CloneOne is free software and its repository is public. The proprietary turn of

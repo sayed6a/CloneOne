@@ -264,7 +264,7 @@ from cloneone.ui.rna_tools import render_rna_final_construct_validation
 _open_tools('cloning','RNA Final Construct Validation')
 render_rna_final_construct_validation()
 ''',default_timeout=30)
-    for key,value in app.session_state.filtered_state.items():
+    for key,value in app.session_state.items():
         if key.startswith(('review_','rna_workflow_','construct_review_')) and not key.startswith('review_final_goi_name_'):
             if not isinstance(value,bool) or key in ('review_translation_stale_v29','review_circular_v29'):
                 callback.session_state[key]=value

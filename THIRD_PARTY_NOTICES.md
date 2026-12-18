@@ -6,7 +6,7 @@ supplied by that package or its upstream project.
 
 | Component | Current project constraint | Licence family / notice |
 |---|---|---|
-| Streamlit | `1.62.0` | Apache License 2.0 |
+| Streamlit | `1.67.0` | Apache License 2.0 |
 | Biopython | `>=1.83` | Biopython License Agreement |
 | sgffp | `>=0.21,<0.22` | MIT |
 | pandas | `>=2.2` | BSD 3-Clause |

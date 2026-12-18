@@ -106,7 +106,7 @@ def test_only_goi_name_is_editable_and_rename_preserves_coordinates():
     import json
     app=AppTest.from_string(APP,default_timeout=30).run()
     original=app.session_state['review_construct_v29'].sequence
-    key=next(k for k in app.session_state.filtered_state if k.startswith('review_final_goi_name_'))
+    key=next(k for k in app.session_state if k.startswith('review_final_goi_name_'))
     config=next(json.loads(x.proto.columns) for x in app.dataframe if 'GOI frame' in x.proto.columns)
     assert all(config[c]['disabled'] for c in ('Type','Coordinates (1-based)','Strand','Qualifiers','GOI frame'))
     assert not config.get('Name',{}).get('disabled',False)
