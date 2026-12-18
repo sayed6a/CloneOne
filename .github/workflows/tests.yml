@@ -26,8 +26,19 @@ jobs:
       - name: Upgrade packaging tools
         run: python -m pip install --upgrade pip setuptools wheel
 
+      # Qt needs EGL even for its offscreen platform, and the Ubuntu runner
+      # does not carry it. The other two runners need nothing.
+      - name: Install Qt's system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1
+
+      # The desktop extra brings PySide6. pytest-qt depends on no Qt binding
+      # of its own, so without it the plugin fails to load and the whole run
+      # aborts before collecting a single test, desktop or not.
       - name: Install CloneOne and development dependencies
-        run: python -m pip install -e ".[dev]"
+        run: python -m pip install -e ".[dev,desktop]"
 
       - name: Verify dependencies
         run: python -m pip check
