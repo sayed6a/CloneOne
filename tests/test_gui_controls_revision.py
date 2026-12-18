@@ -243,7 +243,7 @@ def test_enzyme_identifiers_remain_exact_and_distinct_in_existing_catalogues(lan
     from cloneone.ui.i18n import translate
     names = list(ENZYMES)
     assert [translate(name, language) for name in names] == names
-    curated = json.loads((ROOT / 'cloneone/data/ui_curated.json').read_text())[language]
+    curated = json.loads((ROOT / 'cloneone/data/ui_curated.json').read_text(encoding="utf-8"))[language]
     assert curated['NheI'] == 'NheI' and curated['NdeI'] == 'NdeI'
 
 

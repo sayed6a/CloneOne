@@ -254,7 +254,7 @@ def test_a_single_exon_model_is_not_offered_a_joined_exon_export(qtbot, library,
 
     project = library.create_project("Q")
     folder = library.create_folder(project, "Genes")
-    (library.root / folder / "cds.fasta").write_text(">cds\n" + EXON_1 + EXON_2 + "\n")
+    (library.root / folder / "cds.fasta").write_text(">cds\n" + EXON_1 + EXON_2 + "\n", encoding="utf-8")
     library.scan()
     monkeypatch.setenv(bridge.ENV_DESKTOP, "1")
     monkeypatch.setenv(bridge.ENV_TOKEN, TOKEN)

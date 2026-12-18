@@ -27,7 +27,7 @@ def test_final_review_prioritizes_only_explicitly_transferred_clone_source():
 
 def test_final_review_delegates_to_current_panel_and_keeps_primers():
     source = _workbench_source()
-    panel = (Path(__file__).resolve().parents[1] / "cloneone/ui/final_construct_validation.py").read_text()
+    panel = (Path(__file__).resolve().parents[1] / "cloneone/ui/final_construct_validation.py").read_text(encoding="utf-8")
     assert 'render_final_construct_validation(continue_callback=' in source
     for token in ['review_final_dna_editor', 'review_final_enzymes', 'review_final_generate_map']:
         assert token in panel

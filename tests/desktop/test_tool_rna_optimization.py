@@ -151,7 +151,7 @@ def test_the_annotation_evidence_is_reported_apart_from_the_choice(screen):
 def test_a_protein_item_is_refused(qtbot, library, desktop_env):
     project = library.create_project("Q")
     folder = library.create_folder(project, "Proteins")
-    (library.root / folder / "p.faa").write_text(">p\nMLLQPWIRSEFYH\n")
+    (library.root / folder / "p.faa").write_text(">p\nMLLQPWIRSEFYH\n", encoding="utf-8")
     library.scan()
     record = library.index.by_path(f"{folder}/p.faa")
     widget = RnaOptimizationScreen(library, item_id=record.item_id)

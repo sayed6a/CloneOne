@@ -79,5 +79,5 @@ def test_missing_or_broken_settings_give_defaults(monkeypatch, tmp_path):
         library_root=default_library_root()
     )
     broken = tmp_path / "broken.json"
-    broken.write_text("{not json")
+    broken.write_text("{not json", encoding="utf-8")
     assert load_settings(broken).library_root == default_library_root()

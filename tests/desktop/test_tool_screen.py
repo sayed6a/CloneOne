@@ -209,7 +209,7 @@ def test_without_a_readable_item_the_run_button_explains_itself(qtbot, library):
 def test_an_unreadable_item_is_reported_not_run(qtbot, library):
     project = library.create_project("P")
     folder = library.create_folder(project, "Inserts")
-    (library.root / folder / "broken.gb").write_text("LOCUS nonsense\n")
+    (library.root / folder / "broken.gb").write_text("LOCUS nonsense\n", encoding="utf-8")
     library.scan()
     record = library.index.by_path(f"{folder}/broken.gb")
     widget = StubScreen(library, item_id=record.item_id)

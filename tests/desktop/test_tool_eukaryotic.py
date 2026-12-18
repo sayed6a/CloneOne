@@ -46,7 +46,7 @@ def desktop_env(library, monkeypatch):
 def protein_item(library, desktop_env):
     project = library.create_project("P")
     folder = library.create_folder(project, "Proteins")
-    (library.root / folder / "secreted.faa").write_text(f">secreted\n{PROTEIN}\n")
+    (library.root / folder / "secreted.faa").write_text(f">secreted\n{PROTEIN}\n", encoding="utf-8")
     library.scan()
     return library.index.by_path(f"{folder}/secreted.faa")
 

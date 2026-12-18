@@ -53,7 +53,7 @@ def expected_item(library, write_genbank):
             if clone == "clone02" and index == 1:
                 read = read[:120] + ("A" if read[120] != "A" else "C") + read[121:]
             (library.root / folder / f"{clone}_read{index}.fasta").write_text(
-                f">{clone}_read{index}\n{read}\n"
+                f">{clone}_read{index}\n{read}\n", encoding="utf-8"
             )
     library.scan()
     return library.index.by_path(f"{folder}/expected.gb")

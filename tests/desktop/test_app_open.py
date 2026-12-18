@@ -37,7 +37,7 @@ def test_open_library_creates_and_locks_a_new_library(tmp_path):
 
 def test_an_unreachable_location_is_explained(tmp_path):
     blocker = tmp_path / "not a folder"
-    blocker.write_text("x")
+    blocker.write_text("x", encoding="utf-8")
     with pytest.raises(LibraryUnavailable) as problem:
         open_library(blocker / "Lib")
     assert str(problem.value)
@@ -84,7 +84,7 @@ def test_an_index_from_a_newer_cloneone_is_explained_and_the_lock_released(tmp_p
 
 def test_startup_asks_until_the_library_opens(tmp_path):
     blocker = tmp_path / "not a folder"
-    blocker.write_text("x")
+    blocker.write_text("x", encoding="utf-8")
     settings_path = tmp_path / "settings.json"
     answers = iter(["retry", tmp_path / "Other"])
     asked = []
@@ -107,7 +107,7 @@ def test_startup_asks_until_the_library_opens(tmp_path):
 
 def test_startup_quit_opens_nothing(tmp_path):
     blocker = tmp_path / "not a folder"
-    blocker.write_text("x")
+    blocker.write_text("x", encoding="utf-8")
     opened = open_library_with_help(
         DesktopSettings(library_root=blocker / "Lib"),
         lambda _root, _reason: "quit",

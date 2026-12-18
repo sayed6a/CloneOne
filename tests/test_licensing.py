@@ -158,9 +158,9 @@ def test_a_key_of_another_format_version_is_refused():
 def test_the_public_key_file(tmp_path):
     path = tmp_path / "trial_public_key.json"
     assert load_public_key(path) is None
-    path.write_text('{"ed25519": "zz"}')
+    path.write_text('{"ed25519": "zz"}', encoding="utf-8")
     assert load_public_key(path) is None
-    path.write_text(f'{{"ed25519": "{PUBLIC.hex()}"}}')
+    path.write_text(f'{{"ed25519": "{PUBLIC.hex()}"}}', encoding="utf-8")
     assert load_public_key(path) == PUBLIC
 
 
@@ -206,7 +206,7 @@ def test_a_json_file_store_replaces_a_damaged_file(tmp_path):
     assert store.read("s") is None
     store.write("s", Record(START, START))
     assert store.read("s") == Record(START, START)
-    store.path.write_text("{not json")
+    store.path.write_text("{not json", encoding="utf-8")
     with pytest.raises(StoreUnavailable):
         store.read("s")
     store.write("s", Record(START, START))
@@ -322,7 +322,7 @@ def test_a_key_starts_a_year_from_its_first_opening(mac):
     assert status.ends == START + timedelta(days=365)
     assert status.short_text() == "Trial · Dr. Jane Doe · 365 days left"
     assert status.level == "quiet"
-    assert mac.key_path.read_text().strip() == KEY
+    assert mac.key_path.read_text(encoding="utf-8").strip() == KEY
     assert all(store.read(slot_for("a1b2c3d4e5f60718")).first_open == START for store in mac.stores)
 
 
@@ -430,7 +430,7 @@ def test_time_the_app_is_open_counts_even_if_the_clock_is_held_back(mac):
 
 def test_a_library_written_in_the_future_means_the_clock_went_back(mac):
     mac.trial().activate(KEY)
-    mac.breadcrumb.write_text("index")
+    mac.breadcrumb.write_text("index", encoding="utf-8")
     future = (START + timedelta(days=3)).timestamp()
     os.utime(mac.breadcrumb, (future, future))
     assert mac.trial().status().state is State.CLOCK_WRONG
@@ -444,7 +444,7 @@ def test_a_clock_before_the_key_was_made_is_wrong(mac):
 
 def test_a_key_file_that_was_edited_is_reported(mac):
     mac.trial().activate(KEY)
-    mac.key_path.write_text(KEY[:-4] + "AAAA")
+    mac.key_path.write_text(KEY[:-4] + "AAAA", encoding="utf-8")
     status = mac.trial().status()
     assert status.state is State.INVALID and "not valid" in status.message
 
@@ -494,11 +494,11 @@ def test_the_owner_key_tool_round_trip(tmp_path):
     assert read_key(key_text, public)[1] == terms
     assert (terms.activate_by, terms.hard_end) == (date(2027, 2, 9), date(2028, 2, 9))
     tool.make(private, public_file=public_file)
-    ledger = tool.ledger_path(private).read_text().splitlines()
+    ledger = tool.ledger_path(private).read_text(encoding="utf-8").splitlines()
     assert len(ledger) == 3 and "Dr. Jane Doe" in ledger[1]
 
     other = tmp_path / "other.key"
-    other.write_text(OTHER_SEED.hex())
+    other.write_text(OTHER_SEED.hex(), encoding="utf-8")
     with pytest.raises(tool.ToolError, match="does not belong"):
         tool.make(other, public_file=public_file)
 
@@ -526,7 +526,7 @@ def test_a_short_code_starts_the_trial_it_stands_for(mac):
     trial = mac.trial(codes=_codes("TEST-1234-ABCD-5678", KEY))
     status = trial.activate("test 1234 abcd 5678")
     assert status.state is State.ACTIVE and status.ends == START + timedelta(days=365)
-    assert mac.key_path.read_text().strip() == KEY  # the signed key is kept, not the code
+    assert mac.key_path.read_text(encoding="utf-8").strip() == KEY  # the signed key is kept, not the code
     # A later app without the code still knows the trial.
     assert mac.trial().status().state is State.ACTIVE
 
@@ -565,7 +565,7 @@ def test_the_owner_files_a_code_without_writing_it_down(tmp_path):
         public_file=public_file,
         codes_file=codes_file,
     )
-    text = codes_file.read_text()
+    text = codes_file.read_text(encoding="utf-8")
     assert "TEST" not in text and "1234ABCD" not in text
     codes = load_codes(codes_file)
     assert len(codes) == 1
@@ -577,7 +577,7 @@ def test_the_owner_files_a_code_without_writing_it_down(tmp_path):
         now=lambda: START,
     )
     assert trial.activate("TEST-1234-ABCD-5678").terms == terms
-    assert "code ending 5678" in tool.ledger_path(private).read_text()
+    assert "code ending 5678" in tool.ledger_path(private).read_text(encoding="utf-8")
     # Filing the same code again replaces its key rather than adding a second.
     tool.add_code(private, "test1234abcd5678", public_file=public_file, codes_file=codes_file)
     assert len(load_codes(codes_file)) == 1

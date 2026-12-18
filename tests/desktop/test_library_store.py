@@ -152,7 +152,7 @@ def test_empty_trash_leaves_files_it_does_not_list(library):
     gone = library.new_sequence(inserts, "gone", EGFP_START)
     library.trash_items([gone.item_id])
     stranger = library.root / "Trash" / "lab notebook.docx"
-    stranger.write_text("not a CloneOne item")
+    stranger.write_text("not a CloneOne item", encoding="utf-8")
     (library.root / "Trash" / "Old scans").mkdir()
     assert library.empty_trash() == 1
     assert library.index.get(gone.item_id) is None
@@ -164,10 +164,10 @@ def test_empty_trash_leaves_files_it_does_not_list(library):
 def test_replacing_a_file_the_index_has_not_seen_lists_it_in_trash(library, tmp_path):
     _, _, inserts = _project(library)
     unseen = library.root / inserts / "EGFP.fasta"
-    unseen.write_text(f">EGFP\n{EGFP_START}\n")
+    unseen.write_text(f">EGFP\n{EGFP_START}\n", encoding="utf-8")
     result_dir = tmp_path / "pending"
     result_dir.mkdir()
-    (result_dir / "EGFP.fasta").write_text(f">EGFP\n{EGFP_START}ATG\n")
+    (result_dir / "EGFP.fasta").write_text(f">EGFP\n{EGFP_START}ATG\n", encoding="utf-8")
 
     class Result:
         directory = result_dir
@@ -328,7 +328,7 @@ def test_scan_updates_changed_file(library, write_genbank):
 
 def test_scan_lists_corrupt_file_with_error_status(library):
     _, vectors, _ = _project(library)
-    (library.root / vectors / "broken.gb").write_text("LOCUS nonsense\n")
+    (library.root / vectors / "broken.gb").write_text("LOCUS nonsense\n", encoding="utf-8")
     library.scan()
     (record,) = library.items_in(vectors)
     assert record.status == "error" and record.description
@@ -412,7 +412,7 @@ def test_folder_tree_survives_a_folder_it_may_not_read(library):
 def test_history_written_for_import_rename_move_trash(library, tmp_path):
     _, vectors, inserts = _project(library)
     source = tmp_path / "EGFP.fasta"
-    source.write_text(">EGFP\n" + EGFP_START + "\n")
+    source.write_text(">EGFP\n" + EGFP_START + "\n", encoding="utf-8")
     (record,) = library.import_files([source], inserts)
     library.rename_item(record.item_id, "EGFP CDS")
     library.move_items([record.item_id], vectors)
@@ -487,7 +487,7 @@ def test_a_sequence_goes_left_and_a_result_goes_right(library, tmp_path):
 
     _top, _vectors, inserts = _project(library)
     sequence = tmp_path / "EGFP.fasta"
-    sequence.write_text(">EGFP\n" + EGFP_START + "\n")
+    sequence.write_text(">EGFP\n" + EGFP_START + "\n", encoding="utf-8")
     picture = tmp_path / "map.png"
     picture.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 40)
     [kept] = library.import_files([sequence], inserts)
@@ -525,7 +525,7 @@ def test_a_library_from_before_the_split_is_moved_into_it(tmp_path):
 
     root = tmp_path / "Old library"
     (root / "CloneOne" / "DNA seq").mkdir(parents=True)
-    (root / "CloneOne" / "DNA seq" / "fimH.fna").write_text(">fimH\n" + EGFP_START + "\n")
+    (root / "CloneOne" / "DNA seq" / "fimH.fna").write_text(">fimH\n" + EGFP_START + "\n", encoding="utf-8")
     (root / "CloneOne" / "DNA seq" / "map.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 40)
     store = LibraryStore.open(root)
     try:

@@ -71,7 +71,7 @@ def test_map_paints_circular_and_linear_offscreen(qtbot):
 
 
 def test_error_item_shows_reason(qtbot, viewer, library, folder):
-    (library.root / folder / "broken.gb").write_text("LOCUS nonsense\n")
+    (library.root / folder / "broken.gb").write_text("LOCUS nonsense\n", encoding="utf-8")
     library.scan()
     record = library.index.by_path(f"{folder}/broken.gb")
     _show(qtbot, viewer, record.item_id)

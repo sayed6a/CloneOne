@@ -65,6 +65,6 @@ def test_the_report_becomes_annotations_and_fails_on_a_failed_step(tmp_path):
 
 def test_a_missing_report_is_an_error(tmp_path):
     report = _report_module()
-    (tmp_path / "exit.txt").write_text("exit code 3")
+    (tmp_path / "exit.txt").write_text("exit code 3", encoding="utf-8")
     lines, passed = report.report_lines(tmp_path)
     assert passed is False and "no report was written. exit code 3" in lines[0]

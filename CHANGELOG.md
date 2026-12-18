@@ -8,6 +8,25 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### The tests name their encoding, so Windows can run them (18 December 2026)
+
+Once the workflows installed a Qt binding, the tests ran on Windows for the
+first time and failed there while passing on Linux and macOS. Windows opens a
+text file as cp1252 unless told otherwise, and cp1252 cannot decode the Chinese
+in `ui_curated.json` at all, so two catalogue tests died on the file rather than
+on anything they were checking.
+
+- **Every `read_text`, `write_text` and text-mode `open` under `tests/` names
+  `encoding="utf-8"`**: ninety calls across thirty-five files. The two that
+  failed are fixed by this, and the rest can no longer break the moment a
+  fixture gains an accented or non-Latin character.
+- **The application was already right.** `cloneone/ui/i18n.py` reads the
+  catalogues as UTF-8, and a check of every text read and write under
+  `cloneone/` found no other place relying on the platform default. The German
+  and Chinese interfaces were never affected on Windows; only the tests were.
+- **Confirmed by running the suite with cp1252 as the default**, which is the
+  fault Windows has: two failures before, and 2352 passed with none after.
+
 ### The static security scan passes, and is read (18 December 2026)
 
 With the dependency scan fixed, the security workflow reached its static scan

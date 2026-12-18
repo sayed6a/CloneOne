@@ -21,8 +21,8 @@ def old_home(tmp_path):
     home = tmp_path / "home"
     projects = home / "CloneOne_projects"
     (projects / "GFP project").mkdir(parents=True)
-    (projects / "GFP project" / "EGFP.fasta").write_text(">EGFP\nATGGTGAGCAAGGGCGAGGAG\n")
-    (projects / "GFP project" / ".cloneone_project.json").write_text("{}")
+    (projects / "GFP project" / "EGFP.fasta").write_text(">EGFP\nATGGTGAGCAAGGGCGAGGAG\n", encoding="utf-8")
+    (projects / "GFP project" / ".cloneone_project.json").write_text("{}", encoding="utf-8")
     (projects / "Old vectors").mkdir()
     (projects / ".hidden").mkdir()
     return home
@@ -88,7 +88,7 @@ def test_changing_location_saves_and_offers_restart(qtbot, library, tmp_path, mo
     restarted = []
     monkeypatch.setattr(w, "restart_app", lambda: restarted.append(True))
     old_file = library.root / "keep.txt"
-    old_file.write_text("x")
+    old_file.write_text("x", encoding="utf-8")
     w.apply_settings(DesktopSettings(library_root=tmp_path / "New Lib"), settings_file)
     assert load_settings(settings_file).library_root == tmp_path / "New Lib"
     box = w.active_dialog

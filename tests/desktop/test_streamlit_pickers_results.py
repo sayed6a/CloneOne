@@ -114,7 +114,7 @@ def test_only_the_loaded_item_counts_as_the_tools_input(desktop, library):
 def test_shared_input_takes_items_up_to_the_genome_limit(desktop, library):
     # On the web any tool's shared input takes 25 MB once "Genome" is chosen.
     big = library.root / desktop / "big.fasta"
-    big.write_text(">big\n" + "ACGT" * (2 * 2**20 // 4) + "\n")
+    big.write_text(">big\n" + "ACGT" * (2 * 2**20 // 4) + "\n", encoding="utf-8")
     library.scan()
     record = library.index.by_path(f"{desktop}/big.fasta")
     app = _desktop("orf-finder")
@@ -142,7 +142,7 @@ def test_workflow_picker_starts_with_the_item_the_tool_was_opened_with(
 
 
 def test_the_handed_item_fills_only_the_first_picker_that_takes_it(desktop, library):
-    (library.root / desktop / "EGFP.fasta").write_text(f">EGFP\n{EGFP}\n")
+    (library.root / desktop / "EGFP.fasta").write_text(f">EGFP\n{EGFP}\n", encoding="utf-8")
     library.scan()
     record = library.index.by_path(f"{desktop}/EGFP.fasta")
     app = _desktop("primer-design", record.item_id)

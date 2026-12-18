@@ -60,28 +60,28 @@ def test_circular_genbank_summary(tmp_path, write_genbank):
 
 def test_long_linear_dna(tmp_path):
     path = tmp_path / "EGFP.fasta"
-    path.write_text(">EGFP\n" + "ATG" * 240 + "\n")
+    path.write_text(">EGFP\n" + "ATG" * 240 + "\n", encoding="utf-8")
     summary = summarize(path, read_item(path))
     assert (summary.type_label, summary.length, summary.unit) == ("Linear DNA", 720, "bp")
 
 
 def test_short_linear_dna_is_an_oligo(tmp_path):
     path = tmp_path / "F.fasta"
-    path.write_text(">F\nCCGCATATGGTGAGCAAGGGCGAGGAG\n")
+    path.write_text(">F\nCCGCATATGGTGAGCAAGGGCGAGGAG\n", encoding="utf-8")
     summary = summarize(path, read_item(path))
     assert (summary.type_label, summary.length, summary.unit) == ("Oligo", 27, "nt")
 
 
 def test_protein_fasta(tmp_path):
     path = tmp_path / "EGFP protein.fasta"
-    path.write_text(">EGFP\nMVSKGEELFTGVVPILVELDGDVNGHKFSV\n")
+    path.write_text(">EGFP\nMVSKGEELFTGVVPILVELDGDVNGHKFSV\n", encoding="utf-8")
     summary = summarize(path, read_item(path))
     assert (summary.type_label, summary.length, summary.unit) == ("Protein", 30, "aa")
 
 
 def test_multi_record_reports_count(tmp_path):
     path = tmp_path / "set.fasta"
-    path.write_text(">a\nATGCATGCATGC\n>b\nGGCC\n>c\nTTAA\n")
+    path.write_text(">a\nATGCATGCATGC\n>b\nGGCC\n>c\nTTAA\n", encoding="utf-8")
     content = read_item(path)
     assert len(content.documents) == 3
     assert summarize(path, content).description == "3 records"
@@ -89,13 +89,13 @@ def test_multi_record_reports_count(tmp_path):
 
 def test_multi_record_with_description_appends_count(tmp_path):
     path = tmp_path / "set.fasta"
-    path.write_text(">a first insert\nATGCATGCATGC\n>b\nGGCC\n")
+    path.write_text(">a first insert\nATGCATGCATGC\n>b\nGGCC\n", encoding="utf-8")
     assert summarize(path, read_item(path)).description == "a first insert · 2 records"
 
 
 def test_read_item_reports_unreadable_file(tmp_path):
     path = tmp_path / "bad.gb"
-    path.write_text("LOCUS garbage\nnot genbank at all\n")
+    path.write_text("LOCUS garbage\nnot genbank at all\n", encoding="utf-8")
     content = read_item(path)
     assert content.documents == [] and content.error
     assert summarize(path, content).description == content.error
@@ -103,7 +103,7 @@ def test_read_item_reports_unreadable_file(tmp_path):
 
 def test_read_item_reports_parser_error(monkeypatch, tmp_path):
     path = tmp_path / "x.gb"
-    path.write_text("anything")
+    path.write_text("anything", encoding="utf-8")
 
     def broken(*args, **kwargs):
         raise ValueError("bad header on line 1")

@@ -66,7 +66,7 @@ def test_open_library_item_returns_upload_like_file(env, items, library):
 
 def test_open_library_item_refuses_paths_outside_root(env, library, tmp_path):
     outside = tmp_path / "secret.gb"
-    outside.write_text("LOCUS x")
+    outside.write_text("LOCUS x", encoding="utf-8")
     library.index.upsert_item(ItemRecord(item_id="evil", rel_path="../secret.gb", name="secret"))
     with pytest.raises(PermissionError):
         bridge.open_library_item("evil", env)
@@ -114,7 +114,7 @@ def test_pending_result_manifest_round_trip(env, library):
     )
     assert result.path.read_bytes() == b">F\nACGT\n"
     assert result.file_name == "primers.fasta"
-    manifest = json.loads((result.directory / "manifest.json").read_text())
+    manifest = json.loads((result.directory / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["tool_title"] == "Design Primers"
     assert manifest["input_ids"] == ["x1"]
     assert bridge.list_pending(library.root) == [result]
@@ -125,7 +125,7 @@ def test_pending_result_manifest_round_trip(env, library):
 def test_half_written_result_is_not_listed(library):
     folder = library.root / ".cloneone" / "pending" / "abc"
     folder.mkdir(parents=True)
-    (folder / "data.fasta").write_text(">x\nA\n")
+    (folder / "data.fasta").write_text(">x\nA\n", encoding="utf-8")
     assert bridge.list_pending(library.root) == []
 
 

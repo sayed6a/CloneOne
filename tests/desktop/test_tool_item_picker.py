@@ -20,7 +20,7 @@ def filled(library, write_genbank):
     write_genbank(library.root / inserts / "EGFP.gb", EGFP)
     write_genbank(library.root / inserts / "KanR.gb", EGFP[:60])
     (library.root / inserts / "notes.png").write_bytes(b"\x89PNG\r\n\x1a\n not an image")
-    (library.root / inserts / "broken.gb").write_text("LOCUS nonsense\n")
+    (library.root / inserts / "broken.gb").write_text("LOCUS nonsense\n", encoding="utf-8")
     library.scan()
     return library
 
@@ -82,7 +82,7 @@ def two_projects(library, write_genbank):
     write_genbank(library.root / inserts / "EGFP.gb", EGFP)
     write_genbank(library.root / vectors / "pUC19.gb", EGFP[:60])
     write_genbank(library.root / other / "KanR.gb", EGFP[:48])
-    (library.root / inserts / "plate.csv").write_text("a,b\n1,2\n")
+    (library.root / inserts / "plate.csv").write_text("a,b\n1,2\n", encoding="utf-8")
     (library.root / inserts / "gel.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     library.scan()
     return library

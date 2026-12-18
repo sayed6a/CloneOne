@@ -331,7 +331,7 @@ def test_a_sequence_is_downloaded_as_fasta(window, tmp_path, monkeypatch):
         QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(target), ""))
     )
     window.download_item(record.item_id)
-    text = target.read_text()
+    text = target.read_text(encoding="utf-8")
     assert text.startswith(">EGFP CDS\n")
     assert EGFP in text
 
@@ -525,7 +525,7 @@ def test_the_licences_the_app_passes_on_are_reachable(window, monkeypatch):
     assert folder.is_dir(), folder
     names = {path.name for path in folder.iterdir()}
     assert {"LGPL-3.0.txt", "GPL-3.0.txt"} <= names
-    assert "GNU LESSER GENERAL PUBLIC LICENSE" in (folder / "LGPL-3.0.txt").read_text()
+    assert "GNU LESSER GENERAL PUBLIC LICENSE" in (folder / "LGPL-3.0.txt").read_text(encoding="utf-8")
     opened = []
     monkeypatch.setattr(
         "cloneone.desktop.host.open_folder", lambda path, **kwargs: opened.append(path)

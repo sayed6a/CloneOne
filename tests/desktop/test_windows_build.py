@@ -83,7 +83,7 @@ def test_the_zip_unpacks_as_one_folder(tmp_path):
 def test_inno_setup_is_found_from_the_environment_or_path(tmp_path):
     build = _build()
     compiler = tmp_path / "ISCC.exe"
-    compiler.write_text("")
+    compiler.write_text("", encoding="utf-8")
     environ = {"INNO_SETUP_COMPILER": str(compiler)}
     assert build.find_inno_compiler(environ, which=lambda name: None) == compiler
     found = build.find_inno_compiler({}, which=lambda name: str(compiler))
@@ -119,7 +119,7 @@ def test_the_windows_spec_carries_primer3_and_no_web_server():
         assert name in excluded, name
     assert "GPL-2.0.txt" in text and "LGPL-3.0.txt" in text
     assert "BUNDLE(" not in text and "target_arch" not in text
-    assert (ROOT / "licenses" / "GPL-2.0.txt").read_text().startswith("GNU GENERAL PUBLIC LICENSE")
+    assert (ROOT / "licenses" / "GPL-2.0.txt").read_text(encoding="utf-8").startswith("GNU GENERAL PUBLIC LICENSE")
 
 
 def test_the_mac_spec_still_leaves_primer3_out():

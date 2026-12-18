@@ -47,7 +47,7 @@ def item(library, write_genbank, monkeypatch):
     project = library.create_project("P")
     folder = library.create_folder(project, "Inserts")
     write_genbank(library.root / folder / "target.gb", TARGET)
-    (library.root / folder / "background.fasta").write_text(f">bg\n{BACKGROUND}\n")
+    (library.root / folder / "background.fasta").write_text(f">bg\n{BACKGROUND}\n", encoding="utf-8")
     library.scan()
     monkeypatch.setenv(bridge.ENV_DESKTOP, "1")
     monkeypatch.setenv(bridge.ENV_TOKEN, TOKEN)

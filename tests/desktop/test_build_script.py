@@ -31,7 +31,7 @@ def test_pyinstaller_command_uses_spec_and_clean_build(tmp_path):
 def test_the_bundle_ships_no_web_server_and_no_browser():
     """Every tool is native, so Streamlit and QtWebEngine stay out of the app."""
 
-    text = SPEC.read_text()
+    text = SPEC.read_text(encoding="utf-8")
     for needle in ("org.cloneone.desktop", "LSMinimumSystemVersion", "arm64"):
         assert needle in text, needle
     for excluded in (
@@ -74,16 +74,16 @@ def test_install_moves_existing_app_to_trash_not_delete(tmp_path):
     build = _build_module()
     new_app = tmp_path / "dist" / "CloneOne.app"
     (new_app / "Contents").mkdir(parents=True)
-    (new_app / "Contents" / "new.txt").write_text("new")
+    (new_app / "Contents" / "new.txt").write_text("new", encoding="utf-8")
     home = tmp_path / "home"
     old_app = home / "Applications" / "CloneOne.app"
     (old_app / "Contents").mkdir(parents=True)
-    (old_app / "Contents" / "old.txt").write_text("old")
+    (old_app / "Contents" / "old.txt").write_text("old", encoding="utf-8")
     installed = build.install(new_app, home=home)
     assert installed == old_app
-    assert (installed / "Contents" / "new.txt").read_text() == "new"
+    assert (installed / "Contents" / "new.txt").read_text(encoding="utf-8") == "new"
     trashed = list((home / ".Trash").iterdir())
-    assert len(trashed) == 1 and (trashed[0] / "Contents" / "old.txt").read_text() == "old"
+    assert len(trashed) == 1 and (trashed[0] / "Contents" / "old.txt").read_text(encoding="utf-8") == "old"
 
 
 def test_install_refuses_missing_build(tmp_path):
@@ -99,7 +99,7 @@ def test_the_build_stops_without_the_trial_public_key(tmp_path):
     with pytest.raises(SystemExit, match="trial_keys.py init"):
         build.check_trial_public_key(tmp_path / "missing.json")
     present = tmp_path / "trial_public_key.json"
-    present.write_text('{"ed25519": "' + "ab" * 32 + '"}')
+    present.write_text('{"ed25519": "' + "ab" * 32 + '"}', encoding="utf-8")
     build.check_trial_public_key(present, tmp_path / "no-codes.json")
 
 
@@ -111,18 +111,18 @@ def test_the_build_stops_when_a_code_was_signed_with_another_key(tmp_path):
 
     build = _build_module()
     public = tmp_path / "trial_public_key.json"
-    public.write_text('{"ed25519": "' + ed25519.public_key(bytes(32)).hex() + '"}')
+    public.write_text('{"ed25519": "' + ed25519.public_key(bytes(32)).hex() + '"}', encoding="utf-8")
     terms = TrialTerms("id", date(2027, 1, 1), date(2027, 1, 31), date(2028, 1, 31), 365)
     codes = tmp_path / "trial_codes.json"
-    codes.write_text('{"codes": {"h": "' + make_key(bytes(32), terms) + '"}}')
+    codes.write_text('{"codes": {"h": "' + make_key(bytes(32), terms) + '"}}', encoding="utf-8")
     build.check_trial_public_key(public, codes)
-    codes.write_text('{"codes": {"h": "' + make_key(bytes([1]) * 32, terms) + '"}}')
+    codes.write_text('{"codes": {"h": "' + make_key(bytes([1]) * 32, terms) + '"}}', encoding="utf-8")
     with pytest.raises(SystemExit, match="not valid"):
         build.check_trial_public_key(public, codes)
 
 
 def test_the_app_opens_trial_key_files():
-    text = SPEC.read_text()
+    text = SPEC.read_text(encoding="utf-8")
     for needle in (
         "CFBundleDocumentTypes",
         "UTExportedTypeDeclarations",
@@ -181,7 +181,7 @@ def _fake_bundle(tmp_path):
     }
     for binary in paths.values():
         binary.write_bytes(b"\xcf\xfa\xed\xfe" + b"\0" * 32)
-    (frameworks / "qt.conf").write_text("[Paths]")
+    (frameworks / "qt.conf").write_text("[Paths]", encoding="utf-8")
     (frameworks / "link.dylib").symlink_to(paths["shallow"])
     (framework / "QtCore").symlink_to(paths["framework_binary"])
     return app, framework, paths
@@ -283,7 +283,7 @@ def test_notarizing_refuses_an_ad_hoc_signature_before_the_build_runs():
 def test_the_bundle_ships_no_pandas_and_no_pyarrow():
     """pandas 3 requires pyarrow, which is 111 MB the app has no use for."""
 
-    text = SPEC.read_text()
+    text = SPEC.read_text(encoding="utf-8")
     for excluded in ('"pandas"', '"pyarrow"'):
         assert excluded in text, excluded
 
@@ -304,7 +304,7 @@ def test_nothing_the_bundle_collects_imports_pandas():
         # The Streamlit pages use pandas and are excluded from the bundle.
         if "ui" not in path.relative_to(ROOT / "cloneone").parts
     ]
-    modules = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["setuptools"]
+    modules = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]
     collected += [ROOT / f"{name}.py" for name in modules["py-modules"]]
     importing = [
         str(path.relative_to(ROOT))

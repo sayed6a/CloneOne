@@ -198,7 +198,7 @@ def test_windows_keeps_the_trial_in_its_two_files(tmp_path, monkeypatch):
 def test_opening_a_key_file_starts_the_trial_and_says_so(qtbot, library, trial, tmp_path):
     w = _window(qtbot, library, trial)
     key_file = tmp_path / "Jane Doe.cloneonekey"
-    key_file.write_text("CloneOne trial key for Dr. Jane Doe\n\n" + KEY + "\n")
+    key_file.write_text("CloneOne trial key for Dr. Jane Doe\n\n" + KEY + "\n", encoding="utf-8")
     w.open_key_file(key_file)
     assert w.trial_button.text() == "Trial · Dr. Jane Doe · 365 days left"
     assert isinstance(w.active_dialog, QMessageBox)
@@ -208,7 +208,7 @@ def test_opening_a_key_file_starts_the_trial_and_says_so(qtbot, library, trial, 
 def test_a_bad_or_missing_key_file_is_explained(qtbot, library, trial, tmp_path):
     w = _window(qtbot, library, trial)
     bad = tmp_path / "bad.cloneonekey"
-    bad.write_text("nothing here")
+    bad.write_text("nothing here", encoding="utf-8")
     w.open_key_file(bad)
     assert isinstance(w.active_dialog, TrialKeyDialog)
     assert "not recognised" in w.active_dialog.problem_label.text()
@@ -222,8 +222,8 @@ def test_a_key_file_fills_in_the_dialog_already_open(qtbot, library, trial, tmp_
     first = w.show_trial_dialog()
     assert first.isVisible()
     key_file = tmp_path / "k.cloneonekey"
-    key_file.write_text(KEY)
-    assert w.show_trial_dialog(key_file.read_text()) is first
+    key_file.write_text(KEY, encoding="utf-8")
+    assert w.show_trial_dialog(key_file.read_text(encoding="utf-8")) is first
     assert w.trial_button.text().endswith("365 days left")
 
 

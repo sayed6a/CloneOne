@@ -31,7 +31,7 @@ def library_with_run(library, write_genbank):
         VECTOR,
         features=(("CDS", 0, 300, 1, "GOI"),),
     )
-    (library.root / folder / "clone_1.fasta").write_text(f">clone_1\n{VECTOR[60:420]}\n")
+    (library.root / folder / "clone_1.fasta").write_text(f">clone_1\n{VECTOR[60:420]}\n", encoding="utf-8")
     library.scan()
     return library, folder
 

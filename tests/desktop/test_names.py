@@ -25,8 +25,8 @@ def test_unique_path_returns_free_path_unchanged(tmp_path):
 
 
 def test_unique_path_numbers_from_two(tmp_path):
-    (tmp_path / "pUC19.gb").write_text("x")
-    (tmp_path / "pUC19 2.gb").write_text("x")
+    (tmp_path / "pUC19.gb").write_text("x", encoding="utf-8")
+    (tmp_path / "pUC19 2.gb").write_text("x", encoding="utf-8")
     assert unique_path(tmp_path / "pUC19.gb") == tmp_path / "pUC19 3.gb"
 
 

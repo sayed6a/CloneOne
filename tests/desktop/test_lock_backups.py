@@ -38,7 +38,7 @@ def test_stale_lock_is_taken_over(tmp_path):
     LibraryLock(tmp_path, user="sayed", host="mac-b").acquire(now=now - STALE_AFTER_SECONDS - 1)
     state = LibraryLock(tmp_path, user="lab", host="mac-a").acquire(now=now)
     assert state.read_only is False
-    assert json.loads((tmp_path / ".cloneone" / "lock").read_text())["user"] == "lab"
+    assert json.loads((tmp_path / ".cloneone" / "lock").read_text(encoding="utf-8"))["user"] == "lab"
 
 
 def test_fresh_lock_from_other_mac_is_respected(tmp_path):
@@ -56,7 +56,7 @@ def test_heartbeat_updates_time(tmp_path):
     lock = LibraryLock(tmp_path, user="sayed", host="mac-a")
     lock.acquire(now=100.0)
     lock.heartbeat(now=200.0)
-    assert json.loads((tmp_path / ".cloneone" / "lock").read_text())["heartbeat"] == 200.0
+    assert json.loads((tmp_path / ".cloneone" / "lock").read_text(encoding="utf-8"))["heartbeat"] == 200.0
 
 
 def test_release_removes_lock_only_when_ours(tmp_path):
@@ -135,5 +135,5 @@ def test_heartbeat_survives_an_unreachable_library(tmp_path):
     lock = LibraryLock(tmp_path / "Lib")
     lock.acquire()
     shutil.rmtree(tmp_path / "Lib")
-    (tmp_path / "Lib").write_text("the drive went away")
+    (tmp_path / "Lib").write_text("the drive went away", encoding="utf-8")
     lock.heartbeat()

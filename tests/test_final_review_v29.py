@@ -83,7 +83,7 @@ def test_v29_workflow_labels_upload_and_resets_are_present():
     assert '"Reset GOI Optimization Tool"' in source
     assert '"Reset GOI Cloning Tool"' in source
     assert '"Reset Final Construct Validation"' in source
-    panel = (root / "cloneone/ui/final_construct_validation.py").read_text()
+    panel = (root / "cloneone/ui/final_construct_validation.py").read_text(encoding="utf-8")
     assert "Update Translation" in panel
 
 

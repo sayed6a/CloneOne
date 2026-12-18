@@ -337,8 +337,8 @@ def test_public_rna_final_route_and_workbench_use_the_same_renderer():
     tool=public_tool_by_id('rna_final_construct_validation')
     assert tool.slug=='rna-final-construct-validation' and tool.kind=='workflow'
     assert resolve_public_tool_handler(tool.handler_id) is render_rna_final_construct_validation
-    workbench=(ROOT/'cloneone/ui/workbench.py').read_text()
-    showcase=(ROOT/'cloneone/ui/showcase.py').read_text()
+    workbench=(ROOT/'cloneone/ui/workbench.py').read_text(encoding="utf-8")
+    showcase=(ROOT/'cloneone/ui/showcase.py').read_text(encoding="utf-8")
     assert '(TAB_RNA_EXPRESSION,RNA_FINAL_TAB)' in workbench
     assert 'elif active_workflow_tab==RNA_FINAL_TAB:' in workbench
     assert 'args=("cloning","RNA Final Construct Validation")' in showcase

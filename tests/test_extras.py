@@ -52,7 +52,7 @@ def test_enabling_puts_the_extras_folder_first_on_the_path(tmp_path, monkeypatch
 
 def test_a_home_that_cannot_be_written_to_is_not_an_error(tmp_path, monkeypatch):
     blocked = tmp_path / "blocked"
-    blocked.write_text("not a folder")
+    blocked.write_text("not a folder", encoding="utf-8")
     monkeypatch.setattr(sys, "path", list(sys.path))
     assert extras.enable(blocked / "Extras") == blocked / "Extras"
     assert str(blocked / "Extras") not in sys.path

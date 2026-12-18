@@ -121,7 +121,7 @@ def test_import_copies_into_the_folder_that_was_chosen(window, library, tmp_path
     """The sheet names the folder; the file is copied there, original intact."""
 
     source = tmp_path / "EGFP.fasta"
-    source.write_text(">EGFP\n" + EGFP + "\n")
+    source.write_text(">EGFP\n" + EGFP + "\n", encoding="utf-8")
     monkeypatch.setattr(
         QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: ([str(source)], ""))
     )
@@ -135,7 +135,7 @@ def test_import_copies_into_the_folder_that_was_chosen(window, library, tmp_path
 
 def test_drop_files_on_folder_imports_copies(window, library, tmp_path):
     source = tmp_path / "pUC19.fasta"
-    source.write_text(">pUC19\n" + EGFP * 3 + "\n")
+    source.write_text(">pUC19\n" + EGFP * 3 + "\n", encoding="utf-8")
     window.sidebar.filesDropped.emit([str(source)], INSERTS)
     assert [r.name for r in library.items_in(INSERTS)] == ["pUC19"]
     window.sidebar.filesDropped.emit(

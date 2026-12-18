@@ -174,7 +174,7 @@ def test_a_protein_item_cannot_start_a_design(qtbot, library, desktop_env):
     project = library.create_project("P")
     folder = library.create_folder(project, "Proteins")
     # Letters that are not nucleotide ambiguity codes, so this reads as protein.
-    (library.root / folder / "p.faa").write_text(">p\nMLLQPWIRSEFYH\n")
+    (library.root / folder / "p.faa").write_text(">p\nMLLQPWIRSEFYH\n", encoding="utf-8")
     library.scan()
     record = library.index.by_path(f"{folder}/p.faa")
     widget = PlasmidDesignScreen(library, item_id=record.item_id)

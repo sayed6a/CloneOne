@@ -27,8 +27,8 @@ CDS = "ATGAAATGGGTTACCTTTATTAGCCTGCTGTTTCTGTTTAGCAGCGCGTATAGCCGCTAA"
 def protein_item(library, monkeypatch):
     project = library.create_project("P")
     folder = library.create_folder(project, "Proteins")
-    (library.root / folder / "albumin.fasta").write_text(f">albumin\n{ALBUMIN}\n")
-    (library.root / folder / "signal.fasta").write_text(f">signal_cds\n{CDS}\n")
+    (library.root / folder / "albumin.fasta").write_text(f">albumin\n{ALBUMIN}\n", encoding="utf-8")
+    (library.root / folder / "signal.fasta").write_text(f">signal_cds\n{CDS}\n", encoding="utf-8")
     library.scan()
     monkeypatch.setenv(bridge.ENV_DESKTOP, "1")
     monkeypatch.setenv(bridge.ENV_TOKEN, TOKEN)

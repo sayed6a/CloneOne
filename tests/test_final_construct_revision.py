@@ -258,7 +258,7 @@ def test_actual_cloning_metadata_callback_carries_custom_name_and_genbank_source
     from types import SimpleNamespace
     # Execute the actual callback without importing the workbench's page body.
     path=Path(__file__).resolve().parents[1]/'cloneone/ui/workbench.py'
-    node=next(n for n in ast.parse(path.read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='_attach_source_metadata_to_construct')
+    node=next(n for n in ast.parse(path.read_text(encoding="utf-8")).body if isinstance(n,ast.FunctionDef) and n.name=='_attach_source_metadata_to_construct')
     source=genbank_record();source['selected_feature']=source['features'][0]
     source['selected_sequence']='ATGAAAGCTTAA'
     state={'insert_name_v293':'Custom_GOI','insert_source_record_v293':source,
