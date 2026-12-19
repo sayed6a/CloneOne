@@ -158,9 +158,19 @@ the Mac app or the Windows installer.
 
 Worth noting how this was found: the records were committed on 18 December
 during work that had nothing to do with licensing, and the obligation surfaced
-only because this assessment went looking. UniProt's own help pages could not
-be read at all — they render client-side and return a fallback message — and
-the licence came from the FTP release README instead.
+only because this assessment went looking. That is the part worth fixing rather
+than noting, so it is now held by a test:
+`test_every_vendored_reference_record_is_attributed` in
+`tests/test_ip_compliance_v2181.py` fails if any file in `tests/science/data`
+has no row in the notices, if a row names a record that has gone, or if a row
+names a record without stating its terms. The notices name each file in full
+for the same reason — the first version of the check used the wildcards the
+table already had, and a newly added `uniprot_P12345.json` passed it, inheriting
+terms and a retrieval date recorded for four other accessions.
+
+UniProt's own help pages could not be read at all — they render client-side
+and return a fallback message — and the licence came from the FTP release
+README instead.
 
 InterPro's own about page could not be read at all — it renders client-side
 and returned only a loading placeholder. Pfam's licence was found in the FTP

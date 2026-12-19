@@ -223,7 +223,9 @@ culture guidance, not buffer chemistry — the name is misleading.
    SignalP's agreement forbids licensing software that includes it "alone or
    integrated into other software", IUPred2A forbids redistribution outright,
    and PROSITE is CC BY-NC-ND 4.0. Pfam-A is CC0 and PyHMMER is MIT/BSD, so
-   recommendation 4 below survives. Original note follows.
+   recommendation 4 below survives. The one live obligation it found, CC BY
+   attribution for the vendored UniProtKB records, is now held by a test rather
+   than by memory. Original note follows.
 
    **Treat the licence review as a gating task, not a Phase 19 afterthought.**
    SignalP, DeepTMHMM, IUPred2A and AlphaFold weights each carry redistribution

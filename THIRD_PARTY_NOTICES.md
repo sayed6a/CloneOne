@@ -33,12 +33,15 @@ in `tests/science/` can check CloneOne against outside values without a network.
 They are **not part of the application**: `pyproject.toml` packages only
 `cloneone*`, so no test data reaches the wheel, the Mac app or the Windows
 installer. They are redistributed by the repository, which is why they are
-attributed here.
+attributed here. Each record is named in full rather than by a wildcard, so
+that a record added later cannot inherit an attribution written for the ones
+already here; a test in `tests/test_ip_compliance_v2181.py` holds the table
+and the directory to each other.
 
 | Data | Where | Licence / terms |
 | --- | --- | --- |
-| UniProtKB entries P00698, P69905, P02769, P00760 | `tests/science/data/uniprot_*.json` | Creative Commons Attribution 4.0 International (CC BY 4.0), as stated in the UniProt release README. © 2002-2024 UniProt Consortium. Retrieved 18 December 2026, unmodified. |
-| GenBank records J01749.1 (pBR322) and L09137.2 (pUC19) | `tests/science/data/*.gb` | NCBI GenBank flatfiles, retrieved unmodified. The terms covering GenBank records have not been verified in this project; see `docs/protein_production/third_party_licensing.md`. |
+| UniProtKB entries P00698, P69905, P02769, P00760 | `tests/science/data/uniprot_P00698.json`, `tests/science/data/uniprot_P69905.json`, `tests/science/data/uniprot_P02769.json`, `tests/science/data/uniprot_P00760.json` | Creative Commons Attribution 4.0 International (CC BY 4.0), as stated in the UniProt release README. © 2002-2024 UniProt Consortium. Retrieved 18 December 2026, unmodified. |
+| GenBank records J01749.1 (pBR322) and L09137.2 (pUC19) | `tests/science/data/pBR322_J01749.1.gb`, `tests/science/data/pUC19_L09137.2.gb` | NCBI GenBank flatfiles, retrieved unmodified. The terms covering GenBank records have not been verified in this project; see `docs/protein_production/third_party_licensing.md`. |
 
 ## Dependencies added by the input/host revision
 

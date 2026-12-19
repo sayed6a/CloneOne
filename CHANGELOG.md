@@ -8,6 +8,31 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### The notices and the reference data are held together (19 December 2026)
+
+Yesterday's attribution gap was found by looking, not by a check, and the next
+one would have needed somebody to look again. Now a test fails instead.
+
+- **`test_every_vendored_reference_record_is_attributed`** reads the reference
+  data table in `THIRD_PARTY_NOTICES.md` and compares it with what is actually
+  in `tests/science/data`. It fails on a file with no row, on a row naming a
+  record that is no longer there, and on a row that names a record without
+  stating the licence or terms it is redistributed under.
+- **The notices name each record in full**, where they used to say
+  `uniprot_*.json` and `*.gb`. The first version of the check expanded those
+  wildcards and passed when a fifth UniProt record was dropped in, which is
+  exactly the mistake it was written to catch: a new record inheriting terms
+  and a retrieval date recorded for four other accessions. A wildcard in that
+  table is now a failure in its own right.
+- **The claim that the records stop at the repository is checked too.** The
+  section rests on `pyproject.toml` packaging only `cloneone*`, so nothing in
+  `tests/` reaches the wheel, the Mac app or the Windows installer; a second
+  test holds that line, since the attribution the app ships would otherwise be
+  incomplete rather than merely unnecessary.
+
+All five ways of getting this wrong were tried against the check before it was
+kept, and each one failed the way it should.
+
 ### Reference data attributed, predictors assessed (19 December 2026)
 
 The four UniProtKB records vendored yesterday for the protein ground-truth test
