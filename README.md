@@ -11,12 +11,8 @@ list remain unchanged.
 Scientific/expression revision (8 September 2026): see
 [update notes](docs/SCIENTIFIC_EXPRESSION_UPDATE.md) for the RNA repairs,
 host-aware protein/CDS analysis, model-evidence formats and reference tests.
-The package version is 1.3.1.
-
-Input, host and interface revision (9 September 2026): the recipient hierarchy,
-shared sequence identity, protein evidence, navigation, themes, languages and
-optional Git-backed comments extend the existing tools. Version and GOI donor
-list remain unchanged.
+That revision shipped as package version 1.3.1; the current version is at the
+top of this file.
 
 CloneOne is a free, advertising-free molecular sequence design, expression,
 cloning and verification research application. This release is prepared for a
@@ -214,11 +210,13 @@ py -3.13 -m venv .venv
 The installer and the zip are written to `dist\windows`. To run the app without
 building it: `.venv\Scripts\python -m cloneone.desktop`.
 
-## Private operator/developer installation
+## Installing from source
 
-These commands are for the private repository and approved deployment operators.
-The source stays private; the built desktop apps are offered on the Home page
-(see "Downloads and the trial code on Home" below).
+These commands build and run CloneOne from this repository, which is public
+under GPL-3.0-or-later. Anyone may follow them. Most people do not need to:
+the built desktop apps are offered on the Home page (see "Downloads and the
+trial code on Home" below). Deploying the hosted service is a separate matter,
+and the deployment sections further down are written for whoever operates it.
 
 Python 3.12 is recommended; Python 3.11–3.13 are supported.
 
@@ -302,10 +300,12 @@ The built-in support email is `support@cloneone.de`.
 
 ### Downloads and the trial code on Home
 
-The repository is private, so its release files and Actions artifacts open only
-for people signed in with access. Put each installer on a public file host and
-give its link in Streamlit secrets (top-level keys reach the app as environment
-variables):
+The repository is public, so GitHub release assets download without a signed-in
+account and may be linked directly. Workflow artifacts are not a substitute:
+GitHub still requires an account to download those, so an installer that exists
+only as an Actions artifact needs attaching to a release, or hosting elsewhere.
+Give each download's link in Streamlit secrets (top-level keys reach the app as
+environment variables):
 
 ```toml
 CLONEONE_DOWNLOAD_MAC_APPLE_URL = "https://…/CloneOne-2.20.0-macos-arm64.zip"

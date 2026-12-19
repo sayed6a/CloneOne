@@ -8,6 +8,29 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### The README stops calling the repository private (19 December 2026)
+
+The repository went public on 18 December and the README went on describing
+itself as private in three places. A public repository whose own README says
+the source stays private asks the reader to decide which to believe, which is
+a worse problem than either statement alone.
+
+- **"Private operator/developer installation" is now "Installing from source"**,
+  and says plainly that anyone may follow it. The deployment sections below it
+  are still written for whoever operates the hosted service; that part was
+  always true and is now said instead of implied.
+- **The downloads section had the reasoning backwards.** It told the operator to
+  put installers on a separate file host because release files "open only for
+  people signed in with access". Public release assets download without an
+  account. The warning worth keeping is the narrower one: workflow artifacts
+  still need an account, so an installer that exists only as an Actions
+  artifact has to be attached to a release or hosted elsewhere.
+- **"The package version is 1.3.1" is now in the past tense.** It sits inside a
+  note about the 8 September 2026 revision, which did ship as 1.3.1; written in
+  the present tense it contradicted the 2.20.0 at the top of the same file.
+- **A duplicated paragraph is gone.** The 9 September note appeared twice in the
+  first twenty lines, the second copy a shortened version of the first.
+
 ### The notices and the reference data are held together (19 December 2026)
 
 Yesterday's attribution gap was found by looking, not by a check, and the next
