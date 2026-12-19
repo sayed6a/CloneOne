@@ -8,6 +8,35 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Reference data attributed, predictors assessed (19 December 2026)
+
+The four UniProtKB records vendored yesterday for the protein ground-truth test
+are under CC BY 4.0, which permits redistributing them and asks for attribution
+in return. There was none: the test module cited UniProt as a scientific source,
+which is a different act from attributing data the repository passes on. The
+licence assessment that Phase 4 of the protein-production work was waiting for
+is what found it.
+
+- **`THIRD_PARTY_NOTICES.md` attributes the reference data** the repository
+  vendors for `tests/science/`, and says where it does and does not travel:
+  `pyproject.toml` packages only `cloneone*`, so no test data is in the wheel,
+  the Mac app or the Windows installer. The notices file itself ships in the
+  app's `licenses` folder, so the attribution goes out with each release.
+- **The terms covering the two NCBI GenBank records are recorded as unverified**
+  rather than assumed. They are redistributed by the repository too.
+- **`docs/protein_production/third_party_licensing.md` assesses 21 components**
+  against the fact that CloneOne is now GPL-3.0-or-later and public. SignalP's
+  academic agreement forbids licensing software that includes it "alone or
+  integrated into other software"; IUPred2A forbids redistribution; PROSITE is
+  CC BY-NC-ND 4.0, where NonCommercial contradicts a freedom CloneOne grants to
+  everyone who receives it. None of the three can be bundled, in any ordering of
+  the work, so those predictors can only ever be called as a program the person
+  installed themselves.
+- **Pfam-A is CC0 1.0 and PyHMMER is MIT and BSD**, so domain annotation can be
+  built as planned. Every term quoted in the assessment was read from the
+  licensor's own page; six components nobody has checked yet say so instead of
+  carrying a guess.
+
 ### Protein properties checked against outside values (18 December 2026)
 
 The protein properties came from Biopython's `ProteinAnalysis` and the suite

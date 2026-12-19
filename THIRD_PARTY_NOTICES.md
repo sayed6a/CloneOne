@@ -26,6 +26,20 @@ Scientific publications, data services and external databases cited in the
 interface are references, not bundled data licences. CloneOne 2.20.0 contains no
 bundled vector or biological-part sequence database.
 
+### Reference data in the repository, not in the application
+
+The repository vendors a few database records so the scientific reference tests
+in `tests/science/` can check CloneOne against outside values without a network.
+They are **not part of the application**: `pyproject.toml` packages only
+`cloneone*`, so no test data reaches the wheel, the Mac app or the Windows
+installer. They are redistributed by the repository, which is why they are
+attributed here.
+
+| Data | Where | Licence / terms |
+| --- | --- | --- |
+| UniProtKB entries P00698, P69905, P02769, P00760 | `tests/science/data/uniprot_*.json` | Creative Commons Attribution 4.0 International (CC BY 4.0), as stated in the UniProt release README. © 2002-2024 UniProt Consortium. Retrieved 18 December 2026, unmodified. |
+| GenBank records J01749.1 (pBR322) and L09137.2 (pUC19) | `tests/science/data/*.gb` | NCBI GenBank flatfiles, retrieved unmodified. The terms covering GenBank records have not been verified in this project; see `docs/protein_production/third_party_licensing.md`. |
+
 ## Dependencies added by the input/host revision
 
 - Requests (`>=2.31`): Apache License 2.0; used for explicit name-only taxonomy lookup.

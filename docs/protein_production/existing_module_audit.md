@@ -218,7 +218,14 @@ culture guidance, not buffer chemistry — the name is misleading.
    remaining piece is an external pI reference for the same four proteins.
 2. **Extend `method_sources.py` and `EvidenceRecord` into the Phase 15 rule
    engine.** Do not build a parallel evidence system.
-3. **Treat the licence review as a gating task, not a Phase 19 afterthought.**
+3. ~~**Treat the licence review as a gating task, not a Phase 19 afterthought.**~~
+   Done — `third_party_licensing.md`. The answer was worse than assumed:
+   SignalP's agreement forbids licensing software that includes it "alone or
+   integrated into other software", IUPred2A forbids redistribution outright,
+   and PROSITE is CC BY-NC-ND 4.0. Pfam-A is CC0 and PyHMMER is MIT/BSD, so
+   recommendation 4 below survives. Original note follows.
+
+   **Treat the licence review as a gating task, not a Phase 19 afterthought.**
    SignalP, DeepTMHMM, IUPred2A and AlphaFold weights each carry redistribution
    terms that decide whether a feature can be bundled, adapted or only linked.
    CloneOne is now GPL-3.0-or-later and public, which constrains this further
