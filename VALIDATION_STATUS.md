@@ -55,7 +55,7 @@ The fifteen tools below are the ones registered in
 | `eukaryotic_sequence_analysis` | `internally-tested` | Nothing outside the project. Cites Kozak (1987) and the INSDC feature table in its references | 7 non-science test modules |
 | `eukaryotic_cassette_validator` | `internally-tested` | Nothing outside the project. Cites Sikorski & Hieter (1989) and Smith, Summers & Fraser (1983) | 7 non-science test modules |
 | `protein_targeting` | `internally-tested` | Nothing outside the project. Cites SignalP 6.0 and DeepLoc 2.0 as the published methods it does **not** run — see section 3 | 7 non-science test modules |
-| `crispr_guide_finder` | `review-required`, `internally-tested` | Nothing outside the project. The rule catalogue is source-linked but has not been independently reviewed | `tests/science/test_method_provenance.py` (22), 3 non-science test modules |
+| `crispr_guide_finder` | `review-required`, `internally-tested` | Nothing outside the project. The rule catalogue is source-linked but has not been independently reviewed; [docs/SCIENTIFIC_REVIEW_PACKET.md](docs/SCIENTIFIC_REVIEW_PACKET.md) is the packet a reviewer is sent | `tests/science/test_method_provenance.py` (22), `tests/science/test_review_packet.py` (8), 3 non-science test modules |
 | `codon_optimization` | `declared-heuristic` | Nothing, by design. `expression_tools.py` calls its host tables "intentionally compact 'preferred synonymous codon' maps rather than full organism-wide frequency tables" and labels them prototype presets | 5 non-science test modules |
 
 Counts in brackets are test functions in that module. "N non-science test

@@ -388,6 +388,9 @@ Two requirements remain before the app is made public:
   their exports and in the interface, and `VALIDATION_STATUS.md` marks
   `crispr_guide_finder` `review-required` for this reason. The disclosure is
   machine-readable and tested; the review itself has not happened.
+  [docs/SCIENTIFIC_REVIEW_PACKET.md](docs/SCIENTIFIC_REVIEW_PACKET.md) is what
+  a reviewer is sent: every claim to check, the sources each rests on, and the
+  questions to answer. A test holds it to the catalogues it describes.
 
 ## Contributing
 
