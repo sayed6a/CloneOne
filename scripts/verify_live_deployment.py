@@ -1,87 +1,73 @@
-#!/usr/bin/env python3
-"""Verify that a public CloneOne deployment exposes expected HTTP health signals."""
+"""Check Streamlit availability and, by default, the deployed release."""
 
-from __future__ import annotations
-
+import argparse
 import json
 import os
-import ssl
+import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
-from typing import Any
 
 
-def _require_env(name: str) -> str:
-    value = str(os.environ.get(name, "") or "").strip()
-    if not value:
-        raise RuntimeError(f"Missing required environment variable: {name}")
-    return value
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
 
 
-def _fetch_json(url: str) -> tuple[int, dict[str, Any], str]:
-    request = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "CloneOne-live-deployment-check/1.0",
-            "Accept": "application/json, text/plain, */*",
-        },
-    )
-    context = ssl.create_default_context()
+def fetch(url):
+    request = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
     try:
-        with urllib.request.urlopen(request, timeout=20, context=context) as response:
-            payload = response.read(65536)
-            text = payload.decode("utf-8", errors="replace")
-            if response.headers.get_content_type() == "application/json":
-                try:
-                    data = json.loads(text)
-                except json.JSONDecodeError:
-                    data = {"raw": text}
-            else:
-                data = {"raw": text}
-            return int(response.status), data, text
-    except urllib.error.HTTPError as exc:  # pragma: no cover - explicit failure path
-        text = exc.read(65536).decode("utf-8", errors="replace")
-        return int(exc.code), {"error": text}, text
-    except urllib.error.URLError as exc:  # pragma: no cover - explicit failure path
-        raise RuntimeError(f"Unable to reach deployment URL: {url} :: {exc}") from exc
+        with urllib.request.build_opener(NoRedirects).open(request, timeout=20) as response:
+            if response.status != 200:
+                raise RuntimeError(f"Unexpected HTTP status {response.status}")
+            return response.read(65536).decode("utf-8", errors="replace").strip()
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Unexpected HTTP status {exc.code}") from exc
+    except OSError as exc:
+        raise RuntimeError("Deployment request failed") from exc
 
 
-def main() -> int:
-    base_url = _require_env("CLONEONE_PUBLIC_APP_URL").rstrip("/")
-    expected_version = _require_env("CLONEONE_EXPECTED_VERSION")
-    expected_sha = _require_env("CLONEONE_DEPLOYMENT_SHA")
+def parse_object(text):
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return {}
+    return obj if isinstance(obj, dict) else {}
 
-    if not base_url.startswith("https://"):
-        raise RuntimeError("CLONEONE_PUBLIC_APP_URL must use HTTPS.")
 
-    health_url = f"{base_url}/_stcore/health"
-    status, health_json, _ = _fetch_json(health_url)
-    if status != 200:
-        raise RuntimeError(f"Health endpoint failed: {status} :: {health_json}")
+def verify(env, *, availability_only=False):
+    base = env.get("CLONEONE_PUBLIC_APP_URL", "").strip().rstrip("/")
+    parts = urllib.parse.urlsplit(base)
+    if (parts.scheme != "https" or not parts.hostname or parts.username is not None
+            or parts.query or parts.fragment):
+        raise RuntimeError("Set CLONEONE_PUBLIC_APP_URL to the final HTTPS base URL.")
+    raw = fetch(base + "/_stcore/health")
+    health = parse_object(raw)
+    if raw != "ok" and health.get("ok") is not True:
+        raise RuntimeError("Streamlit did not report a healthy status.")
+    if not fetch(base):
+        raise RuntimeError("Empty public route.")
+    print("Streamlit health and public route passed.")
+    if availability_only:
+        print("Release identity was not checked.")
+        return
 
-    health_payload = health_json if isinstance(health_json, dict) else {}
-    if str(health_payload.get("ok", "")).lower() != "true":
-        raise RuntimeError(f"Health endpoint did not report ok=true: {health_payload}")
-
-    root_status, root_json, _ = _fetch_json(base_url)
-    if root_status != 200:
-        raise RuntimeError(f"Root page failed: {root_status} :: {root_json}")
-
-    result = {
-        "deployment_url": base_url,
-        "expected_version": expected_version,
-        "expected_sha": expected_sha,
-        "health": {"url": health_url, "status": status, "ok": health_payload.get("ok")},
-        "root": {"url": base_url, "status": root_status},
-    }
-    print(json.dumps(result, indent=2, sort_keys=True))
-    return 0
+    version = env.get("CLONEONE_EXPECTED_VERSION", "").strip()
+    sha = env.get("CLONEONE_DEPLOYMENT_SHA", "").strip().lower()
+    if not version or not re.fullmatch("[0-9a-f]{40}", sha):
+        raise RuntimeError("Set the expected version and full 40-character deployment SHA.")
+    live = health if "version" in health or "sha" in health else parse_object(fetch(base + "/release.json"))
+    if live.get("version") != version or live.get("sha") != sha:
+        raise RuntimeError("Live release metadata is missing or differs from the intended release.")
+    print(f"Verified release {version} at {sha}.")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--availability-only", action="store_true")
+    args = parser.parse_args()
     try:
-        raise SystemExit(main())
-    except RuntimeError as exc:
-        print(f"LIVE_DEPLOYMENT_CHECK_FAILED: {exc}", file=sys.stderr)
-        raise SystemExit(1)
+        verify(os.environ, availability_only=args.availability_only)
+    except (RuntimeError, ValueError) as exc:
+        sys.exit(f"Deployment check failed: {exc}")

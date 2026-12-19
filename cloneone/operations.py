@@ -208,10 +208,10 @@ def deployment_readiness(
                 "Set CLONEONE_DEPLOYMENT_SHA to the deployed Git commit.",
             )
         )
-    elif re.fullmatch(r"[0-9a-fA-F]{7,40}", deployment_sha):
+    elif re.fullmatch(r"[0-9a-fA-F]{40}", deployment_sha):
         checks.append(DeploymentCheck("deployment_sha", "pass", "valid Git SHA format"))
     else:
-        checks.append(DeploymentCheck("deployment_sha", "fail", "invalid Git SHA format"))
+        checks.append(DeploymentCheck("deployment_sha", "fail", "expected a full 40-character Git SHA"))
 
     public_url = _value(env, "CLONEONE_PUBLIC_APP_URL")
     if not public_url:

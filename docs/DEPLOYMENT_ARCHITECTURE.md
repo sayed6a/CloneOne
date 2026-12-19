@@ -76,11 +76,28 @@ subject to the provider's own processing and access controls.
 Set these non-secret values in each deployment:
 
 - **CLONEONE_DEPLOYMENT_ROLE**: public or admin
-- **CLONEONE_EXPECTED_VERSION**: 1.1.0
-- **CLONEONE_DEPLOYMENT_SHA**: deployed Git commit SHA
+- **CLONEONE_EXPECTED_VERSION**: intended package version
+- **CLONEONE_DEPLOYMENT_SHA**: full 40-character deployed Git commit SHA
 - **CLONEONE_PUBLIC_APP_URL**: final Streamlit HTTPS URL
 - **CLONEONE_PUBLIC_SITE_BASE_URL**: canonical HTTPS website base
 - **CLONEONE_PUBLIC_APP_BASE_URL**: direct-tool application HTTPS base
+
+The scheduled check uses GitHub repository variables independently of the
+app environment. Set the final direct HTTPS URL. Redirects fail the check.
+With both identity variables absent, the check warns and tests availability
+only. A partial configuration fails. The verifier defaults to strict mode.
+
+For strict verification, serve the following build output as `/release.json`
+on the same origin as the running release. Generate it from the clean deployed
+checkout during packaging and publish it together with the app.
+
+    python -c "import json, subprocess, cloneone; print(json.dumps(dict(version=cloneone.__version__, sha=subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip())))" > release.json
+
+Alternatively, the hosting layer can supply both fields alongside boolean
+`ok` in the health JSON. Plain Streamlit health reports availability only.
+Never generate live metadata from the monitor's expected values. If the
+host cannot serve metadata, keep the warning and verify the release in the
+provider dashboard before promotion.
 
 The website/application route split and the sixteen canonical tool paths are defined
 in `docs/WEB_DISCOVERABILITY.md`. Do not enable cross-origin iframe settings in

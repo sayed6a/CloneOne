@@ -24,7 +24,7 @@ def _public_environment(**updates):
     environment = {
         "CLONEONE_DEPLOYMENT_ROLE": "public",
         "CLONEONE_EXPECTED_VERSION": __version__,
-        "CLONEONE_DEPLOYMENT_SHA": "0123456789abcdef",
+        "CLONEONE_DEPLOYMENT_SHA": "0123456789" * 4,
         "CLONEONE_PUBLIC_APP_URL": "https://cloneone.streamlit.app",
         "CLONEONE_COMMENTS_ENABLED": "false",
     }
@@ -155,3 +155,8 @@ def test_operations_workflows_and_verification_controls_are_shipped():
     assert not any(
         word in verifier.casefold() for word in ("insert into", "update ", "delete from")
     )
+
+
+def test_deployment_readiness_rejects_abbreviated_sha():
+    report = deployment_readiness(_public_environment(CLONEONE_DEPLOYMENT_SHA="abcdef1"))
+    assert not report["ready"]

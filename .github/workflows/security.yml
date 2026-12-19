@@ -25,13 +25,19 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libegl1
+      - name: Check standalone deployment dependencies
+        run: |
+          python scripts/sync_requirements.py --check
+          python -m venv "$RUNNER_TEMP/web"
+          "$RUNNER_TEMP/web/bin/python" -m pip install -r requirements.txt
+          "$RUNNER_TEMP/web/bin/python" -m pip check
+          "$RUNNER_TEMP/web/bin/python" -c "import defusedxml.ElementTree, requests, streamlit"
       - name: Install application and test dependencies
         run: python -m pip install --upgrade pip && python -m pip install -e ".[dev,desktop]"
       - name: Verify dependency consistency
         run: python -m pip check
-      - name: Verify deployment manifest and snapshot resolved packages
+      - name: Snapshot resolved packages
         run: |
-          python scripts/sync_requirements.py --check
           python -m pip freeze --all --exclude-editable > "$RUNNER_TEMP/resolved.txt"
       - name: Install security scanners
         run: python -m pip install --upgrade pip-audit bandit[toml]
