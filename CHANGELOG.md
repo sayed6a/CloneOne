@@ -8,6 +8,31 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### The validation file is held to the repository (19 December 2026)
+
+`VALIDATION_STATUS.md` arrived hand-written, which meant it would start
+drifting the moment a tool was added, renamed or retired. It now has the same
+kind of guard as the third-party notices.
+
+- **`tests/test_validation_status.py`** checks that every tool in
+  `cloneone/data/public_tools.json` has a row and every row names a tool still
+  in the registry; that every state claimed is one the file defines and every
+  state defined is claimed by something; that every test file cited as evidence
+  exists; and that the count in the prose, the rows in the table and the size
+  of the registry agree.
+- **Every test file is now named in full**, where three were cited by bare
+  filename. The notices table taught the same lesson a few hours earlier: a
+  path that is not exact cannot be checked exactly.
+- **What no test can check is whether a state is deserved.** Nothing can decide
+  that `externally-anchored` is the right word for a given tool. These catch
+  the claim that has quietly stopped corresponding to anything, which is the
+  failure that actually happens.
+
+All seven ways of breaking the file were tried against the tests before they
+were kept: a tool added to the registry, a row deleted, a tool renamed in the
+file only, an undefined state claimed, a defined state nothing claims, a cited
+test file that does not exist, and a prose count that disagrees with the table.
+
 ### Every tool says what its validation actually is (19 December 2026)
 
 `README.md` has long said that "tools that have not passed their scientific

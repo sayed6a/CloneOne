@@ -42,14 +42,14 @@ The fifteen tools below are the ones registered in
 
 | Tool | State | Anchored against | Covering tests |
 | --- | --- | --- | --- |
-| `dna_translation` | `externally-anchored` | The `/translation` qualifiers NCBI curators deposited for the pBR322 CDSs, and NCBI's published genetic-code tables | `tests/science/test_translation_ground_truth.py` (11), `test_codon_tables.py` (14), `test_edge_cases.py` (24) |
+| `dna_translation` | `externally-anchored` | The `/translation` qualifiers NCBI curators deposited for the pBR322 CDSs, and NCBI's published genetic-code tables | `tests/science/test_translation_ground_truth.py` (11), `tests/science/test_codon_tables.py` (14), `tests/science/test_edge_cases.py` (24) |
 | `orf_finder` | `externally-anchored` | The same GenBank CDSs, including a minus-strand ORF and a GTG initiation codon | `tests/science/test_translation_ground_truth.py` (11) |
 | `restriction_sites` | `externally-anchored` | Restriction coordinates from the published pBR322 and pUC19 maps; each reported coordinate is independently verified to land on the recognition sequence | `tests/science/test_reference_plasmids.py` (13) |
 | `protein_analysis` | `externally-anchored` for mass, length and extinction coefficient; `cross-checked` for GRAVY; `internally-tested` for pI; uncovered for the instability index | UniProtKB `molWeight` for four reference proteins; Gill & von Hippel's published per-residue constants, recomputed from the paper | `tests/science/test_protein_properties_ground_truth.py` (13 functions, 52 cases, 3 of them skipped where the protein can form no cystine) |
 | `plasmid_map` | `externally-anchored` for its restriction layer; `internally-tested` for feature rendering and map assembly | As `restriction_sites` | `tests/science/test_reference_plasmids.py` (13), plus 7 non-science test modules |
 | `reverse_complement` | `cross-checked` | Agreement across every module that handles IUPAC ambiguity codes, after a real defect in which cleaning deleted them | `tests/science/test_edge_cases.py` (24) |
 | `primer_design` | `delegated` to Primer3 for melting temperature and oligo selection; `internally-tested` for the design path; `cross-checked` for the ambiguity fallback | Primer3's own implementation. The fallback Wallace rule used for degenerate primers is tested for how far it sits from the nearest-neighbour value, so it cannot be mistaken for one | `tests/science/test_degenerate_primers.py` (19), `tests/test_science_review_fixes.py` |
-| `rna_expression_cloning` | `externally-anchored` for folding and for the thermodynamic tables; `internally-tested` for the cloning workflow around them | mfold 3.0's published folding of yeast tRNA-Phe (Zuker, Mathews & Turner 1999, Table 4) and SantaLucia & Hicks (2004) Table 1, term by term | `tests/science/test_thermodynamics_ground_truth.py` (12), `test_domain_limits.py` (9), `tests/test_rna_structure.py` (17) |
+| `rna_expression_cloning` | `externally-anchored` for folding and for the thermodynamic tables; `internally-tested` for the cloning workflow around them | mfold 3.0's published folding of yeast tRNA-Phe (Zuker, Mathews & Turner 1999, Table 4) and SantaLucia & Hicks (2004) Table 1, term by term | `tests/science/test_thermodynamics_ground_truth.py` (12), `tests/science/test_domain_limits.py` (9), `tests/test_rna_structure.py` (17) |
 | `rna_final_construct_validation` | `externally-anchored` for the shared folding and thermodynamic layer; `internally-tested` for construct validation | As above | As above, plus 7 non-science test modules |
 | `plasmid_design` | `internally-tested` | Nothing outside the project. Component sources are user-supplied only, by policy and by test | 8 non-science test modules |
 | `eukaryotic_sequence_analysis` | `internally-tested` | Nothing outside the project. Cites Kozak (1987) and the INSDC feature table in its references | 7 non-science test modules |
@@ -152,12 +152,23 @@ all.
 
 ## Keeping this file true
 
-Nothing checks this file against the registry. A tool added to
-`cloneone/data/public_tools.json` will not appear here, and a test deleted will
-not change a row, until somebody updates it by hand — the same failure that
-let the reference data in `tests/science/data` go a day without its
-attribution. A test comparing the tool ids here against the registry, in the
-manner of `test_every_vendored_reference_record_is_attributed`, would close
-that. It is not yet written.
+This file is hand-written and would drift the moment a tool was added, renamed
+or retired. `tests/test_validation_status.py` holds it to the repository:
+
+- every tool in `cloneone/data/public_tools.json` has a row here, and every row
+  names a tool that is still in the registry;
+- every state claimed is one the "How to read the states" table defines, and
+  every state defined is claimed by at least one tool;
+- every test file named as evidence exists;
+- the count in the prose, the rows in the table and the size of the registry
+  agree.
+
+**What no test can check is whether a state is deserved.** Nothing can decide
+that `externally-anchored` is the right word for a given tool; a reader has to.
+The tests catch the claim that has quietly stopped corresponding to anything,
+which is the failure that actually happens.
+
+All seven ways of breaking the file were tried against those tests before they
+were kept.
 
 Last reviewed against the repository: 19 December 2026, commit `93a6738`.
