@@ -5,7 +5,7 @@ Last reviewed: 4 December 2026
 This document covers two products: **CloneOne for Mac**, the desktop
 application, and the public web deployment configured for Streamlit Community
 Cloud. Each has its own section; they do not share a privacy story. Both
-require final review and the operator address before public launch.
+require final review before public launch.
 
 ## Operator and contact
 
@@ -15,7 +15,7 @@ require final review and the operator address before public launch.
 - Privacy contact: privacy@cloneone.de
 - Technical support and security contact: support@cloneone.de
 - Operator administration: admin@cloneone.de
-- Legally serviceable address: **TO BE CONFIRMED BEFORE PUBLICATION**
+- Legally serviceable address: Kotigram, Lower Dir, 18800, Khyber Pakhtunkhwa, Pakistan
 
 ## CloneOne for Mac
 
