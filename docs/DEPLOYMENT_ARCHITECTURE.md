@@ -27,7 +27,11 @@ concurrent-user number.
 
 The deployment-health workflow checks:
 
-    https://YOUR-APP.streamlit.app/_stcore/health
+    https://YOUR-APP.streamlit.app/~/+/_stcore/health
+
+Community Cloud serves the app below `/~/+`. The same path without that prefix
+returns Streamlit's wrapper page whether or not the app is running. The check
+adds the prefix itself for streamlit.app addresses.
 
 Set the GitHub repository variable **CLONEONE_PUBLIC_APP_URL** to the app base URL.
 If a reviewed non-Streamlit host is used, also set

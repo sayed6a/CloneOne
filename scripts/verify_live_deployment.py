@@ -36,17 +36,29 @@ def parse_object(text):
     return obj if isinstance(obj, dict) else {}
 
 
+def app_root(base):
+    """Return the URL the app itself answers on.
+
+    Community Cloud serves a wrapper page at the public address: it redirects a
+    visitor without cookies, and answers any path, /_stcore/health included, with
+    the wrapper's HTML. The app's own server is below /~/+.
+    """
+    host = (urllib.parse.urlsplit(base).hostname or "").rstrip(".")
+    return base + "/~/+" if host.endswith(".streamlit.app") else base
+
+
 def verify(env, *, availability_only=False):
     base = env.get("CLONEONE_PUBLIC_APP_URL", "").strip().rstrip("/")
     parts = urllib.parse.urlsplit(base)
     if (parts.scheme != "https" or not parts.hostname or parts.username is not None
             or parts.query or parts.fragment):
         raise RuntimeError("Set CLONEONE_PUBLIC_APP_URL to the final HTTPS base URL.")
-    raw = fetch(base + "/_stcore/health")
+    root = app_root(base)
+    raw = fetch(root + "/_stcore/health")
     health = parse_object(raw)
     if raw != "ok" and health.get("ok") is not True:
         raise RuntimeError("Streamlit did not report a healthy status.")
-    if not fetch(base):
+    if not fetch(root + "/"):
         raise RuntimeError("Empty public route.")
     print("Streamlit health and public route passed.")
     if availability_only:
@@ -57,7 +69,7 @@ def verify(env, *, availability_only=False):
     sha = env.get("CLONEONE_DEPLOYMENT_SHA", "").strip().lower()
     if not version or not re.fullmatch("[0-9a-f]{40}", sha):
         raise RuntimeError("Set the expected version and full 40-character deployment SHA.")
-    live = health if "version" in health or "sha" in health else parse_object(fetch(base + "/release.json"))
+    live = health if "version" in health or "sha" in health else parse_object(fetch(root + "/release.json"))
     if live.get("version") != version or live.get("sha") != sha:
         raise RuntimeError("Live release metadata is missing or differs from the intended release.")
     print(f"Verified release {version} at {sha}.")

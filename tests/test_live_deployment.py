@@ -10,7 +10,7 @@ ENV = dict(CLONEONE_PUBLIC_APP_URL=URL, CLONEONE_EXPECTED_VERSION="2.0",
 
 @pytest.fixture
 def routes(monkeypatch):
-    responses = {URL: "<html/>", URL + "/_stcore/health": "ok",
+    responses = {URL + "/": "<html/>", URL + "/_stcore/health": "ok",
                  URL + "/release.json": '{"version":"2.0","sha":"' + "a"*40 + '"}'}
     monkeypatch.setattr(monitor, "fetch", responses.__getitem__)
     return responses
@@ -46,3 +46,24 @@ def test_no_metadata(routes):
         monitor.verify(env)
     with pytest.raises(RuntimeError, match="expected version"):
         monitor.verify(dict(ENV, CLONEONE_EXPECTED_VERSION=""))
+
+
+@pytest.mark.parametrize("base,root", [
+    ("https://cloneone.streamlit.app", "https://cloneone.streamlit.app/~/+"),
+    ("https://app.example.invalid", "https://app.example.invalid"),
+    ("https://streamlit.app.example.invalid", "https://streamlit.app.example.invalid"),
+])
+def test_app_root(base, root):
+    assert monitor.app_root(base) == root
+
+
+def test_community_cloud_wrapper_is_not_mistaken_for_the_app(monkeypatch):
+    base = "https://cloneone.streamlit.app"
+    responses = {base + "/": "<html/>", base + "/_stcore/health": "ok",
+                 base + "/~/+/": "<html/>", base + "/~/+/_stcore/health": "error"}
+    monkeypatch.setattr(monitor, "fetch", responses.__getitem__)
+    env = dict(CLONEONE_PUBLIC_APP_URL=base)
+    with pytest.raises(RuntimeError, match="healthy"):
+        monitor.verify(env, availability_only=True)
+    responses[base + "/~/+/_stcore/health"] = "ok"
+    monitor.verify(env, availability_only=True)

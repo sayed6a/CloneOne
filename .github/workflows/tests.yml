@@ -11,6 +11,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.12"]
+        # The oldest and newest versions pyproject.toml declares support for.
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.13"
     runs-on: ${{ matrix.os }}
 
     steps:

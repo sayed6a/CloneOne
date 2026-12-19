@@ -116,10 +116,13 @@ def build_cloneone_pdf(project_name,reference_name,reference_length,insert_start
 
     data=[["Clone","Reads","Identity","Insert","5' junction","3' junction","Changes","Conflicts","Result"]]
     for r in clone_results:
+        # Looked up outside the f-strings: Python 3.11 allows no backslash in one.
+        five_prime=r["5' junction coverage %"]
+        three_prime=r["3' junction coverage %"]
         data.append([
             r["Clone"],str(r["Reads"]),f'{r["Mean identity %"]:.2f}%',
-            f'{r["Insert coverage %"]:.1f}%',f'{r["5\' junction coverage %"]:.1f}%',
-            f'{r["3\' junction coverage %"]:.1f}%',str(r["Confirmed changes"]),
+            f'{r["Insert coverage %"]:.1f}%',f'{five_prime:.1f}%',
+            f'{three_prime:.1f}%',str(r["Confirmed changes"]),
             str(r["Conflicts"]),r["Result"]
         ])
     col_widths=[29*mm,12*mm,18*mm,18*mm,20*mm,20*mm,16*mm,15*mm,18*mm]

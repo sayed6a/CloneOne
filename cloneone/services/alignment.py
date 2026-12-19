@@ -30,6 +30,7 @@ Protein is scored with BLOSUM62 (Henikoff & Henikoff, *PNAS* 89:10915,
 from __future__ import annotations
 
 import io
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -345,7 +346,9 @@ def neighbour_joining(names: Sequence[str], distances: list[list[float]]):
     next_node = len(names)
     while len(active) > 2:
         members = sorted(active)
-        totals = {i: sum(matrix[(i, j)] for j in members if j != i) for i in members}
+        # fsum, because sum() rounds differently before Python 3.12 and a tie
+        # between pairs would then give another tree for the same sequences.
+        totals = {i: math.fsum(matrix[(i, j)] for j in members if j != i) for i in members}
         count = len(members)
         best_pair, best_value = None, None
         for position, i in enumerate(members):

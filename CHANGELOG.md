@@ -8,6 +8,24 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Locked packages, Python 3.11 and the health check (19 December 2026)
+
+- **`uv.lock` pinned packages with 31 known advisories.** pypdf moves from
+  6.16.2 to 7.4.2, urllib3 from 2.7.0 to 2.8.1 and certifi from 2026.7.22 to
+  2026.11.20, and `pip-audit` reports none for the lock. The security workflow
+  resolved afresh and never read the lock, so it could not see them; it now
+  audits the lock as well.
+- **CloneOne could not start its workbench on Python 3.11**, which
+  `pyproject.toml` declares as supported. `report_tools.py` had a backslash
+  inside an f-string, a syntax error before 3.12. The tests workflow ran only
+  3.12; it now also runs 3.11 and 3.13 on Linux.
+- **An alignment's guide tree could depend on the Python version.** `sum()` rounds
+  differently before 3.12, which decided ties between equally close pairs. The
+  totals now use `math.fsum`, which rounds the same on every version.
+- **The deployment check asked the wrong address.** On Community Cloud the
+  public address redirects a visitor without cookies, so the check would have
+  failed against a healthy app. It now asks the app's own server, below `/~/+`.
+
 ### CodeQL runs again, and the README agrees with the address (19 December 2026)
 
 Two follow-ups to publishing the confirmed operator address and pinning the

@@ -40,9 +40,16 @@ jobs:
         run: |
           python -m pip freeze --all --exclude-editable > "$RUNNER_TEMP/resolved.txt"
       - name: Install security scanners
-        run: python -m pip install --upgrade pip-audit bandit[toml]
+        run: python -m pip install --upgrade pip-audit bandit[toml] uv
       - name: Scan dependencies for vulnerable packages
         run: python -m pip_audit -r "$RUNNER_TEMP/resolved.txt" --no-deps --disable-pip --progress-spinner off
+      # The steps above resolve afresh and never read uv.lock, so a vulnerable
+      # version pinned there has to be looked for separately.
+      - name: Scan the committed lock file for vulnerable packages
+        run: |
+          uv lock --check
+          uv export --frozen --all-extras --no-hashes --no-emit-project -q -o "$RUNNER_TEMP/locked.txt"
+          python -m pip_audit -r "$RUNNER_TEMP/locked.txt" --no-deps --disable-pip --progress-spinner off
       # -c is what makes bandit read [tool.bandit] in pyproject.toml, where the
       # rules that do not apply to this codebase are skipped with a reason.
       # Without it the skips are ignored and the scan fails on them.
