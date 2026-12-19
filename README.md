@@ -371,12 +371,23 @@ filenames, names, emails, comments or IP addresses in its own security events.
 
 ## Legal launch blocker
 
-The intended operator is **Hizbullah Khan**, but the legally serviceable operator
-address is intentionally blank in `cloneone/legal.py`. Confirm that address and
-obtain final Privacy/Terms approval before making the app public. Independent
-qualified review of the source-linked CRISPR rule catalog and Scientific Guides
-is also required. Do not replace the
-blank value with an unverified home address.
+The operator is **Hizbullah Khan**. The legally serviceable operator address is
+confirmed and published: it is in `cloneone/legal.py`, shown in the app's legal
+notice, and recorded in `PRIVACY.md` and `TERMS.md`. A test holds those three
+to each other, so the address cannot be changed in one place only.
+
+Two requirements remain before the app is made public:
+
+- **Final approval of the privacy information and terms.** Both documents still
+  describe themselves as pre-launch drafts awaiting it, and the application
+  presents them as settled. Nothing in the repository enforces this; it is the
+  operator's to obtain and then to record in both files.
+- **Independent qualified review of the source-linked CRISPR rule catalog and
+  the Scientific Guides.** Both carry
+  `pending independent scientific review` in their catalogue manifests, in
+  their exports and in the interface, and `VALIDATION_STATUS.md` marks
+  `crispr_guide_finder` `review-required` for this reason. The disclosure is
+  machine-readable and tested; the review itself has not happened.
 
 ## Contributing
 

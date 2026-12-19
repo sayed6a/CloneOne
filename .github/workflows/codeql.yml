@@ -1,26 +1,22 @@
 name: CodeQL
 
-# Parked, not deleted.
+# Unparked on 19 December 2026.
 #
-# CodeQL analyses this repository fine, but it cannot upload its results: GitHub
-# limits code scanning to public repositories on the Free and Pro plans, and this
-# repository is private. The upload step therefore fails with "Code scanning is not
-# enabled for this repository", which is a plan/settings limit, not a finding about
-# the code.
-#
-# So this workflow no longer runs on pushes or pull requests, and cannot fail a run.
-# Restore the triggers below once the repository is public or GitHub Code Security is
-# enabled for it:
-#
-#   push:
-#     branches: [develop, main]
-#   pull_request:
-#     branches: [develop, main]
-#   schedule:
-#     - cron: "23 4 * * 1"
-#
-# Until then it can still be started by hand from the Actions tab.
+# This was parked on 10 October 2026 because code scanning is limited to public
+# repositories on the Free and Pro plans and this repository was private: every
+# upload failed with "Code scanning is not enabled for this repository", a plan
+# limit rather than a finding about the code. The repository became public on
+# 18 December 2026, so that reason is gone. SECURITY.md names CodeQL among the
+# checks that run, and it had not analysed a commit since 10 October.
 on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  schedule:
+    # Mondays, so a new query release is noticed within a week even on code that
+    # has not changed.
+    - cron: "23 4 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -34,7 +30,11 @@ jobs:
     name: Analyze Python
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Without code scanning enabled the upload step fails; do not fail the run for it.
+    # Kept until an upload is known to have succeeded. Whether code scanning is
+    # enabled in this repository's settings cannot be read from a checkout, and
+    # a push must not be blocked by a setting rather than by a finding. Remove
+    # this once the Security tab shows results, so that a genuine failure to
+    # analyse stops being silent.
     continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

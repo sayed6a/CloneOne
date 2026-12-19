@@ -8,6 +8,37 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### CodeQL runs again, and the README agrees with the address (19 December 2026)
+
+Two follow-ups to publishing the confirmed operator address and pinning the
+workflow actions.
+
+- **`README.md`'s launch blocker still said the address was "intentionally
+  blank"** and told the reader not to replace it. `COPYRIGHT.md`, `PRIVACY.md`
+  and `TERMS.md` were all updated with the address; the README was missed, so
+  the repository contradicted itself about its own legal notice. It now records
+  that the address is confirmed and published in three places with a test
+  holding them together, and names the two requirements that genuinely remain:
+  final approval of the privacy information and terms, and the independent
+  scientific review of the CRISPR rule catalog and the Scientific Guides. That
+  second item is what `VALIDATION_STATUS.md` points at for `review-required`,
+  so it had to survive the rewrite.
+- **The CodeQL workflow is unparked.** It was parked on 10 October 2026 because
+  code scanning is limited to public repositories on the Free and Pro plans and
+  this one was private: every upload failed with "Code scanning is not enabled
+  for this repository", a plan limit rather than a finding. The repository
+  became public on 18 December, so the reason is gone — but the workflow stayed
+  parked at `workflow_dispatch`, and had analysed nothing since 10 October while
+  `SECURITY.md` went on naming CodeQL among the checks that run. Pushes to
+  `main` and `develop`, pull requests and a Monday schedule are restored, on top
+  of the pinned action SHAs.
+
+`continue-on-error` stays for now. Whether code scanning is enabled in the
+repository's settings cannot be read from a checkout, and a push should not be
+blocked by a setting rather than by a finding. It should be removed once the
+Security tab shows results, so that a real failure to analyse stops being
+silent.
+
 ### A download can be checked before it is run (19 December 2026)
 
 `SECURITY.md` noted that the Mac app is only ad-hoc signed and said nothing
