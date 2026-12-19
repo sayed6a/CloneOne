@@ -128,7 +128,7 @@ not intentionally include sequence content, filenames, names, email addresses,
 comment text or IP addresses in these application events. Provider-managed logs
 and security systems may independently process connection metadata.
 
-CloneOne 2.20.0 also emits one anonymous application-start event per Streamlit
+CloneOne 2.21.0 also emits one anonymous application-start event per Streamlit
 session. An offline command can aggregate CloneOne events from a downloaded log
 into session/tool counts and size/duration buckets. It ignores and does not repeat
 other log lines. These counts are operational estimates, not user profiles.

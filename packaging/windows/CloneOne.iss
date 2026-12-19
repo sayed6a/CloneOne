@@ -1,6 +1,6 @@
 ; Inno Setup script for the CloneOne for Windows installer.
 ; Built by tools/build_windows_app.py, which passes the values below with /D.
-; By hand: ISCC.exe /DAppVersion=2.20.0 /DSourceDir=dist\windows\CloneOne ^
+; By hand: ISCC.exe /DAppVersion=2.21.0 /DSourceDir=dist\windows\CloneOne ^
 ;   /DOutputDir=dist\windows /DOutputBase=CloneOne-setup /DIconFile=CloneOne.ico ^
 ;   /DLicenseFile=LICENSE packaging\windows\CloneOne.iss
 

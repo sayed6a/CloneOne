@@ -1,12 +1,17 @@
-## 2.20.0 — CloneOne for Mac (21 November 2026)
+## 2.21.0 — CloneOne for Windows, and open source (19 December 2026)
 
-CloneOne is a macOS application. Every tool that was a Streamlit page inside a
-browser view is a native Qt screen calling the same science; the engine, the
-web views and the browser runtime are gone from the app. The web application
-stays in the repository and still runs.
+CloneOne now also runs on Windows, is open source under GPL-3.0-or-later, and
+is developed in a public repository. Much of the rest is the science being
+checked against the literature and against values CloneOne did not produce.
 
-The sections below are the work this release is made of, newest first. They
-were written as the work was done and are kept as they were.
+The sections below are the work since 2.20.0 was tagged, newest first. They
+were written under the 2.20.0 heading as the work was done and are moved here
+unchanged, so builds made before this release also call themselves 2.20.0.
+
+### CodeQL Action v4 (19 December 2026)
+
+The CodeQL workflow moves from v3, which GitHub is deprecating this month, to
+v4.39.7, pinned to its commit like the other actions.
 
 ### Locked packages, Python 3.11 and the health check (19 December 2026)
 
@@ -1182,6 +1187,16 @@ Both reported by the owner from using the app.
   plasmid and no strain.
 - **Twenty-six tools** are now behind their routes; nothing is left named in
   the toolbar with nothing behind it.
+
+## 2.20.0 — CloneOne for Mac (21 November 2026)
+
+CloneOne is a macOS application. Every tool that was a Streamlit page inside a
+browser view is a native Qt screen calling the same science; the engine, the
+web views and the browser runtime are gone from the app. The web application
+stays in the repository and still runs.
+
+The sections below are the work this release is made of, newest first. They
+were written as the work was done and are kept as they were.
 
 ### Every tool native, and the app on its own terms (21 November 2026)
 

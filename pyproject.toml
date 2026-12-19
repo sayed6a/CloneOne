@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cloneone"
-version = "2.20.0"
+version = "2.21.0"
 description = "CloneOne molecular sequence design, expression, cloning and verification workspace"
 readme = "README.md"
 license = "GPL-3.0-or-later"

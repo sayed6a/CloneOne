@@ -47,13 +47,13 @@ that built them**. Compare the file you downloaded against the digest there:
 **Windows** (PowerShell):
 
 ```powershell
-Get-FileHash .\CloneOne-2.20.0-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\CloneOne-2.21.0-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 **macOS or Linux**, including for the Mac app's zip:
 
 ```bash
-shasum -a 256 CloneOne-2.20.0-macos-arm64.zip
+shasum -a 256 CloneOne-2.21.0-macos-arm64.zip
 # or, against a whole list at once, in the folder holding the files:
 shasum -a 256 -c SHA256SUMS.txt
 ```
