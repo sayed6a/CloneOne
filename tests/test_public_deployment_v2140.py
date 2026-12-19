@@ -101,7 +101,9 @@ def test_public_operator_and_prelaunch_address_guard_are_explicit():
     assert CONTACT_EMAIL == "contact@cloneone.de"
     assert PRIVACY_EMAIL == "privacy@cloneone.de"
     assert SUPPORT_EMAIL == "support@cloneone.de"
-    assert OPERATOR_ADDRESS == ""
+    assert OPERATOR_ADDRESS
+    for document in ("PRIVACY.md", "TERMS.md"):
+        assert OPERATOR_ADDRESS in (ROOT / document).read_text(encoding="utf-8")
     showcase = (ROOT / "cloneone" / "ui" / "showcase.py").read_text(encoding="utf-8")
     assert "must be confirmed and added before" in showcase
 

@@ -1,7 +1,7 @@
 """Public legal/contact facts that must be reviewed before production launch."""
 
 OPERATOR_NAME = "Hizbullah Khan"
-OPERATOR_ADDRESS = ""  # Add the confirmed serviceable address before public launch.
+OPERATOR_ADDRESS = "Kotigram, Lower Dir, 18800, Khyber Pakhtunkhwa, Pakistan"
 ADMIN_EMAIL = "admin@cloneone.de"
 CONTACT_EMAIL = "contact@cloneone.de"
 PRIVACY_EMAIL = "privacy@cloneone.de"

@@ -10,5 +10,5 @@ if locale.getpreferredencoding(False).lower() not in {"utf-8", "utf_8"}:
     os.environ.setdefault("PYTHONUTF8", "1")
     try:
         locale.getpreferredencoding = lambda do_setlocale=True: "UTF-8"
-    except Exception:
+    except AttributeError:  # nosec B110 - optional locale workaround
         pass

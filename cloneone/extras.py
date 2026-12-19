@@ -1,4 +1,4 @@
-"""Software CloneOne can use but does not carry.
+"""Fallback installer for application builds with missing dependencies.
 
 Primer3 — the program behind every melting temperature, hairpin, dimer and
 designed primer in CloneOne — is published under the GNU General Public
@@ -64,7 +64,7 @@ class Extra:
         """What is missing, what it is for, and why CloneOne does not carry it."""
 
         return (
-            f"{self.purpose} needs {self.package}, which CloneOne does not install for you: "
+            f"{self.purpose} needs {self.package}, which is missing from this installation. "
             f"{self.reason} Install it once with the line below in {host.COMMAND_LINE}, then close this "
             "tab and open the tool again."
         )
@@ -76,8 +76,7 @@ PRIMER3 = Extra(
     purpose="Primer design and oligo thermodynamics",
     licence="GNU GPL v2",
     reason=(
-        "it is published under the GNU General Public Licence version 2, which asks that "
-        "software distributed with it be distributed under the same licence."
+        "It is published under the GNU General Public Licence version 2 or later. "
     ),
 )
 

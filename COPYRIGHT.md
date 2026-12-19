@@ -29,8 +29,7 @@ administrative and does not by itself transfer software ownership. Production
 operation requires a written authorization defining permitted deployment,
 maintenance, security, privacy and support activities.
 
-The legally serviceable operator address remains unconfirmed and must be added to
-the approved legal notice before public launch.
+The operator address appears in the legal notice, privacy information and terms.
 
 ## Contributions and records
 

@@ -234,3 +234,23 @@ keep the file this short.
 
 Notarising uploads the app to Apple, waits for the answer and staples it to the
 bundle. The staple is what lets the app open on a Mac that is offline.
+
+### Dependency and distribution checks
+
+Edit core dependencies in `pyproject.toml`, then run
+`python scripts/sync_requirements.py` and refresh `uv.lock`.
+Python installations require primer3-py. The Windows spec collects Primer3
+into the bundle. The macOS app omits it and provides a fallback installation
+path. Before publishing, check the frozen files and notices against the
+platform specification and record the bundled versions with the release.
+
+### Support storage operations
+
+Use Supabase for sustained traffic. The private Git backend reserves the
+last 25 records and 50,000 bytes for moderation overhead. At 475 records
+or 600,000 serialized bytes, pause submissions and migrate to a database
+or archive complete inactive threads under the applicable retention policy.
+Keep archives private. Check remaining parent links before resuming.
+Review legacy deleted rows and reapply deletion to redact their content.
+For erasure requests, inventory backups, clones and Git history with the
+repository administrator. Verify removal separately for each retained copy.

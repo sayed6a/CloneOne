@@ -13,7 +13,7 @@ import streamlit as st
 
 from cloneone.operations import deployment_readiness, safe_dashboard_links
 from cloneone.security import RateLimitExceeded, enforce_session_rate_limit, security_event
-from cloneone.support_comments import CommentServiceError, admin_comments, moderate_comment
+from cloneone.support_comments import CommentServiceError, admin_comments, moderate_comment, pending_count
 
 AUTH_KEY = "cloneone_admin_authenticated_v2161"
 AUTH_STARTED_KEY = "cloneone_admin_auth_started_v2162"
@@ -185,13 +185,15 @@ def main() -> None:
         st.info("Comments are optional and are not configured in this admin deployment.")
         return
     try:
-        comments = admin_comments()
+        page = int(st.number_input("Comments page", min_value=1, step=1))
+        comments = admin_comments(limit=50, offset=(page - 1) * 50)
+        pending = pending_count()
     except CommentServiceError as exc:
         st.info(str(exc))
         return
     st.metric(
         "Comments awaiting review",
-        sum(row.get("status") == "pending" for row in comments),
+        pending,
     )
     if comments:
         frame = pd.DataFrame(comments).reindex(columns=["display_name", "institution", "parent_id", "status", "created_at", "body"])
@@ -199,8 +201,9 @@ def main() -> None:
         options = {f"{row['display_name']} · {row['id']}": row for row in comments}
         chosen = st.selectbox("Moderate comment", list(options))
         row = options[chosen]
+        st.caption("Deleted redacts the current name, institution, comment and reply. History and backups may retain copies. Use hidden for reversible removal.")
         statuses = ("pending", "approved", "hidden", "deleted")
-        with st.form("cloneone_moderate_comment_v2161"):
+        with st.form(f"moderate_{row['id']}"):
             status = st.selectbox("Status", statuses, index=statuses.index(row["status"]))
             reply = st.text_area(
                 "CloneOne Team reply",

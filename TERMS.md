@@ -2,8 +2,7 @@
 
 Last reviewed: 4 December 2026
 
-This is a pre-launch draft requiring final approval and a legally serviceable
-operator address.
+This pre-launch draft requires final approval.
 
 ## Service
 
@@ -106,4 +105,4 @@ of the concern, but do not email confidential sequences, credentials or patient 
 - Operator administration: admin@cloneone.de
 - Privacy requests: privacy@cloneone.de
 - Technical support and security: support@cloneone.de
-- Legally serviceable address: **TO BE CONFIRMED BEFORE PUBLICATION**
+- Legally serviceable address: Kotigram, Lower Dir, 18800, Khyber Pakhtunkhwa, Pakistan

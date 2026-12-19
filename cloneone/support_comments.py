@@ -132,12 +132,19 @@ def _request(method: str, path: str, *, key: str, payload: Any | None = None) ->
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
-    if payload is not None:
+    if method == "HEAD":
+        headers["Prefer"] = "count=exact"
+    elif payload is not None:
         headers["Prefer"] = "return=minimal"
     request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         opener = urllib.request.build_opener(_NoRedirects)
         with opener.open(request, timeout=8) as response:
+            if method == "HEAD":
+                total = response.headers.get("Content-Range", "").split("/")[-1]
+                if not total.isdecimal():
+                    raise CommentServiceError("Comment count unavailable.")
+                return int(total)
             raw = response.read(MAX_RESPONSE_BYTES + 1)
             if len(raw) > MAX_RESPONSE_BYTES:
                 raise CommentServiceError("The comments service returned an invalid response.")
@@ -200,17 +207,29 @@ def published_comments(limit: int = 50) -> tuple[PublicComment, ...]:
     )
 
 
-def admin_comments(limit: int = 100) -> tuple[dict[str, Any], ...]:
+def pending_count() -> int:
     if _use_git():
-        rows,_=_git_read()
-        return tuple(sorted(rows,key=lambda r:r.get('created_at',''),reverse=True)[:max(1,min(limit,500))])
+        rows, _ = _git_read()
+        return sum(row["status"] == "pending" for row in rows)
+    key = _setting(ADMIN_KEY)
+    if not key:
+        raise CommentServiceError("The admin comments key is not configured.")
+    return _request("HEAD", f"{TABLE}?select=id&status=eq.pending&limit=1", key=key)
+
+
+def admin_comments(limit: int = 100, *, offset: int = 0) -> tuple[dict[str, Any], ...]:
+    if _use_git():
+        rows, _ = _git_read()
+        rows.sort(key=lambda row: (row.get("created_at", ""), row["id"]), reverse=True)
+        return tuple(rows[offset:offset + max(1, min(limit, 500))])
     key = _setting(ADMIN_KEY)
     if not key:
         raise CommentServiceError("The admin comments key is not configured.")
     query = urllib.parse.urlencode(
         {
             "select": "id,display_name,body,status,admin_reply,created_at,published_at,institution,parent_id",
-            "order": "created_at.desc",
+            "order": "created_at.desc,id.desc",
+            "offset": str(offset),
             "limit": str(max(1, min(limit, 100))),
         }
     )
@@ -224,13 +243,17 @@ def moderate_comment(comment_id: str, *, status: str, admin_reply: str = "") -> 
         comment_uuid = str(uuid.UUID(str(comment_id)))
     except (ValueError, AttributeError) as exc:
         raise ValueError("The comment identifier is invalid.") from exc
+    redaction = {}
+    if status == "deleted":
+        admin_reply = ""
+        redaction = dict(display_name="[deleted]", body="[deleted]", institution="", published_at=None)
     if _use_git():
         reply=' '.join(str(admin_reply or '').split())
         if len(reply)>1200: raise ValueError('Admin reply must be 1200 characters or fewer.')
         def update(rows):
             row=next((r for r in rows if r.get('id')==comment_uuid),None)
             if row is None: raise ValueError('Comment was not found.')
-            row.update(status=status,admin_reply=reply)
+            row.update(status=status, admin_reply=reply, **redaction)
             if status=='approved': row['published_at']=datetime.now(UTC).isoformat()
             return rows
         _git_update(update,'Moderate support comment')
@@ -241,7 +264,7 @@ def moderate_comment(comment_id: str, *, status: str, admin_reply: str = "") -> 
     reply = " ".join(str(admin_reply or "").split())
     if len(reply) > 1200:
         raise ValueError("Admin reply must be 1200 characters or fewer.")
-    payload: dict[str, Any] = {"status": status, "admin_reply": reply or None}
+    payload: dict[str, Any] = {"status": status, "admin_reply": reply or None, **redaction}
     if status == "approved":
         payload["published_at"] = datetime.now(UTC).isoformat()
     identifier = urllib.parse.quote(comment_uuid, safe="")
@@ -308,6 +331,9 @@ def _git_update(transform, message):
         rows,metadata=_git_read()
         updated=transform(rows)
         raw=json.dumps(updated,ensure_ascii=False,indent=2).encode()
+        # Keep space for moderation decisions and replies.
+        if len(updated) > len(rows) and (len(updated) > 475 or len(raw) > 600_000):
+            raise CommentServiceError("Archive older discussions before accepting more comments.")
         if len(updated)>500 or len(raw)>650_000:
             raise CommentServiceError('The comments store is full. Contact support to archive existing discussions.')
         try:

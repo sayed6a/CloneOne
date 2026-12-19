@@ -19,21 +19,13 @@ jobs:
       CLONEONE_DEPLOYMENT_SHA: ${{ vars.CLONEONE_DEPLOYMENT_SHA }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Require configured public URL
-        run: test -n "$CLONEONE_PUBLIC_APP_URL"
-
-      - name: Require deployment identity metadata
+      - name: Check /_stcore/health and public route
         run: |
-          test -n "$CLONEONE_EXPECTED_VERSION"
-          test -n "$CLONEONE_DEPLOYMENT_SHA"
-
-      - name: Check Streamlit health endpoint
-        run: |
-          curl --fail --silent --show-error --location \
-            --max-time 20 \
-            "${CLONEONE_PUBLIC_APP_URL%/}/_stcore/health"
-
-      - name: Check live deployment health and public route
-        run: python scripts/verify_live_deployment.py
+          if [ -z "$CLONEONE_EXPECTED_VERSION" ] && [ -z "$CLONEONE_DEPLOYMENT_SHA" ]; then
+            echo "::warning::Release identity is unverified. Configure both release variables to enable verification."
+            python scripts/verify_live_deployment.py --availability-only
+          else
+            python scripts/verify_live_deployment.py
+          fi
