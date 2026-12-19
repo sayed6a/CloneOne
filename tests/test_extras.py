@@ -1,10 +1,4 @@
-"""Software CloneOne uses but does not carry.
-
-Primer3 is GPL v2, so CloneOne does not ship it. These tests fix what that
-means in practice: it is reached lazily, the folder it is installed into is
-on the import path, and what is missing is said in words with the line that
-fixes it.
-"""
+"""Test the fallback installer for builds such as macOS that omit Primer3."""
 
 import sys
 
@@ -14,14 +8,14 @@ from cloneone import extras
 from cloneone.services import primer3_runtime
 
 
-def test_primer3_is_the_extra_cloneone_does_not_carry():
+def test_primer3_is_the_registered_fallback():
     assert extras.PRIMER3.package == "primer3-py"
     assert extras.PRIMER3.module == "primer3"
     assert "GPL" in extras.PRIMER3.licence
     assert extras.EXTRAS == (extras.PRIMER3,)
 
 
-def test_the_reason_it_is_not_carried_is_the_licence():
+def test_fallback_explains_the_licence():
     text = extras.PRIMER3.explain()
     assert "primer3-py" in text
     assert "General Public Licence version 2" in text

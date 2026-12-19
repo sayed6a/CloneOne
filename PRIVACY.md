@@ -182,3 +182,12 @@ message according to its purpose, even when aliases forward to one mailbox.
 
 Material changes to data handling should be reflected in this notice before the
 changed application is deployed.
+
+### Support comment retention
+
+Hiding a comment keeps its contents for moderation. Choosing deleted replaces
+the name and text and clears the institution, reply and publication date in
+the current store. The identifier, thread links, status and creation date
+remain. This applies to new deletion decisions. Older deleted records need
+to be processed again. Private Git history, clones and provider backups may
+retain previous contents. Contact support for a review of remaining copies.

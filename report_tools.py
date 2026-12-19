@@ -100,7 +100,7 @@ def build_cloneone_pdf(project_name,reference_name,reference_length,insert_start
     ]))
     story += [mt,Spacer(1,6*mm)]
 
-    counts={"PASS":0,"WARNING":0,"FAIL":0}
+    counts={"PASS":0,"WARNING":0,"FAIL":0}  # nosec B105 - report status counters
     for r in clone_results:
         counts[r["Result"]]=counts.get(r["Result"],0)+1
     story += [

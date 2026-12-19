@@ -110,7 +110,7 @@ def _native_snapgene_offset(raw: bytes) -> int | None:
         candidate=raw[pos:]
         try:
             _probe_validate_signature(candidate)
-        except Exception:
+        except Exception:  # nosec B112 - try the next candidate signature
             continue
         return pos
     return None

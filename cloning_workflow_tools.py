@@ -1002,7 +1002,7 @@ def fusion_frame_in_construct(
 def _enzyme_color(name: str) -> str:
     """Return a stable color for an enzyme identity across digest/ligation views."""
     palette = ("#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899", "#84cc16", "#f97316", "#6366f1")
-    idx = int(hashlib.sha1(name.encode("utf-8")).hexdigest()[:8], 16) % len(palette)
+    idx = int(hashlib.sha1(name.encode("utf-8"), usedforsecurity=False).hexdigest()[:8], 16) % len(palette)
     return palette[idx]
 
 

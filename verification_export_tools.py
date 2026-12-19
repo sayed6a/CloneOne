@@ -301,7 +301,7 @@ def _font(size: int, bold: bool = False):
     for path in candidates:
         try:
             return ImageFont.truetype(path, size=size)
-        except Exception:
+        except OSError:  # nosec B110 - fall back to another font
             pass
     return ImageFont.load_default()
 
