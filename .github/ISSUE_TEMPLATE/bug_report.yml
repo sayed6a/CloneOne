@@ -30,7 +30,7 @@ body:
     attributes:
       label: CloneOne version
       description: "Help › About in the app, or `cloneone --version`."
-      placeholder: "2.20.0"
+      placeholder: "2.21.0"
     validations:
       required: true
 

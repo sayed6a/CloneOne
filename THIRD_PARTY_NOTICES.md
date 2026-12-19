@@ -23,7 +23,7 @@ distributing a binary package, generate a complete dependency inventory and
 preserve the notices each component requires.
 
 Scientific publications, data services and external databases cited in the
-interface are references, not bundled data licences. CloneOne 2.20.0 contains no
+interface are references, not bundled data licences. CloneOne 2.21.0 contains no
 bundled vector or biological-part sequence database.
 
 ### Reference data in the repository, not in the application

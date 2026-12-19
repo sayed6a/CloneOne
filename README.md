@@ -1,4 +1,4 @@
-# CloneOne 2.20.0
+# CloneOne 2.21.0
 
 Input, host and interface revision (9 September 2026): see the
 [installation and update notes](docs/INPUT_HOST_INTERFACE_UPDATE.md),
@@ -308,9 +308,9 @@ Give each download's link in Streamlit secrets (top-level keys reach the app as
 environment variables):
 
 ```toml
-CLONEONE_DOWNLOAD_MAC_APPLE_URL = "https://…/CloneOne-2.20.0-macos-arm64.zip"
-CLONEONE_DOWNLOAD_WINDOWS_URL = "https://…/CloneOne-2.20.0-windows-x64-setup.exe"
-CLONEONE_DOWNLOAD_WINDOWS_ZIP_URL = "https://…/CloneOne-2.20.0-windows-x64.zip"
+CLONEONE_DOWNLOAD_MAC_APPLE_URL = "https://…/CloneOne-2.21.0-macos-arm64.zip"
+CLONEONE_DOWNLOAD_WINDOWS_URL = "https://…/CloneOne-2.21.0-windows-x64-setup.exe"
+CLONEONE_DOWNLOAD_WINDOWS_ZIP_URL = "https://…/CloneOne-2.21.0-windows-x64.zip"
 CLONEONE_TRIAL_CODE = "XXXX-XXXX-XXXX-XXXX"
 ```
 
@@ -417,6 +417,6 @@ Third-party components keep their own licences; see `THIRD_PARTY_NOTICES.md`,
 `TRADEMARKS.md` and `ASSET_PROVENANCE.md`. The CloneOne name and logo are not
 licensed for use as the mark of another product.
 
-CloneOne 2.20.0 contains no bundled vector or biological-part sequence database.
+CloneOne 2.21.0 contains no bundled vector or biological-part sequence database.
 Design and Generate Plasmid/Vector accepts only user-supplied sequences, and users are responsible
 for authorization, provenance, licensing and experimental suitability.
