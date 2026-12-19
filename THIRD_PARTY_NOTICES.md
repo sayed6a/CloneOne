@@ -111,10 +111,21 @@ and the module repeats it in its own header. seqfold itself is not a
 dependency and is not distributed with CloneOne; the folding code that uses
 the tables is CloneOne's own.
 
-The set does not carry the stable-tetraloop bonuses, coaxial stacking, or a
-logarithmic multibranch term. What that costs is measured and stated in the
-module and held by a test: yeast tRNA-Phe does not fold into its cloverleaf,
-which the model scores about 8.8 kcal/mol worse than the hairpin it prefers.
+The seqfold set is the stacking and loop parameters only. The measured lookup
+table of unstable triloops and stable tetraloops and hexaloops was transcribed
+separately from Mathews et al. (2004) Table 2 and Lu, Turner & Mathews (2006)
+Table 2, and flush coaxial stacking is implemented in CloneOne's own folding
+code. What the model still does not do, and what that costs, is recorded in
+[docs/SCIENTIFIC_LIMITS.md](docs/SCIENTIFIC_LIMITS.md): coaxial stacking across
+a single intervening mismatch, the measured 2x2 internal-loop table, the
+logarithmic multibranch term, and pseudoknots, which the recurrences cannot
+express.
+
+Checked against a published folding, not against itself: yeast tRNA-Phe folds
+into its cloverleaf, all 21 base pairs in the right place, at -23.4 kcal/mol
+against the -22.3 mfold 3.0 publishes for the same molecule, with the acceptor
+stem scored stack by stack exactly as mfold prints its own working. Both are
+held by tests in `tests/test_rna_structure.py`.
 
 ## Offline interface translation
 

@@ -8,6 +8,49 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### Every tool says what its validation actually is (19 December 2026)
+
+`README.md` has long said that "tools that have not passed their scientific
+validation stage remain disabled". That was easier to state than to check, so
+`VALIDATION_STATUS.md` now sets out, for each of the fifteen registered tools,
+what the validation consists of.
+
+- **The states are not `validated` / `not validated`.** That split hides the
+  difference between a number checked against an outside authority and a number
+  checked against a second run of the same code, which is the whole question.
+  A tool is `externally-anchored`, `cross-checked`, `delegated`,
+  `internally-tested`, `declared-heuristic` or `review-required`, and most
+  carry more than one, because their outputs do not all have the same standing.
+- **`protein_analysis` is set out output by output.** Mass and extinction
+  coefficient are anchored outside the project; GRAVY is cross-checked against
+  a second transcription of the Kyte-Doolittle table; the pI is only checked
+  for the defining property that net charge is zero there; the instability
+  index is not covered at all. The two gaps are named rather than averaged away.
+- **`codon_optimization` is marked `declared-heuristic`**, because
+  `expression_tools.py` calls its host tables prototype presets in its own
+  source. There is nothing to validate it against, and saying so is more useful
+  than leaving it in a list of working tools.
+- **`crispr_guide_finder` is marked `review-required`**, which is what the
+  README's own launch blocker has always said about the rule catalogue.
+
+Writing it turned up two documents that described the RNA folding model as
+weaker than it is, both predating the work that improved it:
+
+- **`THIRD_PARTY_NOTICES.md` said yeast tRNA-Phe does not fold into its
+  cloverleaf**, scoring it 8.8 kcal/mol worse than a hairpin. The suite asserts
+  the opposite and passes: the cloverleaf is found, all 21 base pairs in the
+  right place, at -23.4 kcal/mol against the -22.3 mfold 3.0 publishes for the
+  same molecule, with the acceptor stem scored stack by stack as mfold prints
+  its own working.
+- **`nucleic_thermodynamics.py` listed the stable-tetraloop table and coaxial
+  stacking as absent.** `RNA_SPECIAL_HAIRPINS` holds the measured triloop,
+  tetraloop and hexaloop table, and flush coaxial stacking is implemented.
+  Its limits list now names what is actually still missing, and points at
+  `docs/SCIENTIFIC_LIMITS.md`, which was right all along.
+
+Under-claiming is a smaller fault than over-claiming, but in a notices file it
+is still a false statement about the software. Suite: 2403 passed, 4 skipped.
+
 ### The README stops calling the repository private (19 December 2026)
 
 The repository went public on 18 December and the README went on describing

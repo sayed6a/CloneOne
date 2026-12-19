@@ -32,15 +32,24 @@ the MIT licence:
 
 The folding code that uses them is CloneOne's own.
 
-**What this set does not hold**, and what that costs:
+**What this set does not hold**, and what that costs. The seqfold tables are
+the stacks and the loop rows. Two things named here as missing were added
+afterwards, from the papers themselves, and are no longer missing: the
+measured lookup table of unstable triloops and stable tetraloops and hexaloops
+(``RNA_SPECIAL_HAIRPINS``, below), and flush coaxial stacking, which
+``cloneone.services.rna_structure`` implements. What remains:
 
-- no special bonus for the common tetraloops in RNA, so a GNRA or a UNCG
-  hairpin is scored as any other hairpin of its size and is predicted less
-  stable than it is;
-- no coaxial stacking between helices that meet at a junction, so a
-  multibranch loop is scored a little high;
+- coaxial stacking where the two helices are parted by a single mismatch
+  needs tables of its own, which are not in these papers, so a junction of
+  that shape is scored without the stack;
+- the 2×2 internal loop is scored by the general row rather than its own
+  measured table;
 - a multibranch loop is scored by the linear approximation
   a + b·(unpaired) + c·(branches), not by the logarithmic form.
+
+``docs/SCIENTIFIC_LIMITS.md`` is where an audit should look for what this
+model does not do, and ``cloneone.services.rna_structure`` records how the
+folding is checked against mfold 3.0's published values.
 
 A structure from this model is a hypothesis about a molecule, and the tool
 that shows it says so.
