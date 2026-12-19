@@ -39,7 +39,8 @@ INNO_DEFAULTS = (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_macos_app import check_trial_public_key, pyinstaller_command
+from build_macos_app import check_trial_public_key, pyinstaller_command  # noqa: E402
+from checksums import SUMS_NAME, write_sums  # noqa: E402
 
 
 def app_version(root: Path = ROOT) -> str:
@@ -223,6 +224,20 @@ def main(argv: list[str] | None = None) -> int:
         )
         subprocess.run(command, cwd=ROOT, check=True)
         print(f"Installer {args.dist / (artifact_name(version, 'setup') + '.exe')}")
+
+    # The programs are not code-signed, so the digests are the only thing a
+    # person downloading one can check it against. Record whatever was built,
+    # not whatever was expected: a skipped installer must not leave a line
+    # promising a file that is not there.
+    handed_out = sorted(
+        path
+        for path in args.dist.iterdir()
+        if path.is_file() and path.suffix in {".exe", ".zip"} and path.name != SUMS_NAME
+    )
+    if handed_out:
+        sums = write_sums(args.dist / SUMS_NAME, handed_out)
+        print(f"Digests {sums}")
+        print(sums.read_text(encoding="utf-8"), end="")
     return 0
 
 

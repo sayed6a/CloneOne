@@ -32,6 +32,50 @@ The desktop application runs entirely on the person's own Mac.
   (`~/Library/Application Support/CloneOne/Extras`) is the person's own, and
   what they install there runs with the app's privileges.
 
+## Checking a download before you run it
+
+Neither desktop program is code-signed. Windows SmartScreen will warn the first
+time the installer runs, and macOS Gatekeeper will refuse the app until it is
+opened through **Open Anyway**. Clicking past either warning means running a
+program whose origin the operating system could not confirm, so it is worth
+checking the file is the one the build produced.
+
+Every Windows build writes `SHA256SUMS.txt` beside the installer and the
+portable zip, and prints the same digests into the **summary of the Actions run
+that built them**. Compare the file you downloaded against the digest there:
+
+**Windows** (PowerShell):
+
+```powershell
+Get-FileHash .\CloneOne-2.20.0-windows-x64-setup.exe -Algorithm SHA256
+```
+
+**macOS or Linux**, including for the Mac app's zip:
+
+```bash
+shasum -a 256 CloneOne-2.20.0-macos-arm64.zip
+# or, against a whole list at once, in the folder holding the files:
+shasum -a 256 -c SHA256SUMS.txt
+```
+
+**What this does and does not establish.** A matching digest shows the download
+arrived whole and is byte-for-byte what the build produced. It does **not**
+show who produced it. A digest list published beside the file it describes is
+only as trustworthy as whoever published both, so anyone able to replace a
+download on a file host can replace the list next to it. The digests in the
+Actions run summary are the useful comparison, because they belong to the run
+rather than to the file host — a download offered from anywhere else can be held
+against them. None of this is a substitute for a code-signing certificate, which
+remains the outstanding item for both platforms.
+
+The Mac app's zip is made by hand (`ditto -c -k --keepParent dist/CloneOne.app
+CloneOne-<version>-macos-arm64.zip`), so its digest has to be recorded by hand
+as well:
+
+```bash
+python tools/checksums.py write dist/SHA256SUMS.txt dist/CloneOne-*-macos-arm64.zip
+```
+
 ## Public deployment controls
 
 - No login, password, account database, billing integration or advertising SDK.

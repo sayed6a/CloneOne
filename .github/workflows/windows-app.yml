@@ -114,13 +114,26 @@ jobs:
             throw "Primer3 is not working inside the built program"
           }
 
-      - name: Keep the installer and the zip
+      # The build writes dist/windows/SHA256SUMS.txt itself. Re-checking it
+      # here is cheap and catches a file changed between building and
+      # uploading; the digests then go into the run summary, which is the copy
+      # a third-party file host does not control, so a download served from
+      # somewhere other than GitHub can still be compared with this build.
+      - name: Check and publish the digests of what was built
+        shell: bash
+        run: |
+          set -o pipefail
+          python tools/checksums.py check dist/windows/SHA256SUMS.txt
+          python tools/checksums.py summary dist/windows/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the installer, the zip and the digests
         uses: actions/upload-artifact@v4
         with:
           name: CloneOne-windows
           path: |
             dist/windows/*-setup.exe
             dist/windows/*.zip
+            dist/windows/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
 

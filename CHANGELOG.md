@@ -8,6 +8,38 @@ stays in the repository and still runs.
 The sections below are the work this release is made of, newest first. They
 were written as the work was done and are kept as they were.
 
+### A download can be checked before it is run (19 December 2026)
+
+`SECURITY.md` noted that the Mac app is only ad-hoc signed and said nothing
+about Windows, and there was no way for anyone to tell whether the installer
+they downloaded was the one the build produced. Neither program is code-signed,
+so a digest is the only check available; now there is one.
+
+- **`tools/checksums.py`** records and verifies SHA-256 digests in the ordinary
+  `sha256sum` format, with bare file names, so `shasum -a 256 -c
+  SHA256SUMS.txt` works without CloneOne. A test checks the system tool agrees
+  with the list rather than only checking the list against itself.
+- **The Windows build writes `SHA256SUMS.txt`** beside the installer and the
+  zip, recording whatever was actually built: a `--no-installer` build leaves
+  no line promising a file that is not there.
+- **The workflow re-checks the digests and publishes them to the run
+  summary**, then keeps the list with the artifact. The run summary is the
+  point: it belongs to the run, not to a file host, so an installer served
+  from somewhere else can still be held against what CI built.
+- **`SECURITY.md` has a section on checking a download**, with the PowerShell
+  and `shasum` commands, the SmartScreen and Gatekeeper warnings, and the
+  manual step for the Mac zip, which is still made by hand.
+
+**What it is careful not to claim.** A matching digest shows a download arrived
+whole and matches the build. It does not show who produced it: a list published
+beside the file it describes is only as trustworthy as whoever published both,
+so anyone able to replace a download can replace the list next to it. A test
+pins that wording in the published summary, because overstating it would be
+worse than publishing nothing. Code signing remains outstanding on both
+platforms.
+
+Suite: 2420 passed, 4 skipped.
+
 ### The validation file is held to the repository (19 December 2026)
 
 `VALIDATION_STATUS.md` arrived hand-written, which meant it would start

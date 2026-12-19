@@ -314,6 +314,13 @@ CLONEONE_DOWNLOAD_WINDOWS_ZIP_URL = "https://…/CloneOne-2.20.0-windows-x64.zip
 CLONEONE_TRIAL_CODE = "XXXX-XXXX-XXXX-XXXX"
 ```
 
+Publish `SHA256SUMS.txt` alongside the installers. The Windows build writes it
+into `dist/windows/` and the workflow keeps it with the artifact and prints the
+same digests into the run summary; the Mac zip is made by hand, so record its
+digest with `python tools/checksums.py write dist/SHA256SUMS.txt <zip>`. Neither
+program is code-signed, so this is the only check a person has, and
+`SECURITY.md` tells them how to use it and what it does not prove.
+
 A download without a link, or with a link that is not http(s), shows as not
 available yet. The portable Windows copy is offered only when its link is set.
 Zip the Mac app with `ditto -c -k --keepParent dist/CloneOne.app
