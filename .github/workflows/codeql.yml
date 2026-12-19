@@ -30,12 +30,12 @@ jobs:
     name: Analyze Python
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Kept until an upload is known to have succeeded. Whether code scanning is
-    # enabled in this repository's settings cannot be read from a checkout, and
-    # a push must not be blocked by a setting rather than by a finding. Remove
-    # this once the Security tab shows results, so that a genuine failure to
-    # analyse stops being silent.
-    continue-on-error: true
+    # No continue-on-error. It was here while the upload could not work: code
+    # scanning is limited to public repositories on the Free and Pro plans, and
+    # this one was private, so every run ended in a settings failure rather than
+    # a finding. The first run after unparking (run 50540718999, 19 December
+    # 2026) uploaded successfully, so a failure here is now a real one and
+    # should stop the run.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3

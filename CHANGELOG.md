@@ -33,11 +33,12 @@ workflow actions.
   `main` and `develop`, pull requests and a Monday schedule are restored, on top
   of the pinned action SHAs.
 
-`continue-on-error` stays for now. Whether code scanning is enabled in the
-repository's settings cannot be read from a checkout, and a push should not be
-blocked by a setting rather than by a finding. It should be removed once the
-Security tab shows results, so that a real failure to analyse stops being
-silent.
+**`continue-on-error` is gone too.** It was there only while the upload could
+not work, and the condition for removing it was that an upload be seen to
+succeed. The first run after unparking did: every step of run 50540718999
+passed, including `codeql-action/analyze`, which is the step that uploads. Code
+scanning is therefore enabled now that the repository is public, so a failure
+in this workflow is a real one and stops the run instead of being swallowed.
 
 ### A download can be checked before it is run (19 December 2026)
 
