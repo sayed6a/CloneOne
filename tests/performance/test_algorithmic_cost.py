@@ -28,8 +28,9 @@ catch it. These only answer "how much work", never "which answer".
 from __future__ import annotations
 
 import pytest
+from Bio.Seq import Seq
 
-from cloneone.services import orf_analysis, translation
+from cloneone.services import codon_translation, orf_analysis, translation
 from cloneone.services.restriction_mapping import scan_restriction_sites
 
 from . import workloads as wl
@@ -49,24 +50,18 @@ CALL_COUNT_LENGTH = 6_000
 # -- cost that grows with length rather than with distinct work --------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "C-01: six-frame translation calls Biopython once per codon. "
-        "When C-01 is fixed this test will pass; remove this marker in the "
-        "same commit rather than relaxing the bound."
-    ),
-)
 def test_six_frame_translation_does_not_translate_codon_by_codon():
     """Six-frame translation should cost the distinct codons, not the length.
 
-    Measured before the fix: 11,996 calls for 6,000 bases -- exactly one per
-    codon per frame, with no reuse at all between frames or within one.
+    Before C-01 was fixed: 11,996 calls for 6,000 bases -- exactly one per
+    codon per frame, with no reuse between frames or within one. After:
+    64, the number of codons random unambiguous DNA actually contains.
     """
 
     document = wl.document(CALL_COUNT_LENGTH)
 
-    with wl.count_translate_calls(translation) as calls:
+    wl.clear_codon_cache()
+    with wl.count_translate_calls() as calls:
         translation.six_frame_translation_result(document)
 
     assert calls[0] <= DISTINCT_CODON_WORK, (
@@ -75,29 +70,47 @@ def test_six_frame_translation_does_not_translate_codon_by_codon():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "C-01: ORF analysis calls Biopython once per codon, and more than "
-        "once per base overall because candidates overlap. When C-01 is "
-        "fixed this test will pass; remove this marker in the same commit."
-    ),
-)
 def test_orf_analysis_does_not_translate_codon_by_codon():
     """ORF analysis should not re-translate shared codons for each candidate.
 
-    Measured before the fix: 39,744 calls for 6,000 bases -- 6.6 calls per
-    base, because overlapping candidates each translate the bases they share.
+    Before C-01 was fixed: 39,744 calls for 6,000 bases -- 6.6 calls per
+    base, because overlapping candidates each translated the bases they
+    share.
     """
 
     document = wl.document(CALL_COUNT_LENGTH)
 
-    with wl.count_translate_calls(orf_analysis) as calls:
+    wl.clear_codon_cache()
+    with wl.count_translate_calls() as calls:
         orf_analysis.analyze_orfs(document)
 
     assert calls[0] <= DISTINCT_CODON_WORK, (
         f"{calls[0]} Biopython translate calls for {CALL_COUNT_LENGTH} bases: "
         "overlapping candidates are re-translating the bases they share."
+    )
+
+
+def test_codon_work_does_not_grow_with_sequence_length():
+    """Four times the sequence should not mean four times the translating.
+
+    The two tests above would each pass on a cold cache even if the cost had
+    merely been halved. This one pins the shape of the cost rather than its
+    size: translating a 24 kb sequence must not cost materially more distinct
+    work than a 6 kb one, because both contain the same 64 codons.
+    """
+
+    counts = []
+    for length in (CALL_COUNT_LENGTH, CALL_COUNT_LENGTH * 4):
+        document = wl.document(length)
+        wl.clear_codon_cache()
+        with wl.count_translate_calls() as calls:
+            translation.six_frame_translation_result(document)
+        counts.append(calls[0])
+
+    short, long_ = counts
+    assert long_ <= short + 16, (
+        f"{short} translate calls for {CALL_COUNT_LENGTH:,} bases but {long_} "
+        f"for {CALL_COUNT_LENGTH * 4:,}: cost is scaling with length again."
     )
 
 
@@ -107,25 +120,28 @@ def test_orf_analysis_does_not_translate_codon_by_codon():
 def test_the_call_counter_counts_and_restores():
     """A miscounting instrument would make the tests above meaningless.
 
-    Checks the two things the instrument has to get right: that it sees calls
-    at all and that it puts Biopython's own class back afterwards, including
-    when the body raises.
+    Checks the three things it has to get right: that it sees calls made
+    through any import path, that it still returns Biopython's own answer
+    rather than swallowing it, and that it puts the original method back --
+    including when the body raises, since leaving a counting wrapper installed
+    would corrupt every test that ran afterwards.
     """
 
-    before = translation.Seq
+    before = Seq.translate
 
-    with wl.count_translate_calls(translation) as calls:
-        assert translation.Seq is not before
-        translation.Seq("ATGAAATAG").translate(table=11)
-        translation.Seq("ATG").translate(table=11)
+    with wl.count_translate_calls() as calls:
+        assert Seq.translate is not before
+        # Reached through a module's own import, not through the name above.
+        assert str(Seq("ATGAAATAG").translate(table=11)) == "MK*"
+        assert codon_translation.translate_codon.__wrapped__("ATG", 11) == "M"
 
     assert calls[0] == 2
-    assert translation.Seq is before
+    assert Seq.translate is before
 
-    with pytest.raises(RuntimeError), wl.count_translate_calls(translation):
-        raise RuntimeError("the class must come back anyway")
+    with pytest.raises(RuntimeError), wl.count_translate_calls():
+        raise RuntimeError("the method must come back anyway")
 
-    assert translation.Seq is before
+    assert Seq.translate is before
 
 
 # -- bounds that hold today and must keep holding ----------------------------

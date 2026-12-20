@@ -33,6 +33,7 @@ from typing import Any
 from Bio.Seq import Seq as _RealSeq
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
+from cloneone.services.codon_translation import translate_codon
 
 #: The seed every workload in this package is built from. Changing it
 #: invalidates the recorded baseline.
@@ -73,30 +74,45 @@ def document(length: int, *, topology: str = "linear", seed: int = SEED) -> Sequ
 
 
 @contextmanager
-def count_translate_calls(module: Any) -> Iterator[list[int]]:
-    """Count calls to ``Seq.translate`` made through ``module``'s own import.
+def count_translate_calls() -> Iterator[list[int]]:
+    """Count every call to ``Bio.Seq.Seq.translate`` in the process.
 
-    Both hot modules do ``from Bio.Seq import Seq`` at import time, so the name
-    they call through is an attribute of the module and can be swapped for a
-    counting subclass. Yields a one-element list; after the block it holds the
-    count. It is a list because the number is not known until the block ends.
+    The method is replaced on Biopython's own class rather than on the name a
+    particular module imported. That choice is deliberate: patching
+    ``some_module.Seq`` only sees calls made through that module, so a module
+    that went back to translating codon by codon through a *different* import
+    would be counted as making no calls at all, and the test guarding against
+    exactly that would pass while the defect was present. Patching the class
+    catches the call wherever it is made from.
 
-    The original class is always put back, including when the body raises.
+    Yields a one-element list; after the block it holds the count. It is a
+    list because the number is not known until the block ends. The original
+    method is always put back, including when the body raises.
+
+    Note for callers: :func:`cloneone.services.codon_translation.translate_codon`
+    is memoised, so a warm cache makes calls here without reaching Biopython.
+    Clear it with :func:`clear_codon_cache` first or the count measures how
+    warm the cache was, not how much work the code does.
     """
 
     calls = [0]
+    original = _RealSeq.translate
 
-    class CountingSeq(_RealSeq):
-        def translate(self, *args: Any, **kwargs: Any) -> Any:
-            calls[0] += 1
-            return _RealSeq.translate(self, *args, **kwargs)
+    def counting(self: Any, *args: Any, **kwargs: Any) -> Any:
+        calls[0] += 1
+        return original(self, *args, **kwargs)
 
-    original = module.Seq
-    module.Seq = CountingSeq
+    _RealSeq.translate = counting
     try:
         yield calls
     finally:
-        module.Seq = original
+        _RealSeq.translate = original
+
+
+def clear_codon_cache() -> None:
+    """Empty the shared codon cache so a count starts from cold."""
+
+    translate_codon.cache_clear()
 
 
 def peak_bytes(work: Callable[[], Any]) -> int:

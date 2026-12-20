@@ -42,7 +42,7 @@ The fifteen tools below are the ones registered in
 
 | Tool | State | Anchored against | Covering tests |
 | --- | --- | --- | --- |
-| `dna_translation` | `externally-anchored` | The `/translation` qualifiers NCBI curators deposited for the pBR322 CDSs, and NCBI's published genetic-code tables | `tests/science/test_translation_ground_truth.py` (11), `tests/science/test_codon_tables.py` (14), `tests/science/test_edge_cases.py` (24) |
+| `dna_translation` | `externally-anchored` | The `/translation` qualifiers NCBI curators deposited for the pBR322 CDSs, and NCBI's published genetic-code tables | `tests/science/test_translation_ground_truth.py` (11), `tests/science/test_codon_tables.py` (14), `tests/science/test_edge_cases.py` (24), `tests/science/test_codon_translation_equivalence.py` (5) |
 | `orf_finder` | `externally-anchored` | The same GenBank CDSs, including a minus-strand ORF and a GTG initiation codon | `tests/science/test_translation_ground_truth.py` (11) |
 | `restriction_sites` | `externally-anchored` | Restriction coordinates from the published pBR322 and pUC19 maps; each reported coordinate is independently verified to land on the recognition sequence | `tests/science/test_reference_plasmids.py` (13) |
 | `protein_analysis` | `externally-anchored` for mass, length and extinction coefficient; `cross-checked` for GRAVY; `internally-tested` for pI; uncovered for the instability index | UniProtKB `molWeight` for four reference proteins; Gill & von Hippel's published per-residue constants, recomputed from the paper | `tests/science/test_protein_properties_ground_truth.py` (13 functions, 52 cases, 3 of them skipped where the protein can form no cystine) |
@@ -83,6 +83,29 @@ in full.
 | Solubility, aggregation | `internally-tested` | `protein_solubility.py` and `protein_aggregation.py` implement Wilkinson–Harrison, the Solubility-Weighted Index (Bhandari 2020) and the AGGRESCAN a3v scale with their published coefficients, and declare their own limits. The coefficients are asserted by test; no predicted value is compared against a measured one |
 
 Both gaps are recorded in `docs/protein_production/feature_gap_matrix.csv`.
+
+### Codon translation, after it was made to cache
+
+On 20 December 2026 translation and ORF analysis stopped asking Biopython to
+translate every codon individually and began reusing the answer per distinct
+codon (`cloneone/services/codon_translation.py`). The anchor for both tools is
+unchanged, because the change moved no table and wrote no new one: Biopython
+still performs every translation against NCBI's published codes.
+
+What `tests/science/test_codon_translation_equivalence.py` adds is **not** a
+second external anchor. It compares the cached path against Biopython called
+directly — the same implementation, so by this file's own rule it is internal
+consistency, not an outside authority. Its value is specific and narrow: a
+cache that disagreed with what it caches would be invisible to the
+ground-truth tests, which call the cached path and so would be checking the
+cache against itself. All 3,375 IUPAC codons were compared under 11 genetic
+codes, exhaustively rather than by sampling, because the input space is small
+enough to be.
+
+A cache that faithfully reproduced a *wrong* table would pass that file
+completely. What would catch it is
+`tests/science/test_translation_ground_truth.py`, against the qualifiers NCBI
+curators deposited, which is the division of labour intended.
 
 ### Nucleic-acid thermodynamics
 

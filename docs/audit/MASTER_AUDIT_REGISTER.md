@@ -73,16 +73,34 @@ Priorities follow the improvement plan: Critical → High → Medium.
 
 # PHASE 1 — CRITICAL
 
-## C-01 — Codon-by-codon translation makes every ORF and frame analysis ~70× slower than it needs to be
+## C-01 — Codon-by-codon translation made every ORF and frame analysis 9–16× slower than it needed to be
 
 | | |
 |---|---|
-| **Priority** | Critical (performance; prerequisite for C-02) |
+| **Priority** | Critical (performance) |
 | **Module** | Translation and ORF analysis |
-| **File** | `cloneone/services/translation.py:33-41` (`_translate_frame_codons`), `cloneone/services/orf_analysis.py:159-166` (`_translate_codon`) |
-| **Status** | **Confirmed** |
+| **File** | was `cloneone/services/translation.py:33-41`, `cloneone/services/orf_analysis.py:159-166`; now `cloneone/services/codon_translation.py` |
+| **Status** | **Resolved** — 20 December 2026 |
 
-**Current implementation.** Both functions build a protein string by calling
+> **Resolution.** A bounded memoised translator in
+> `cloneone/services/codon_translation.py` now serves both call sites.
+> Biopython still performs every translation; the module only remembers what
+> it said, so the NCBI tables the ground-truth tests anchor against are
+> untouched. Measured: six-frame translation of 200 kb 17.82 s → 1.10 s
+> (16.2×), ORF analysis 77.20 s → 6.57 s (11.7×), and Biopython calls for
+> 6 kb from 11,996 and 39,744 down to **64** in both paths.
+>
+> Equivalence was proved, not assumed: all **3,375 IUPAC codons × 11 genetic
+> codes** give identical output, whole six-frame results match across 3
+> lengths × 2 alphabets × 3 genetic codes, and the one legitimate difference
+> between the two call sites — a four-base codon gives `M` in six-frame
+> translation and `""` in ORF analysis, which keeps its own length guard — was
+> preserved deliberately. All 2,477 tests pass, plus 4 skipped.
+>
+> **It did nothing for C-02.** Peak allocation is unchanged at every size.
+> This was a compute defect; C-02 is a memory one and is still open.
+
+**Implementation as it was.** Both functions built a protein string by calling
 Biopython once per codon:
 
 ```python
@@ -804,13 +822,17 @@ which is itself the finding.
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
 | Testing and reliability | 10% | **6.5** | 2448 passing tests and a documentation-holds-the-code discipline that is genuinely unusual. Held back by: no coverage measurement at all (H-01), no property-based tests (H-02), no parity tests (M-03), no performance tests (H-03). |
 | Security and privacy | 10% | **7.0** | Strong scanning, justified suppressions, enumerated and content-free egress. Held back by C-02, an availability defect in the hosted deployment. |
-| Performance and scalability | 5% | **4.0** | Lowest score and the best-evidenced. A 9–16× avoidable cost in the hottest scientific path (C-01) and limits that cannot be survived (C-02), both still unfixed. H-03 is now closed — a baseline and five regression tests exist — but measuring a defect is not repairing it, so the score does not move until C-01 and C-02 land. |
+| Performance and scalability | 5% | **6.0** | Was 4.0. C-01 is fixed and measured (9–16×, output proved identical) and H-03's baseline and six regression tests now guard it. Still held down by C-02, which C-01 did nothing for: the declared 25 Mbp ceiling needs gigabytes on a ~1 GB host, and allocation was unchanged by the fix. |
 | Cross-platform compatibility | 5% | **6.0** | Three-OS test matrix and a fully verified Windows build. No macOS app build in CI (H-04); macOS distribution blocked on Apple enrolment (H-05); Linux unstarted. |
 | Documentation and reproducibility | 10% | **8.0** | The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software. Held back by audit-document drift (M-01) and uneven structured exports (M-09). |
 | User experience | 5% | **7.0** | Evidence kinds surfaced in both interfaces so predictions do not look like measurements. Web/desktop tool asymmetry undocumented (M-04). |
 | Licensing and release readiness | 5% | **7.0** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Held back by H-05, H-08 and H-10. |
 
-**Weighted total: 7.1 / 10.**
+**Weighted total: 7.08 / 10**, up from **6.98** when this register was first
+written — the whole of that movement is C-01 and H-03. (The first version of
+this table stated 7.1; the weighted sum of its own rows was 6.98, and the
+figure was rounded too generously. Recomputed here rather than carried
+forward.)
 
 Reaching the target of 9/10 is **gated on work this audit cannot perform**:
 independent scientific peer review, a qualified German legal review, access to
@@ -828,8 +850,8 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 |---|---|---|---|
 | ~~1~~ | ~~**C-03** commit or relocate `website/`~~ | **Done** 20 Dec — committed on `site/public-website` | — |
 | ~~2~~ | ~~**H-03** record the performance baseline~~ | **Done** 20 Dec — report and 5 tests on `perf/baseline-measurements` | — |
-| 3 | **C-01** memoize codon translation | 9–16× measured end-to-end, byte-identical output, smallest possible change. Two `xfail(strict)` markers retire themselves when it lands | No |
-| 4 | **C-02** re-derive the workload limits | Needs C-01's new constant | No |
+| ~~3~~ | ~~**C-01** memoize codon translation~~ | **Done** 20 Dec — 9–16×, output proved identical across all 3,375 IUPAC codons | — |
+| **4** | **C-02** re-derive the workload limits | **Now the top open item.** C-01 did not help: allocation is unchanged, and memory is the binding constraint | No |
 | 5 | **H-01** add coverage measurement | Tells the remaining test work where to go | No |
 | 6 | **M-08** network-isolation and offline tests | Holds the strongest privacy claim to a test | No |
 | 7 | **H-02** property tests for sequence primitives | Known past defect class | No |

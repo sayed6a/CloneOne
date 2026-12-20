@@ -32,7 +32,8 @@ running alongside.
 
 ## 2. Baseline
 
-Measured on the code as it stands, with no fix applied.
+Measured before any fix. Section 3 records what C-01's repair moved; the ORF
+and translation rows here are now history rather than current behaviour.
 
 | Operation | 2 kb | 10 kb | 45 kb | 200 kb | 400 kb |
 |---|---|---|---|---|---|
@@ -87,26 +88,39 @@ re-translate the bases they share. A `cProfile` run over 45 kb shows
 `CodonTable.__contains__` and 179,994 are `Seq.__init__` — object construction
 and membership tests, not translation.
 
-### What a fix is worth
+### Fixed
 
-A memoised per-codon call was applied temporarily, measured, and **reverted**.
-The numbers below are therefore a *validated prospective* result, not the
-behaviour of any committed code:
+`cloneone/services/codon_translation.py` now memoises the per-codon call and
+both paths go through it. Biopython still does the translating; the module
+only remembers what it said, so the NCBI genetic-code tables the ground-truth
+tests anchor against are untouched.
 
 | Operation | Input | Before | After | Gain |
 |---|---|---:|---:|---:|
-| `six_frame_translation_result` | 200 kb | 17.82 s | 1.13 s | **15.8×** |
-| `analyze_orfs` | 200 kb | 77.20 s | 6.66 s | **11.6×** |
-| `analyze_orfs` | 10 kb | 3.50 s | 0.39 s | **9.1×** |
-| `analyze_orfs` | 45 kb | 15.24 s | 1.58 s | **9.6×** |
+| `six_frame_translation_result` | 200 kb | 17.82 s | **1.10 s** | **16.2×** |
+| `analyze_orfs` | 200 kb | 77.20 s | **6.57 s** | **11.7×** |
+| `analyze_orfs` | 45 kb | 15.24 s | **1.55 s** | **9.8×** |
+| `analyze_orfs` | 10 kb | 3.50 s | **0.39 s** | **9.0×** |
 
-Three things were checked alongside the speed:
+Biopython `translate` calls for 6,000 bases fell from 11,996 to **64** for
+six-frame translation, and from 39,744 to **64** for ORF analysis — 64 being
+the number of codons unambiguous DNA contains.
 
-- **Output is byte-identical.** An isolated A/B over the same codon list gave
-  `identical=True`, including the `"X"` fallback for unresolved IUPAC codons.
-- **All 315 science tests pass** unchanged with the patch applied.
-- **Peak allocation is unchanged** at every size (1.0 / 5.2 / 13.1 / 52.4 MB),
-  confirming this is purely compute and buys nothing in memory.
+Equivalence was proved rather than assumed, against a faithful copy of the
+pre-fix helpers:
+
+- **All 3,375 IUPAC codons × 11 genetic codes** produce identical output.
+- **Degenerate inputs** match, including the one place the two call sites
+  legitimately disagree: a four-base codon translates to `M` in six-frame
+  translation and to `""` in ORF analysis, which has its own length guard.
+  Both behaviours were preserved exactly.
+- **Whole six-frame results** match across 3 lengths × 2 alphabets × 3
+  genetic codes.
+- **All 2,477 tests pass** (plus 4 skipped), the science tests among them.
+
+**Peak allocation is unchanged** at every size (1.0 / 5.2 / 13.1 / 52.4 MB).
+This was a compute defect and the fix buys nothing in memory — which is why it
+does not help C-02, where memory is the binding constraint.
 
 **The isolated microbenchmark showed 72×; end-to-end it is 9–16×**, because
 once translation stops dominating, the rest of the analysis does. The 72×
@@ -120,14 +134,16 @@ linear rates to that ceiling, for a single request:
 
 | | At 25 Mbp | At 4 Mbp (an ordinary bacterial genome) |
 |---|---:|---:|
-| CPU, current code | ≈ 2.4 hours | ≈ 23 minutes |
-| CPU, with C-01 fixed | ≈ 14 minutes | ≈ 2 minutes |
-| Peak allocation | ≈ 6.6 GB | ≈ 1.05 GB |
+| CPU, before C-01 | ≈ 2.4 hours | ≈ 23 minutes |
+| CPU, now | ≈ 14 minutes | ≈ 2 minutes |
+| Peak allocation, before and after | ≈ 6.6 GB | ≈ 1.05 GB |
 
 Streamlit Community Cloud gives roughly 1 GB to the single process serving all
-sessions. **Memory, not CPU, is the binding constraint, and C-01 does not
-help with it** — allocation was unchanged by the fix. The effective safe
-ceiling is around 1–2 Mbp, an order of magnitude below what is declared.
+sessions. **Memory, not CPU, is the binding constraint, and C-01's fix did
+nothing for it** — allocation is unchanged. A 25 Mbp request still needs
+gigabytes and would still take the process down with every session on it. The
+effective safe ceiling is around 1–2 Mbp, an order of magnitude below what is
+declared, and C-01 has not moved that number at all.
 
 The bounded semaphores in `security.py` cap concurrency but place no bound on
 the cost of a single accepted request, which is the gap.
