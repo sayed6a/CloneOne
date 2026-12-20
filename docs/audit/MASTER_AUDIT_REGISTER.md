@@ -173,14 +173,60 @@ matches. A performance regression test (see H-03) asserting a per-base ceiling.
 
 ---
 
-## C-02 — The public deployment's declared size limits cannot be survived by the process that serves them
+## C-02 — The public deployment's declared size limits could not be survived by the process that serves them
 
 | | |
 |---|---|
 | **Priority** | Critical (availability / resource exhaustion) |
 | **Module** | Security / workload limits, public Streamlit deployment |
-| **File** | `cloneone/security.py:34-52` (`_OPERATION_LIMITS_BP`), `cloneone/security.py:23-31` (thresholds and semaphores) |
-| **Status** | **Confirmed** |
+| **File** | `cloneone/security.py` (`_OPERATION_LIMITS_BP` and the derivation above it) |
+| **Status** | **Resolved for the two operations that were unbounded** — 20 December 2026. Two further ceilings remain unmeasured; see the closing note. |
+
+> **Resolution.** The ceilings for `orf_analysis` (25,000,000 → **1,000,000**)
+> and `translation` (25,000,000 → **5,000,000**) are now derived from measured
+> peak RSS against a stated budget — 1,024 MB, less a measured 147 MB floor,
+> of which one heavy operation may claim 40% — and the derivation is written
+> into the module beside the numbers.
+>
+> **Where the old numbers came from.** `maxUploadSize` is 25 MB and a 25 MB
+> FASTA holds about 25 Mbp. The ceilings matched the upload cap, so they
+> described what could be *uploaded* rather than what could be *computed*.
+> That is why they bore no relation to cost.
+>
+> **Only two operations actually needed it.** Measuring each guarded operation
+> showed most already refuse far earlier inside their own service —
+> `crispr_design.MAX_TARGET_REGION_BP` at 100,000,
+> `primer_design.MAX_DESIGN_TEMPLATE_BP` at 200,000,
+> `rna_folding.MAX_FOLD_NT` at 1,500. `orf_analysis` and `translation` had no
+> internal cap at all, which is what left them exposed.
+>
+> **A naive tidy-up here would have broken working functionality.** The
+> 25–30 Mbp ceilings on `primer_design`, `crispr_discovery` and
+> `crispr_off_targets` look like dead numbers begging to be aligned to those
+> service caps. They must not be: the guard counts the whole document plus
+> background records, while the service caps the selected *region*. A 150 kb
+> document with a 50 kb target region is legitimate work today and aligning
+> the guard would refuse it. Left alone, with the reason recorded in the
+> module so the next reader does not repeat the mistake.
+>
+> **Held by `tests/performance/test_workload_limits.py`** (11 tests). The
+> central one compares each ceiling against its recorded rate and fails on the
+> old figure at 7,575 MB against an allowance of 351 MB — verified by putting
+> 25,000,000 back.
+>
+> **The desktop app had to be separated from the hosted one.** Both call
+> `cloneone.security`, so the first version of this fix silently restricted
+> the desktop application too -- a 1,000,000 bp ORF ceiling on the user's own
+> machine, for a reason that applies only to a shared server. The budget is
+> now declared: `set_memory_budget_mb` defaults to the hosted 1,024 MB and the
+> desktop entry point raises it to 6,144 MB, with the measured ceilings
+> scaling and the unmeasured ones fixed. 6 GB rather than 4 GB because 4 GB
+> yields 4,502,850 bp and refuses E. coli K-12 by 3%.
+>
+> **Still open:** `primer_design` and `crispr_discovery` have no per-region
+> measurement, and the eight-slot concurrent worst case has never been
+> measured end to end. Both are recorded as unmeasured rather than assumed
+> safe.
 
 **Current implementation.** Per-operation base-pair ceilings, enforced on the
 public app, include:
