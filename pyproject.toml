@@ -39,6 +39,7 @@ dependencies = [
 dev = [
   "build>=1.2",
   "pytest>=8",
+  "pytest-cov>=5",
   "ruff>=0.6",
   "pytest-qt==4.5.0",
 ]
@@ -71,7 +72,37 @@ include = ["cloneone*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# No --cov here on purpose. Coverage costs about a third of the run time and
+# answers a different question from "does it pass", so it is asked when it is
+# wanted: `pytest --cov`. There is deliberately no `fail_under` either --
+# a percentage gate invites tests written to move the number, and in a
+# scientific codebase the number is the least interesting thing about a test.
+# What coverage is for here is finding the untested path, not scoring.
 addopts = "-ra"
+
+[tool.coverage.run]
+branch = true
+# `cloneone` plus the legacy top-level modules. This list must match
+# `[tool.setuptools] py-modules` above, or a shipped module would be measured
+# by nobody; `tests/test_coverage_scope.py` holds the two together.
+source = [
+  "cloneone",
+  "ab1_tools", "alignment_tools", "branding", "cloning_tools", "cloning_workflow_tools",
+  "construct_review_tools", "enzyme_data", "expression_architecture", "expression_report",
+  "expression_tools", "expression_visualization", "feature_tools", "final_review_tools",
+  "golden_gate_tools", "mutation_tools", "pcr_tools", "primer_tools", "project_repository",
+  "project_tools", "report_tools", "restriction_tools", "sanger_tools", "sequence_utils",
+  "snapgene_probe", "verification_export_tools", "visualization",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = [
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+  "if __name__ == .__main__.:",
+]
 
 [tool.ruff]
 target-version = "py311"

@@ -433,15 +433,16 @@ an oversight.
 |---|---|
 | **Priority** | High (testing) |
 | **File** | `pyproject.toml:39-44` (dev extra), `pyproject.toml:72-74` (pytest options), `.github/workflows/tests.yml` |
-| **Status** | **Confirmed** |
+| **Status** | **Resolved — measured 20 Dec 2026.** See `docs/audit/COVERAGE_REPORT.md`. |
 
-2448 tests pass, but **no coverage data exists**. `pytest-cov` and `coverage`
-are absent from the dev extra, absent from the environment, and no workflow
-computes or publishes coverage. The improvement plan's "generate coverage
-reports and identify untested critical paths" cannot currently be answered at
-all, and `VALIDATION_STATUS.md` is explicit that its own "N non-science test
-modules" counts are "a count of files that exercise or reference the service,
-not a measure of how thoroughly they do so".
+*As found, 20 December 2026.* 2448 tests passed, but **no coverage data
+existed**. `pytest-cov` and `coverage` were absent from the dev extra, absent
+from the environment, and no workflow computed or published coverage. The
+improvement plan's "generate coverage reports and identify untested critical
+paths" could not be answered at all, and `VALIDATION_STATUS.md` is explicit
+that its own "N non-science test modules" counts are "a count of files that
+exercise or reference the service, not a measure of how thoroughly they do
+so".
 
 **Proposed correction.** Add `pytest-cov` to the dev extra; measure; publish the
 report as a CI artifact. **Do not add a coverage percentage gate.** The project
@@ -452,6 +453,109 @@ number.
 **Acceptance criteria.** A coverage report exists for `cloneone/` and the
 legacy root modules, and the ten least-covered scientific functions are listed
 in the roadmap with a decision for each.
+
+### Resolution — 20 December 2026
+
+`pytest-cov` added to the dev extra; `[tool.coverage.run]` and
+`[tool.coverage.report]` added to `pyproject.toml` with `branch = true` and a
+`source` list covering `cloneone` plus all 26 legacy root modules;
+`tests/test_coverage_scope.py` (5 tests) holds that list against
+`[tool.setuptools] py-modules` so a new shipped module cannot go unmeasured,
+and asserts that no percentage gate exists. Full report:
+**`docs/audit/COVERAGE_REPORT.md`**.
+
+**Measured total: 81.5%** (39,904 statements, 6,145 missed; 11,440 branches,
+1,879 partial), from a run of 2492 passed / 4 skipped, exit 0.
+
+The result inverts the finding's implication. The **scientific core is the
+best-covered area at 90.5%**; the **Streamlit UI is the worst at 68.7%**. The
+problem was never that the science was untested — it was that no one could
+point at which paths were not.
+
+**No coverage gate was added**, per the proposed correction above. A CI
+coverage artifact is *not* yet published: that edit touches
+`.github/workflows/`, which needs the owner's click to merge, so it is held for
+H-04's workflow batch rather than spent on its own pull request.
+
+#### The ten least-covered scientific functions, with a decision each
+
+All ten are at **0.0%** — never executed by the suite. "Dead" means defined and
+never referenced anywhere in the repository, tests included (verified by grep
+across all `.py` files, and separately checked for string-form/`getattr`
+dispatch, of which there is none).
+
+| # | Function | Missed | Reachability | Decision |
+|---|---|---:|---|---|
+| 1 | `mutation_tools.classify_indel` | 41 | Live | **Test** |
+| 2 | `mutation_tools.classify_snv` | 37 | Live | **Test** |
+| 3 | `mutation_tools.group_adjacent_variants` | 35 | Live | **Test** |
+| 4 | `services/plasmid_mapping._linear_map_raster` | 32 | **Dead** | **Remove** (owner decision) |
+| 5 | `sequence_utils._parse_snapgene_text_export` | 29 | Live (1 caller) | **Test** |
+| 6 | `ab1_tools.suggested_trim` | 24 | Live (5 callers) | **Test** |
+| 7 | `services/rna_analysis.rna_analysis_csv` | 21 | Live (2 callers) | **Test** |
+| 8 | `ab1_tools.quality_track_html` | 14 | Live (2 callers) | Test, lower priority |
+| 9 | `services/expression_hosts.lookup_host_taxonomy` | 13 | Live (4 callers) | **Test with stubbed transport** |
+| 10 | `sequence_utils._iter_snapgene_packets` | 13 | **Dead** | **Remove** (owner decision) |
+
+Eight further scientific functions sit at 0% below this cut; six of the
+eighteen are dead. Full list in the coverage report, §3.
+
+**The material finding is #1–#3 plus `consequences_from_comparison`.**
+`mutation_tools.py` is the worst-covered scientific module at **13.8%**, and
+those four form one live chain reached from three call sites in
+`cloneone/ui/workbench.py` (`:2384`, `:2425`, `:2643`). The chain decides
+whether a variant is synonymous, missense, nonsense, start-loss, stop-loss,
+in-frame indel or frameshift, builds HGVS-style protein notation, and assigns
+a `review_priority` of `LOW`/`REVIEW`/`HIGH` that a user reads as guidance
+about which variants deserve attention. It is executed **zero times** by 2492
+tests. Wrong output here is wrong biological interpretation presented with
+confidence. This is promoted to its own finding, **H-11**, because it is a
+scientific-correctness gap rather than a coverage-tooling gap, and it should
+not be closed by the act of measuring.
+
+**Dead-code removals are recorded, not performed.** `parse_fastq_upload` and
+`codon_protein_rows` are public names in root modules that `py-modules`
+installs; deleting shipped public functions is a scope decision for the owner,
+not a side effect of a coverage exercise.
+
+---
+
+## H-11 — Variant consequence classification is untested
+
+| | |
+|---|---|
+| **Priority** | High (scientific correctness) |
+| **File** | `mutation_tools.py:65-250`, reached from `cloneone/ui/workbench.py:2384`, `:2425`, `:2643` |
+| **Status** | **Confirmed** (found by the H-01 measurement, 20 Dec 2026) |
+
+`classify_snv` (37 statements), `classify_indel` (41),
+`group_adjacent_variants` (35) and `consequences_from_comparison` (8) are all
+at **0.0% coverage** and all live. See the H-01 resolution above for the call
+chain and why it matters.
+
+**Proposed correction.** Test against hand-worked codon arithmetic, not against
+the functions' own output — this is the one path on the least-covered list that
+produces a *claim about biology* rather than a file parse or a rendering, so
+self-consistency assertions would be circular validation. Cover at minimum:
+each consequence class the classifier can emit; the `review_priority` mapping;
+reverse-strand (`strand=-1`) CDS extraction, which reverse-complements and is
+an easy place for an off-by-one; frameshift detection across indel lengths that
+are and are not multiples of three; and variant grouping where adjacent
+positions merge into one event.
+
+**Secondary issue, deliberately not filed as a defect.** `mutation_tools.py:35`
+defines a fourth copy of codon translation that returns `"X"` for any codon
+containing a base outside `ACGT`, diverging from the C-01 consolidated path
+where Biopython resolves degenerate IUPAC codons with an unambiguous amino acid
+(`GCN` is unambiguously Ala). The divergence is **unmeasured**: no test
+exercises either behaviour through this module, so there is no evidence about
+whether degenerate bases reach this path. Settle it when the tests above are
+written and the path's real inputs are known. Consolidating blindly would
+align two implementations without first establishing which is right.
+
+**Acceptance criteria.** The four functions are exercised by tests asserting
+externally-worked expected values, and the `_translate_codon` divergence is
+either consolidated or documented as intentional with a stated reason.
 
 ---
 
@@ -763,7 +867,9 @@ written into `pyproject.toml:81-99`, `pip-audit` against both resolved
 requirements and the lock file, `pip check`, SHA-pinned actions, a three-OS test
 matrix, and a release workflow that refuses to publish without an operator
 address. Missing against the plan: **software bill of materials**, **coverage
-artifact** (H-01), and Semgrep. Semgrep is largely redundant beside CodeQL plus
+artifact** (H-01 — the measurement now exists but is not published by CI; held
+for H-04's workflow batch, since `.github/workflows/` edits need the owner's
+click to merge), and Semgrep. Semgrep is largely redundant beside CodeQL plus
 Bandit and is the lowest value of the three.
 **Correction:** generate a CycloneDX SBOM in the release workflow and attach it
 to artifacts with the existing digests.
@@ -866,19 +972,20 @@ which is itself the finding.
 | Scientific accuracy and validation | 25% | **7.5** | Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia. Held back by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
 | Scientific functionality | 15% | **7.0** | 15 web tools, 38 desktop screens, broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
-| Testing and reliability | 10% | **6.5** | 2448 passing tests and a documentation-holds-the-code discipline that is genuinely unusual. Held back by: no coverage measurement at all (H-01), no property-based tests (H-02), no parity tests (M-03), no performance tests (H-03). |
-| Security and privacy | 10% | **7.0** | Strong scanning, justified suppressions, enumerated and content-free egress. Held back by C-02, an availability defect in the hosted deployment. |
-| Performance and scalability | 5% | **6.0** | Was 4.0. C-01 is fixed and measured (9–16×, output proved identical) and H-03's baseline and six regression tests now guard it. Still held down by C-02, which C-01 did nothing for: the declared 25 Mbp ceiling needs gigabytes on a ~1 GB host, and allocation was unchanged by the fix. |
+| Testing and reliability | 10% | **7.0** | Was 6.5. 2492 passing tests, a documentation-holds-the-code discipline that is genuinely unusual, and coverage now measured at 81.5% with the scientific core the best-covered area (H-01, H-03 done). Only part of a point, because the measurement bought knowledge and immediately spent it: it found H-11, a live variant-classification chain at 0%. Held back by: H-11, no property-based tests (H-02), no parity tests (M-03). |
+| Security and privacy | 10% | **7.5** | Was 7.0. Strong scanning, justified suppressions, enumerated and content-free egress. C-02, the availability defect in the hosted deployment, is fixed and the refusal path is tested. |
+| Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.0** | Three-OS test matrix and a fully verified Windows build. No macOS app build in CI (H-04); macOS distribution blocked on Apple enrolment (H-05); Linux unstarted. |
 | Documentation and reproducibility | 10% | **8.0** | The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software. Held back by audit-document drift (M-01) and uneven structured exports (M-09). |
 | User experience | 5% | **7.0** | Evidence kinds surfaced in both interfaces so predictions do not look like measurements. Web/desktop tool asymmetry undocumented (M-04). |
 | Licensing and release readiness | 5% | **7.0** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Held back by H-05, H-08 and H-10. |
 
-**Weighted total: 7.08 / 10**, up from **6.98** when this register was first
-written — the whole of that movement is C-01 and H-03. (The first version of
-this table stated 7.1; the weighted sum of its own rows was 6.98, and the
-figure was rounded too generously. Recomputed here rather than carried
-forward.)
+**Weighted total: 7.25 / 10**, up from **7.08**, and from **6.98** when this
+register was first written. The movement is C-01, C-02, H-03 and H-01 — four
+engineering items, no scientific ones, which is why the total has moved only
+0.27 in all. (The first version of this table stated 7.1; the weighted sum of
+its own rows was 6.98, and the figure was rounded too generously. Recomputed
+each time rather than carried forward.)
 
 Reaching the target of 9/10 is **gated on work this audit cannot perform**:
 independent scientific peer review, a qualified German legal review, access to
@@ -897,19 +1004,22 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~1~~ | ~~**C-03** commit or relocate `website/`~~ | **Done** 20 Dec — committed on `site/public-website` | — |
 | ~~2~~ | ~~**H-03** record the performance baseline~~ | **Done** 20 Dec — report and 5 tests on `perf/baseline-measurements` | — |
 | ~~3~~ | ~~**C-01** memoize codon translation~~ | **Done** 20 Dec — 9–16×, output proved identical across all 3,375 IUPAC codons | — |
-| **4** | **C-02** re-derive the workload limits | **Now the top open item.** C-01 did not help: allocation is unchanged, and memory is the binding constraint | No |
-| 5 | **H-01** add coverage measurement | Tells the remaining test work where to go | No |
-| 6 | **M-08** network-isolation and offline tests | Holds the strongest privacy claim to a test | No |
-| 7 | **H-02** property tests for sequence primitives | Known past defect class | No |
-| 8 | **H-04** macOS app build workflow | Parity with Windows | No |
-| 9 | **H-08** record the Primer3 licence evidence | Documentation only; removes a false-conflict trap | No |
-| 10 | **M-01, M-04, M-09** documentation accuracy and exports | Cheap, keeps the register honest | No |
-| 11 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
-| 12 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
-| 13 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |
+| ~~4~~ | ~~**C-02** re-derive the workload limits~~ | **Done** 20 Dec — ceilings sized from measured memory, hard refusal above them, desktop budget declared separately | — |
+| ~~5~~ | ~~**H-01** add coverage measurement~~ | **Done** 20 Dec — 81.5%, science core best-covered at 90.5%; surfaced H-11 | — |
+| **6** | **H-11** test variant consequence classification | **Now the top open item.** A live chain reached from three UI call sites, deciding missense/nonsense/frameshift and a HIGH/REVIEW/LOW priority a user will trust, executed zero times by 2492 tests | No |
+| 7 | **M-08** network-isolation and offline tests | Holds the strongest privacy claim to a test | No |
+| 8 | **H-02** property tests for sequence primitives | Known past defect class | No |
+| 9 | **H-04** macOS app build workflow | Parity with Windows; carries the held coverage artifact | No |
+| 10 | **H-08** record the Primer3 licence evidence | Documentation only; removes a false-conflict trap | No |
+| 11 | **M-01, M-04, M-09** documentation accuracy and exports | Cheap, keeps the register honest | No |
+| 12 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
+| 13 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
+| 14 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |
+| 15 | **H-01 dead-code removals** six unreferenced scientific functions | Recorded by the coverage measurement; two are public names in installed modules | **Yes** — owner scope decision |
 
-Items 11–13 are the ones that move the weighted score materially. Items 1–10 are
-safe, mostly small, and should proceed first.
+Items 12–15 are the ones that move the weighted score materially, or need a
+decision that is not an engineering one. Items 1–11 are safe, mostly small, and
+should proceed first.
 
 ---
 
