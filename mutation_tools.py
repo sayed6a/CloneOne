@@ -1,7 +1,11 @@
 
 from __future__ import annotations
+
 from dataclasses import dataclass
+
 from Bio.Seq import Seq
+
+from cloneone.services.codon_translation import translate_codon
 
 AA3 = {
     "A":"Ala","R":"Arg","N":"Asn","D":"Asp","C":"Cys","E":"Glu","Q":"Gln","G":"Gly",
@@ -33,9 +37,29 @@ class MutationConsequence:
     aa_alt_context:str=""
 
 def _translate_codon(codon, genetic_code=1):
-    if len(codon) != 3 or any(b not in "ACGT" for b in codon):
+    """One codon, or "X" for anything that is not three bases.
+
+    The length guard is this module's own: a codon can be short where a CDS
+    slice runs past the end of the observed sequence, and a partial codon
+    names no amino acid.
+
+    Resolution is delegated to the shared memoised translator rather than
+    refused for any base outside ACGT. This module used to return "X" for
+    every degenerate codon, which was wrong in two ways at once. It
+    contradicted the ``aa_ref_context`` field of the very same record, which
+    has always resolved those codons through Biopython -- one record could
+    report ``ref_aa="X"`` beside a context string spelling out the residue it
+    had just declined to name. Worse, because every degenerate codon collapsed
+    to the same "X", two codons that differ in the amino acid they specify
+    compared equal: ``GCN`` (Ala in all four readings) against ``GGN`` (Gly in
+    all four) was reported as **synonymous** at LOW priority, hiding a real
+    substitution in the direction a verification tool must never fail
+    silently. Genuinely ambiguous codons such as ``AAN`` still come back "X",
+    from Biopython, which is the honest answer for them.
+    """
+    if len(codon) != 3:
         return "X"
-    return str(Seq(codon).translate(table=genetic_code))
+    return translate_codon(codon, genetic_code)
 
 def _priority(consequence):
     if consequence == "synonymous":

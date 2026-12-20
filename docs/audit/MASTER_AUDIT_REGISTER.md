@@ -526,7 +526,7 @@ not a side effect of a coverage exercise.
 |---|---|
 | **Priority** | High (scientific correctness) |
 | **File** | `mutation_tools.py:65-250`, reached from `cloneone/ui/workbench.py:2384`, `:2425`, `:2643` |
-| **Status** | **Confirmed** (found by the H-01 measurement, 20 Dec 2026) |
+| **Status** | **Resolved — 20 December 2026.** Tested, and a real defect found and fixed in the process. |
 
 `classify_snv` (37 statements), `classify_indel` (41),
 `group_adjacent_variants` (35) and `consequences_from_comparison` (8) are all
@@ -543,19 +543,94 @@ an easy place for an off-by-one; frameshift detection across indel lengths that
 are and are not multiples of three; and variant grouping where adjacent
 positions merge into one event.
 
-**Secondary issue, deliberately not filed as a defect.** `mutation_tools.py:35`
-defines a fourth copy of codon translation that returns `"X"` for any codon
-containing a base outside `ACGT`, diverging from the C-01 consolidated path
-where Biopython resolves degenerate IUPAC codons with an unambiguous amino acid
-(`GCN` is unambiguously Ala). The divergence is **unmeasured**: no test
-exercises either behaviour through this module, so there is no evidence about
-whether degenerate bases reach this path. Settle it when the tests above are
-written and the path's real inputs are known. Consolidating blindly would
-align two implementations without first establishing which is right.
+**Secondary issue, originally not filed as a defect.** `mutation_tools.py:35`
+defined a fourth copy of codon translation that returned `"X"` for any codon
+containing a base outside `ACGT`, diverging from the C-01 consolidated path.
+At the time of filing the divergence was **unmeasured** and this register
+declined to call it a defect without evidence. The evidence arrived with the
+tests: it *was* a defect, and a silent-under-reporting one. See the resolution
+below.
 
 **Acceptance criteria.** The four functions are exercised by tests asserting
 externally-worked expected values, and the `_translate_codon` divergence is
 either consolidated or documented as intentional with a stated reason.
+
+### Resolution — 20 December 2026
+
+`tests/science/test_mutation_consequences.py`, **51 tests and one `xfail`**,
+asserting values worked out by hand from the standard genetic code and written
+in as literals. No expectation is re-derived by calling the code under test or
+by translating at assertion time. Each fixture's codon table is spelled out in
+a comment above it, so the arithmetic can be checked by eye.
+`mutation_tools.py` coverage: **13.8% → 90%**. Full suite: **2548 passed, 4
+skipped, 1 xfailed**.
+
+Covered: all six consequence classes the classifier can emit; the
+`LOW`/`REVIEW`/`HIGH` priority mapping; HGVS-style notation for each class;
+half-open CDS boundaries; the reverse-strand path, including that codon 1 of a
+minus-strand CDS sits at the *high* genomic coordinate; frameshift detection
+across indel lengths that are and are not multiples of three; the
+premature-stop distance; and variant grouping, including that three adjacent
+deletion rows become one in-frame event rather than three frameshifts.
+
+**The tests were checked for vacuity, not assumed non-vacuous.** Eighteen
+deliberate mutations of the implementation were run against them — off-by-one
+in codon offset and amino-acid position, swapped nonsense/stop-loss branches,
+a widened start-loss guard, inverted insertion/deletion labelling, loosened
+grouping adjacency, downgraded priorities, an inclusive CDS bound, a changed
+context radius. **All eighteen were killed.** Two survived the first pass: one
+exposed a genuine gap (no fixture had a methionine outside codon 1, so the
+start-loss guard could be widened to any codon undetected) and a test was
+added for it; the other, dropping `abs()` from the frame check, was verified
+to be a *semantically equivalent* mutant, since Python's `%` is zero exactly
+when divisible regardless of sign. `abs()` there is redundant, not load-bearing.
+
+#### The defect this turned up
+
+The `_translate_codon` divergence flagged below was not benign. Returning `"X"`
+for every codon containing a base outside `ACGT` collapsed distinguishable
+codons onto one value, and **`"X" == "X"` made them compare synonymous**. A
+worked case: `GCN` is Ala in all four readings and `GGN` is Gly in all four, so
+`GCN → GGN` is a real Ala→Gly substitution. It was reported as:
+
+> consequence `synonymous`, priority `LOW`, notation `p.Xaa2=`
+
+A verification tool passing a changed residue in silence — the one direction
+that must never fail quietly. Degenerate bases reach this path in ordinary use:
+the live caller compares a user-supplied expected sequence against a Sanger
+consensus, and consensus calls routinely carry `N`.
+
+The module was also **contradicting itself inside a single returned record**:
+`ref_aa` said `"X"` while `aa_ref_context`, built two lines later from the same
+genetic code via Biopython, spelled the residue out — one record reading
+`ref_aa="X"` beside a context of `"MAGC"`.
+
+**Fixed by consolidation**, which is why it was not left as "documented as
+intentional": that option in the acceptance criteria assumed the divergence
+was defensible, and the evidence above says it is not. `_translate_codon` now
+delegates to `cloneone/services/codon_translation.translate_codon` — the C-01
+path — keeping its own length guard, since a partial codon still names no
+amino acid. This retires the fourth and last duplicate copy of codon
+translation. The Ala→Gly case now reports `missense` / `REVIEW` /
+`p.Ala2Gly`, and `ref_aa` agrees with the context beside it. Genuinely
+ambiguous codons such as `AAN` still return `"X"`, from Biopython, which is
+the honest answer for them. Five tests pin this, four of which fail against
+the old behaviour; the fifth passes under both, because both are right about
+`AAN`.
+
+Fixing it also removed a pre-existing `I001` ruff finding in the file, so the
+project total goes 374 → 373.
+
+#### Left open, deliberately
+
+`classify_indel` derives everything from the net length change, so an
+equal-length allele pair (`delta == 0`) is labelled an in-frame deletion
+although nothing is deleted. Recorded as a **strict `xfail`** in the test file
+rather than fixed: it is unreachable through `consequences_from_comparison`,
+which only ever sends strictly-longer or strictly-shorter alleles, so it is a
+direct-call API defect and not a live one. The strict marker means it will
+fail the suite the moment someone fixes it, and will start failing if a future
+change makes `delta == 0` reachable.
 
 ---
 
@@ -969,10 +1044,10 @@ which is itself the finding.
 
 | Category | Weight | Score | Basis |
 |---|---:|---:|---|
-| Scientific accuracy and validation | 25% | **7.5** | Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia. Held back by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
+| Scientific accuracy and validation | 25% | **7.7** | Was 7.5. Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia, and now hand-worked anchors under variant consequence classification, where H-11 found and fixed a defect that reported a real Ala→Gly substitution as synonymous. Held back, unchanged, by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
 | Scientific functionality | 15% | **7.0** | 15 web tools, 38 desktop screens, broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
-| Testing and reliability | 10% | **7.0** | Was 6.5. 2492 passing tests, a documentation-holds-the-code discipline that is genuinely unusual, and coverage now measured at 81.5% with the scientific core the best-covered area (H-01, H-03 done). Only part of a point, because the measurement bought knowledge and immediately spent it: it found H-11, a live variant-classification chain at 0%. Held back by: H-11, no property-based tests (H-02), no parity tests (M-03). |
+| Testing and reliability | 10% | **7.5** | Was 6.5, then 7.0. 2548 passing tests, a documentation-holds-the-code discipline that is genuinely unusual, coverage measured at 81.5% (H-01), and H-11 closed: the variant-classification chain went 13.8% → 90% behind hand-worked expectations whose non-vacuity was checked with eighteen deliberate mutations, all killed. Held back by: no property-based tests (H-02), no parity tests (M-03). |
 | Security and privacy | 10% | **7.5** | Was 7.0. Strong scanning, justified suppressions, enumerated and content-free egress. C-02, the availability defect in the hosted deployment, is fixed and the refusal path is tested. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.0** | Three-OS test matrix and a fully verified Windows build. No macOS app build in CI (H-04); macOS distribution blocked on Apple enrolment (H-05); Linux unstarted. |
@@ -980,10 +1055,12 @@ which is itself the finding.
 | User experience | 5% | **7.0** | Evidence kinds surfaced in both interfaces so predictions do not look like measurements. Web/desktop tool asymmetry undocumented (M-04). |
 | Licensing and release readiness | 5% | **7.0** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Held back by H-05, H-08 and H-10. |
 
-**Weighted total: 7.25 / 10**, up from **7.08**, and from **6.98** when this
-register was first written. The movement is C-01, C-02, H-03 and H-01 — four
-engineering items, no scientific ones, which is why the total has moved only
-0.27 in all. (The first version of this table stated 7.1; the weighted sum of
+**Weighted total: 7.35 / 10**, up from **7.25**, **7.08**, and **6.98** when
+this register was first written. The movement is C-01, C-02, H-03, H-01 and
+H-11. Only the last of those touched scientific standing, which is why the
+total has moved just 0.37 in all: the engineering floor has risen a long way
+and the ceiling has not moved, because the ceiling is set by external review
+this audit cannot perform. (The first version of this table stated 7.1; the weighted sum of
 its own rows was 6.98, and the figure was rounded too generously. Recomputed
 each time rather than carried forward.)
 
@@ -1006,9 +1083,9 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~3~~ | ~~**C-01** memoize codon translation~~ | **Done** 20 Dec — 9–16×, output proved identical across all 3,375 IUPAC codons | — |
 | ~~4~~ | ~~**C-02** re-derive the workload limits~~ | **Done** 20 Dec — ceilings sized from measured memory, hard refusal above them, desktop budget declared separately | — |
 | ~~5~~ | ~~**H-01** add coverage measurement~~ | **Done** 20 Dec — 81.5%, science core best-covered at 90.5%; surfaced H-11 | — |
-| **6** | **H-11** test variant consequence classification | **Now the top open item.** A live chain reached from three UI call sites, deciding missense/nonsense/frameshift and a HIGH/REVIEW/LOW priority a user will trust, executed zero times by 2492 tests | No |
-| 7 | **M-08** network-isolation and offline tests | Holds the strongest privacy claim to a test | No |
-| 8 | **H-02** property tests for sequence primitives | Known past defect class | No |
+| ~~6~~ | ~~**H-11** test variant consequence classification~~ | **Done** 20 Dec — 51 tests, 13.8% → 90%, and a silent-under-reporting defect found and fixed | — |
+| **7** | **M-08** network-isolation and offline tests | **Now the top open item.** Holds the strongest privacy claim to a test | No |
+| 8 | **H-02** property tests for sequence primitives | Known past defect class, and H-11 showed degenerate bases do reach the scientific paths | No |
 | 9 | **H-04** macOS app build workflow | Parity with Windows; carries the held coverage artifact | No |
 | 10 | **H-08** record the Primer3 licence evidence | Documentation only; removes a false-conflict trap | No |
 | 11 | **M-01, M-04, M-09** documentation accuracy and exports | Cheap, keeps the register honest | No |

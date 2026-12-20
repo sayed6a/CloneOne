@@ -87,9 +87,9 @@ string-form/`getattr` dispatch, of which there is none.
 
 | # | Function | Missed | Reachability | Decision |
 |---|---|---:|---|---|
-| 1 | `mutation_tools.classify_indel` | 41 | Live | **Test** |
-| 2 | `mutation_tools.classify_snv` | 37 | Live | **Test** |
-| 3 | `mutation_tools.group_adjacent_variants` | 35 | Live | **Test** |
+| 1 | `mutation_tools.classify_indel` | 41 | Live | **Tested — done 20 Dec** |
+| 2 | `mutation_tools.classify_snv` | 37 | Live | **Tested — done 20 Dec** |
+| 3 | `mutation_tools.group_adjacent_variants` | 35 | Live | **Tested — done 20 Dec** |
 | 4 | `cloneone/services/plasmid_mapping._linear_map_raster` | 32 | **Dead** | **Remove** |
 | 5 | `sequence_utils._parse_snapgene_text_export` | 29 | Live (1 caller) | **Test** |
 | 6 | `ab1_tools.suggested_trim` | 24 | Live (5 callers) | **Test** |
@@ -106,7 +106,8 @@ Eight further scientific functions sit at 0% below this cut:
 `snapgene_probe.extract_with_biopython` (9, live — test);
 `final_review_tools.codon_protein_rows` (8, **dead** — remove);
 `eukaryotic_analysis._merge_intervals` (8, **dead** — remove);
-`mutation_tools.consequences_from_comparison` (8, live, 3 call sites — test).
+`mutation_tools.consequences_from_comparison` (8, live, 3 call sites —
+**tested, done 20 Dec**).
 
 ### 3.1 The one that matters most: variant consequence classification
 
@@ -135,6 +136,12 @@ It is also the only scientific path on this list that produces a *claim about
 biology* rather than a file parse or a rendering. Tests for it should assert
 against hand-worked codon arithmetic, not against the function's own output.
 
+**Closed 20 December 2026** as H-11. `tests/science/test_mutation_consequences.py`
+takes the module from 13.8% to **90%** with 51 tests and one strict `xfail`,
+and the measurement was worth more than the coverage: it exposed a defect that
+reported a real Ala→Gly substitution as *synonymous* at `LOW` priority. See
+the H-11 resolution in `docs/audit/MASTER_AUDIT_REGISTER.md`.
+
 ### 3.2 A fourth copy of codon translation
 
 `mutation_tools.py:35` defines its own `_translate_codon`, which returns `"X"`
@@ -144,14 +151,20 @@ where Biopython resolves degenerate IUPAC codons that have an unambiguous
 amino acid — `GCN` is unambiguously Ala, for example, and this copy returns
 `X` for it.
 
-This is **not** filed as a defect here, because the divergence is unmeasured:
-no test exercises either behaviour through `mutation_tools`, so there is no
-evidence yet about which inputs reach it or whether degenerate bases occur in
-the variant-comparison path at all. It is recorded as a follow-up to be
-settled when §3.1's tests are written, which will establish what that path
-actually receives. Consolidating it blindly would be the circular-validation
-mistake the improvement plan warns against: aligning two implementations
-without first establishing which one is right.
+This was **not** filed as a defect when first written, because the divergence
+was unmeasured: no test exercised either behaviour through `mutation_tools`,
+so there was no evidence about which inputs reach it. Consolidating blindly
+would have been the circular-validation mistake the improvement plan warns
+against — aligning two implementations without establishing which one is right.
+
+**Settled 20 December 2026, and it was a defect.** Because every degenerate
+codon collapsed to the same `"X"`, two codons specifying *different* amino
+acids compared equal: `GCN` (Ala in all four readings) against `GGN` (Gly in
+all four) was reported as **synonymous at `LOW` priority**, hiding a real
+substitution. The module was also contradicting itself within one record —
+`ref_aa` of `"X"` beside an `aa_ref_context` of `"MAGC"`, built from the same
+genetic code two lines later. Consolidated onto the C-01 path, retiring the
+fourth and last duplicate copy of codon translation. Details under H-11.
 
 ### 3.3 Note on the dead code
 

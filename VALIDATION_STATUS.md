@@ -107,6 +107,38 @@ completely. What would catch it is
 `tests/science/test_translation_ground_truth.py`, against the qualifiers NCBI
 curators deposited, which is the division of labour intended.
 
+### Variant consequence classification
+
+On 20 December 2026 `mutation_tools.py` — which decides whether a variant is
+synonymous, missense, nonsense, start-loss, stop-loss, an in-frame indel or a
+frameshift, and which assigns the review priority shown beside it — gained
+`tests/science/test_mutation_consequences.py`. Before that date the whole
+chain, reached from the verification workbench, was executed **zero times** by
+the test suite.
+
+What those tests anchor against is **the standard genetic code read by hand**,
+not an outside program. Each expectation is a literal worked out from the
+published table and written into the test, with the fixture's codons spelled
+out in a comment so a reader can check the arithmetic. By this file's rule
+that is stronger than internal consistency — no expectation is produced by the
+code under test, or by translating at assertion time — but weaker than a
+comparison against an independent implementation, which nothing here claims.
+Whether Biopython renders NCBI's tables correctly remains anchored separately,
+in `tests/science/test_translation_ground_truth.py`.
+
+The tests were also checked for vacuity rather than assumed non-vacuous:
+eighteen deliberate mutations of the classifier were run against them and all
+eighteen failed the suite. That is recorded because "the tests pass" means
+nothing about code this file is willing to vouch for unless the tests can be
+shown to fail when the code is wrong.
+
+Two limits stated plainly. The classifier reports a **sequence** consequence
+and infers nothing about protein function — a missense call is not a claim
+that the protein is impaired. And the comparison indexes the observed sequence
+by reference coordinates, so downstream of an indel the two are no longer in
+register; what it reports there is the consequence of the event it was handed,
+not a re-alignment.
+
 ### Nucleic-acid thermodynamics
 
 Shared by `primer_design`, `rna_expression_cloning` and
