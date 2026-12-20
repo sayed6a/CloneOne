@@ -229,7 +229,7 @@ def extract_with_sgffp(raw: bytes):
         from sgffp import SgffReader
     except ImportError as exc:
         raise RuntimeError(
-            "sgffp is not installed. Run: python -m pip install 'sgffp>=0.21,<0.22'"
+            "sgffp is not installed. Run: python -m pip install 'sgffp>=0.21,<0.23'"
         ) from exc
     sgff = SgffReader.from_bytes(raw)
     model = sgff.sequence

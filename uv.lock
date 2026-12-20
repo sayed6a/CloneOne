@@ -245,7 +245,7 @@ requires-dist = [
     { name = "reportlab", specifier = ">=4.2" },
     { name = "requests", specifier = ">=2.31" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
-    { name = "sgffp", specifier = ">=0.21,<0.22" },
+    { name = "sgffp", specifier = ">=0.21,<0.23" },
     { name = "streamlit", specifier = "==1.67.0" },
     { name = "xlsxwriter", specifier = ">=3.2" },
 ]
@@ -1022,14 +1022,14 @@ wheels = [
 
 [[package]]
 name = "sgffp"
-version = "0.21.0"
+version = "0.22.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "xmltodict" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ac/79/3ffe9b34d14d81e46ace741c97c6d6d81d002eae24b5cf8dbfc52d90807f/sgffp-0.21.0.tar.gz", hash = "sha256:e01d5faafa3ff99c9fc581eda83c6d5b0092a1ab7b1c6dd09824ce0142e9a619", size = 410021, upload-time = "2026-08-03T15:38:19.528Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6f/6c/3d453d19c3b15e831bd7c438ff6169676d400b7bef769174159df74b369f/sgffp-0.22.1.tar.gz", hash = "sha256:4b27461e5c60e9a22adaf909beb621e8c7112b5d18221cde91b3f058b79f131b", size = 419282, upload-time = "2026-08-12T10:58:58.736Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/f4/e5784364a3bc04a153586af3248f53d0c89de2db63c2bacc39b4167f7ff0/sgffp-0.21.0-py3-none-any.whl", hash = "sha256:51d873ec39ce1c4a4996194fa405425cce41f24c949f152c37b09c30c076c41b", size = 55700, upload-time = "2026-08-03T15:38:18.028Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/b4/e5816f0c64015f79cc7518a46de05369263f36a85d38d6f6171a6d6ac0e7/sgffp-0.22.1-py3-none-any.whl", hash = "sha256:63a953fa784c066caf49a500820f7e38f6d77390d5d6567c7b5abb2b5d7b606a", size = 60630, upload-time = "2026-08-12T10:58:57.365Z" },
 ]
 
 [[package]]

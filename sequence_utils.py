@@ -513,7 +513,7 @@ def _parse_snapgene_upload(raw: bytes, fallback_name: str):
                 raise ValueError(
                     "This SnapGene file uses compressed DNA storage (block type 1), "
                     "but sgffp could not decode it. Reinstall CloneOne dependencies "
-                    "and retry with sgffp>=0.21,<0.22."
+                    "and retry with sgffp>=0.21,<0.23."
                 ) from exc
             raise ValueError("No recoverable SnapGene DNA block 0 or 1 was found.") from exc
         authoritative={
