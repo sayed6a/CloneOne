@@ -8,6 +8,18 @@ The sections below are the work since 2.20.0 was tagged, newest first. They
 were written under the 2.20.0 heading as the work was done and are moved here
 unchanged, so builds made before this release also call themselves 2.20.0.
 
+### The action pins Dependabot proposed (20 December 2026)
+
+The last two of the five Dependabot pull requests asked for newer versions of
+two actions, and both were raised before the actions here were pinned to
+commit SHAs, so each proposed a bare mutable tag that would have undone the
+pinning. The versions are taken; the pinning is kept.
+
+- **`actions/checkout` moves from v4 to v7.0.1**, in all seven places it is
+  used, and **`actions/setup-python` from v5 to v6.3.0**, in all five. Each is
+  pinned to the commit the tag points at, with the tag in a comment beside it
+  as before. Dependabot asked for `v7` and `v6`.
+
 ### The package updates Dependabot proposed (20 December 2026)
 
 Five Dependabot pull requests had been open for between five weeks and three
