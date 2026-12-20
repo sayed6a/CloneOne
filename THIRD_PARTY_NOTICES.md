@@ -8,7 +8,7 @@ supplied by that package or its upstream project.
 |---|---|---|
 | Streamlit | `1.67.0` | Apache License 2.0 |
 | Biopython | `>=1.83` | Biopython License Agreement |
-| sgffp | `>=0.21,<0.22` | MIT |
+| sgffp | `>=0.21,<0.23` | MIT |
 | pandas | `>=2.2` | BSD 3-Clause |
 | primer3-py and Primer3 | `>=2.0.3`, **not bundled** | GNU GPL v2. CloneOne does not ship it: the app bundle excludes it, and the tools that need it name it and the line that installs it into the person's own extras folder (`cloneone/extras.py`). Installing it is the person's own act on their own Mac. |
 | ReportLab | `>=4.2` | BSD-style |

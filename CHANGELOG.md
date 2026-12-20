@@ -8,6 +8,32 @@ The sections below are the work since 2.20.0 was tagged, newest first. They
 were written under the 2.20.0 heading as the work was done and are moved here
 unchanged, so builds made before this release also call themselves 2.20.0.
 
+### The package updates Dependabot proposed (20 December 2026)
+
+Five Dependabot pull requests had been open for between five weeks and three
+months. Three of them asked for Python packages; this section is those three,
+taken by hand so that nothing else in the pull requests comes with them.
+
+- **`sgffp` accepts `>=0.21,<0.23`**, and the lock moves to 0.22.1. The range
+  alone was not enough: `uv lock` keeps a version that still satisfies the
+  constraint, exactly as it did for Pillow in December, so the package had to
+  be named explicitly to move. Two messages in the application told anyone
+  whose parse had failed to install `sgffp>=0.21,<0.22`, and the third-party
+  notices recorded that range; all three now say `<0.23`.
+- **Streamlit's pull request is obsolete.** It asked for 1.67.0, which this
+  repository has pinned since 18 December.
+- **PySide6 6.12.0 is not taken.** Its wheels are
+  `macosx_14_0_universal2`, where 6.11.3 shipped `macosx_13_0_universal2`, so
+  the upgrade raises the Mac app's floor from macOS 13 to macOS 14.
+  `packaging/CloneOne.spec` declares `LSMinimumSystemVersion` 13.0 and the
+  download page tells people in three languages that CloneOne needs "macOS 13
+  Ventura or later". Taking the upgrade means dropping Ventura and changing
+  all of that, which is a decision about who the application is for rather
+  than a dependency bump, so it is left for the operator.
+
+The other two pull requests asked for `actions/checkout` and
+`actions/setup-python`, which are workflow changes and are taken separately.
+
 ### CodeQL Action v4 (19 December 2026)
 
 The CodeQL workflow moves from v3, which GitHub is deprecating this month, to
