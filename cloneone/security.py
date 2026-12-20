@@ -141,6 +141,13 @@ def _duration_bucket(seconds: float) -> str:
     return "30s_or_more"
 
 
+def _allowlisted_label(value: str, allowed: frozenset[str]) -> str:
+    for candidate in allowed:
+        if value == candidate:
+            return candidate
+    return "other"
+
+
 def security_event(
     event: str,
     *,
@@ -156,10 +163,10 @@ def security_event(
     parameter for user content or network identifiers by design.
     """
     record = {
-        "event": event if event in _ALLOWED_EVENTS else "other",
-        "outcome": outcome if outcome in _ALLOWED_OUTCOMES else "other",
-        "operation": operation if operation in _ALLOWED_OPERATIONS else "other",
-        "role": role if role in _ALLOWED_ROLES else "other",
+        "event": _allowlisted_label(event, _ALLOWED_EVENTS),
+        "outcome": _allowlisted_label(outcome, _ALLOWED_OUTCOMES),
+        "operation": _allowlisted_label(operation, _ALLOWED_OPERATIONS),
+        "role": _allowlisted_label(role, _ALLOWED_ROLES),
         "size_bucket": _size_bucket(size),
     }
     if duration_seconds is not None:
