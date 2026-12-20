@@ -1,0 +1,865 @@
+# CloneOne master audit register
+
+Audit date: **20 December 2026**
+Repository state: audited at HEAD `9f5d34f`. The working tree moved to a
+detached checkout of `pr20` (`b6532a5`) during the audit; every citation below
+was re-verified against that tree and all still hold. Findings are being
+actioned from `main` (`ebf636f`).
+Declared version: **2.21.0** (`pyproject.toml:7`, `cloneone/__init__.py:3`, `CITATION.cff:17` — consistent)
+
+This register is an engineering audit. It is not a legal opinion, not a peer
+review of the science, and not a claim that any result is fit for an
+experiment. Every finding below was checked against the code as it stands on
+the date above; findings inherited from earlier audits were re-verified rather
+than copied, and several are recorded here as **Resolved** because they no
+longer reproduce.
+
+**No code was changed by this audit.** Every entry carries a proposed
+correction and acceptance criteria so that the work can be picked up without
+repeating the investigation.
+
+---
+
+## 0. Measured baseline
+
+Everything in this section was executed, not estimated. Reproduce it before
+accepting any later claim of improvement.
+
+| Measure | Value | How it was obtained |
+|---|---|---|
+| Test suite | **2448 passed, 4 skipped, 0 failed** in 372 s | `python -m pytest -q` on Python 3.13.15 |
+| Lint | **374 findings**, 271 auto-fixable | `ruff check .` |
+| Lint by area | ui 89, tests 93, root-legacy 83, services 45, desktop 23 | `ruff check . --output-format=concise` |
+| Coverage | **not measurable** | `pytest-cov` and `coverage` absent from the environment and from `[project.optional-dependencies] dev` |
+| Property-based tests | **none** | `hypothesis` absent from the environment and from the dev extra |
+| Source size | services 24,893 / desktop 29,583 / ui 12,636 / tests 34,176 / root-legacy 9,692 lines | `find … -name '*.py' \| xargs cat \| wc -l` |
+| Public web tools | 15 | `cloneone/data/public_tools.json` |
+| Desktop tool screens | 38 | `cloneone/desktop/tools/*.py` |
+| Uncommitted work | `website/` — 46 files, 1.5 MB, untracked, **not** gitignored | `git status --porcelain`, `git check-ignore` |
+
+### Performance baseline (newly measured — none existed)
+
+Synthetic random DNA, `random.seed(7)`, single process, macOS, Python 3.13.15.
+Peak memory is `tracemalloc`-traced Python allocation only; process RSS is
+higher.
+
+| Operation | 2 kb | 10 kb | 45 kb | 200 kb | 400 kb |
+|---|---|---|---|---|---|
+| `analyze_orfs` | 0.59 s | 3.50 s | 15.24 s | 75.80 s | 138.17 s |
+| `six_frame_translation_result` | 0.18 s | 0.88 s | 4.00 s | 17.82 s | — |
+| `scan_restriction_sites` (10 enzymes) | 0.004 s | 0.007 s | 0.032 s | 0.130 s | — |
+| `analyze_orfs` peak memory | 1.0 MB | 5.2 MB | 13.1 MB | 52.5 MB | 105.9 MB |
+
+`analyze_orfs` scales cleanly and linearly: **345–414 µs/bp** and a very stable
+**263 MB per Mbp** across 100 kb / 200 kb / 400 kb. That stability is what makes
+the extrapolation in **C-02** defensible. Restriction mapping is fast because
+Biopython does the scanning in C.
+
+---
+
+## 1. Classification used
+
+| Status | Meaning |
+|---|---|
+| **Confirmed** | Reproduced against the current code on the audit date, with the evidence recorded here. |
+| **Resolved** | Raised by an earlier audit; re-tested on the audit date and no longer reproduces. |
+| **Owner decision** | Not a defect. Needs a decision, a purchase, or an act that is not an engineer's to make. |
+| **External review** | Needs a qualified professional (legal, or an independent scientific reviewer). |
+| **Checked and sound** | Inspected because an earlier audit or the improvement plan assumed a problem; none found. Recorded so it is not re-investigated. |
+
+Priorities follow the improvement plan: Critical → High → Medium.
+
+---
+
+# PHASE 1 — CRITICAL
+
+## C-01 — Codon-by-codon translation makes every ORF and frame analysis ~70× slower than it needs to be
+
+| | |
+|---|---|
+| **Priority** | Critical (performance; prerequisite for C-02) |
+| **Module** | Translation and ORF analysis |
+| **File** | `cloneone/services/translation.py:33-41` (`_translate_frame_codons`), `cloneone/services/orf_analysis.py:159-166` (`_translate_codon`) |
+| **Status** | **Confirmed** |
+
+**Current implementation.** Both functions build a protein string by calling
+Biopython once per codon:
+
+```python
+amino_acids.append(str(Seq(codon).translate(table=genetic_code)))
+```
+
+**Problem.** For a 45 kb sequence in six frames this is 89,996 constructions of
+a `Seq` object and 89,996 passes through `Bio.Seq._translate_str`, to look up
+one of at most ~64 distinct keys. There is no caching, so the same codon is
+re-translated thousands of times.
+
+**Evidence.** `cProfile` over `six_frame_translation_result` on 45 kb:
+
+```
+ 89996  0.605  Bio/Seq.py:2733(_translate_str)
+899960  0.533  Bio/Data/CodonTable.py:395(__contains__)
+989956  0.355  Bio/Data/CodonTable.py:413(__getitem__)
+179994  0.195  Bio/Seq.py:2040(__init__)     # Seq object construction
+```
+
+4.86 million function calls for 90,000 codons. A direct A/B on the same codon
+list, memoizing the per-codon call with `functools.lru_cache`, gave:
+
+```
+current    0.619s
+memoized   0.009s   speedup=72x   identical=True
+```
+
+**`identical=True` is the important part**: the output string is byte-identical,
+including the `"X"` fallback for unresolved IUPAC codons. This is a pure
+performance change with no scientific effect.
+
+**End-to-end gain, measured 20 December 2026** by applying the memoisation
+temporarily and reverting it. These are a *validated prospective* result, not
+the behaviour of committed code:
+
+| Operation | Input | Before | After | Gain |
+|---|---|---:|---:|---:|
+| `six_frame_translation_result` | 200 kb | 17.82 s | 1.13 s | **15.8×** |
+| `analyze_orfs` | 200 kb | 77.20 s | 6.66 s | **11.6×** |
+| `analyze_orfs` | 10 kb | 3.50 s | 0.39 s | **9.1×** |
+
+All 315 science tests pass with the patch applied, and peak allocation is
+unchanged at every size — so this buys **nothing** for C-02, where memory is
+the binding constraint.
+
+**Quote 9–16×, not 72×.** The 72× is the isolated codon-loop microbenchmark;
+once translation stops dominating, the rest of the analysis does.
+
+**Proposed correction.** Memoize the per-codon translation on
+`(codon, genetic_code)`. The smallest reliable form is `functools.lru_cache` on
+the existing private helpers, which preserves the `try/except → "X"` behaviour
+exactly. Do **not** replace Biopython with a hand-written codon table: that
+would substitute an unvalidated transcription for a tested one, and the existing
+ground-truth tests anchor against NCBI's tables through Biopython.
+
+**Dependencies.** None. This should be done first, because C-02's limits cannot
+be set sensibly until the per-base cost is known.
+
+**Acceptance criteria.**
+1. `six_frame_translation_result` and `analyze_orfs` return byte-identical
+   results to the current implementation across the whole existing suite.
+2. All 2448 tests still pass.
+3. `analyze_orfs` on 200 kb completes in under 10 s (from 75.8 s).
+
+**Required tests.** An equivalence test that pins the current output for a
+fixture containing standard codons, ambiguity codes (`N`, `R`, `Y`), a partial
+trailing codon and a non-standard genetic code, asserting the memoized path
+matches. A performance regression test (see H-03) asserting a per-base ceiling.
+
+---
+
+## C-02 — The public deployment's declared size limits cannot be survived by the process that serves them
+
+| | |
+|---|---|
+| **Priority** | Critical (availability / resource exhaustion) |
+| **Module** | Security / workload limits, public Streamlit deployment |
+| **File** | `cloneone/security.py:34-52` (`_OPERATION_LIMITS_BP`), `cloneone/security.py:23-31` (thresholds and semaphores) |
+| **Status** | **Confirmed** |
+
+**Current implementation.** Per-operation base-pair ceilings, enforced on the
+public app, include:
+
+```python
+"orf_analysis":        25_000_000,
+"translation":         25_000_000,
+"eukaryotic_sequence": 25_000_000,
+"crispr_discovery":    25_000_000,
+"primer_design":       30_000_000,
+"crispr_off_targets":  30_000_000,
+```
+
+with `HEAVY_OPERATION_THRESHOLD_BP = 1_000_000`, one heavy slot
+(`_HEAVY_OPERATION_SLOTS = BoundedSemaphore(1)`) and eight total slots.
+
+**Problem.** The comment above these limits says the intent is that "one
+genome-scale operation cannot be multiplied into an avoidable memory/CPU
+spike". The semaphore does bound *concurrency*, but nothing bounds the cost of a
+*single* accepted request. At the declared ceiling, one request is fatal on its
+own.
+
+**Evidence.** From the measured linear scaling in section 0
+(345–414 µs/bp, 263 MB/Mbp), a single `orf_analysis` request at the declared
+25 Mbp limit extrapolates to:
+
+- **≈ 2.4 hours** of CPU (25e6 × ~350 µs ≈ 8,750 s)
+- **≈ 6.6 GB** peak traced Python allocation (25 × 263 MB)
+
+Streamlit Community Cloud allots roughly 1 GB to the single process that serves
+*all* sessions. The request would exhaust memory and the process would be
+OOM-killed, ending every concurrent session — and because it holds the only
+heavy slot, it blocks other heavy work for as long as it survives.
+
+The limit is also breached far below its own ceiling. A 4 Mbp input — an
+ordinary bacterial genome, six times *under* the declared limit — extrapolates
+to **≈ 1.05 GB** and **≈ 23 minutes**. The effective safe ceiling on a 1 GB host
+is roughly **1–2 Mbp**, an order of magnitude below what is declared.
+
+**Proposed correction.** Two changes, in order:
+
+1. Land **C-01** first and re-measure. The constant drops ~70×, which changes
+   what a defensible limit is.
+2. Re-derive each limit from measured cost against the deployment's actual
+   memory and a stated worst-case response time, rather than from sequence
+   plausibility. Record the measurement next to the number, as
+   `docs/SCIENTIFIC_LIMITS.md` already does for scientific limits. Consider a
+   declared memory budget per operation rather than a base-pair count, since
+   263 MB/Mbp is the stable quantity.
+
+**Caveat on scope.** This is a finding about the *hosted* deployment. The
+desktop app runs on the user's own machine, where a long ORF scan is the user's
+own resource to spend; the limits there are a usability question, not an
+availability one.
+
+**Dependencies.** C-01, H-03.
+
+**Acceptance criteria.**
+1. Each ceiling in `_OPERATION_LIMITS_BP` has a recorded measurement showing
+   peak memory stays within the deployment's budget with margin.
+2. An input at the declared ceiling completes, or is refused, without the
+   process being killed.
+3. A refusal states the limit and why, in the style the project already uses for
+   melting-temperature domain refusals.
+
+**Required tests.** A test asserting every key in `_OPERATION_LIMITS_BP` has a
+companion recorded measurement. A bounded memory test for the largest accepted
+input per heavy operation.
+
+---
+
+## C-03 — 1.5 MB of website work is untracked and one `git clean` from deletion
+
+| | |
+|---|---|
+| **Priority** | Critical (irrecoverable data loss) |
+| **Module** | Repository hygiene |
+| **File** | `website/` — 46 files, 1.5 MB |
+| **Status** | **Confirmed** |
+
+**Problem.** `git status` reports `?? website/`. The directory is neither
+committed nor gitignored, so it is invisible to history and would be destroyed
+by `git clean -fd`. It is not throwaway output: it contains `build.py`,
+`verify.py`, `DEPLOYMENT.md` and a generated `public/` tree including the
+**Impressum** and privacy pages that the legal package in Phase 2 depends on.
+
+**Proposed correction.** Decide whether the site belongs in this repository or
+its own. Either commit it on a branch, or move it out and gitignore the path.
+Do this before any other work touches the tree.
+
+**Status note.** The improvement plan's step 6 — "identify existing uncommitted
+changes and preserve them" — is this finding. Nothing else is uncommitted.
+
+**Acceptance criteria.** `git status --porcelain` is empty, or `website/` is
+deliberately ignored with the decision recorded.
+
+---
+
+## C-04 — Scientific validation: what is anchored, and what the project already says plainly
+
+| | |
+|---|---|
+| **Priority** | Critical (scientific accuracy) |
+| **Module** | All scientific services |
+| **File** | `VALIDATION_STATUS.md`, `docs/SCIENTIFIC_LIMITS.md`, `docs/protein_production/feature_gap_matrix.csv` |
+| **Status** | **Checked and sound** — the audit asked for in Phase 1 §3–4 substantially exists |
+
+The improvement plan asks for a scientific validation matrix, an algorithm
+limitations document, and a classification of every output by evidence kind. All
+three exist and are of unusually high quality. Spot-checks confirmed they are
+accurate rather than aspirational:
+
+- `VALIDATION_STATUS.md` grades every one of the 15 public tools on a six-level
+  evidence scale (`externally-anchored` → `declared-heuristic`), per output
+  where outputs differ in standing, and `tests/test_validation_status.py` holds
+  the file to the registry so it cannot drift silently.
+- `cloneone/core/contracts.py:29-35` defines `EvidenceKind`
+  (`DIRECT_CALCULATION`, `DATABASE_ANNOTATION`, `IMPORTED_ANNOTATION`,
+  `MOTIF_PREDICTION`, `MODEL_PREDICTION`, `AI_RECOMMENDATION`) — which is the
+  classification Phase 1 §4 asks for. It is used by **28 of 50** service
+  modules and rendered by `cloneone/desktop/tools/provenance.py`, which
+  explicitly separates "inference rather than arithmetic" so that "a predicted
+  value and a counted one must not look alike".
+- `docs/protein_production/feature_gap_matrix.csv` was spot-verified against the
+  code. Its claims hold: monoisotopic mass, the net-charge-versus-pH curve and
+  protein secondary-structure prediction are each genuinely **absent** (no
+  implementation found anywhere in `cloneone/`), exactly as the matrix states.
+- §3 of `VALIDATION_STATUS.md` names the methods CloneOne *cites but does not
+  run* — SignalP 6.0, DeepLoc 2.0, InterPro, CDD, Foldseek, AUGUSTUS — which is
+  the single most common way scientific software misleads, handled.
+- §4 states the three things no document here establishes: no independent peer
+  review, no benchmark against other software, no wet-lab outcome.
+
+**Conclusion.** Do not re-run this audit. The remaining genuine gaps are
+narrow and specific, and are filed individually as **H-07** (external anchor for
+pI; two absent features) and **H-09** (no cross-tool benchmark). The creation
+of `docs/validation/SCIENTIFIC_VALIDATION_MATRIX.md` etc. as *new* documents
+would duplicate `VALIDATION_STATUS.md` and is **not recommended**; extend the
+existing files instead.
+
+---
+
+## C-05 — Privacy and data egress
+
+| | |
+|---|---|
+| **Priority** | Critical (privacy) |
+| **Module** | Network boundary |
+| **Status** | **Checked and sound**, with one item for the owner |
+
+Every outbound path in shipped code was enumerated:
+
+| Path | File | Carries sequences? |
+|---|---|---|
+| NCBI Taxonomy organism-name lookup | `cloneone/services/expression_hosts.py:151` | No — a host name, on explicit action |
+| Moderated support comments (Supabase/PostgREST or GitHub API) | `cloneone/support_comments.py:139,282` | No — module states "Scientific inputs never pass through this module"; disabled unless explicitly configured |
+| Public route analytics | `cloneone/analytics.py` | No — disabled by default, single allow-listed event (`direct_tool_view`), tool id validated against the registry before any write |
+| AI review | `cloneone/ai/requests.py` | **No network I/O at all** — builds request previews only; `registry.py` states importing it "never loads a model, reads credentials, contacts a provider, or transmits project data" |
+
+No false locality claim was found. The marketing site claims only that a theme
+preference is stored in `localStorage`, which is true. `PRIVACY.md` correctly
+separates the desktop position from the hosted one.
+
+**For the owner — `docs/validation/` network-isolation tests.** Only four test
+modules reference network or offline behaviour. The claim "the desktop app
+opens no port and starts no server" is strong and worth a dedicated regression
+test rather than resting on inspection. Filed as **M-08**.
+
+---
+
+## C-06 — Open-source licensing and access restrictions
+
+| | |
+|---|---|
+| **Priority** | Critical (licensing) |
+| **Module** | Licensing, distribution |
+| **Status** | **Owner decision** — no conflict to fix without a decision |
+
+The intended model (free, GPL-3.0, commercial use permitted, no mandatory
+registration) is **declared consistently**: `pyproject.toml:10` and
+`CITATION.cff` both say `GPL-3.0-or-later`, `LICENSE` is GPL-3 verbatim, and
+`COPYRIGHT.md` carries the standard "version 3 of the License, or (at your
+option) any later version" grant. The plan's question "GPL-3.0-only or
+or-later?" is answered: **or-later**, in three places that agree. Nothing needs
+changing and nothing should be silently changed.
+
+**The tension the plan asks about is real but is a decision, not a defect.**
+`cloneone/licensing/` (835 lines) implements a signed Ed25519 trial key checked
+offline per Mac. A trial gate and a GPL-3 grant are not contradictory — the GPL
+constrains redistribution, not the author's own build — but they pull against
+"no unnecessary restrictions on scientific functionality", and any recipient may
+remove the gate and redistribute. Per the recorded distribution decision the
+trial is **retained deliberately** alongside downloads and a shared trial code.
+No change is proposed. Flagged only so a future reader does not read the gate as
+an oversight.
+
+---
+
+# PHASE 2 — HIGH
+
+## H-01 — Code coverage is not measured anywhere
+
+| | |
+|---|---|
+| **Priority** | High (testing) |
+| **File** | `pyproject.toml:39-44` (dev extra), `pyproject.toml:72-74` (pytest options), `.github/workflows/tests.yml` |
+| **Status** | **Confirmed** |
+
+2448 tests pass, but **no coverage data exists**. `pytest-cov` and `coverage`
+are absent from the dev extra, absent from the environment, and no workflow
+computes or publishes coverage. The improvement plan's "generate coverage
+reports and identify untested critical paths" cannot currently be answered at
+all, and `VALIDATION_STATUS.md` is explicit that its own "N non-science test
+modules" counts are "a count of files that exercise or reference the service,
+not a measure of how thoroughly they do so".
+
+**Proposed correction.** Add `pytest-cov` to the dev extra; measure; publish the
+report as a CI artifact. **Do not add a coverage percentage gate.** The project
+is right that "scientific correctness is not replaced by a code-coverage
+percentage" — the value here is finding the untested critical path, not the
+number.
+
+**Acceptance criteria.** A coverage report exists for `cloneone/` and the
+legacy root modules, and the ten least-covered scientific functions are listed
+in the roadmap with a decision for each.
+
+---
+
+## H-02 — No property-based testing of sequence handling
+
+| | |
+|---|---|
+| **Priority** | High (testing) |
+| **Status** | **Confirmed** |
+
+`hypothesis` is neither declared nor installed. This matters specifically
+because IUPAC ambiguity handling has already produced a real defect in this
+codebase: `VALIDATION_STATUS.md` records `reverse_complement` being fixed
+"after a real defect in which cleaning deleted them". Ambiguity codes,
+case mixing, whitespace, circular wrap-around and partial trailing codons are
+exactly the input space generative testing covers and example-based tests miss.
+
+**Proposed correction.** Add `hypothesis` to the dev extra and write round-trip
+and invariant properties for the shared primitives first: reverse-complement
+involution, translation length invariance, coordinate round-trips in
+`cloneone/core/coordinates.py`, and circular-topology wrap-around.
+
+**Acceptance criteria.** Properties exist for reverse-complement, translation
+and coordinate conversion, and run in CI.
+
+---
+
+## H-03 — No performance regression tests and no performance report
+
+| | |
+|---|---|
+| **Priority** | High (performance) |
+| **File** | `docs/benchmarks/PERFORMANCE_REPORT.md`, `tests/performance/` |
+| **Status** | **Resolved** — 20 December 2026 |
+
+`benchmarks/run_reference_benchmark.py` is a **correctness** harness over
+accession- and byte-pinned GenBank records — good, and not a performance
+benchmark. No timing or memory measurement existed anywhere before this audit.
+Consequently C-01 went unnoticed and C-02's limits were set without a cost
+model.
+
+**What was done.** `docs/benchmarks/PERFORMANCE_REPORT.md` now records the
+baseline with hardware, seed, method and an explicit list of what is *not*
+measured. `tests/performance/` holds 5 tests (about 5 s) over a seeded workload
+module.
+
+The original proposal here was "per-base ceiling tests with a tolerance wide
+enough not to flake". **That approach was rejected during implementation.** A
+wall-clock ceiling fails on a loaded CI runner and passes on a quiet one, so
+the tolerance needed to stop it flaking is wide enough to let a real regression
+through. What was built instead asserts *work done*, which is machine-
+independent:
+
+- two tests **count calls into Biopython** (11,996 and 39,744 for 6 kb — the
+  same number on any machine);
+- one pins **peak allocation per base**;
+- one compares **two per-base costs measured in the same process**, so machine
+  speed cancels out of the ratio;
+- one tests the instrument, because a miscounting instrument would make the
+  rest meaningless.
+
+**Acceptance criteria — met.** A regression in any of the four guarded
+properties fails the suite. Verified in both directions: with C-01's fix
+applied temporarily the two `xfail(strict=True)` markers XPASS, which is
+reported as a failure instructing the author to remove them, so the markers
+retire themselves when C-01 lands.
+
+---
+
+## H-04 — Windows gets a verified build in CI; macOS gets none
+
+| | |
+|---|---|
+| **Priority** | High (cross-platform release) |
+| **File** | `.github/workflows/windows-app.yml`, `tools/build_macos_app.py` |
+| **Status** | **Confirmed** |
+
+`windows-app.yml` builds the installer, checks the built program starts and
+carries Primer3, publishes digests and retains artifacts. **No workflow builds
+the macOS app**, although `tools/build_macos_app.py` exists and
+`windows-app.yml` merely watches it as a path trigger. The macOS app is
+therefore only ever built by hand on the owner's machine, and nothing verifies
+that it still builds or starts.
+
+Note the suite *does* run on `macos-latest` in `tests.yml`, so the science is
+tested on macOS. It is the **packaged app** that is unverified.
+
+**Proposed correction.** A `macos-app.yml` mirroring the Windows job: build,
+launch-smoke, digest, retain. Signing and notarization stay out of it until
+H-05 is resolved; an ad-hoc-signed CI build still proves the bundle assembles
+and starts.
+
+---
+
+## H-05 — The macOS app cannot be given to anyone
+
+| | |
+|---|---|
+| **Priority** | High (release blocker) |
+| **Status** | **Owner decision / blocked** |
+
+`tools/build_macos_app.py:6-8` states the app "is signed ad-hoc unless an
+identity is given, which is enough to run on the Mac that built it", and that a
+copy for anyone else "needs a Developer ID and notarising, or macOS refuses the
+first open". The script already supports `--sign-identity` and `--notarize`, so
+**the code is ready and the account is the blocker**: Apple Developer enrolment
+is still pending with no confirmation, which blocks signing and notarisation
+entirely.
+
+**No engineering action is available.** Until enrolment completes, the macOS
+download must not be offered as a general download, and any page offering it
+must say what a recipient will see.
+
+---
+
+## H-06 — Theoretical pI has no external anchor, and two physicochemical outputs are absent
+
+| | |
+|---|---|
+| **Priority** | High (scientific accuracy) |
+| **File** | `cloneone/services/protein_analysis.py`; `docs/protein_production/feature_gap_matrix.csv` |
+| **Status** | **Confirmed** (and already self-reported) |
+
+The gap matrix rates pI **High** priority and describes the situation exactly:
+"Implemented but insufficiently validated — only self-consistency (zero net
+charge at the reported pI); no external anchor."
+`VALIDATION_STATUS.md` adds the precise failure mode: "A pI that is the wrong
+root of the right equation would pass this." Verified absent in code:
+**monoisotopic mass** and the **net charge versus pH curve** (no
+`monoisotopic`, `charge_at_pH`, `titration` or `charge_curve` symbol exists
+anywhere in `cloneone/`).
+
+**Proposed correction.** As the matrix already proposes: source ProtParam /
+EMBOSS `pepstats` pI values for the existing four-protein reference panel
+(P00698, P69905, P02769, P00760), anchor against them, and add a second pKa set
+so the method-to-method delta is visible. Then derive the charge-versus-pH
+curve from the *same* ionisation model as the pI — not an independent curve —
+so the two cannot disagree.
+
+**Dependencies.** H-09 (the same external-tool access unblocks both).
+
+**Acceptance criteria.** pI is anchored against values CloneOne did not compute,
+with the delta recorded; `VALIDATION_STATUS.md` moves pI from
+`internally-tested` to `externally-anchored` **only if** agreement is
+demonstrated, and records the disagreement otherwise.
+
+---
+
+## H-07 — The instability index remains uncovered
+
+| | |
+|---|---|
+| **Priority** | High (scientific accuracy) |
+| **Status** | **Confirmed** — self-reported, with a defensible reason |
+
+`VALIDATION_STATUS.md` marks it **uncovered**: "Guruprasad's DIWV matrix is not
+held in this repository in a form that could check it". The value comes from
+Biopython and is declared a heuristic. This is honest, and the gap matrix
+concludes "Keep the explicit non-Tm caveat".
+
+**Proposed correction.** Either anchor against ProtParam's published instability
+index for the reference panel (preferred — same work as H-06), or state in the
+interface that the number is Biopython's and unverified here. Do **not**
+transcribe the DIWV matrix from the paper to check it against itself; that is
+the circular validation the plan warns against.
+
+---
+
+## H-08 — The Primer3 licence claim is correct but rests on evidence the repository does not record
+
+| | |
+|---|---|
+| **Priority** | High (licensing evidence) |
+| **File** | `THIRD_PARTY_NOTICES.md:13,20,67,83-84` |
+| **Status** | **Confirmed** (documentation gap) / **External review** |
+
+**What was checked.** `THIRD_PARTY_NOTICES.md` asserts twice that Primer3 is
+**GPL-2.0-or-later** and therefore may be distributed with GPL-3.0-or-later
+CloneOne, and the Windows app **does bundle it** on that basis. If Primer3 were
+GPL-2.0-*only*, that bundle would be a licence conflict and v2-only code could
+not be relicensed to v3 — a distribution-blocking problem.
+
+**The claim holds.** The installed `primer3-py` 2.3.0 ships a LICENSE carrying
+the or-later boilerplate verbatim: *"either version 2 of the License, or (at
+your option) any later version."*
+
+**The gap.** The PyPI trove classifier declares only
+`GNU General Public License v2 (GPLv2)`, and `License: GPLv2` — i.e. v2-only.
+Anyone auditing by metadata, and every automated licence scanner and SBOM
+generator, will read v2-only and flag a conflict against the Windows bundle.
+The repository records the conclusion but not the evidence for it.
+
+**Proposed correction.** Quote the licence-file sentence in
+`THIRD_PARTY_NOTICES.md` next to the claim, with the upstream path it was read
+from and the version checked, so the conclusion is verifiable without re-deriving
+it. Note the classifier mismatch explicitly so a future scanner hit is
+recognised as known. The LGPL (Qt) review that
+`THIRD_PARTY_NOTICES.md:74-76` already calls for should cover this too.
+
+**Acceptance criteria.** A reader can confirm the Primer3 licence position from
+this repository alone. A test asserting the pinned `primer3-py` version matches
+the version whose licence was read would keep it from drifting.
+
+---
+
+## H-09 — No benchmark against independent reference software
+
+| | |
+|---|---|
+| **Priority** | High (scientific accuracy) |
+| **Status** | **Confirmed** — self-reported |
+
+`VALIDATION_STATUS.md` §4 states it precisely: the folding is compared against
+values mfold 3.0 *published* for one molecule, "which is not the same as running
+mfold, ViennaRNA, ProtParam or EMBOSS on a shared dataset and comparing
+distributions. No such benchmark exists here."
+
+A published value for one molecule is a strong anchor and a weak benchmark: it
+cannot show where the two methods *diverge*, which is what a user needs.
+
+**Proposed correction.** Run EMBOSS (`pepstats`, `restrict`), ExPASy ProtParam
+and ViennaRNA (`RNAfold`) over the existing pinned reference panel, record
+per-output deltas and distributions, and publish the disagreements as
+prominently as the agreements. **Where a tool cannot be obtained, record the
+comparison as pending — never as passed.** Avoid circular comparison: Biopython
+is already inside CloneOne's stack and does not count as independent for any
+output it computes.
+
+**Dependencies.** Requires installing or accessing external software; may need
+network approval. Unblocks H-06 and H-07.
+
+---
+
+## H-10 — Legal package: a German-facing service operated from outside Germany
+
+| | |
+|---|---|
+| **Priority** | High |
+| **File** | `PRIVACY.md:10-18`, `COPYRIGHT.md`, `website/public/impressum/` |
+| **Status** | **External review** (qualified German legal professional) |
+
+The documents are complete and internally consistent: operator, four role
+contacts, and a serviceable address are all stated, and no identity, address or
+registration number was invented by this audit. `release-evidence.yml` even
+gates publication on an operator-address check.
+
+The question for a lawyer is **structural, not clerical**: the service is
+presented on a `.de` domain with German-language legal pages, while the stated
+serviceable address is in Pakistan. German Impressum duties (DDG, formerly TMG
+§5) and DENIC's requirements for a `.de` holder resident abroad both turn on
+that combination. This is named as the starting point for review, which is what
+the improvement plan asks for; it is not a conclusion.
+
+---
+
+# PHASE 3 — MEDIUM
+
+## M-01 — The November audit's lint claim has drifted
+
+`docs/AUDIT_2026-11-21.md:200-201` states "the newer `cloneone/desktop`,
+`cloneone/services` and test modules are clean". Measured on the audit date:
+**45** findings in `cloneone/services`, **23** in `cloneone/desktop`, **93**
+across tests. The total moved only from 378 to 374, so the overall position is
+unchanged — but the distribution claim is now false. An audit document that has
+stopped corresponding to the code is the exact failure `VALIDATION_STATUS.md`
+guards against with a test; the audit files have no such guard.
+**Correction:** date-stamp the claim or re-measure it. Prefer a short
+`ruff --statistics` snapshot committed alongside, so drift is visible.
+
+## M-02 — 26 legacy modules install as flat top-level names
+
+`pyproject.toml:57-63` declares `py-modules` including `visualization`,
+`report_tools`, `alignment_tools`, `sequence_utils`, `feature_tools`,
+`project_tools` and `branding`. These install into `site-packages` as
+**top-level importable names**, so `pip install cloneone` can collide with, or
+be shadowed by, any other distribution using the same generic word — a live
+risk for a scientific environment that also holds other analysis packages.
+**Correction:** move them under `cloneone/legacy/` with re-export shims at the
+old paths, preserving the public interface. This is an architectural change
+touching 26 modules and many tests; it needs approval and its own branch, and
+should not be bundled with any other work.
+
+## M-03 — There is no scientific CLI to compare against
+
+`cloneone/cli.py` is 133 lines and is a **launcher** — it starts Streamlit,
+prints a doctor report, reports the version. It performs no science. The
+improvement plan's requirement that "web, desktop and CLI produce equivalent
+scientific results where they share functionality" therefore has no CLI surface
+to test. Separately, **no web↔desktop parity test exists** (no test module
+matches parity/equivalence/consistency), even though both interfaces call the
+same services and the same legacy modules.
+**Correction:** document the CLI as a launcher, and add parity tests for the
+tools present in both interfaces — that is where a real divergence could hide.
+
+## M-04 — 15 web tools against 38 desktop screens
+
+The public registry exposes 15 tools; the desktop app has 38 tool screens. The
+README's policy is that "tools that have not passed their scientific validation
+stage remain disabled", which would explain a gap — but nothing records whether
+all 23 absent tools are absent for that reason.
+**Correction:** record, per desktop tool, why it is or is not public. A test
+can then hold the explanation to the registry, as
+`tests/test_validation_status.py` already does for the 15.
+
+## M-05 — CI has no SBOM and no coverage artifact
+
+The pipeline is otherwise strong: CodeQL, Bandit with a per-rule justification
+written into `pyproject.toml:81-99`, `pip-audit` against both resolved
+requirements and the lock file, `pip check`, SHA-pinned actions, a three-OS test
+matrix, and a release workflow that refuses to publish without an operator
+address. Missing against the plan: **software bill of materials**, **coverage
+artifact** (H-01), and Semgrep. Semgrep is largely redundant beside CodeQL plus
+Bandit and is the lowest value of the three.
+**Correction:** generate a CycloneDX SBOM in the release workflow and attach it
+to artifacts with the existing digests.
+
+## M-06 — `cloneone/ui/workbench.py` bypasses the service layer
+
+3,032 lines, importing `primer_tools`, `cloning_tools`,
+`cloning_workflow_tools`, `sequence_utils`, `restriction_tools`,
+`expression_tools`, `mutation_tools` and `pcr_tools` directly rather than
+through `cloneone/services/`. The desktop screens reach much of the same science
+through the typed service layer. This is the largest remaining
+architectural inconsistency.
+**Correction:** route new work through services; migrate opportunistically. Note
+that 33 web tests grep this source for wording, so mechanical refactoring will
+churn tests — the November audit's reasoning for leaving it alone still holds.
+
+## M-07 — Bandit suppressions reviewed: all justified
+
+Checked because the plan asks for it. Fourteen `# nosec` markers, each with a
+written reason. The B105 ones are on status strings (`"PASS"`, `"WARN"`) and
+environment-variable *names*, not secrets. The four B608 ones in
+`cloneone/desktop/library_index.py` interpolate only module-level column
+constants (`_COLUMNS`), never user input. The four disabled rules are justified
+in a 19-line comment in `pyproject.toml`, and B608 and B105 — the two that
+would catch a real mistake — are deliberately left **on**. **No change
+recommended.** Recorded so the next audit does not re-open it.
+
+## M-08 — The "no server, no port" claim deserves a test
+
+Only four test modules touch network or offline behaviour. The desktop privacy
+claim — no listening port, no server, offline science — is one of the project's
+strongest and currently rests on code inspection.
+**Correction:** a network-isolation test that fails if a socket is bound during
+desktop startup, and an offline test that runs the science suite with outbound
+calls stubbed to raise.
+
+## M-09 — Reproducibility metadata is strong but exports are uneven
+
+`cloneone/desktop/tools/provenance.py` renders references, evidence kinds and
+`MethodProvenance` for any source, and `SequenceDocument` carries a `sha256`
+field (`cloneone/core/contracts.py:73`). The gap matrix records the uneven part:
+protein report export is "Partially implemented" — ReportLab PDF only, with
+"CSV, JSON, XLSX for the protein report" missing.
+**Correction:** add a machine-readable JSON export carrying version, algorithm,
+input checksum, parameters, units, coordinate convention, references and
+limitations — the fields the plan lists — reusing the provenance records that
+already exist rather than assembling metadata per format.
+
+---
+
+# Resolved since the November 2026 audit
+
+Re-tested on the audit date; these no longer reproduce.
+
+| Was | Now |
+|---|---|
+| **Version identity** — `cloneone/__init__.py` said 1.3.1 while documents said 1.3.1, 2.18.1, 2.19.0 and 2.19.1 | **Resolved.** `pyproject.toml:7`, `cloneone/__init__.py:3` and `CITATION.cff:17` all say `2.21.0` |
+| **`PRIVACY.md` operator address marked *TO BE CONFIRMED BEFORE PUBLICATION*** | **Resolved.** Operator, four role contacts and a serviceable address are stated; `release-evidence.yml` gates publication on the check. (Whether the arrangement satisfies German law is H-10.) |
+| **Qt's LGPL text not shipped** | **Resolved.** `licenses/` carries LGPL-3.0 and GPL-3.0 with a README |
+| **`paths.logs_dir()` named a folder nothing wrote to** | **Resolved.** Function gone; no `logs_dir` symbol remains |
+
+---
+
+# Checked and sound — do not re-investigate
+
+Each of these was examined because the improvement plan assumes a problem. None
+was found. Recorded so the next agent spends its effort elsewhere.
+
+1. **Scientific code does not depend on any GUI framework.** No module in
+   `cloneone/services/` or among the root scientific modules imports Streamlit
+   or PySide6. The only root module importing Streamlit is `admin_app.py`, which
+   is an admin interface. **The target architecture in Phase 3 §13 is already
+   met** for the dependency direction that matters.
+2. **No duplicate scientific implementations between web and desktop.** Both
+   interfaces call the same legacy root modules and the same
+   `cloneone/services/` layer; `services/compatibility.py` is the deliberate
+   shim. This is layering, not duplication — contrary to the plan's assumption.
+3. **Unsafe constructs.** No `eval`, `exec`, `pickle`, `shell=True`,
+   `os.system` or `yaml.load` in shipped code. XML is parsed only through
+   `defusedxml` (`cloneone/services/expression_hosts.py:10`), at one site.
+4. **Upload and workload bounds exist** (`MAX_PUBLIC_SESSION_UPLOAD_BYTES`,
+   rate windows, bounded semaphores). Their *values* are C-02; their existence
+   and wiring are sound.
+5. **Analytics and AI** are content-free and preview-only respectively (C-05).
+6. **Dependency licences** are compatible as declared: Streamlit Apache-2.0,
+   Biopython's own agreement, sgffp MIT, pandas/numpy/reportlab BSD, Pillow
+   HPND, PySide6 used under LGPL-3.0. Only Primer3 needed scrutiny (H-08).
+
+---
+
+# Weighted assessment
+
+Scored against the improvement plan's framework, on the evidence in this
+register. Scores reflect **demonstrated** standing, not effort or volume of
+code. Several are held down by *missing measurement* rather than known defects —
+which is itself the finding.
+
+| Category | Weight | Score | Basis |
+|---|---:|---:|---|
+| Scientific accuracy and validation | 25% | **7.5** | Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia. Held back by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
+| Scientific functionality | 15% | **7.0** | 15 web tools, 38 desktop screens, broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
+| Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
+| Testing and reliability | 10% | **6.5** | 2448 passing tests and a documentation-holds-the-code discipline that is genuinely unusual. Held back by: no coverage measurement at all (H-01), no property-based tests (H-02), no parity tests (M-03), no performance tests (H-03). |
+| Security and privacy | 10% | **7.0** | Strong scanning, justified suppressions, enumerated and content-free egress. Held back by C-02, an availability defect in the hosted deployment. |
+| Performance and scalability | 5% | **4.0** | Lowest score and the best-evidenced. A 9–16× avoidable cost in the hottest scientific path (C-01) and limits that cannot be survived (C-02), both still unfixed. H-03 is now closed — a baseline and five regression tests exist — but measuring a defect is not repairing it, so the score does not move until C-01 and C-02 land. |
+| Cross-platform compatibility | 5% | **6.0** | Three-OS test matrix and a fully verified Windows build. No macOS app build in CI (H-04); macOS distribution blocked on Apple enrolment (H-05); Linux unstarted. |
+| Documentation and reproducibility | 10% | **8.0** | The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software. Held back by audit-document drift (M-01) and uneven structured exports (M-09). |
+| User experience | 5% | **7.0** | Evidence kinds surfaced in both interfaces so predictions do not look like measurements. Web/desktop tool asymmetry undocumented (M-04). |
+| Licensing and release readiness | 5% | **7.0** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Held back by H-05, H-08 and H-10. |
+
+**Weighted total: 7.1 / 10.**
+
+Reaching the target of 9/10 is **gated on work this audit cannot perform**:
+independent scientific peer review, a qualified German legal review, access to
+external reference software for H-09, and Apple Developer enrolment. The
+engineering items below raise the floor; they cannot by themselves reach 9.
+
+---
+
+# Recommended order of work
+
+Dependencies, then value. **Nothing in Phase 1 should start before C-03** — one
+`git clean` would destroy 1.5 MB of unbacked work.
+
+| # | Item | Why here | Approval needed |
+|---|---|---|---|
+| ~~1~~ | ~~**C-03** commit or relocate `website/`~~ | **Done** 20 Dec — committed on `site/public-website` | — |
+| ~~2~~ | ~~**H-03** record the performance baseline~~ | **Done** 20 Dec — report and 5 tests on `perf/baseline-measurements` | — |
+| 3 | **C-01** memoize codon translation | 9–16× measured end-to-end, byte-identical output, smallest possible change. Two `xfail(strict)` markers retire themselves when it lands | No |
+| 4 | **C-02** re-derive the workload limits | Needs C-01's new constant | No |
+| 5 | **H-01** add coverage measurement | Tells the remaining test work where to go | No |
+| 6 | **M-08** network-isolation and offline tests | Holds the strongest privacy claim to a test | No |
+| 7 | **H-02** property tests for sequence primitives | Known past defect class | No |
+| 8 | **H-04** macOS app build workflow | Parity with Windows | No |
+| 9 | **H-08** record the Primer3 licence evidence | Documentation only; removes a false-conflict trap | No |
+| 10 | **M-01, M-04, M-09** documentation accuracy and exports | Cheap, keeps the register honest | No |
+| 11 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
+| 12 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
+| 13 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |
+
+Items 11–13 are the ones that move the weighted score materially. Items 1–10 are
+safe, mostly small, and should proceed first.
+
+---
+
+## How to resume this work
+
+The baseline in section 0 is reproducible from this file alone: `python -m
+pytest -q`, `ruff check . --statistics`, and, for the timings, random DNA at
+`random.seed(7)` at the sizes tabulated, passed to `analyze_orfs`,
+`six_frame_translation_result` and `scan_restriction_sites` (ten enzymes) with
+`time.perf_counter` and `tracemalloc`. The probe scripts themselves were
+deliberately **not** committed — they are throwaway measurement, and H-03 asks
+for proper performance tests in `tests/` instead of a script nobody runs.
+
+Re-measure before accepting any claim that a finding is fixed, and record the
+new number in the finding itself rather than in a commit message.
+
+Three rules that this codebase already follows and that should not be relaxed:
+state what is *not* validated as plainly as what is; never let a second
+implementation of the same formula count as an external anchor; and when an
+external tool cannot be reached, record the comparison as **pending**, never as
+passed.
