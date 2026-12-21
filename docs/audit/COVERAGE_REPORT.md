@@ -95,7 +95,7 @@ string-form/`getattr` dispatch, of which there is none.
 | 6 | `ab1_tools.suggested_trim` | 24 | Live (5 callers) | **Test** |
 | 7 | `cloneone/services/rna_analysis.rna_analysis_csv` | 21 | Live (2 callers) | **Test** |
 | 8 | `ab1_tools.quality_track_html` | 14 | Live (2 callers) | Test, lower priority |
-| 9 | `cloneone/services/expression_hosts.lookup_host_taxonomy` | 13 | Live (4 callers) | **Test with a stubbed transport** |
+| 9 | `cloneone/services/expression_hosts.lookup_host_taxonomy` | 13 | Live (4 callers) | **Tested with a stubbed transport — done 21 Dec** |
 | 10 | `sequence_utils._iter_snapgene_packets` | 13 | **Dead** | **Remove** |
 
 Eight further scientific functions sit at 0% below this cut:

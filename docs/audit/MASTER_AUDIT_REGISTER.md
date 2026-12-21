@@ -390,10 +390,15 @@ No false locality claim was found. The marketing site claims only that a theme
 preference is stored in `localStorage`, which is true. `PRIVACY.md` correctly
 separates the desktop position from the hosted one.
 
-**For the owner — `docs/validation/` network-isolation tests.** Only four test
-modules reference network or offline behaviour. The claim "the desktop app
-opens no port and starts no server" is strong and worth a dedicated regression
-test rather than resting on inspection. Filed as **M-08**.
+**For the owner — network-isolation tests.** Only four test modules referenced
+network or offline behaviour. The claim "the desktop app opens no port and
+starts no server" is strong and was worth a dedicated regression test rather
+than resting on inspection. Filed as **M-08**, and **resolved on 21 December
+2026**: `tests/network/` plus an offline block over the whole science suite,
+55 tests. Startup traces to zero `listen`, zero `accept` and zero outbound
+connections. The one `bind` that does occur belongs to `urllib3`, not to
+CloneOne — see the M-08 resolution, which is also where the egress table above
+gained its test coverage.
 
 ---
 
@@ -494,7 +499,7 @@ dispatch, of which there is none).
 | 6 | `ab1_tools.suggested_trim` | 24 | Live (5 callers) | **Test** |
 | 7 | `services/rna_analysis.rna_analysis_csv` | 21 | Live (2 callers) | **Test** |
 | 8 | `ab1_tools.quality_track_html` | 14 | Live (2 callers) | Test, lower priority |
-| 9 | `services/expression_hosts.lookup_host_taxonomy` | 13 | Live (4 callers) | **Test with stubbed transport** |
+| 9 | `services/expression_hosts.lookup_host_taxonomy` | 13 | Live (4 callers) | **Tested — done 21 Dec** |
 | 10 | `sequence_utils._iter_snapgene_packets` | 13 | **Dead** | **Remove** (owner decision) |
 
 Eight further scientific functions sit at 0% below this cut; six of the
@@ -974,12 +979,148 @@ recommended.** Recorded so the next audit does not re-open it.
 
 ## M-08 — The "no server, no port" claim deserves a test
 
-Only four test modules touch network or offline behaviour. The desktop privacy
-claim — no listening port, no server, offline science — is one of the project's
-strongest and currently rests on code inspection.
+| | |
+|---|---|
+| **Priority** | Medium (privacy evidence) |
+| **Status** | **Resolved — 21 December 2026.** |
+
+*As found.* Only four test modules touched network or offline behaviour. The
+desktop privacy claim — no listening port, no server, offline science — is one
+of the project's strongest and rested on code inspection.
 **Correction:** a network-isolation test that fails if a socket is bound during
 desktop startup, and an offline test that runs the science suite with outbound
 calls stubbed to raise.
+
+### Resolution — 21 December 2026
+
+`tests/network/` — **51 tests** across a reusable guard and three modules:
+`test_desktop_opens_no_port.py` (10), `test_science_runs_offline.py` (17) and
+`test_taxonomy_lookup.py` (24). Plus `tests/science/conftest.py`, which blocks
+the network for the whole science suite, and
+`tests/science/test_offline_guard_is_active.py` (4) to prove that block is in
+force — **55 tests in all**. Full suite: **2603 passed, 4 skipped, 1
+xfailed**.
+
+`tests/network/guard.py` patches `socket.socket` **at the class level** rather
+than patching `requests` or `urllib` by name: those libraries arrive at a
+Python socket object whatever route they take, so the class is the one place a
+check cannot be walked around by importing something differently. This is the
+same reasoning that made `tests/performance/workloads.py` count calls on
+`Bio.Seq.Seq` rather than on a module attribute.
+
+It offers two tools, because the two questions want opposite behaviour:
+
+- `recorded_socket_operations()` watches and blocks nothing. A guard that
+  raises can be caught by the code under test and swallowed, and then the test
+  passes while the program carried on regardless; a recording says what was
+  attempted whether or not anybody handled the failure.
+- `no_network()` makes outbound operations and name resolution raise. Here
+  raising is the point: the science must not merely survive the absence of a
+  network, it must never have been asking.
+
+**The correction as written could not be followed literally, and the reason is
+the finding.** A test that "fails if a socket is bound during desktop startup"
+would fail today, for a reason that has nothing to do with CloneOne.
+
+#### What desktop startup actually does
+
+Traced through a full launch — `open_library`, `QApplication`, `MainWindow`,
+`show()`, one event loop pass:
+
+| Operation | Count |
+|---|---:|
+| `listen` | **0** |
+| `accept` | **0** |
+| `connect` / `connect_ex` | **0** |
+| `bind` | **1** |
+
+The single `bind` is **not CloneOne's**. `urllib3` decides at import time
+whether the machine has IPv6 by binding an ephemeral socket to `::1` and
+closing it again (`urllib3/util/connection.py`, `HAS_IPV6 = _has_ipv6("::1")`).
+It asks the kernel a question; it opens no port and contacts nothing.
+
+So the test turns on **bind versus listen**, and the distinction is the honest
+form of the claim. Binding claims a local address and is a step on the way to
+many things. *Listening* is what makes a process reachable from outside. A
+server does both. Nothing in a CloneOne launch calls `listen`, and that —
+not the absence of all socket activity — is what "no port" means. The test is
+written to be specific rather than to permit binds in general: any bind
+observed must be to a loopback address, on port 0, and never followed by a
+listen. A future dependency that binds something routable, or listens, fails
+it.
+
+This is exactly the case code inspection could not have settled. A listening
+socket need not be opened by CloneOne to exist in CloneOne's process, and no
+amount of reading this project's source would show one that a dependency
+opened.
+
+#### Observation, not a defect
+
+The `urllib3` probe reaches a desktop launch because
+`cloneone/services/__init__.py` imports `expression`, which imports
+`expression_hosts`, which does `import requests`. So **any** import from
+`cloneone.services` pulls in the whole HTTP stack, whether or not a request is
+ever made — in a program whose scientific paths never make one. That is an
+import-cost observation about an otherwise offline application, not a privacy
+problem and not a port. Recorded here rather than filed, because nothing is
+wrong with the behaviour; a reader tracing startup cost or wondering why
+`requests` is loaded should find the answer in one place.
+
+#### The science suite runs offline
+
+`tests/science/conftest.py` blocks outbound sockets and name resolution for
+every test in the directory — **388 tests, all passing with the network
+gone**. Scoping it to the directory rather than listing representative calls
+means the guarantee extends to scientific tests not yet written: a new one
+that quietly depends on a lookup fails the moment it is added. An exception
+has to be declared in the test's own signature, by asking for the
+`network_allowed` fixture, so that it is visible in the test rather than
+hidden in a conftest. Nothing uses it today.
+
+`tests/network/test_science_runs_offline.py` additionally runs one call into
+each major scientific path under the block, and then — watching instead of
+blocking — asserts the science path touched no socket at all. A path that
+caught the refusal and silently fell back to a cached answer would pass the
+first form and fail the second.
+
+#### The library lock is not a service
+
+`cloneone/desktop/lock.py` is the only desktop module that imports `socket`,
+and it uses `socket.gethostname()` to write the machine's name into a lock
+file. Tested: acquiring, heart-beating, releasing and being refused as a
+second holder open **no socket at all**. `no_network()` deliberately leaves
+`gethostname` alone, because naming your own machine is not a round trip.
+
+#### The one scientific function that does reach out
+
+`lookup_host_taxonomy` sends an organism name to NCBI's E-utilities on an
+explicit user action, and was at **0%** coverage — decision #9 in
+`docs/audit/COVERAGE_REPORT.md`, "test with a stubbed transport". Now **20
+tests** via its injected `get=` argument, holding: that the name is validated
+*before* anything is sent and a rejected name reaches no transport at all;
+that redirects are refused and the response size and timeout bounded; that an
+ambiguous or absent match is refused rather than guessed at, with no
+nearest-host substitution; that a record whose `TaxId` is not the one asked
+for is rejected; and **that the only thing sent is the name**. Seven deliberate
+mutations of the function — validation removed, redirects allowed, identity
+check dropped, ambiguity accepted, size bound and timeout removed, genetic-code
+default changed — were all killed by these tests.
+
+#### What `PRIVACY.md` promises, held to a test
+
+`PRIVACY.md` says of the taxonomy lookup that "the tool works offline without
+it — it simply reports that the lookup needs the network". Two promises hide in
+that sentence and both are now tested: a known host alias still resolves with
+the network gone, which matters because that fallback is what the error
+message itself recommends; and a transport failure is raised rather than turned
+into a guess, landing outside the narrow value-error tuple both callers catch
+first and inside the `Exception` handler that reports "Taxonomy validation is
+unavailable" (`cloneone/desktop/tools/host_selector.py:147-159`,
+`cloneone/ui/host_selection.py:41-46`). A name the user can fix still produces
+a `ValueError`, which those callers show verbatim instead.
+
+`PRIVACY.md` itself is left unchanged: it is written for the people who use
+CloneOne, and a privacy notice is not the place to cite test paths.
 
 ## M-09 — Reproducibility metadata is strong but exports are uneven
 
@@ -1048,16 +1189,16 @@ which is itself the finding.
 | Scientific functionality | 15% | **7.0** | 15 web tools, 38 desktop screens, broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
 | Testing and reliability | 10% | **7.5** | Was 6.5, then 7.0. 2548 passing tests, a documentation-holds-the-code discipline that is genuinely unusual, coverage measured at 81.5% (H-01), and H-11 closed: the variant-classification chain went 13.8% → 90% behind hand-worked expectations whose non-vacuity was checked with eighteen deliberate mutations, all killed. Held back by: no property-based tests (H-02), no parity tests (M-03). |
-| Security and privacy | 10% | **7.5** | Was 7.0. Strong scanning, justified suppressions, enumerated and content-free egress. C-02, the availability defect in the hosted deployment, is fixed and the refusal path is tested. |
+| Security and privacy | 10% | **8.0** | Was 7.0, then 7.5. Strong scanning, justified suppressions, enumerated and content-free egress; C-02 fixed with its refusal path tested. M-08 now holds the strongest privacy claim to a test rather than to code inspection: desktop startup traced to zero `listen`, zero `accept` and zero outbound connections, and the whole 388-test science suite runs with the network removed. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.0** | Three-OS test matrix and a fully verified Windows build. No macOS app build in CI (H-04); macOS distribution blocked on Apple enrolment (H-05); Linux unstarted. |
 | Documentation and reproducibility | 10% | **8.0** | The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software. Held back by audit-document drift (M-01) and uneven structured exports (M-09). |
 | User experience | 5% | **7.0** | Evidence kinds surfaced in both interfaces so predictions do not look like measurements. Web/desktop tool asymmetry undocumented (M-04). |
 | Licensing and release readiness | 5% | **7.0** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Held back by H-05, H-08 and H-10. |
 
-**Weighted total: 7.35 / 10**, up from **7.25**, **7.08**, and **6.98** when
-this register was first written. The movement is C-01, C-02, H-03, H-01 and
-H-11. Only the last of those touched scientific standing, which is why the
+**Weighted total: 7.40 / 10**, up from **7.35**, **7.25**, **7.08**, and
+**6.98** when this register was first written. The movement is C-01, C-02,
+H-03, H-01, H-11 and M-08. Only the last of those touched scientific standing, which is why the
 total has moved just 0.37 in all: the engineering floor has risen a long way
 and the ceiling has not moved, because the ceiling is set by external review
 this audit cannot perform. (The first version of this table stated 7.1; the weighted sum of
@@ -1084,8 +1225,8 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~4~~ | ~~**C-02** re-derive the workload limits~~ | **Done** 20 Dec — ceilings sized from measured memory, hard refusal above them, desktop budget declared separately | — |
 | ~~5~~ | ~~**H-01** add coverage measurement~~ | **Done** 20 Dec — 81.5%, science core best-covered at 90.5%; surfaced H-11 | — |
 | ~~6~~ | ~~**H-11** test variant consequence classification~~ | **Done** 20 Dec — 51 tests, 13.8% → 90%, and a silent-under-reporting defect found and fixed | — |
-| **7** | **M-08** network-isolation and offline tests | **Now the top open item.** Holds the strongest privacy claim to a test | No |
-| 8 | **H-02** property tests for sequence primitives | Known past defect class, and H-11 showed degenerate bases do reach the scientific paths | No |
+| ~~7~~ | ~~**M-08** network-isolation and offline tests~~ | **Done** 21 Dec — 51 tests; startup traced to zero listens, the science suite runs offline | — |
+| **8** | **H-02** property tests for sequence primitives | **Now the top open item.** Known past defect class, and H-11 showed degenerate bases do reach the scientific paths | No |
 | 9 | **H-04** macOS app build workflow | Parity with Windows; carries the held coverage artifact | No |
 | 10 | **H-08** record the Primer3 licence evidence | Documentation only; removes a false-conflict trap | No |
 | 11 | **M-01, M-04, M-09** documentation accuracy and exports | Cheap, keeps the register honest | No |
