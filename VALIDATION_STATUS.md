@@ -127,10 +127,12 @@ Whether Biopython renders NCBI's tables correctly remains anchored separately,
 in `tests/science/test_translation_ground_truth.py`.
 
 The tests were also checked for vacuity rather than assumed non-vacuous:
-eighteen deliberate mutations of the classifier were run against them and all
-eighteen failed the suite. That is recorded because "the tests pass" means
-nothing about code this file is willing to vouch for unless the tests can be
-shown to fail when the code is wrong.
+seventeen deliberate mutations of the classifier were run against them and
+sixteen failed the suite. The seventeenth changed no behaviour at all -- it
+dropped a redundant `abs()` -- so it is counted as unkillable rather than as a
+pass. That is recorded because "the tests pass" means nothing about code this
+file is willing to vouch for unless the tests can be shown to fail when the
+code is wrong.
 
 Two limits stated plainly. The classifier reports a **sequence** consequence
 and infers nothing about protein function — a missense call is not a claim
@@ -138,6 +140,31 @@ that the protein is impaired. And the comparison indexes the observed sequence
 by reference coordinates, so downstream of an indel the two are no longer in
 register; what it reports there is the consequence of the event it was handed,
 not a re-alignment.
+
+### The sequence primitives, under generative testing
+
+On 21 December 2026 the shared primitives — complement, reverse,
+reverse-complement, translation, and the 0-based/1-based coordinate
+conversions — gained property tests over generated input
+(`tests/science/test_sequence_properties.py`,
+`tests/test_coordinate_properties.py`).
+
+These are **not** an anchor and establish nothing about which residue a codon
+specifies. What they establish is that the operations behave like the
+mathematics they claim to be: involutions compose to the identity, length is
+preserved, the alphabet is closed under complement, every ambiguity code
+survives a round trip with its count intact, and an unsupported symbol is
+named rather than silently removed. That last one is the historical defect in
+this file's own record — cleaning that deleted ambiguity codes — restated as a
+property that cannot be satisfied by accident.
+
+The reason this is worth separating from the ground-truth files: an operation
+can satisfy every property here and still translate against the wrong table,
+and a wrong table is caught only in
+`tests/science/test_translation_ground_truth.py`, against NCBI's deposited
+qualifiers. The properties cover the *alphabet*; the anchors cover the
+*answer*. Twelve deliberate mutations were run against the properties and all
+twelve failed the suite.
 
 ### Nucleic-acid thermodynamics
 

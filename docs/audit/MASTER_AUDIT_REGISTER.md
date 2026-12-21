@@ -578,17 +578,25 @@ across indel lengths that are and are not multiples of three; the
 premature-stop distance; and variant grouping, including that three adjacent
 deletion rows become one in-frame event rather than three frameshifts.
 
-**The tests were checked for vacuity, not assumed non-vacuous.** Eighteen
-deliberate mutations of the implementation were run against them — off-by-one
-in codon offset and amino-acid position, swapped nonsense/stop-loss branches,
-a widened start-loss guard, inverted insertion/deletion labelling, loosened
-grouping adjacency, downgraded priorities, an inclusive CDS bound, a changed
-context radius. **All eighteen were killed.** Two survived the first pass: one
-exposed a genuine gap (no fixture had a methionine outside codon 1, so the
-start-loss guard could be widened to any codon undetected) and a test was
-added for it; the other, dropping `abs()` from the frame check, was verified
-to be a *semantically equivalent* mutant, since Python's `%` is zero exactly
-when divisible regardless of sign. `abs()` there is redundant, not load-bearing.
+**The tests were checked for vacuity, not assumed non-vacuous.**
+**Seventeen** distinct mutations of the implementation were run against them —
+off-by-one in codon offset and amino-acid position, swapped nonsense/stop-loss
+branches, a widened start-loss guard, inverted insertion/deletion labelling,
+loosened grouping adjacency, downgraded priorities, an inclusive CDS bound, a
+changed context radius. **Sixteen were killed.**
+
+Two survived the first pass. One exposed a genuine gap — no fixture had a
+methionine outside codon 1, so the start-loss guard could be widened to any
+codon undetected — and a test was added for it, after which that mutant dies.
+The other, dropping `abs()` from the frame check, was verified to be a
+*semantically equivalent* mutant: Python's `%` is zero exactly when divisible
+regardless of sign, so it changes no behaviour and **cannot** be killed.
+`abs()` there is redundant, not load-bearing. That is the seventeenth, and it
+is counted as unkillable rather than as a pass.
+
+(An earlier version of this section said "eighteen ... all eighteen were
+killed", which both over-counted and contradicted the sentence after it.
+Recounted from the run output rather than carried forward.)
 
 #### The defect this turned up
 
@@ -644,9 +652,9 @@ change makes `delta == 0` reachable.
 | | |
 |---|---|
 | **Priority** | High (testing) |
-| **Status** | **Confirmed** |
+| **Status** | **Resolved — 21 December 2026.** |
 
-`hypothesis` is neither declared nor installed. This matters specifically
+*As found.* `hypothesis` was neither declared nor installed. This matters specifically
 because IUPAC ambiguity handling has already produced a real defect in this
 codebase: `VALIDATION_STATUS.md` records `reverse_complement` being fixed
 "after a real defect in which cleaning deleted them". Ambiguity codes,
@@ -660,6 +668,96 @@ involution, translation length invariance, coordinate round-trips in
 
 **Acceptance criteria.** Properties exist for reverse-complement, translation
 and coordinate conversion, and run in CI.
+
+### Resolution — 21 December 2026
+
+`hypothesis>=6` added to the dev extra; `.hypothesis/` added to `.gitignore`.
+**50 properties and one strict `xfail`**, in
+`tests/science/test_sequence_properties.py` (26) and
+`tests/test_coordinate_properties.py` (24 plus the xfail). Full suite: **2653
+passed, 4 skipped, 2 xfailed**.
+
+**They run in CI without touching `.github/workflows/`.** The test workflow
+already does `pip install -e ".[dev,desktop]"` and then `pytest -q`
+(`.github/workflows/tests.yml:50,59`), so declaring the dependency in the dev
+extra is the whole of the change. That matters beyond tidiness: a workflow edit
+would have needed the owner's click to merge, and this did not.
+
+What the properties buy is coverage of the **alphabet** rather than of the
+lines. Hypothesis draws over all fifteen IUPAC symbols with mixed case and
+embedded whitespace, so the ambiguity codes appear in the ordinary case rather
+than in a test somebody remembered to write — which is the point, given that
+both known defects in this region (`reverse_complement` deleting ambiguity
+codes, and H-11 collapsing degenerate codons) sat exactly there.
+
+Stated as mathematics rather than as expected outputs: reverse-complement,
+complement and reverse are each involutions; reverse-complement equals reverse
+composed with complement in either order; length is preserved; the alphabet is
+closed under complement; every ambiguity code survives a round trip with its
+count intact; complement acts position-wise; normalisation is idempotent and
+indifferent to case and whitespace; an unsupported symbol is *named, never
+silently dropped*; GC content is identical on either strand; translation length
+is a third of the coding length; splitting on a codon boundary changes nothing;
+and the services' table agrees with Biopython's. For coordinates: the round
+trip is the identity, the base at internal index *n* is base number *n+1*,
+reversing twice returns the original, strand 0 has no opposite and stays 0, and
+a wrapping interval's segments cover exactly its own length and nothing outside
+the sequence.
+
+**Checked for vacuity.** **Twelve** deliberate mutations — off-by-one in
+`to_ui_interval`, `from_ui_interval` and `reverse_on`, strand left unflipped,
+wrap-segment and wrap-length errors, strand validation dropped, two
+single-entry corruptions of the complement table, upper-casing removed,
+unsupported symbols dropped silently instead of raising, and
+reverse-complement left unreversed — **all twelve were killed**.
+
+#### Divergence found and judged intentional
+
+Five modules define an IUPAC alphabet. Four agree on exactly the same fifteen
+symbols (`cloneone/core/sequence.py:32`, `cloneone/services/sequence_io.py:26`,
+`cloneone/services/plasmid_design.py:120`, `sequence_utils.py:18`). The fifth,
+`cloneone/services/sequence_model.py:23`, has sixteen: it adds **`U`**.
+
+That is the sequence *editor's* alphabet, and the addition is deliberate —
+text pasted from a paper may be RNA, and `clean_bases` keeps IUPAC symbols
+while dropping everything else. Its 32-character complement table carries both
+cases, because the editor shows people their own sequence back rather than
+normalising it. Both differences are asserted **as differences** rather than
+smoothed over, including the consequence: the editor's reverse-complement is
+not an involution on `U`, since `U → A → T`. That is the correct reading — the
+complement of RNA is DNA — so the property is written with the exception
+stated instead of being quietly weakened.
+
+#### Defect found, recorded, not fixed
+
+The round-trip property immediately failed on the empty interval, and the
+reason is worth stating precisely because it is not an off-by-one.
+
+In 0-based half-open, `[n, n)` is the empty interval — a legitimate value
+meaning "here, containing nothing", which is how an insertion point is
+written. 1-based inclusive **cannot express it**: every pair with
+`start <= end` contains at least one base. The two systems are not isomorphic
+over empty intervals, so a total round trip was never available.
+
+The defect is that `to_ui_interval` validates its input and not its output.
+Handed `(n, n)` it returns `(n + 1, n)` — a pair whose start is past its end —
+which `from_ui_interval` then rejects as invalid. One half of the module
+produces a value the other half refuses, and `SequenceInterval(start=5, end=5)`
+carries it further, reporting `length == 0` and a segment of `(6, 5)`.
+
+**Not reachable through either shipped caller.** `orf_analysis.py:101,105`
+passes ORF bounds, and an ORF is at least three bases;
+`sequence_operations.py:139` passes `(0, len(sequence))`, and an empty
+sequence is refused by `normalize_iupac_dna` before the coordinate transform is
+reached — verified by running an empty and a whitespace-only document through
+`run_sequence_operations`, both of which are rejected upstream. So this is an
+exported-API defect in `cloneone.core`, not a live one.
+
+Recorded as a **strict `xfail`** beside a test asserting the current behaviour,
+so the xfail cannot be mistaken for a crash and will fail the suite the moment
+somebody fixes it. Fixing it is a choice between refusing empty intervals and
+agreeing a representation for them, which is an API decision rather than a
+test-writing one.
 
 ---
 
@@ -1188,7 +1286,7 @@ which is itself the finding.
 | Scientific accuracy and validation | 25% | **7.7** | Was 7.5. Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia, and now hand-worked anchors under variant consequence classification, where H-11 found and fixed a defect that reported a real Ala→Gly substitution as synonymous. Held back, unchanged, by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
 | Scientific functionality | 15% | **7.0** | 15 web tools, 38 desktop screens, broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
-| Testing and reliability | 10% | **7.5** | Was 6.5, then 7.0. 2548 passing tests, a documentation-holds-the-code discipline that is genuinely unusual, coverage measured at 81.5% (H-01), and H-11 closed: the variant-classification chain went 13.8% → 90% behind hand-worked expectations whose non-vacuity was checked with eighteen deliberate mutations, all killed. Held back by: no property-based tests (H-02), no parity tests (M-03). |
+| Testing and reliability | 10% | **8.0** | Was 6.5, then 7.0, then 7.5. 2653 passing tests and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties. Held back by: no parity tests (M-03). |
 | Security and privacy | 10% | **8.0** | Was 7.0, then 7.5. Strong scanning, justified suppressions, enumerated and content-free egress; C-02 fixed with its refusal path tested. M-08 now holds the strongest privacy claim to a test rather than to code inspection: desktop startup traced to zero `listen`, zero `accept` and zero outbound connections, and the whole 388-test science suite runs with the network removed. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.0** | Three-OS test matrix and a fully verified Windows build. No macOS app build in CI (H-04); macOS distribution blocked on Apple enrolment (H-05); Linux unstarted. |
@@ -1196,9 +1294,9 @@ which is itself the finding.
 | User experience | 5% | **7.0** | Evidence kinds surfaced in both interfaces so predictions do not look like measurements. Web/desktop tool asymmetry undocumented (M-04). |
 | Licensing and release readiness | 5% | **7.0** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Held back by H-05, H-08 and H-10. |
 
-**Weighted total: 7.40 / 10**, up from **7.35**, **7.25**, **7.08**, and
-**6.98** when this register was first written. The movement is C-01, C-02,
-H-03, H-01, H-11 and M-08. Only the last of those touched scientific standing, which is why the
+**Weighted total: 7.45 / 10**, up from **7.40**, **7.35**, **7.25**, **7.08**,
+and **6.98** when this register was first written. The movement is C-01, C-02,
+H-03, H-01, H-11, M-08 and H-02. Only the last of those touched scientific standing, which is why the
 total has moved just 0.37 in all: the engineering floor has risen a long way
 and the ceiling has not moved, because the ceiling is set by external review
 this audit cannot perform. (The first version of this table stated 7.1; the weighted sum of
@@ -1226,8 +1324,8 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~5~~ | ~~**H-01** add coverage measurement~~ | **Done** 20 Dec — 81.5%, science core best-covered at 90.5%; surfaced H-11 | — |
 | ~~6~~ | ~~**H-11** test variant consequence classification~~ | **Done** 20 Dec — 51 tests, 13.8% → 90%, and a silent-under-reporting defect found and fixed | — |
 | ~~7~~ | ~~**M-08** network-isolation and offline tests~~ | **Done** 21 Dec — 51 tests; startup traced to zero listens, the science suite runs offline | — |
-| **8** | **H-02** property tests for sequence primitives | **Now the top open item.** Known past defect class, and H-11 showed degenerate bases do reach the scientific paths | No |
-| 9 | **H-04** macOS app build workflow | Parity with Windows; carries the held coverage artifact | No |
+| ~~8~~ | ~~**H-02** property tests for sequence primitives~~ | **Done** 21 Dec — 50 properties; found the empty-interval coordinate defect | — |
+| **9** | **H-04** macOS app build workflow | **Now the top open item.** Parity with Windows; carries the held coverage artifact. **Touches `.github/workflows/`, so merging needs the owner's click** | No, but merge is gated |
 | 10 | **H-08** record the Primer3 licence evidence | Documentation only; removes a false-conflict trap | No |
 | 11 | **M-01, M-04, M-09** documentation accuracy and exports | Cheap, keeps the register honest | No |
 | 12 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
