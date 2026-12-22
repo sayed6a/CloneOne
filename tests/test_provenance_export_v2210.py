@@ -36,6 +36,7 @@ SEQUENCE = (
 #: Every page that offers the download, and the tool name it passes. Holding
 #: the list here means a page cannot quietly lose the button.
 WIRED_PAGES = {
+    "rna_tools.py",
     "plasmid_mapper.py",
     "design_plasmid.py",
     "translate.py",
@@ -385,6 +386,7 @@ class TestTheLabelIsTranslated:
 #: tools three times: 38 screens that were 26, 13 shared that were 14, and the
 #: registry ids that are not the envelope ids.
 TOOLS_WITH_THE_DOWNLOAD = {
+    "rna_expression_cloning",
     "plasmid_map",
     "plasmid_design",
     "dna_translation",
@@ -413,12 +415,6 @@ TOOLS_WITHOUT_IT = {
     # envelope, and its downloads do not pass through branded_download_button
     # either.
     "rna_final_construct_validation",
-    # The only envelope on this page is the expression *plan*, an intermediate
-    # the page reaches before the construct exists -- and two tests assert that
-    # no download is offered at that stage. Exporting a plan's provenance as
-    # the tool's result is the same misrepresentation as protein_analysis
-    # above, so it was wired, measured, and reverted.
-    "rna_expression_cloning",
 }
 
 
@@ -438,10 +434,10 @@ class TestHowManyToolsOfferIt:
         assert TOOLS_WITH_THE_DOWNLOAD | TOOLS_WITHOUT_IT == registry
         assert not (TOOLS_WITH_THE_DOWNLOAD & TOOLS_WITHOUT_IT)
 
-    def test_eleven_of_the_fifteen_offer_it(self):
+    def test_twelve_of_the_fifteen_offer_it(self):
         """The figure quoted in the register, held so it cannot quietly rot."""
-        assert len(TOOLS_WITH_THE_DOWNLOAD) == 11
-        assert len(TOOLS_WITHOUT_IT) == 4
+        assert len(TOOLS_WITH_THE_DOWNLOAD) == 12
+        assert len(TOOLS_WITHOUT_IT) == 3
 
     def test_the_reasons_still_hold(self):
         """Each exclusion is a claim about the code, so each is checked.
@@ -451,16 +447,13 @@ class TestHowManyToolsOfferIt:
         assert "analyze_expression_hosts" in protein
         assert "ResultEnvelope" not in protein
         assert "ResultEnvelope" not in (UI / "final_construct_validation.py").read_text()
-        # The RNA page does hold an envelope; what it lacks is one that
-        # describes a finished result at a stage that offers downloads.
-        assert "ResultEnvelope" in (UI / "rna_tools.py").read_text()
-        assert "provenance_download_button" not in (UI / "rna_tools.py").read_text()
+
 
     def test_the_wired_pages_account_for_ten_buttons(self):
-        """Eleven public tools plus the suggested-cloning-primers page, which
+        """Twelve public tools plus the suggested-cloning-primers page, which
         is not in the registry."""
         total = sum(
             (UI / name).read_text().count("provenance_download_button(")
             for name in WIRED_PAGES
         )
-        assert total == 12
+        assert total == 13

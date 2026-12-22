@@ -13,7 +13,7 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature, BeforePosition, AfterPosition
 from Bio.SeqRecord import SeqRecord
-from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageFont
 
 from cloneone import __version__
 from cloneone.core.contracts import (
@@ -601,54 +601,6 @@ def _load_font(size: int):
     return ImageFont.load_default()
 
 
-def _linear_map_raster(
-    document: SequenceDocument,
-    features: Iterable[dict],
-    title: str,
-    dpi: int,
-) -> bytes:
-    dpi = 600 if int(dpi) >= 600 else 300
-    scale = dpi / 100.0
-    width, height = int(1100 * scale), int(300 * scale)
-    image = Image.new("RGB", (width, height), "white")
-    draw = ImageDraw.Draw(image)
-    x0, x1, y = 65 * scale, 1035 * scale, 145 * scale
-    draw.line((x0, y, x1, y), fill="#64748B", width=max(3, int(4 * scale)))
-    title_font = _load_font(max(18, int(18 * scale)))
-    label_font = _load_font(max(9, int(9 * scale)))
-    tick_font = _load_font(max(9, int(9 * scale)))
-    draw.text((width / 2, 25 * scale), title, fill="#20252B", font=title_font, anchor="mm")
-    length = max(1, document.length)
-    bp_scale = (x1 - x0) / length
-    for index, feature in enumerate(features):
-        colour = str(feature.get("color") or CATEGORY_COLORS.get(_infer_category(feature), "#657786"))
-        strand = feature.get("strand")
-        for part in _feature_parts(feature, document.length):
-            start_x = x0 + part["start"] * bp_scale
-            end_x = x0 + part["end"] * bp_scale
-            lane_y = y - 22 * scale if strand != -1 else y + 22 * scale
-            draw.line(
-                (start_x, lane_y, end_x, lane_y),
-                fill=colour,
-                width=max(5, int(11 * scale)),
-            )
-        label_x = x0 + ((int(feature.get("start", 0)) + int(feature.get("end", 0))) / 2) * bp_scale
-        label_y = (82 if index % 2 == 0 else 225) * scale
-        label = str(feature.get("label") or feature.get("type") or "feature")[:32]
-        draw.text((label_x, label_y), label, fill="#263238", font=label_font, anchor="mm")
-    for fraction in (0, 0.25, 0.5, 0.75, 1):
-        x = x0 + (x1 - x0) * fraction
-        draw.line((x, y - 8 * scale, x, y + 8 * scale), fill="#64748B", width=max(1, int(scale)))
-        draw.text(
-            (x, 275 * scale),
-            f"{round(document.length * fraction):,} bp",
-            fill="#64748B",
-            font=tick_font,
-            anchor="mm",
-        )
-    output = io.BytesIO()
-    image.save(output, format="PNG", dpi=(dpi, dpi), optimize=True)
-    return output.getvalue()
 
 
 def map_png(

@@ -121,7 +121,10 @@ def test_rna_taxon_is_first_and_recipient_is_independent_without_cds_screen():
     assert app.session_state['rna_expression_cassette_v130'].name=='RNA_input'
     assert not any(x.label=='RNA cassette name' for x in app.text_input)
     assert not app.tabs
-    assert not app.get('download_button')
+    # The provenance record is offered as soon as the plan exists, by owner
+    # decision; no *result* download may appear at this stage, which is what
+    # this assertion was always for.
+    assert [b.label for b in app.get('download_button')] == ['Download provenance record (JSON)']
 
 
 def _restriction_app(single=False):
@@ -146,7 +149,9 @@ def test_restriction_stages_are_downward_and_only_selected_sites_are_shown():
         assert not app.tabs
         assert len([x for x in app.radio if x.label=='Restriction-cloning mode'])==1
         labels=[x.label for x in app.get('download_button')]
-        assert labels==['Download FASTA']
+        # The provenance record rides along from the cassette stage onwards, by
+        # owner decision. The staged result downloads below are unchanged.
+        assert labels==['Download FASTA','Download provenance record (JSON)']
         assert not any('Detected commercial restriction' in x.label for x in app.expander)
         frame=next(x.value for x in app.dataframe if 'Recognition sequence' in x.value.columns)
         assert set(frame.Enzyme)==({'EcoRI'} if single else {'EcoRI','XhoI'})
@@ -158,7 +163,9 @@ def test_restriction_stages_are_downward_and_only_selected_sites_are_shown():
         app.button(key='rna_clone_digest_v131_button').click().run()
         assert not app.exception and app.session_state['rna_clone_digest_v131'].success
         labels=[x.label for x in app.get('download_button')]
-        assert set(labels)=={'Download FASTA','Download vector-fragment FASTA','Download digested RNA-cassette FASTA'}
+        assert set(labels)=={'Download FASTA','Download vector-fragment FASTA',
+                             'Download digested RNA-cassette FASTA',
+                             'Download provenance record (JSON)'}
         cassette=app.session_state['rna_expression_cassette_v130'].sequence
         prepared=app.session_state['rna_clone_prepared_insert_v131']
         app.button(key='rna_clone_ligate_v131').click().run()

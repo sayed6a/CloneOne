@@ -58,24 +58,6 @@ def frame_sequence(sequence: str, frame_label: str) -> tuple[str, int, int]:
     return oriented, frame, strand
 
 
-def codon_protein_rows(sequence: str, frame_label: str = "+1", start_nt: int = 0, window_nt: int = 180):
-    """Return codon/amino-acid rows for a moving review window."""
-    oriented, frame, strand = frame_sequence(sequence, frame_label)
-    start = max(frame, int(start_nt))
-    # Snap to the selected reading frame.
-    start = frame + ((start - frame) // 3) * 3
-    end = min(len(oriented), start + max(3, int(window_nt)))
-    end -= (end - start) % 3
-    codons = [oriented[i:i + 3] for i in range(start, end, 3)]
-    aas = [str(Seq(c).translate()) for c in codons]
-    return {
-        "frame": frame_label,
-        "strand": strand,
-        "start": start,
-        "end": end,
-        "codons": codons,
-        "amino_acids": aas,
-    }
 
 
 def construct_from_record(record: dict, sequence: str | None = None) -> ConstructResult:

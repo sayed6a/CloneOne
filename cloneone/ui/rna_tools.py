@@ -75,6 +75,7 @@ from cloneone.services.rna_expression import (
 from cloneone.services.sequence_io import parse_uploaded_sequences, parse_pasted_sequences, parse_single_nucleotide_input
 from cloneone.ui.sequence_input import INPUT_DOCS_KEY, INPUT_SOURCE_KEY, render_shared_sequence_input, render_input_identity, render_input_summary, render_legacy_identity_summary
 from cloneone.ui.upload_controls import limited_file_uploader
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RNA_EXPRESSION_TAB = "RNA Expression Cloning"
 RNA_FINAL_TAB = "RNA Final Construct Validation"
@@ -694,6 +695,18 @@ def _render_rna_cloning_inputs() -> None:
     _render_hidden_cloning_strategy(cassette)
     with st.expander('RNA-expression evidence and limitations',expanded=False):
         for reference in plan.references:st.markdown(f'- [{reference.title}]({reference.url})')
+    # The provenance of the expression *plan*, offered as soon as the plan
+    # exists. The owner approved offering it at this stage; two tests in
+    # test_expression_workflow_state.py previously asserted that no download
+    # appeared here, and were updated rather than worked around.
+    provenance_download_button(
+        st,
+        plan,
+        documents=as_documents(cassette),
+        tool="RNA Expression Cloning",
+        stem=cassette.name,
+        key="rna_expression_provenance_json_v2210",
+    )
 
 
 def render_rna_expression_cloning_tool() -> None:

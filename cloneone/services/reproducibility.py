@@ -230,6 +230,45 @@ COORDINATE_SUFFIXES: tuple[tuple[str, str], ...] = (
 )
 
 
+#: Fields whose unit is stated by name rather than by suffix, transcribed from
+#: where this project already states it. Most are *dimensionless*, and saying so
+#: is the point: the previous version left them undeclared, which reads as
+#: "nobody knows", when in fact `protein_analysis.py` documents each one.
+#:
+#: The source for each is its own entry. Keys are matched against the lowercased
+#: final path segment, so one entry covers both spellings where a field is
+#: renamed between modules -- `theoretical_pi` in `protein_analysis.py` and
+#: `theoretical_pI` in `expression_tools.py` are the same number.
+#:
+#: What is **not** here: anything this project does not document. A number whose
+#: meaning is not written down anywhere stays undeclared.
+NAMED_FIELD_UNITS: dict[str, str] = {
+    # protein_analysis.py:388 reports pI as "Sequence-derived" rather than in a
+    # unit, but the quantity is a pH by definition: VALIDATION_STATUS.md records
+    # that the test asserts net charge within 1e-4 of zero *at the reported pI*.
+    "theoretical_pi": "pH",
+    # protein_analysis.py:235 -- "GRAVY is an average on the Kyte-Doolittle
+    # scale (-4.5 to +4.5)".
+    "gravy": "dimensionless (mean Kyte-Doolittle hydropathy, -4.5 to +4.5)",
+    # protein_analysis.py:241 -- "Dipeptide-composition estimate; threshold 40
+    # is predictive, not an experimental measurement."
+    "instability_index": "dimensionless (dipeptide-composition index, threshold 40)",
+    # protein_analysis.py:394 -- "Ikai composition formula".
+    "aliphatic_index": "dimensionless (Ikai composition formula)",
+    # expression_tools.py:428 -- Biopython's ProteinAnalysis.aromaticity(), the
+    # relative frequency of F, W and Y. A fraction of the residues.
+    "aromaticity": "dimensionless (fraction of residues)",
+    # expression_tools.py:425-430 -- the three values of Biopython's
+    # secondary_structure_fraction(). Fractions of the residues.
+    "fraction_helix": "dimensionless (fraction of residues)",
+    "fraction_turn": "dimensionless (fraction of residues)",
+    "fraction_sheet": "dimensionless (fraction of residues)",
+    # protein_analysis.py:390-391 -- "M^-1 cm^-1 at 280 nm".
+    "extinction_coefficient_reduced_molar": "M^-1 cm^-1 at 280 nm",
+    "extinction_coefficient_disulfide_molar": "M^-1 cm^-1 at 280 nm",
+}
+
+
 def numeric_fields(results: Any, prefix: str = "") -> dict[str, Any]:
     """Every number in a result tree, by dotted path.
 
@@ -274,6 +313,10 @@ def units_from_field_names(results: Any) -> dict[str, str] | None:
     units: dict[str, str] = {}
     for path in numbers:
         leaf = path.rsplit(".", 1)[-1].removesuffix("[]").lower()
+        # A name this project documents outright beats a suffix read off it.
+        if leaf in NAMED_FIELD_UNITS:
+            units[path] = NAMED_FIELD_UNITS[leaf]
+            continue
         for suffix, unit in (*COORDINATE_SUFFIXES, *UNIT_SUFFIXES):
             if leaf.endswith(suffix) and len(leaf) > len(suffix):
                 units[path] = unit

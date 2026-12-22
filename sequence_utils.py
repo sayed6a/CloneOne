@@ -1,5 +1,5 @@
 from __future__ import annotations
-import gzip, io, re, struct
+import io, re
 from pathlib import Path
 from Bio.Seq import Seq
 from Bio import SeqIO
@@ -311,30 +311,6 @@ def _record_features(rec):
 
 
 
-def _iter_snapgene_packets(raw: bytes):
-    """Yield native SnapGene TLV packets without decoding metadata as DNA.
-
-    SnapGene ``.dna`` files are binary containers.  Each packet is one type
-    byte, a 4-byte big-endian payload length, then that payload.  Only packet
-    type ``0x00`` contains the nucleotide sequence; feature/notes/primer packets
-    may contain arbitrary text and must never be passed through ``clean_sequence``.
-    """
-    pos=0
-    total=len(raw)
-    while pos < total:
-        if total-pos < 5:
-            raise ValueError(f"Truncated SnapGene packet header at byte {pos}.")
-        packet_type=raw[pos]
-        length=struct.unpack(">I",raw[pos+1:pos+5])[0]
-        start=pos+5
-        end=start+length
-        if end > total:
-            raise ValueError(
-                f"Truncated SnapGene packet 0x{packet_type:02X}: "
-                f"declares {length} bytes but file ends early."
-            )
-        yield packet_type, raw[start:end]
-        pos=end
 
 
 def _parse_snapgene_native(raw: bytes):
@@ -810,16 +786,6 @@ def remove_terminal_stop_codon(seq):
     return seq,""
 
 
-def parse_fastq_upload(uploaded_file,max_reads=500):
-    if uploaded_file is None:return []
-    raw=uploaded_file.getvalue()
-    if uploaded_file.name.lower().endswith(".gz"):raw=gzip.decompress(raw)
-    text=raw.decode("utf-8",errors="replace")
-    reads=[]
-    for i,rec in enumerate(SeqIO.parse(io.StringIO(text),"fastq")):
-        if i>=max_reads:break
-        reads.append(str(rec.seq).upper())
-    return reads
 
 def parse_fasta_upload(uploaded_file):
     text=uploaded_file.getvalue().decode("utf-8",errors="replace")

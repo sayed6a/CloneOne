@@ -27,7 +27,7 @@ distribution claim was wrong, which is the harder kind of error to notice.
 | `tests` | 93 |
 | `cloneone/ui` | 89 |
 | root legacy modules (`./*.py`) | 82 |
-| `cloneone/services` | 45 |
+| `cloneone/services` | 44 |
 | `cloneone/desktop` | 24 |
 | `cloneone/storage` | 4 |
 | `cloneone/core` | 4 |
@@ -35,7 +35,18 @@ distribution claim was wrong, which is the harder kind of error to notice.
 | `packaging` and `tools` | 3 |
 | `cloneone/licensing` | 0 |
 | `cloneone/ai` | 0 |
-| **Whole project** | **373** |
+| **Whole project** | **372** |
+
+**Re-measured 22 December 2026, after H-01's dead-code removal: 373 → 372.**
+Six unreferenced scientific functions were deleted (124 lines), which orphaned
+four imports — `gzip` and `struct` in `sequence_utils.py`, `Image` and
+`ImageDraw` in `cloneone/services/plasmid_mapping.py` — all four removed with
+them. The net movement is −1 rather than 0 because the same pass also cleared a
+stale `from difflib import SequenceMatcher` in
+`cloneone/services/eukaryotic_analysis.py` that was already dead at HEAD: the
+matching it was imported for now lives in `transcript_matching.py`, which still
+uses it, so the module's `alignment_method` claim remains accurate. Only
+`cloneone/services` moved, 45 → 44.
 
 Two areas genuinely are clean: `cloneone/licensing` and `cloneone/ai`. They are
 also the two newest and smallest, so this says less than it appears to.

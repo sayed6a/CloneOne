@@ -90,11 +90,29 @@ class TestUnitsComeFromTheFieldNames:
         assert units == {"length_aa": "aa", "molecular_weight_kDa": "kDa"}
 
     def test_a_name_that_carries_no_unit_is_left_undeclared(self):
-        """The whole point. `theoretical_pI` is not given a unit because its
-        name does not carry one, however confidently a reader might supply it."""
-        units = repro.units_from_field_names({"length_aa": 1, "theoretical_pI": 8.19})
+        """The whole point: a name that says nothing gets nothing. `score` is
+        not an index this project documents, so it stays undeclared however
+        confidently a reader might supply a unit for it."""
+        units = repro.units_from_field_names({"length_aa": 1, "score": 8.19})
         assert units == {"length_aa": "aa"}
-        assert "theoretical_pI" not in units
+        assert "score" not in units
+
+    def test_a_documented_index_is_declared_by_name(self):
+        """`theoretical_pI` carries no unit suffix, but this project documents
+        what it is, so the record says so rather than reporting a gap. The
+        earlier version of this test asserted the opposite, and was right at
+        the time: nothing had read the documentation yet."""
+        units = repro.units_from_field_names({"theoretical_pI": 8.19})
+        assert units == {"theoretical_pI": "pH"}
+
+    def test_the_documented_indices_say_they_are_dimensionless(self):
+        """Not the same as being undeclared. `null` says nobody knows;
+        "dimensionless" says somebody checked."""
+        units = repro.units_from_field_names(
+            {"gravy": -0.5, "instability_index": 23.4, "aromaticity": 0.07}
+        )
+        assert set(units) == {"gravy", "instability_index", "aromaticity"}
+        assert all(value.startswith("dimensionless") for value in units.values())
 
     def test_no_numbers_at_all_declares_no_units(self):
         """`{}` is the right answer here: a result of two SVG strings has
@@ -242,13 +260,27 @@ class TestAgainstRealTools:
         assert "Instability index" in validation
         assert "uncovered" in validation
 
-    def test_protein_properties_declares_mass_and_length_but_not_its_indices(self):
+    def test_protein_properties_now_declares_every_one_of_its_numbers(self):
+        """This test previously asserted the opposite -- that mass and length
+        were declared and the indices were not. The indices were documented in
+        `protein_analysis.py` the whole time and nothing had read it."""
         built = repro.declared_record(compat.protein_properties_result(PROTEIN))
-        assert built["units"] == {
-            "properties.length_aa": "aa",
-            "properties.molecular_weight_kDa": "kDa",
-        }
-        assert "properties.instability_index" in repro.undeclared_units(built)
+        assert repro.undeclared_units(built) == []
+        units = built["units"]
+        assert units["properties.length_aa"] == "aa"
+        assert units["properties.molecular_weight_kDa"] == "kDa"
+        assert units["properties.theoretical_pI"] == "pH"
+        assert units["properties.instability_index"].startswith("dimensionless")
+
+    def test_every_named_unit_is_justified_in_the_repository(self):
+        """The anti-fabrication guard for the named table, as
+        `test_every_unit_offered_is_written_somewhere_in_the_services` is for
+        the suffix table. Each entry claims the project documents the field, so
+        each field name must appear in the source it is credited to."""
+        sources = "\n".join(path.read_text() for path in SERVICES.glob("*.py"))
+        sources += (REPOSITORY_ROOT / "expression_tools.py").read_text()
+        for field in repro.NAMED_FIELD_UNITS:
+            assert field in sources.lower(), f"{field} is declared but written nowhere"
 
     def test_a_result_of_pictures_declares_no_units_and_means_it(self, document):
         """`{}` rather than `null`, because a map returning SVG has genuinely
