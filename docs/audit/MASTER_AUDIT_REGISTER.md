@@ -908,7 +908,7 @@ the circular validation the plan warns against.
 |---|---|
 | **Priority** | High (licensing evidence) |
 | **File** | `THIRD_PARTY_NOTICES.md:13,20,67,83-84` |
-| **Status** | **Confirmed** (documentation gap) / **External review** |
+| **Status** | **Resolved — 22 December 2026.** The conclusion held; the evidence first cited for it did not. |
 
 **What was checked.** `THIRD_PARTY_NOTICES.md` asserts twice that Primer3 is
 **GPL-2.0-or-later** and therefore may be distributed with GPL-3.0-or-later
@@ -916,9 +916,11 @@ CloneOne, and the Windows app **does bundle it** on that basis. If Primer3 were
 GPL-2.0-*only*, that bundle would be a licence conflict and v2-only code could
 not be relicensed to v3 — a distribution-blocking problem.
 
-**The claim holds.** The installed `primer3-py` 2.3.0 ships a LICENSE carrying
-the or-later boilerplate verbatim: *"either version 2 of the License, or (at
-your option) any later version."*
+**The claim holds — but not for the reason first recorded here.** This entry
+originally cited the wheel's LICENSE file, whose or-later sentence turns out to
+belong to the GPL v2 appendix template rather than to Primer3. See the
+resolution below for the correction and for the source-level evidence that does
+support the claim.
 
 **The gap.** The PyPI trove classifier declares only
 `GNU General Public License v2 (GPLv2)`, and `License: GPLv2` — i.e. v2-only.
@@ -936,6 +938,83 @@ recognised as known. The LGPL (Qt) review that
 **Acceptance criteria.** A reader can confirm the Primer3 licence position from
 this repository alone. A test asserting the pinned `primer3-py` version matches
 the version whose licence was read would keep it from drifting.
+
+### Resolution — 22 December 2026
+
+**First, a correction to this entry.** The paragraph above originally read: *"The
+claim holds. The installed `primer3-py` 2.3.0 ships a LICENSE carrying the
+or-later boilerplate verbatim."* The conclusion was right and the evidence was
+not. That LICENSE file is 339 lines of plain GPL v2, and its only instance of
+*"either version 2 of the License, or (at your option) any later version"* sits
+at line 298, inside the appendix headed **"How to Apply These Terms to Your New
+Programs"**, directly beneath the `{description}`, `{year}` and `{fullname}`
+placeholders. Every copy of GPL v2 ever distributed carries that appendix. It is
+a template for projects to fill in, so it establishes nothing whatever about
+Primer3's own election, and an audit that cited it had checked nothing. The
+word "boilerplate" in the original sentence was doing the work of hiding that:
+it is accurate as a description of the text and wrong as a description of its
+force.
+
+This is the same failure as M-03 and the mutation counts earlier in this
+register — a conclusion recorded as verified on evidence that had not been read
+closely enough. It is listed here rather than quietly overwritten.
+
+**The claim does hold, on evidence found since.** The grant is in the source
+files, where the authors put it, read in **primer3-py 2.3.0**:
+
+- `primer3/src/libprimer3/libprimer3.c:1-22` — upstream Primer3's own notice,
+  under the Whitehead Institute, Steve Rozen, Andreas Untergasser and Helen
+  Skaletsky copyright: *"The primer3 suite and libraries are free software; you
+  can redistribute them and/or modify them under the terms of the GNU General
+  Public License as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version."*
+- `primer3/__init__.py:1-7` — the bindings' notice, under the Ben Pruitt and
+  Nick Conway copyright, in the same words.
+
+Forty-two files in the installed package carry that sentence: two are the GPL v2
+text itself, the other forty are source, among them nineteen `.c` and fourteen
+`.h` files of the bundled C core. Both layers the Windows app distributes are
+therefore v2-or-later by their own authors' words, upstream library included —
+which is the stronger finding, since the appendix reading would have rested the
+whole bundle on the bindings' packaging alone.
+
+**What was written.** A new section in `THIRD_PARTY_NOTICES.md`, *"How the
+Primer3 licence position was established"*, records the two source citations
+with the version read, and states plainly that the wheel's LICENSE file is not
+the evidence and why — so the next reader does not repeat the mistake. It also
+records the metadata mismatch: `License: GPLv2` and the trove classifier
+`License :: OSI Approved :: GNU General Public License v2 (GPLv2)` both declare
+v2-only, so every licence scanner and SBOM generator will report v2-only and
+flag a conflict against the bundle. That hit is now documented as known.
+
+**The test.** `tests/test_third_party_licences.py`, six tests, which read the
+installed package rather than trusting the prose: the C core carries the grant
+and names Whitehead; the bindings carry it; it reaches both `.c`/`.h` and `.py`
+sources rather than one header; the packaging metadata still says v2-only, so
+the documented warning cannot go stale unnoticed; and the notices still carry
+both the appendix caveat and the source citation. Five deliberate mutations were
+run — version drift, caveat removed, citation removed, grant stripped from the C
+core, grant stripped from the bindings — and each failed the suite; the venv
+files were restored and verified byte-identical afterwards.
+
+**A deviation from the acceptance criteria, stated.** The criterion asked for
+"a test asserting the pinned `primer3-py` version matches the version whose
+licence was read". The pin is a floor, `primer3-py>=2.0.3`
+(`pyproject.toml:28`, `requirements.txt:6`), so there is no pinned version to
+match and equality against the pin cannot be asserted. The test asserts against
+the **installed** version instead, which is the value that can actually drift:
+resolve a newer primer3-py and the suite fails until its source notices have
+been re-read and the section updated. Tightening the floor to an exact pin was
+not done, because that is a dependency decision rather than a documentation one.
+
+**No licensing decision was changed.** CloneOne remains GPL-3.0-or-later, the
+Windows app still bundles primer3-py, the Mac app still does not, and the
+`THIRD_PARTY_NOTICES.md:74-76` call for a qualified review of the remaining
+LGPL (Qt) obligations still stands and is not answered by any of this. What
+changed is only that the Primer3 position can now be confirmed from the
+repository, which is what the finding asked for. The or-later reading itself is
+a reading of the authors' words and is not legal advice; the qualified review
+should still see it.
 
 ---
 
@@ -1018,15 +1097,122 @@ should not be bundled with any other work.
 
 ## M-03 — There is no scientific CLI to compare against
 
-`cloneone/cli.py` is 133 lines and is a **launcher** — it starts Streamlit,
-prints a doctor report, reports the version. It performs no science. The
-improvement plan's requirement that "web, desktop and CLI produce equivalent
+| | |
+|---|---|
+| **Priority** | Medium (cross-interface consistency) |
+| **Status** | **Resolved — 22 December 2026.** Half the finding was correct; half was false, and so was the first attempt to fix it. |
+
+*As found.* `cloneone/cli.py` is 133 lines and is a **launcher** — it starts
+Streamlit, prints a doctor report, reports the version. It performs no science.
+The improvement plan's requirement that "web, desktop and CLI produce equivalent
 scientific results where they share functionality" therefore has no CLI surface
-to test. Separately, **no web↔desktop parity test exists** (no test module
-matches parity/equivalence/consistency), even though both interfaces call the
-same services and the same legacy modules.
+to test. Separately, this entry claimed that **no web↔desktop parity test
+exists**, "no test module matches parity/equivalence/consistency", even though
+both interfaces call the same services and the same legacy modules.
 **Correction:** document the CLI as a launcher, and add parity tests for the
-tools present in both interfaces — that is where a real divergence could hide.
+tools present in both interfaces.
+
+### Resolution — 22 December 2026
+
+**The CLI half was right.** `cloneone/cli.py` now carries a module docstring
+stating that it is a launcher and operator tool, not a scientific command line:
+it computes no sequence and calls no scientific service. Two tests in
+`tests/test_cli.py` hold that claim rather than leaving it as prose — one
+AST-parses `cli.py` and fails if it ever imports `cloneone.services`,
+`cloneone.core`, `Bio.`, `sequence_utils`, `mutation_tools` or
+`alignment_tools`; the other pins the flag surface to the operator flags it
+actually offers (`--version`, `--doctor`, `--deployment-check`,
+`--summarize-security-log`, `--web-manifest`, `--no-browser`, `--port`). The
+first was checked for vacuity by injecting a scientific import into `cli.py`
+and confirming the suite failed. So the plan's CLI-parity requirement is
+answered by evidence that there is nothing to compare, which is the honest
+reading of it.
+
+**The parity half was false.** The claim rested on a module-name search for
+`parity`, `equivalence` or `consistency`, and that search method was the whole
+of the error: the comparisons exist, under per-tool names. Counted properly,
+**thirteen tools exist in both interfaces** (fifteen public web tools and
+twenty-six native screens, intersecting on thirteen; two are web-only and
+thirteen desktop-only), and **every one of the thirteen was already covered**
+by a cross-interface comparison before this finding was actioned. Twelve test
+files drive both Streamlit's `AppTest` and a native Qt screen and compare the
+results — among them `test_tool_parity_orf.py`, which compares classifications
+and warnings outright, and the per-tool files for CRISPR, primer design,
+plasmid design, both eukaryotic tools, protein analysis, protein targeting and
+the expression workflows. The finding should have read: the parity tests are
+not *discoverable* by name. That is a real but much smaller problem, and it is
+a criticism of this register's search method rather than of the test suite.
+
+**The first attempt to fix it was also wrong, and is recorded here rather than
+quietly dropped.** On finding the claim false, a narrower version was adopted —
+that four of the thirteen (DNA translation, reverse-complement, restriction
+sites, the plasmid map) had no comparison — and a 363-line
+`tests/desktop/test_tool_parity_basics.py` was written with fifteen tests and
+its mutation sweep run. Checking the four against the existing suite afterwards
+showed all four were already compared too:
+`tests/desktop/test_tool_sequence_group.py:78` and `:115` compare translation
+and reverse-complement against the web page including their exported files, and
+`tests/desktop/test_tool_figures.py:225` and `:244` do the same for restriction
+sites and the plasmid map. Thirteen of the fifteen new tests were therefore
+duplicates of coverage that already existed. **The file was deleted**, not
+merged: keeping it would have added runtime and maintenance for no new
+information, and its name would have gone on asserting that basic parity was
+previously untested. Twice in one finding a conclusion was reached by checking
+too narrowly and then written down as fact; the pattern is the same as H-08's
+licence citation and the mutation counts.
+
+**What genuinely remained, and was added.** Every pre-existing comparison runs
+its tool at **default settings**. The fixtures write `topology="circular"` and
+never vary it; `test_tool_sequence_group.py:60` asserts genetic code 11 rather
+than changing it. So the suite established that the interfaces agree when
+nothing is asked of them, while a setting that reached the service from one
+interface but not the other would have passed unnoticed — and a setting has to
+cross two entirely separate widget layers to reach the same service call, which
+is the likelier place to break.
+
+`tests/desktop/test_tool_parity_settings.py`, **two tests**, closes exactly
+that:
+
+- **A changed genetic code.** Table 2 (vertebrate mitochondrial: AGA and AGG
+  are stops, ATA is Met, TGA is Trp) selected on both sides. Table 11 was the
+  obvious choice and is useless here — tables 1 and 11 assign identical
+  residues to all 64 codons and share their stop codons, differing only in
+  initiation (`ATA`, `ATC`, `ATT`, `GTG`), verified against
+  `Bio.Data.CodonTable`, so six-frame translation cannot distinguish them. The
+  test also asserts that table 2 produced a *different* protein from the
+  default, so it cannot pass by comparing two identical defaults.
+- **A site that spans the origin.** A fixture ending `GAAT` and beginning `TC`,
+  so EcoRI exists only across the join: a non-cutter read linearly, a unique
+  cutter read circularly. The existing comparison sets a circular topology but
+  uses a sequence with no origin-spanning site, so it would agree whether or
+  not either interface honoured the setting.
+
+Three deliberate mutations were run — native topology forced to linear, the
+native genetic code left at its default, the web genetic code left at its
+default — and each failed the suite; `cloneone/desktop/tools/restriction_sites.py`
+was restored and verified byte-identical afterwards.
+
+**The vacuity lesson, which is the useful part.** The deleted file's first
+mutation sweep had two survivors of five, and one was a real hole of exactly
+the kind this finding is about: a topology assertion written as
+`settings.get("circular") == settings.get("circular")`. The envelope carries
+`topology`, not `circular`, so both sides returned `None` and the assertion
+compared nothing. It passed, it read like a parity check, and forcing the
+native screen to linear topology left the suite green. `.get()` on an envelope
+field is how a parity test dies quietly — it turns a missing key into a passing
+comparison. Subscripting instead (`settings["topology"]`) makes a renamed or
+absent field a failure, and it is what the surviving tests do. The
+origin-spanning fixture exists because of that survivor.
+
+**A correction to M-04 found while counting.** M-04 states "38 desktop tool
+screens". Thirty-eight is the number of `.py` files in
+`cloneone/desktop/tools/`, which includes `registry.py`, `screen.py`,
+`widgets.py`, `evidence_panel.py`, `item_picker.py`, `provenance.py`,
+`component_editor.py`, `sequence_track.py` and `__init__.py` — infrastructure,
+not tool screens. `NATIVE_SCREENS` registers **26**. The gap M-04 describes is
+therefore 26 native screens against 15 public tools, not 38 against 15, and
+eleven of the "23 absent tools" it asks to be explained do not exist. Carried
+into M-04.
 
 ## M-04 — 15 web tools against 38 desktop screens
 
@@ -1284,22 +1470,30 @@ which is itself the finding.
 | Category | Weight | Score | Basis |
 |---|---:|---:|---|
 | Scientific accuracy and validation | 25% | **7.7** | Was 7.5. Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia, and now hand-worked anchors under variant consequence classification, where H-11 found and fixed a defect that reported a real Ala→Gly substitution as synonymous. Held back, unchanged, by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
-| Scientific functionality | 15% | **7.0** | 15 web tools, 38 desktop screens, broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
+| Scientific functionality | 15% | **7.0** | 15 web tools, 26 native screens (not 38 — see the correction under M-03), broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
-| Testing and reliability | 10% | **8.0** | Was 6.5, then 7.0, then 7.5. 2653 passing tests and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties. Held back by: no parity tests (M-03). |
+| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2663 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all thirteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%, and the coverage measurement still not published by CI (M-05). |
 | Security and privacy | 10% | **8.0** | Was 7.0, then 7.5. Strong scanning, justified suppressions, enumerated and content-free egress; C-02 fixed with its refusal path tested. M-08 now holds the strongest privacy claim to a test rather than to code inspection: desktop startup traced to zero `listen`, zero `accept` and zero outbound connections, and the whole 388-test science suite runs with the network removed. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.0** | Three-OS test matrix and a fully verified Windows build. No macOS app build in CI (H-04); macOS distribution blocked on Apple enrolment (H-05); Linux unstarted. |
 | Documentation and reproducibility | 10% | **8.0** | The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software. Held back by audit-document drift (M-01) and uneven structured exports (M-09). |
 | User experience | 5% | **7.0** | Evidence kinds surfaced in both interfaces so predictions do not look like measurements. Web/desktop tool asymmetry undocumented (M-04). |
-| Licensing and release readiness | 5% | **7.0** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Held back by H-05, H-08 and H-10. |
+| Licensing and release readiness | 5% | **7.5** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Was 7.0. H-08 closed: the Primer3 position is now confirmable from the repository, read out of the authors' own source notices rather than from the GPL v2 appendix this register first mistook for them, and held by six tests. Held back by H-05 (Apple enrolment) and H-10 (German legal review), neither an engineering matter. |
 
-**Weighted total: 7.45 / 10**, up from **7.40**, **7.35**, **7.25**, **7.08**,
-and **6.98** when this register was first written. The movement is C-01, C-02,
-H-03, H-01, H-11, M-08 and H-02. Only the last of those touched scientific standing, which is why the
-total has moved just 0.37 in all: the engineering floor has risen a long way
-and the ceiling has not moved, because the ceiling is set by external review
-this audit cannot perform. (The first version of this table stated 7.1; the weighted sum of
+**Weighted total: 7.53 / 10**, up from **7.45**, **7.40**, **7.35**, **7.25**,
+**7.08**, and **6.98** when this register was first written. The movement is
+C-01, C-02, H-03, H-01, H-11, M-08, H-02, M-03 and H-08. Only H-02 touched
+scientific standing, which is why the total has moved just 0.55 in all: the
+engineering floor has risen a long way and the ceiling has not moved, because
+the ceiling is set by external review this audit cannot perform.
+
+Part of this round's movement is not improvement at all. M-03 and H-08 each
+closed by finding that the state of the repository was **already** better than
+this register had recorded — the parity tests existed, and the Primer3 grant
+was in the source all along. Those corrections raise the score because the
+earlier figure was wrong, not because the software changed. A reader comparing
+versions of this table should treat the 7.45 as having been an underestimate on
+two rows and an overestimate of this audit's own reliability. (The first version of this table stated 7.1; the weighted sum of
 its own rows was 6.98, and the figure was rounded too generously. Recomputed
 each time rather than carried forward.)
 
@@ -1325,13 +1519,20 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~6~~ | ~~**H-11** test variant consequence classification~~ | **Done** 20 Dec — 51 tests, 13.8% → 90%, and a silent-under-reporting defect found and fixed | — |
 | ~~7~~ | ~~**M-08** network-isolation and offline tests~~ | **Done** 21 Dec — 51 tests; startup traced to zero listens, the science suite runs offline | — |
 | ~~8~~ | ~~**H-02** property tests for sequence primitives~~ | **Done** 21 Dec — 50 properties; found the empty-interval coordinate defect | — |
-| **9** | **H-04** macOS app build workflow | **Now the top open item.** Parity with Windows; carries the held coverage artifact. **Touches `.github/workflows/`, so merging needs the owner's click** | No, but merge is gated |
-| 10 | **H-08** record the Primer3 licence evidence | Documentation only; removes a false-conflict trap | No |
-| 11 | **M-01, M-04, M-09** documentation accuracy and exports | Cheap, keeps the register honest | No |
-| 12 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
-| 13 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
-| 14 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |
-| 15 | **H-01 dead-code removals** six unreferenced scientific functions | Recorded by the coverage measurement; two are public names in installed modules | **Yes** — owner scope decision |
+| ~~9~~ | ~~**M-03** document the CLI, test cross-interface parity~~ | **Done** 22 Dec — the parity half of the finding was false (all 13 shared tools were already covered); 2 tests added for settings-level parity, which was the real gap | — |
+| ~~10~~ | ~~**H-08** record the Primer3 licence evidence~~ | **Done** 22 Dec — the conclusion held but the evidence first cited for it did not; source-level grant recorded, 6 tests | — |
+| **11** | **H-04** macOS app build workflow | **Now the top open item.** Parity with Windows; carries the held coverage artifact (H-01) and the SBOM (M-05) in one batch, since each touches `.github/workflows/`. **Merging needs the owner's click** | No, but merge is gated |
+| 12 | **M-05** CycloneDX SBOM and published coverage artifact | Batched into H-04's workflow change; splitting them would mean two gated merges | No, but merge is gated |
+| 13 | **M-01, M-04, M-09** documentation accuracy and exports | Cheap, keeps the register honest. M-04 needs the screen-count correction recorded under M-03 before it is actioned | No |
+| 14 | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | 3,032 lines importing eight legacy modules directly; the parity tests above only cover the thirteen shared tools, so divergence here is unguarded | **Yes** — architectural |
+| 15 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
+| 16 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
+| 17 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |
+| 18 | **H-01 dead-code removals** six unreferenced scientific functions | Recorded by the coverage measurement; two are public names in installed modules | **Yes** — owner scope decision |
+
+The queue previously omitted M-03, M-05 and M-06 altogether — three findings
+this register raised and then left out of its own plan of work. They are
+restored above.
 
 Items 12–15 are the ones that move the weighted score materially, or need a
 decision that is not an engineering one. Items 1–11 are safe, mostly small, and
