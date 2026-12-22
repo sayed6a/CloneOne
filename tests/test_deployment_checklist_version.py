@@ -63,3 +63,28 @@ def test_the_version_the_operator_reads_is_one_number(source):
     assert cloneone.__version__ in text, (
         f"{source} does not report {cloneone.__version__}"
     )
+
+
+def test_every_download_variable_the_checklist_names_exists():
+    """The checklist tells the operator which variables to set; they must be real.
+
+    The gate this replaced said Resources must show no download section, which
+    the application outgrew when the desktop apps moved to Home: current
+    guidance has to name the variables the code actually reads.
+    """
+    from cloneone.distribution import DOWNLOAD_TARGETS
+
+    named = set(
+        re.findall(r"CLONEONE_DOWNLOAD_[A-Z_]+", CHECKLIST.read_text(encoding="utf-8"))
+    )
+    real = {target.environment_variable for target in DOWNLOAD_TARGETS}
+    assert named, "the checklist names no download variable at all"
+    assert named <= real, f"the checklist names variables the code never reads: {named - real}"
+    assert real <= named, f"the checklist omits a download variable: {real - named}"
+
+
+def test_the_checklist_does_not_still_call_the_repository_private():
+    """The repository is public, so that gate can no longer stand as written."""
+    text = CHECKLIST.read_text(encoding="utf-8")
+    assert "remains private" not in text
+    assert "no source or binary\n      package is published" not in text
