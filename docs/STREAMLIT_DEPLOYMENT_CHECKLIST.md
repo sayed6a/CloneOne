@@ -1,8 +1,16 @@
 # CloneOne Streamlit Community Cloud deployment checklist
 
 This repository checklist incorporates the recommendations captured from
-`CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-1.1.0 public-beta, intellectual-property and direct-route requirements.
+`CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the
+public-beta, intellectual-property and direct-route requirements written for the
+first public beta.
+
+It applies to whichever release is being deployed, and so it holds no version
+number of its own. An operator reads the version from the package. A version
+written down here reads as current long after it has stopped being true, which
+is what happened: this file went on naming the first public beta while the
+package moved on, and an operator following it would have rejected a valid
+release.
 
 ## 1. Must be completed before making the app public
 
@@ -37,7 +45,8 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 1.1.0.
+- [ ] `cloneone.__version__`, `pyproject.toml` and `CITATION.cff` all report
+      the same version, and it is the release being deployed.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -74,12 +83,12 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 1.1.0 commit to the intended private GitHub deployment branch.
+- [ ] Push the reviewed release commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
-- [ ] Set `CLONEONE_DEPLOYMENT_ROLE=public`,
-      `CLONEONE_EXPECTED_VERSION=1.1.0`, the deployed Git SHA and final public URL.
+- [ ] Set `CLONEONE_DEPLOYMENT_ROLE=public`, `CLONEONE_EXPECTED_VERSION` to the
+      release being deployed, the deployed Git SHA and final public URL.
 - [ ] The public app has no authentication secrets. If comments are enabled,
       set only `CLONEONE_COMMENTS_ENABLED=true`, `CLONEONE_COMMENTS_URL` and
       `CLONEONE_COMMENTS_ANON_KEY` there.
