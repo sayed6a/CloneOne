@@ -1864,10 +1864,19 @@ rather than quietly: both are already recorded in this repository, and the
 first version of this work asked for them again instead of reading them out.
 
 **Limitations.** `EvidenceRecord.limitations` has existed in
-`cloneone/core/contracts.py:160` all along and is set in **28 service
-modules**, by whoever wrote the science. It was already serialised into every
-envelope. Nothing had ever surfaced it as *the result's* limitations, so the
-field was being written and never read.
+`cloneone/core/contracts.py:160` all along and is set on an evidence record in
+**25 service modules**, by whoever wrote the science. It was already serialised
+into every envelope. Nothing had ever surfaced it as *the result's*
+limitations, so the field was being written and never read.
+
+*(The commit message for this work says 28, counted by `grep -rl
+"limitations=" cloneone/services/*.py`. That figure was wrong three ways: it
+included `reproducibility.py` itself, which only passes the argument through,
+and `crispr_rules.py` and `scientific_guides.py`, which use the same field name
+for CRISPR rule entries and guide articles rather than for evidence. 25 is the
+number of modules that set it on an `EvidenceRecord`. Recorded rather than
+amended, because a miscounted figure in this register is the specific failure
+it keeps finding in itself.)*
 
 **Units.** They are carried in the field names — `molecular_weight_kDa`,
 `length_aa`, `tm_c` — and in the export column headers users already see,
