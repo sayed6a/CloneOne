@@ -1784,7 +1784,7 @@ which is itself the finding.
 | Scientific accuracy and validation | 25% | **7.7** | Was 7.5. Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia, and now hand-worked anchors under variant consequence classification, where H-11 found and fixed a defect that reported a real Ala→Gly substitution as synonymous. Held back, unchanged, by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
 | Scientific functionality | 15% | **7.0** | 15 web tools, 26 native screens (not 38 — see the correction under M-03), broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
-| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2776 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity, and for M-09's provenance record a sweep that found a genuinely vacuous determinism test (it compared two exports of the same object, so key order could not fail) and one mutation that had silently failed to apply, which looks identical to a survivor until the indentation is checked; and for the declaration layer 8 of 8, after the one survivor turned out to be guarding dead code that was itself wrong. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all fourteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
+| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2796 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity, and for M-09's provenance record a sweep that found a genuinely vacuous determinism test (it compared two exports of the same object, so key order could not fail) and one mutation that had silently failed to apply, which looks identical to a survivor until the indentation is checked; and for the declaration layer 8 of 8, after the one survivor turned out to be guarding dead code that was itself wrong. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all fourteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
 | Security and privacy | 10% | **8.0** | Was 7.0, then 7.5. Strong scanning, justified suppressions, enumerated and content-free egress; C-02 fixed with its refusal path tested. M-08 now holds the strongest privacy claim to a test rather than to code inspection: desktop startup traced to zero `listen`, zero `accept` and zero outbound connections, and the whole 388-test science suite runs with the network removed. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.5** | Was 6.0. Three-OS test matrix and a fully verified Windows build. H-04 closed: a `macos-app.yml` now builds the app, starts it, digests it and keeps it, and every step but the GUI smoke test was verified by building on an Apple-silicon Mac. **Not higher, because the workflow has never run on GitHub** — it touches `.github/workflows/` and awaits the owner's merge, so what is proved is that the build works on a Mac, not that CI builds it. macOS distribution still blocked on Apple enrolment (H-05); Linux unstarted. |
@@ -1842,7 +1842,8 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~16~~ | ~~**Translation of the caption**~~ | **Done** 22 Dec — `i18n.py` already supported interpolation; the caption was the wrong shape. Now two templated sentences, two captions, with the JSON keys left in English on purpose | — |
 | **16** | **Language review** four catalogue wordings added for M-09 | The label, its help text and the two caption sentences, in German and Chinese. All four are mine and unreviewed; the first caption sentence carries the `null`-versus-none distinction | **Yes** — native speaker |
 | 17 | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | 3,032 lines importing eight legacy modules directly; the parity tests above only cover the fourteen shared tools, so divergence here is unguarded | **Yes** — architectural |
-| 18 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
+| ~~18a~~ | ~~**H-06, H-07** pI and instability index~~ | **Partly done** 22 Dec — the premise was wrong: both are Biopython's, so they are `delegated`, now tested as such in 20 tests. The ProtParam anchor is still pending | — |
+| **18** | **H-06, H-07, H-09** the remaining anchors and the cross-tool benchmark | Needs ExPASy ProtParam values and a shared-dataset run against mfold, ViennaRNA, ProtParam or EMBOSS. Not installed here | **Yes** — external tool access |
 | 19 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
 | 20 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |
 | ~~21~~ | ~~**H-01 dead-code removals**~~ | **Done** 22 Dec — six functions, 124 lines, each re-verified unreferenced before deletion; four orphaned imports went with them. Lint 373 → 372 | — |
@@ -2193,6 +2194,49 @@ false method claim, because the module tells users its `alignment_method` is
 nowhere. It is not a false claim: the matching lives in
 `transcript_matching.py`, which runs `SequenceMatcher` in a resource-limited
 subprocess. The import was simply left behind when the code moved.
+
+
+---
+
+## H-06 / H-07 — pI and the instability index, re-filed
+
+| | |
+|---|---|
+| **Status** | **Partly resolved — 22 December 2026, after the premise was found to be wrong.** The delegation is now tested; an external anchor is still pending. |
+
+Both findings were filed as *needing an external anchor*, and both
+`VALIDATION_STATUS.md` and the ground-truth module described them as CloneOne's
+own uncovered calculations. **CloneOne computes neither number.**
+`protein_analysis.py:210` calls Biopython's
+`ProteinAnalysis.isoelectric_point()` and `:200` its `instability_index()`.
+
+By `VALIDATION_STATUS.md`'s own definitions that makes both **`delegated`** —
+the standard already applied to Primer3 — and it changes what the remedy is.
+There is nothing for CloneOne to check its arithmetic against, because CloneOne
+does no arithmetic. What `delegated` requires is that the right input is passed,
+the result is reported unchanged, and the method is not misattributed.
+`tests/science/test_protein_delegation.py` now tests all three, in 20 tests.
+
+**The stated reason for H-07 was also false.** It said Guruprasad's DIWV matrix
+"is not held in this repository in a form that could check it". Biopython ships
+it as `Bio.SeqUtils.ProtParamData.DIWV` and Biopython is a declared dependency,
+so the matrix is present and complete — asserted by test. What is impossible is
+an *anchor*: Biopython computes the index, so Biopython's own table cannot
+check it. The distinction matters because the original wording implied the gap
+would close if the matrix turned up, and it would not.
+
+**What is genuinely CloneOne's own** is the interpretation layer, and it was
+untested: the threshold of 40, and the acidic/neutral/basic reading of the pI.
+Both are now tested on both sides of their boundary. The homopolymers for the
+threshold test were chosen by measuring rather than guessing — an earlier draft
+used poly-proline and poly-glutamine, which both score 197.53, the same side of
+the threshold, so it would have exercised one branch twice and reported two.
+
+**Still pending, and recorded as pending:** an anchor against published ExPASy
+ProtParam values for a reference protein. Not attempted, because transcribing
+ProtParam output from memory would invent the ground truth the test exists to
+supply. That is the part of H-06 and H-07 that external access would close, and
+it is the only part.
 
 ## How to resume this work
 
