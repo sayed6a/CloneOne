@@ -24,7 +24,7 @@ distribution claim was wrong, which is the harder kind of error to notice.
 
 | Area | Findings |
 |---|---|
-| `cloneone/ui` | 61 |
+| `cloneone/ui` | 59 |
 | `cloneone/legacy` | 52 |
 | `tests` | 43 |
 | `cloneone/services` | 28 |
@@ -35,7 +35,7 @@ distribution claim was wrong, which is the harder kind of error to notice.
 | `cloneone/platform` | 2 |
 | `cloneone/licensing` | 0 |
 | `cloneone/ai` | 0 |
-| **Whole project** | **237** |
+| **Whole project** | **235** |
 
 **Re-measured 22 December 2026, after H-01's dead-code removal: 373 → 372.**
 Six unreferenced scientific functions were deleted (124 lines), which orphaned
@@ -108,10 +108,10 @@ until M-02; it is now 0 and gone from it. "auto" marks what
 | 3 | `SIM118` | in-dict-keys | — |
 
 Two mechanical rules — unused imports and stale `noqa` directives — account for
-**102 of the 237**, or 43%. That share was 64% before M-02 cleared the unsorted
+**102 of the 235**, or 43%. That share was 64% before M-02 cleared the unsorted
 imports, so what is left is proportionally less formatting than it was. Ruff's
-own summary reports **134 fixable with `--fix`**, with 49 further fixes
-available behind `--unsafe-fixes`. (The per-rule markers above and that 134 do
+own summary reports **132 fixable with `--fix`**, with 49 further fixes
+available behind `--unsafe-fixes`. (The per-rule markers above and that 132 do
 not add up to each other: the markers say whether a rule *has* a fix, the
 summary counts individual fixable findings.)
 
@@ -132,4 +132,6 @@ not an argument for not knowing.** Hence this file.
 The one place lint was fixed rather than recorded was `mutation_tools.py`
 during H-11, where an `I001` was corrected because the module was being edited
 anyway — which took the project total from 374 to 373. The second was M-02's sort,
-described above, which took it from 372 to 237.
+described above, which took it from 372 to 237. The third was
+`cloneone/ui/protein_analysis.py`, edited to carry M-09's provenance download
+and tidied while it was open: 237 to 235, `cloneone/ui` 61 to 59.

@@ -6473,5 +6473,6 @@
   "Download provenance record (JSON)": "Provenienz-Datensatz herunterladen (JSON)",
   "How this result was produced: CloneOne version, the checksum of the input that was read, the settings, the coordinate convention, the units, and the limitations the tool declares. Intended for a methods section or a re-check, not for re-importing into CloneOne.": "Wie dieses Ergebnis entstanden ist: CloneOne-Version, Prüfsumme der gelesenen Eingabe, Einstellungen, Koordinatenkonvention, Einheiten und die vom Werkzeug angegebenen Einschränkungen. Gedacht für einen Methodenteil oder eine Nachprüfung, nicht für den Reimport in CloneOne.",
   "This record does not declare {p0}, which is exported as null and means not recorded rather than declared as none.": "Dieser Datensatz gibt {p0} nicht an; der Export enthält dort null, was bedeutet: nicht erfasst, nicht etwa ausdrücklich keine.",
-  "This record carries no unit for {p0}.": "Dieser Datensatz nennt keine Einheit für {p0}."
+  "This record carries no unit for {p0}.": "Dieser Datensatz nennt keine Einheit für {p0}.",
+  "This record covers the physicochemical properties above. The solubility, aggregation and protein-identity sections below are calculated separately and are not in the file.": "Dieser Datensatz umfasst die physikochemischen Eigenschaften oben. Die Abschnitte zu Löslichkeit, Aggregation und Proteinidentität darunter werden getrennt berechnet und sind nicht in der Datei enthalten."
 }

@@ -285,6 +285,9 @@ def test_standalone_protein_analysis_uses_shared_service_and_exposes_result_down
     assert result["status"] == "Calculated"
     assert result["protein_length_aa"] == 19
     assert [item.label for item in app.get("download_button")] == [
+        # First, because it belongs to section 4 and describes that section's
+        # numbers only -- not the whole-page PDF below it (M-09).
+        "Download provenance record (JSON)",
         "Download expression regions and hosts as CSV",
         "Download complete expression analysis as JSON",
         "Download protein sequence analysis report as PDF"

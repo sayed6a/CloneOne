@@ -10,6 +10,7 @@ from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
 from cloneone.services.analysis_identity import fingerprint, invalidate_changed
+from cloneone.services.compatibility import protein_properties_result
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.expression_host_analysis import analyze_expression_hosts
 from cloneone.services.protein_aggregation import (
@@ -31,9 +32,7 @@ from cloneone.services.protein_analysis import (
 )
 from cloneone.services.protein_dna_design import analyze_coding_dna
 from cloneone.services.protein_profiling import (
-    HOSTS,
     ORIGINS,
-    profile_protein_expression,
     protein_profiling_references,
 )
 from cloneone.services.protein_solubility import (
@@ -56,6 +55,10 @@ from cloneone.ui.protein_expression_panels import (
     render_expression_results,
     resolve_protein_input,
 )
+from cloneone.ui.provenance_export import (
+    as_documents,
+    provenance_download_button,
+)
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
@@ -67,6 +70,15 @@ PROFILE_KEY = "protein_expression_profile_v1200"
 INPUT_ID_KEY = "protein_analysis_input_id_v2180"
 PROFILE_INPUT_ID_KEY = "protein_expression_profile_input_id_v1200"
 
+
+#: Said under the provenance download in section 4. The record describes the
+#: physicochemical properties only; the sections below it are computed by
+#: other services and are not in the file.
+SCOPE_SENTENCE = (
+    "This record covers the physicochemical properties above. The solubility, "
+    "aggregation and protein-identity sections below are calculated separately "
+    "and are not in the file."
+)
 
 def _reset_tool() -> None:
     clear_keys(
@@ -234,6 +246,22 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
             st.markdown(f"- **{label.replace('_', ' ').title()}:** {value}")
         for limitation in result.get("limitations", []):
             st.markdown(f"- {limitation}")
+
+    # M-09. Deliberately here rather than beside the PDF in the export section:
+    # this record covers *this* section's numbers -- the ones
+    # `calculate_protein_properties` returns -- and not the solubility,
+    # aggregation or profiling sections below, which are separate services with
+    # their own limitations. A provenance file offered next to a whole-page
+    # report would be read as describing the whole page.
+    provenance_download_button(
+        st,
+        protein_properties_result(document.sequence, input_id=document.record_id),
+        documents=as_documents(document),
+        tool="Protein Sequence Analysis",
+        key="download_protein_properties_provenance_v2210",
+        stem=f"{document.name}_protein_properties",
+    )
+    st.caption(SCOPE_SENTENCE)
 
     st.markdown("### 5. Solubility on overexpression in E. coli")
     try:

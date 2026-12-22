@@ -8,11 +8,15 @@ from Bio.Seq import Seq
 
 # Transitional service layer: it calls the legacy scientific modules retained from
 # the v1.6 workbench while presenting a stable API independent from Streamlit.
-from cloneone.legacy.expression_architecture import (
-    design_expression_construct,
-    donor_expression_transition,
-    resolve_component,
-)
+# `cloneone.legacy.expression_architecture` is imported inside the two functions
+# that use it, not here, because importing it at module level is a cycle:
+# `expression_architecture` needs `HOST_CATALOG` from
+# `cloneone.services.expression_hosts`, and reaching that submodule executes
+# `cloneone/services/__init__.py`, which imports this module, which would be
+# back at `expression_architecture` while it is still half-executed. The cycle
+# predates the move of the legacy modules into the package; what the move
+# changed is that it stopped being hidden by the order imports happened to
+# arrive in. Nothing outside this module imports these three names from here.
 from cloneone.legacy.expression_tools import (
     PREFERRED,
     RESTRICTION_SITES,
@@ -63,6 +67,8 @@ class ExpressionDesignResult:
 
 
 def _components(specs, position, pref):
+    from cloneone.legacy.expression_architecture import resolve_component
+
     out=[]
     for item in specs:
         out.append(resolve_component(
@@ -96,6 +102,11 @@ def run_expression_design(req: ExpressionDesignRequest) -> ExpressionDesignResul
         table=CodonTable.unambiguous_dna_by_id[recipient['genetic_code']]
         pref={aa:sorted(c for c,a in table.forward_table.items() if a==aa)[0] for aa in set(table.forward_table.values())}
         pref['*']=sorted(table.stop_codons)[0]
+    from cloneone.legacy.expression_architecture import (
+        design_expression_construct,
+        donor_expression_transition,
+    )
+
     transition=donor_expression_transition(req.donor_group, req.expression_host, recipient)
     n=_components(req.n_components,"N",pref)
     c=_components(req.c_components,"C",pref)
