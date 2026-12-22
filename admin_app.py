@@ -119,6 +119,9 @@ def _login() -> bool:
                 st.session_state,
                 "admin_login_attempt",
                 limit=5,
+                # Deliberately deployment-wide: a fresh browser session must
+                # not be a way to go on trying passwords.
+                global_limit=5,
                 window_seconds=15 * 60,
             )
         except RateLimitExceeded as exc:

@@ -22,7 +22,13 @@ from cloneone.legal import (
     SUPPORT_EMAIL,
 )
 from cloneone.public_tools import BASIC_TOOL_DOMAINS, basic_tool_groups
-from cloneone.security import RateLimitExceeded, enforce_session_rate_limit
+from cloneone.security import (
+    COMMENT_GLOBAL_LIMIT,
+    COMMENT_SESSION_LIMIT,
+    COMMENT_WINDOW_SECONDS,
+    RateLimitExceeded,
+    enforce_session_rate_limit,
+)
 from cloneone.support_comments import (
     CommentServiceError,
     is_configured,
@@ -566,8 +572,9 @@ def _render_comments() -> None:
                 enforce_session_rate_limit(
                     st.session_state,
                     "public_comment_submission",
-                    limit=3,
-                    window_seconds=600,
+                    limit=COMMENT_SESSION_LIMIT,
+                    global_limit=COMMENT_GLOBAL_LIMIT,
+                    window_seconds=COMMENT_WINDOW_SECONDS,
                 )
                 if not name.strip() or not institution.strip(): raise ValueError("Enter your name and institution.")
                 submit_comment(name, body, institution=institution)
@@ -603,7 +610,10 @@ def _render_comments() -> None:
                     try:
                         if not publish or not reply_name.strip() or not reply_institution.strip():
                             raise ValueError("Enter your name, institution and publication agreement.")
-                        enforce_session_rate_limit(st.session_state,"public_comment_submission",limit=3,window_seconds=600)
+                        enforce_session_rate_limit(st.session_state,"public_comment_submission",
+                                                   limit=COMMENT_SESSION_LIMIT,
+                                                   global_limit=COMMENT_GLOBAL_LIMIT,
+                                                   window_seconds=COMMENT_WINDOW_SECONDS)
                         submit_comment(reply_name,reply_body,institution=reply_institution,parent_id=comment.comment_id)
                         st.success("Your reply was received and is awaiting review.")
                     except (CommentServiceError,RateLimitExceeded,ValueError) as exc: st.error(str(exc))
