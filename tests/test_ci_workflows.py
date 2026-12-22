@@ -1,0 +1,183 @@
+"""The workflows added for H-04, H-01's coverage artifact and M-05's SBOM.
+
+These are checked as text, on any system, because that is all that can be
+checked without GitHub: a workflow is only ever really exercised by running it.
+What the assertions are for is the decisions inside these files that are easy to
+undo by accident -- that the macOS build stays unsigned until there is an Apple
+identity to sign with, that coverage is published without a pass mark, and that
+the bill of materials stays out of the one workflow which promises to upload
+nothing.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / ".github" / "workflows"
+MACOS = WORKFLOWS / "macos-app.yml"
+TESTS = WORKFLOWS / "tests.yml"
+SBOM = WORKFLOWS / "sbom.yml"
+RELEASE = WORKFLOWS / "release-evidence.yml"
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+# --- H-04: the macOS app is built and started in CI ------------------------
+
+
+def test_the_macos_workflow_builds_and_starts_the_app():
+    text = _read(MACOS)
+    assert "runs-on: macos-latest" in text
+    assert "tools/build_macos_app.py" in text
+    assert "--self-test" in text
+    assert "contents: read" in text
+    assert "dist/CloneOne-macos-arm64.zip" in text
+    assert "SHA256SUMS.txt" in text
+    assert "GITHUB_STEP_SUMMARY" in text, (
+        "the digests have to reach the run summary, which is the copy a file "
+        "host does not control"
+    )
+
+
+def test_the_macos_workflow_signs_nothing_and_reads_no_secret():
+    """Signing and notarising wait for H-05, and a CI build is not a release.
+
+    An ad-hoc build proves the bundle assembles and starts. The moment this
+    workflow grows a Developer ID it starts producing something that looks
+    distributable, which is a release decision and not a CI one.
+    """
+    text = _read(MACOS)
+    assert "secrets." not in text
+    assert "--notarize" not in text
+    assert "--sign-identity" not in text
+    assert "CLONEONE_SIGN_IDENTITY" not in text
+    assert "CLONEONE_NOTARY_PROFILE" not in text
+
+
+def test_the_macos_workflow_holds_the_bundle_to_leaving_primer3_out():
+    """The opposite of the Windows check, and deliberately so.
+
+    The Mac bundle leaves Primer3 out and the tools that need it install it
+    into the person's own extras folder. A build that suddenly carried it would
+    be a packaging change nobody asked for, so the self-test asserts its
+    absence rather than its presence.
+    """
+    text = _read(MACOS)
+    assert "primer3: not bundled" in text
+    spec = _read(ROOT / "packaging" / "CloneOne.spec")
+    excluded = spec[spec.index("EXCLUDED = [") : spec.index("]", spec.index("EXCLUDED = ["))]
+    assert '"primer3"' in excluded, (
+        "the workflow asserts the bundle carries no Primer3, so the spec must "
+        "still exclude it; if the Mac app is changed to bundle it, both change"
+    )
+
+
+def test_the_macos_workflow_checks_the_runner_architecture():
+    """packaging/CloneOne.spec builds arm64 only."""
+    assert 'target_arch="arm64"' in _read(ROOT / "packaging" / "CloneOne.spec")
+    text = _read(MACOS)
+    assert "uname -m" in text and "arm64" in text
+
+
+# --- H-01: coverage is published, and is not a gate ------------------------
+
+
+def test_coverage_is_measured_and_published():
+    text = _read(TESTS)
+    assert "coverage:" in text
+    assert "--cov" in text
+    assert "coverage-report" in text
+    assert "htmlcov" in text and "coverage.xml" in text
+    assert "upload-artifact" in text
+
+
+@pytest.mark.parametrize("workflow", [TESTS, SBOM, MACOS])
+def test_no_workflow_turns_coverage_into_a_pass_mark(workflow: Path):
+    """A `fail_under` would make the number a target rather than a measurement.
+
+    `tests/test_coverage_scope.py` holds that absence in `pyproject.toml`. It
+    cannot see a threshold passed on a command line in CI, which is the other
+    place one could appear.
+    """
+    # Comments are stripped first: these workflows explain in prose why there
+    # is no threshold, and that explanation must not read as one.
+    lines = [line for line in _read(workflow).splitlines() if not line.lstrip().startswith("#")]
+    text = "\n".join(lines)
+    assert not re.search(r"--cov-fail-under|fail[-_]under", text), (
+        f"{workflow.name} sets a coverage threshold; the measurement is "
+        f"published to be read, not to be passed"
+    )
+
+
+# --- M-05: the bill of materials -------------------------------------------
+
+
+def test_the_sbom_workflow_builds_a_reproducible_cyclonedx_document():
+    text = _read(SBOM)
+    assert "cyclonedx" in text
+    assert "--output-reproducible" in text, (
+        "without it the document carries a fresh serial number each run and the "
+        "recorded digest means nothing"
+    )
+    assert "--validate" in text
+    assert "cloneone.cdx.json" in text
+    assert "GITHUB_STEP_SUMMARY" in text
+
+
+def test_the_sbom_describes_what_ships_and_not_the_test_chain():
+    text = _read(SBOM)
+    assert '".[desktop]"' in text
+    assert '"[dev' not in text and "[dev," not in text, (
+        "an SBOM generated from an environment carrying pytest, ruff and "
+        "hypothesis describes the test chain, not the product"
+    )
+
+
+def test_the_sbom_artifact_explains_the_primer3_licence_entry():
+    """The document records GPL-2.0-only for primer3-py, which is not its licence.
+
+    The generator reads packaging metadata rather than the source headers. An
+    SBOM that contradicts THIRD_PARTY_NOTICES.md without saying why would send
+    the next reader to re-derive H-08 from scratch.
+    """
+    text = _read(SBOM)
+    assert "GPL-2.0-only" in text
+    assert "THIRD_PARTY_NOTICES.md" in text
+    assert "libprimer3.c" in text
+    assert "metadata mismatch, not a licence conflict" in text
+
+
+def test_the_bill_of_materials_stays_out_of_the_release_evidence_workflow():
+    """release-evidence.yml promises to upload nothing, and that promise is kept.
+
+    The audit register proposed putting the SBOM there. Doing so would have
+    broken `test_release_workflow_does_not_package_source_or_binaries` in
+    `tests/test_ip_compliance_v2181.py`, which bans `upload-artifact` in that
+    file outright. The ban is an intellectual-property control; the right move
+    was a separate workflow rather than a looser control.
+    """
+    release = _read(RELEASE)
+    assert "upload-artifact" not in release
+    assert "cyclonedx" not in release
+    assert "upload-artifact" in _read(SBOM)
+
+
+# --- shared: supply chain ---------------------------------------------------
+
+
+@pytest.mark.parametrize("workflow", [MACOS, SBOM, TESTS])
+def test_every_action_is_pinned_to_a_commit(workflow: Path):
+    """A moving tag is a third party's right to change what runs here later."""
+    uses = re.findall(r"uses:\s*(\S+)", _read(workflow))
+    assert uses, f"{workflow.name} uses no actions at all"
+    for ref in uses:
+        _, _, version = ref.partition("@")
+        assert re.fullmatch(r"[0-9a-f]{40}", version), (
+            f"{ref} in {workflow.name} is not pinned to a full commit SHA"
+        )
