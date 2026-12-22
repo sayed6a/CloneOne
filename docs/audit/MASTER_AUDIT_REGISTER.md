@@ -1545,6 +1545,54 @@ architectural inconsistency.
 that 33 web tests grep this source for wording, so mechanical refactoring will
 churn tests — the November audit's reasoning for leaving it alone still holds.
 
+### Partly addressed — 22 December 2026: the bypass is now guarded, not fixed
+
+**This entry stays open.** The architectural inconsistency is unchanged: 3,172
+lines still reach past the service layer, and nothing here migrated a single
+call. What changed is the reason the entry gave for the finding mattering —
+*"the parity tests above only cover the fourteen shared tools, so divergence
+here is unguarded"*. That half is answered.
+
+**First, the surface was measured, and this entry had it wrong by implication.**
+`workbench.py` imports **113** names from `cloneone.legacy`, not the eight
+modules this entry lists. But only **29 of the 113 are also imported by a
+service**, and only those 29 can diverge: for the other 84 there is no second
+implementation to disagree with, so they sit *outside* the service layer rather
+than bypassing it. The entry's prose did not draw that distinction, and it is
+the one that decides how much of this is a parity risk — a quarter of it.
+
+**Second, the correction became a gate.** "Route new work through services" is
+advice until something checks it. `tests/test_workbench_service_boundary_v2210.py`
+records the 29 as a set and fails if `workbench.py` gains a direct import of a
+legacy name a service already wraps, naming it and saying to use the service
+instead. It fails on removal too, with a message saying that is the good
+direction and to shorten the list — so migrating is still a deliberate edit
+rather than something that quietly loosens a count. A third test fails if the
+surface ever empties, so the file cannot end up silently testing nothing.
+
+**Third, three of the 29 were pushed through both paths and compared.**
+`primer_metrics` through `primer_metrics_result`, `commercial_site_scan`
+through `restriction_scan_result` (including that the service derives
+`circular` from the document's topology where the workbench passes it
+positionally, with a guard proving the topology changes the answer — otherwise
+the comparison would pass whether or not the setting arrived), and `gc_percent`
+against `composition`, which is a regression guard for a fix already made: that
+function once divided by the unambiguous bases only, so `GGGGNNNN` read as 100%
+in the workbench and 50% through the services. That is evidence about today,
+not a guarantee; the gate is what keeps it true.
+
+Seven tests, each mutation-checked: a new bypassing import, a removed one, an
+altered primer number, a service ignoring `circular`, and `gc_percent` reverted
+to the old denominator — five mutations, five killed. The fifth initially
+reported as a survivor because the edit had silently failed to apply, which is
+the same trap this register recorded under M-09; it was re-applied with the
+mutation's presence asserted before the suite was run.
+
+**No score moved for this.** The architecture row's holdback is that
+`workbench.py` bypasses the service layer, and it still does. A gate that stops
+the inconsistency growing is not the same as removing it, and a register that
+raises its own score for every piece of work stops meaning anything.
+
 ## M-07 — Bandit suppressions reviewed: all justified
 
 Checked because the plan asks for it. Fourteen `# nosec` markers, each with a
@@ -1846,7 +1894,7 @@ which is itself the finding.
 | Scientific accuracy and validation | 25% | **7.7** | Was 7.5. Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia, and now hand-worked anchors under variant consequence classification, where H-11 found and fixed a defect that reported a real Ala→Gly substitution as synonymous. Held back, unchanged, by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
 | Scientific functionality | 15% | **7.0** | 15 web tools, 26 native screens (not 38 — see the correction under M-03), broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.8** | Clean separation of science from UI frameworks — a real achievement. M-02 is resolved: the 26 flat `py-modules` are now `cloneone/legacy/`, and the root holds only entry points. Still held back by `workbench.py` bypassing services (M-06), which is the larger of the two and unaddressed. |
-| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2810 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity, and for M-09's provenance record a sweep that found a genuinely vacuous determinism test (it compared two exports of the same object, so key order could not fail) and one mutation that had silently failed to apply, which looks identical to a survivor until the indentation is checked; and for the declaration layer 8 of 8, after the one survivor turned out to be guarding dead code that was itself wrong. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all fourteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
+| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2817 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity, and for M-09's provenance record a sweep that found a genuinely vacuous determinism test (it compared two exports of the same object, so key order could not fail) and one mutation that had silently failed to apply, which looks identical to a survivor until the indentation is checked; and for the declaration layer 8 of 8, after the one survivor turned out to be guarding dead code that was itself wrong. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all fourteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
 | Security and privacy | 10% | **8.0** | Was 7.0, then 7.5. Strong scanning, justified suppressions, enumerated and content-free egress; C-02 fixed with its refusal path tested. M-08 now holds the strongest privacy claim to a test rather than to code inspection: desktop startup traced to zero `listen`, zero `accept` and zero outbound connections, and the whole 388-test science suite runs with the network removed. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.5** | Was 6.0. Three-OS test matrix and a fully verified Windows build. H-04 closed: a `macos-app.yml` now builds the app, starts it, digests it and keeps it, and every step but the GUI smoke test was verified by building on an Apple-silicon Mac. **Not higher, because the workflow has never run on GitHub** — it touches `.github/workflows/` and awaits the owner's merge, so what is proved is that the build works on a Mac, not that CI builds it. macOS distribution still blocked on Apple enrolment (H-05); Linux unstarted. |
@@ -1903,7 +1951,7 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~15~~ | ~~**M-09 remainder** the unitless indices~~ | **Done** 22 Dec — they were documented in `protein_analysis.py` all along; transcribed, not decided. `rna_expression_cloning` wired. Three tools remain, each with a recorded reason | — |
 | ~~16~~ | ~~**Translation of the caption**~~ | **Done** 22 Dec — `i18n.py` already supported interpolation; the caption was the wrong shape. Now two templated sentences, two captions, with the JSON keys left in English on purpose | — |
 | **16** | **Language review** four catalogue wordings added for M-09 | The label, its help text and the two caption sentences, in German and Chinese. All four are mine and unreviewed; the first caption sentence carries the `null`-versus-none distinction | **Yes** — native speaker |
-| 17 | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | 3,032 lines importing eight legacy modules directly; the parity tests above only cover the fourteen shared tools, so divergence here is unguarded | **Yes** — architectural |
+| **17** | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | **Partly addressed** 22 Dec — the bypass surface is measured (29 of 113 legacy imports, not "eight modules"), gated against growth, and three of the 29 compared through both paths. **The inconsistency itself is untouched** and migrating it is still a redesign | **Yes** — architectural |
 | ~~18a~~ | ~~**H-06, H-07** pI and instability index~~ | **Partly done** 22 Dec — the premise was wrong: both are Biopython's, so they are `delegated`, now tested as such in 20 tests. The ProtParam anchor is still pending | — |
 | **18** | **H-06, H-07, H-09** the remaining anchors and the cross-tool benchmark | Needs ExPASy ProtParam values and a shared-dataset run against mfold, ViennaRNA, ProtParam or EMBOSS. Not installed here | **Yes** — external tool access |
 | ~~19~~ | ~~**M-02** relocate legacy modules under `cloneone/legacy/`~~ | **Done** 22 Dec — 276 import sites in 100 files, plus the packaging spec, the coverage scope and a `cli.py` guard that would have gone blind while still passing. Shims deliberately left out: a shim keeps the colliding top-level name, so it would not have fixed the finding | — |
