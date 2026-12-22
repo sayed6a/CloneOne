@@ -57,6 +57,7 @@ from cloneone.ui.sequence_input import (
     set_shared_input,
 )
 from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RESULT_KEY = "design_plasmid_result_v2143"
 RESULT_INPUT_KEY = "design_plasmid_input_v2143"
@@ -364,6 +365,14 @@ def _render_outputs(design: PlasmidDesign) -> None:
         tool="Design and Generate Plasmid/Vector",
         width="stretch",
         key="design_plasmid_json_v2143",
+    )
+    provenance_download_button(
+        st,
+        design.envelope,
+        documents=as_documents(design.document),
+        tool="Design and Generate Plasmid/Vector",
+        stem=output_stem,
+        key="design_plasmid_provenance_json_v2210",
     )
     st.caption(
         "All outputs are generated in this browser session and labelled DRAFT. CloneOne does not save them."

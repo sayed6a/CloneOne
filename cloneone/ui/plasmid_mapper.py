@@ -30,6 +30,7 @@ from cloneone.ui.sequence_input import (
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
 )
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 FEATURES_KEY = "plasmid_mapper_features_v2141"
 FEATURES_INPUT_KEY = "plasmid_mapper_features_input_v2141"
@@ -330,6 +331,14 @@ def render_plasmid_mapper_tool() -> None:
         tool="Illustrate Plasmid/Vector/Multiple CDS",
         width="stretch",
         key="plasmid_mapper_genbank_v2141",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="Illustrate Plasmid/Vector/Multiple CDS",
+        stem=output_stem,
+        key="plasmid_mapper_provenance_json_v2210",
     )
     st.caption(
         "Selected and transferred restriction-site overlays are visual-only and are not written into the annotated GenBank "

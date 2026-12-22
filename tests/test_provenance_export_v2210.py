@@ -36,6 +36,8 @@ SEQUENCE = (
 #: Every page that offers the download, and the tool name it passes. Holding
 #: the list here means a page cannot quietly lose the button.
 WIRED_PAGES = {
+    "plasmid_mapper.py",
+    "design_plasmid.py",
     "translate.py",
     "orf_finder.py",
     "complement_reverse.py",
@@ -346,6 +348,8 @@ class TestTheLabelIsTranslated:
 #: tools three times: 38 screens that were 26, 13 shared that were 14, and the
 #: registry ids that are not the envelope ids.
 TOOLS_WITH_THE_DOWNLOAD = {
+    "plasmid_map",
+    "plasmid_design",
     "dna_translation",
     "orf_finder",
     "reverse_complement",
@@ -357,13 +361,27 @@ TOOLS_WITH_THE_DOWNLOAD = {
     "eukaryotic_cassette_validator",
 }
 
+#: The three without one, each for a stated reason rather than for want of
+#: effort. `test_the_reasons_still_hold` checks each reason against the source.
 TOOLS_WITHOUT_IT = {
+    # Routes through workbench.py via runpy.run_path, which builds no
+    # envelope. Blocked by M-06, not by this work.
     "codon_optimization",
+    # The page computes expression-host, aggregation, solubility and coding-DNA
+    # analyses that no single envelope describes. A record built from
+    # protein_properties_result would look authoritative while covering a
+    # fraction of what the user sees, which is worse than offering none.
     "protein_analysis",
-    "plasmid_map",
-    "plasmid_design",
-    "rna_expression_cloning",
+    # final_construct_validation.py works from a construct record, not an
+    # envelope, and its downloads do not pass through branded_download_button
+    # either.
     "rna_final_construct_validation",
+    # The only envelope on this page is the expression *plan*, an intermediate
+    # the page reaches before the construct exists -- and two tests assert that
+    # no download is offered at that stage. Exporting a plan's provenance as
+    # the tool's result is the same misrepresentation as protein_analysis
+    # above, so it was wired, measured, and reverted.
+    "rna_expression_cloning",
 }
 
 
@@ -383,16 +401,29 @@ class TestHowManyToolsOfferIt:
         assert TOOLS_WITH_THE_DOWNLOAD | TOOLS_WITHOUT_IT == registry
         assert not (TOOLS_WITH_THE_DOWNLOAD & TOOLS_WITHOUT_IT)
 
-    def test_nine_of_the_fifteen_offer_it(self):
+    def test_eleven_of_the_fifteen_offer_it(self):
         """The figure quoted in the register, held so it cannot quietly rot."""
-        assert len(TOOLS_WITH_THE_DOWNLOAD) == 9
-        assert len(TOOLS_WITHOUT_IT) == 6
+        assert len(TOOLS_WITH_THE_DOWNLOAD) == 11
+        assert len(TOOLS_WITHOUT_IT) == 4
+
+    def test_the_reasons_still_hold(self):
+        """Each exclusion is a claim about the code, so each is checked.
+        If one stops being true, the tool should be wired, not excused."""
+        assert "runpy.run_path" in (UI / "goi_optimization.py").read_text()
+        protein = (UI / "protein_analysis.py").read_text()
+        assert "analyze_expression_hosts" in protein
+        assert "ResultEnvelope" not in protein
+        assert "ResultEnvelope" not in (UI / "final_construct_validation.py").read_text()
+        # The RNA page does hold an envelope; what it lacks is one that
+        # describes a finished result at a stage that offers downloads.
+        assert "ResultEnvelope" in (UI / "rna_tools.py").read_text()
+        assert "provenance_download_button" not in (UI / "rna_tools.py").read_text()
 
     def test_the_wired_pages_account_for_ten_buttons(self):
-        """Nine public tools plus the suggested-cloning-primers page, which is
-        not in the registry."""
+        """Eleven public tools plus the suggested-cloning-primers page, which
+        is not in the registry."""
         total = sum(
             (UI / name).read_text().count("provenance_download_button(")
             for name in WIRED_PAGES
         )
-        assert total == 10
+        assert total == 12

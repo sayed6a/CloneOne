@@ -57,4 +57,5 @@ def test_public_plasmid_mapper_adds_feature_and_exposes_validated_exports():
     assert labels == [
         "Download plasmid map as PNG (300 dpi)",
         "Download annotated plasmid map as GenBank",
+        "Download provenance record (JSON)",
     ]
