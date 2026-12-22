@@ -237,7 +237,7 @@ class TestAgainstRealTools:
         kept passing."""
         built = repro.declared_record(compat.protein_properties_result(PROTEIN))
         assert built["limitations"] is None
-        assert repro.missing_declarations(built) == ["limitations"]
+        assert "limitations" in repro.missing_declarations(built)
         validation = (REPOSITORY_ROOT / "VALIDATION_STATUS.md").read_text()
         assert "Instability index" in validation
         assert "uncovered" in validation
@@ -280,3 +280,57 @@ class TestAgainstRealTools:
         assert text.endswith("\n")
         assert document.source.sha256 in text
         assert built["inputs"][0]["sha256"] == document.source.sha256
+
+
+class TestCoordinateConventions:
+    """The convention is per field, because at least one tool reports two.
+
+    This is the half of the schema that an earlier version of
+    `declared_record` got wrong: it defaulted the record's single `coordinates`
+    value to the UI convention, which is false for every `_0b` field a tool
+    emits.
+    """
+
+    def test_a_field_naming_its_convention_declares_it(self):
+        units = repro.units_from_field_names({"recognition_start_0b": 10, "start_1b": 11})
+        assert units == {
+            "recognition_start_0b": repro.INTERNAL_COORDINATES,
+            "start_1b": repro.UI_COORDINATES,
+        }
+
+    def test_one_convention_throughout_is_summarised_at_the_top(self):
+        assert (
+            repro.coordinates_from_field_names({"start_1b": 1, "end_1b": 9})
+            == repro.UI_COORDINATES
+        )
+
+    def test_two_conventions_in_one_result_are_not_summarised(self):
+        """`None` rather than a guess. Picking either would misdescribe the
+        other half of the coordinates."""
+        assert repro.coordinates_from_field_names({"start_0b": 0, "start_1b": 1}) is None
+
+    def test_no_coordinates_at_all_is_not_summarised(self):
+        assert repro.coordinates_from_field_names({"length_aa": 28}) is None
+
+    def test_an_explicit_convention_still_wins(self):
+        """A caller who knows the tool's convention from outside its field
+        names can still say so."""
+        built = repro.declared_record(
+            _envelope({"position": 4}), coordinates=repro.UI_COORDINATES
+        )
+        assert built["coordinates"] == repro.UI_COORDINATES
+
+    def test_the_restriction_mapper_reports_both_conventions(self):
+        """Driven through the real service. This is the tool that made the
+        per-field declaration necessary: it reports `recognition_starts_0b`
+        and `recognition_positions_1b` side by side."""
+        from cloneone.services.restriction_mapping import scan_restriction_sites
+
+        document = parse_pasted_sequences(">demo\n" + SEQUENCE)[0]
+        built = repro.declared_record(
+            scan_restriction_sites(document, ["EcoRI", "BamHI"]), documents=[document]
+        )
+        declared = set(built["units"].values())
+        assert repro.INTERNAL_COORDINATES in declared
+        assert repro.UI_COORDINATES in declared
+        assert built["coordinates"] is None

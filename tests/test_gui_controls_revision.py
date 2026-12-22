@@ -140,7 +140,7 @@ def test_language_rerun_preserves_loaded_dna_translation_result_frame_and_draft(
         assert app.selectbox(key='translate_selected_frame_v2183').value == '-2'
         assert fingerprint(app.session_state['translate_result_v2139']) == result
         assert fingerprint(app.session_state[INPUT_DOCS_KEY]) == document
-        assert len(app.get('download_button')) == 2
+        assert len(app.get('download_button')) == 3
 
 
 def test_language_rerun_preserves_goi_inputs_and_host():

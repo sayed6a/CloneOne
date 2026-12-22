@@ -33,6 +33,7 @@ from cloneone.ui.sequence_input import (
     render_shared_sequence_input,
 )
 from cloneone.ui.upload_controls import limited_file_uploader
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RESULT_KEY = "crispr_guide_result_v2144"
 INPUT_KEY = "crispr_guide_input_v2144"
@@ -352,6 +353,14 @@ def _render_exports(envelope: ResultEnvelope, document: SequenceDocument) -> Non
         tool="CRISPR-Cas Guide RNA and PAM Finder",
         width="stretch",
         key="crispr_guide_offtarget_csv_v2144",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="CRISPR-Cas Guide RNA and PAM Finder",
+        stem=document.name,
+        key="crispr_guide_provenance_json_v2210",
     )
 
     st.markdown("### 9. Method and References")

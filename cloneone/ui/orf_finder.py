@@ -27,6 +27,7 @@ from cloneone.ui.sequence_input import (
     render_shared_sequence_input,
     set_shared_input,
 )
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RESULT_KEY = "orf_finder_result_v2139"
 INPUT_KEY = "orf_finder_input_v2139"
@@ -220,6 +221,14 @@ def render_orf_finder_tool() -> None:
         tool="ORF Finder",
         width="stretch",
         key="orf_selected_dna_v2139",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(result_input),
+        tool="ORF Finder",
+        stem=result_input.name,
+        key="orf_provenance_json_v2210",
     )
 
     st.markdown("### 7. Method and References")

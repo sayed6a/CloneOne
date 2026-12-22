@@ -24,6 +24,7 @@ from cloneone.ui.sequence_input import (
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
 )
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RESULT_KEY = "restriction_mapper_result_v2141"
 DIGEST_KEY = "restriction_mapper_digest_v2141"
@@ -229,6 +230,14 @@ def render_restriction_mapper_tool() -> None:
     )
     digest = st.session_state.get(DIGEST_KEY)
     fragment_export_slot = st.empty()
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(result_input),
+        tool="Find Restriction Sites & Map",
+        stem=result_input.name,
+        key="restriction_mapper_provenance_json_v2210",
+    )
 
     st.markdown("### 5. In-silico digest")
     if cutters:

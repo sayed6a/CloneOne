@@ -19,6 +19,7 @@ from cloneone.ui.sequence_input import (
     render_shared_sequence_input,
     set_shared_input,
 )
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RESULT_KEY = "complement_reverse_result_v2138"
 RESULT_INPUT_KEY = "complement_reverse_result_input_v2138"
@@ -164,6 +165,14 @@ def render_complement_reverse_tool() -> None:
             width="stretch",
             key=f"download_fasta_{operation.name}_v2138",
         )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(result_input),
+        tool="Complement and Reverse",
+        stem=result_input.name,
+        key="complement_reverse_provenance_json_v2210",
+    )
 
     st.markdown("### 5. Method and References")
     with st.expander("Evidence and coordinate notes", expanded=False):

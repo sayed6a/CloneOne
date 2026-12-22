@@ -35,6 +35,7 @@ from cloneone.ui.sequence_input import (
 )
 from cloneone.ui.upload_controls import limited_file_uploader
 from enzyme_data import conventional_site_addition_names
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RESULT_KEY = "primer_design_result_v2142"
 INPUT_KEY = "primer_design_input_v2142"
@@ -697,6 +698,14 @@ def render_design_primers_tool() -> None:
         tool="Design Primers",
         width="stretch",
         key="primer_design_csv_v2142",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(result_input),
+        tool="Design Primers",
+        stem=result_input.name,
+        key="primer_design_provenance_json_v2210",
     )
 
     st.markdown("### 8. Method and References")

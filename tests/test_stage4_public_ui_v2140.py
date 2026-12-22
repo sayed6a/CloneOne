@@ -19,6 +19,7 @@ def test_public_orf_finder_to_translate_handoff():
     assert [button.label for button in app.get("download_button")] == [
         "Download ORF candidates as CSV",
         "Download selected ORF DNA as FASTA",
+        "Download provenance record (JSON)",
     ]
     app.button(key="orf_send_translate_v2139").click().run(timeout=30)
     assert not app.exception
@@ -33,4 +34,5 @@ def test_public_orf_finder_to_translate_handoff():
     assert [button.label for button in app.get("download_button")] == [
         "Download all six-frame protein sequences as CSV",
         "Download selected frame protein as FASTA",
+        "Download provenance record (JSON)",
     ]

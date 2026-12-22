@@ -35,6 +35,7 @@ def test_public_restriction_mapper_scan_digest_and_downloads():
         "Download enzyme site table as CSV",
         "Download restriction map as PNG",
         "Download fragments as CSV",
+        "Download provenance record (JSON)",
     ]
 
 

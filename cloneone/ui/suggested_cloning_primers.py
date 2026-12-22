@@ -28,6 +28,7 @@ from cloneone.ui.design_primers import render_primer_result_details, render_prim
 from enzyme_data import ENZYMES
 from sequence_utils import make_genbank
 from visualization import plasmid_raster, plasmid_svg
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RESULT_KEY = "suggested_cloning_primer_result_v2150"
 INPUT_KEY = "suggested_cloning_primer_input_v2150"
@@ -212,6 +213,14 @@ def render_suggested_cloning_primers(
                 width="stretch",
                 key=f"suggested_download_{safe_primer_name(label).lower()}_v2150",
             )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="Suggested Cloning Primers",
+        stem=safe_name,
+        key="suggested_primers_provenance_json_v2210",
+    )
 
     st.markdown("### Map preview")
     st.iframe(map_svg, height=660)

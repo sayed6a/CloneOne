@@ -218,6 +218,18 @@ UNIT_SUFFIXES: tuple[tuple[str, str], ...] = (
 )
 
 
+#: Coordinate-convention suffixes, read the same way as the unit table above.
+#: `restriction_mapper` emits `recognition_starts_0b` and
+#: `recognition_positions_1b` in one result, so a record that declares a single
+#: convention for the whole result misdescribes half of them. These put the
+#: convention on the field that carries it, which is where this codebase
+#: already wrote it.
+COORDINATE_SUFFIXES: tuple[tuple[str, str], ...] = (
+    ("_0b", INTERNAL_COORDINATES),
+    ("_1b", UI_COORDINATES),
+)
+
+
 def numeric_fields(results: Any, prefix: str = "") -> dict[str, Any]:
     """Every number in a result tree, by dotted path.
 
@@ -262,11 +274,31 @@ def units_from_field_names(results: Any) -> dict[str, str] | None:
     units: dict[str, str] = {}
     for path in numbers:
         leaf = path.rsplit(".", 1)[-1].removesuffix("[]").lower()
-        for suffix, unit in UNIT_SUFFIXES:
+        for suffix, unit in (*COORDINATE_SUFFIXES, *UNIT_SUFFIXES):
             if leaf.endswith(suffix) and len(leaf) > len(suffix):
                 units[path] = unit
                 break
     return units or None
+
+
+def coordinates_from_field_names(results: Any) -> str | None:
+    """The one coordinate convention this result uses, if it uses only one.
+
+    Returns `None` when the result names no convention *and* when it names two.
+    The second case is the one worth having: a result that reports both
+    `recognition_starts_0b` and `recognition_positions_1b` has no single
+    convention, and asserting one at the top of the record would misdescribe
+    half its coordinates. The per-field entries in `units` carry the truth
+    there, so nothing is lost by declining to summarise it.
+    """
+    conventions = {
+        unit
+        for unit in (units_from_field_names(results) or {}).values()
+        if unit in {convention for _suffix, convention in COORDINATE_SUFFIXES}
+    }
+    if len(conventions) == 1:
+        return conventions.pop()
+    return None
 
 
 def limitations_from_evidence(envelope: ResultEnvelope) -> list[str] | None:
@@ -307,13 +339,20 @@ def declared_record(
     envelope: ResultEnvelope,
     *,
     documents: Sequence[SequenceDocument] = (),
-    coordinates: str = UI_COORDINATES,
+    coordinates: str | None = None,
 ) -> dict[str, Any]:
     """A record whose declarations come from the tool, not from the caller.
 
     Units are read from the result's field names and limitations from its
     evidence records, so a tool is wired by calling this and saving `to_json`
     of what comes back -- no per-tool table to write and keep true.
+
+    `coordinates` is derived from the field names too, and is left unrecorded
+    rather than assumed. An earlier version defaulted it to the UI convention,
+    which was a guess this module had no business making: `restriction_mapper`
+    reports both conventions in one result, so the default was wrong for every
+    `_0b` field it emits. Pass a value only when the tool's convention is known
+    from outside its field names.
 
     This does **not** refuse a partial units mapping, and the choice is
     deliberate. Refusing would leave a tool with one unsuffixed field
@@ -326,7 +365,7 @@ def declared_record(
     return record(
         envelope,
         documents=documents,
-        coordinates=coordinates,
+        coordinates=coordinates or coordinates_from_field_names(envelope.results),
         units=units_from_field_names(envelope.results),
         limitations=limitations_from_evidence(envelope),
     )

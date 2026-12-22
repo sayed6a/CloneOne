@@ -1784,15 +1784,15 @@ which is itself the finding.
 | Scientific accuracy and validation | 25% | **7.7** | Was 7.5. Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia, and now hand-worked anchors under variant consequence classification, where H-11 found and fixed a defect that reported a real Ala→Gly substitution as synonymous. Held back, unchanged, by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
 | Scientific functionality | 15% | **7.0** | 15 web tools, 26 native screens (not 38 — see the correction under M-03), broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
-| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2738 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity, and for M-09's provenance record a sweep that found a genuinely vacuous determinism test (it compared two exports of the same object, so key order could not fail) and one mutation that had silently failed to apply, which looks identical to a survivor until the indentation is checked; and for the declaration layer 8 of 8, after the one survivor turned out to be guarding dead code that was itself wrong. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all fourteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
+| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2767 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity, and for M-09's provenance record a sweep that found a genuinely vacuous determinism test (it compared two exports of the same object, so key order could not fail) and one mutation that had silently failed to apply, which looks identical to a survivor until the indentation is checked; and for the declaration layer 8 of 8, after the one survivor turned out to be guarding dead code that was itself wrong. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all fourteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
 | Security and privacy | 10% | **8.0** | Was 7.0, then 7.5. Strong scanning, justified suppressions, enumerated and content-free egress; C-02 fixed with its refusal path tested. M-08 now holds the strongest privacy claim to a test rather than to code inspection: desktop startup traced to zero `listen`, zero `accept` and zero outbound connections, and the whole 388-test science suite runs with the network removed. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.5** | Was 6.0. Three-OS test matrix and a fully verified Windows build. H-04 closed: a `macos-app.yml` now builds the app, starts it, digests it and keeps it, and every step but the GUI smoke test was verified by building on an Apple-silicon Mac. **Not higher, because the workflow has never run on GitHub** — it touches `.github/workflows/` and awaits the owner's merge, so what is proved is that the build works on a Mac, not that CI builds it. macOS distribution still blocked on Apple enrolment (H-05); Linux unstarted. |
-| Documentation and reproducibility | 10% | **8.5** | Was 8.0. The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software, and M-01 closed with `LINT_SNAPSHOT.md` and `TOOL_EXPOSURE.md` joining them — each dated, each held by a test, one of them gated so a stale headline figure cannot sit unnoticed. The November audit's false claim is corrected in place rather than edited away, which keeps the record of what was believed. Held back, still, by uneven structured exports: M-09's record now exists, is tested and refuses to emit an unverifiable one, but no tool offers it in an export menu, so from a user's position nothing has changed yet. It also located the unevenness precisely — `document_from_sequence` records no checksum where the file, upload, paste and library paths all do, so a result derived from a handed-over sequence cannot identify its input. |
+| Documentation and reproducibility | 10% | **8.8** | Was 8.0. The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software, and M-01 closed with `LINT_SNAPSHOT.md` and `TOOL_EXPOSURE.md` joining them — each dated, each held by a test, one of them gated so a stale headline figure cannot sit unnoticed. The November audit's false claim is corrected in place rather than edited away, which keeps the record of what was believed. Was 8.5 while M-09's record existed but no tool offered it. **It is now offered on 9 of the 15 public tools**, derives its declarations from the repository rather than from a hand-written table, and states under each button which declarations the file leaves unrecorded — so the `null` that means *not recorded* is visible rather than silent. It also found a real defect in its own schema: `restriction_mapper` reports two coordinate conventions in one result, and the record was asserting a single one over both. Not higher, because six public tools still have no provenance download, `units` is null on most records that do, and the caption shows in English in every language. Earlier it located a separate gap precisely — `document_from_sequence` records no checksum where the file, upload, paste and library paths all do, so a result derived from a handed-over sequence cannot identify its input. |
 | User experience | 5% | **7.0** | Unchanged. Evidence kinds surfaced in both interfaces so predictions do not look like measurements. M-04 is closed, but documenting the web/desktop asymmetry did not improve it — it established that the asymmetry is **worse than this register assumed**: one tool carries two names across the interfaces (`goi-optimization` on the desktop, `codon-optimization` on the web), three desktop screens are absent from the web for no recorded reason at all, and one public tool has no desktop screen, so neither interface is a superset of the other. Those are the holdbacks now, and they are real rather than documentary. |
 | Licensing and release readiness | 5% | **7.5** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Was 7.0. H-08 closed: the Primer3 position is now confirmable from the repository, read out of the authors' own source notices rather than from the GPL v2 appendix this register first mistook for them, and held by six tests. Held back by H-05 (Apple enrolment) and H-10 (German legal review), neither an engineering matter. |
 
-**Weighted total: 7.60 / 10**, up from **7.55**, **7.53**, **7.45**, **7.40**,
+**Weighted total: 7.63 / 10**, up from **7.60**, **7.55**, **7.53**, **7.45**, **7.40**,
 **7.35**, **7.25**, **7.08**, and **6.98** when this register was first
 written. The movement is C-01, C-02, H-03, H-01, H-11, M-08, H-02, M-03, H-08,
 H-04, M-05, M-01 and M-04. Only H-02 touched
@@ -1837,13 +1837,14 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~11~~ | ~~**H-04** macOS app build workflow~~ | **Written 22 Dec** — build, self-test, digest and retain, verified by building on an Apple-silicon Mac. **Awaiting the owner's merge**, so it has never run on GitHub | Merge is gated |
 | ~~12~~ | ~~**M-05** CycloneDX SBOM and published coverage artifact~~ | **Written 22 Dec** — coverage job in `tests.yml`, SBOM in its own `sbom.yml` rather than the release workflow, which would have broken an IP control. **Awaiting the owner's merge** | Merge is gated |
 | ~~13~~ | ~~**M-01, M-04** documentation accuracy~~ | **Done** 22 Dec — a dated lint snapshot with the November claim corrected in place, and a per-screen exposure record. Both found the register's own figures wrong again: 26 screens not 38, 14 shared not 13, 12 absent not 23 | — |
-| ~~14~~ | ~~**M-09** machine-readable export with provenance~~ | **Partly done** 22 Dec — the record, its schema and 42 tests exist. The declarations turned out to be **already written** in the repository and are now derived from it, not hand-written; see the addendum | — |
-| **15** | **M-09 remainder** five boilerplate limitation strings, the unitless indices, and the download button | **Now the top open item.** The button is mechanical. The five strings and the question of which indices are genuinely dimensionless are scientific | **Yes** — for the strings only |
-| 16 | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | 3,032 lines importing eight legacy modules directly; the parity tests above only cover the fourteen shared tools, so divergence here is unguarded | **Yes** — architectural |
-| 17 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
-| 18 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
-| 19 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |
-| 20 | **H-01 dead-code removals** six unreferenced scientific functions | Recorded by the coverage measurement; two are public names in installed modules | **Yes** — owner scope decision |
+| ~~14~~ | ~~**M-09** machine-readable export with provenance~~ | **Substantially done** 22 Dec — derived declarations, 74 tests, and the download offered on 9 of the 15 public tools with a caption naming what it leaves unrecorded. Found and fixed a coordinate defect in its own schema | — |
+| **15** | **M-09 remainder** the unitless indices, six unwired pages, five boilerplate strings | Whether `theoretical_pI`, `aromaticity`, `instability_index`, `gravy` and `fraction_*` are dimensionless is a scientific statement. The six pages have no envelope at the export point | **Yes** — for the units |
+| **16** | **Translation of the caption** `undeclared_summary` composes its text, so it has no catalogue key and is English in every language | Needs interpolation support in `i18n.py`. Also: the two catalogue wordings added for the label are unreviewed by a native speaker | **Yes** — language review |
+| 17 | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | 3,032 lines importing eight legacy modules directly; the parity tests above only cover the fourteen shared tools, so divergence here is unguarded | **Yes** — architectural |
+| 18 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
+| 19 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
+| 20 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |
+| 21 | **H-01 dead-code removals** six unreferenced scientific functions | Recorded by the coverage measurement; two are public names in installed modules | **Yes** — owner scope decision |
 
 The queue previously omitted M-03, M-05 and M-06 altogether — three findings
 this register raised and then left out of its own plan of work. They are
@@ -1952,6 +1953,102 @@ strings above, the numeric fields whose names carry no unit — `theoretical_pI`
 may well be genuinely dimensionless, but saying so is a scientific statement
 and not mine to make — and the download button itself, which is mechanical:
 `branded_download_button` is the single web export path.
+
+
+### Addendum — 22 December 2026, **the download is wired**
+
+The owner authorised wiring the button with the nulls exposed rather than
+waiting for the remaining declarations. Done: **10 buttons across 8 interface
+modules**, covering **9 of the 15 public tools** — `dna_translation`,
+`orf_finder`, `reverse_complement`, `primer_design`, `restriction_sites`,
+`crispr_guide_finder`, `eukaryotic_sequence_analysis`, `protein_targeting` and
+`eukaryotic_cassette_validator` — plus the suggested-cloning-primers page,
+which is not one of the fifteen. The six without one are
+`codon_optimization`, `protein_analysis`, `plasmid_map`, `plasmid_design`,
+`rna_expression_cloning` and `rna_final_construct_validation`.
+
+**The caption is the part that matters.** A `null` means *not recorded*, and
+the schema works hard to keep that distinct from *declared, and there are
+none*. An interface that ships the null silently throws the distinction away,
+so every download states, underneath the button, which declarations the file
+is missing and that `null` means not-recorded. The sentence is read from the
+record itself, so it cannot drift from the file the user receives.
+
+#### The prediction about what would be null was wrong
+
+The previous addendum, and the note to the owner, said five tools would export
+`"limitations": null`. Measured instead of assumed: **none of the wired pages
+does.** Every service behind them — `translation.py`, `orf_analysis.py`,
+`sequence_operations.py`, `primer_design.py`, `restriction_mapping.py`,
+`crispr_design.py`, `eukaryotic_analysis.py` — writes a specific limitations
+string onto its evidence. The five boilerplate tools are `compatibility.py`'s
+handoff wrappers, which back no web tool page.
+
+What is actually null is **`units`** on most records, for numeric fields whose
+names carry no unit, and **`coordinates`** where the result names no
+convention. That is now stated in the module and held by a test.
+
+#### A defect in the schema, found by running it
+
+`restriction_mapper` reports `recognition_starts_0b` and
+`recognition_positions_1b` **in the same result**. The record declared a single
+`coordinates` value for the whole result, and `declared_record` defaulted it to
+the UI convention — so it asserted "1-based inclusive" over six fields that are
+0-based. An off-by-one in an export, stated as fact, is close to the worst
+thing this schema could do.
+
+Fixed two ways. `COORDINATE_SUFFIXES` reads `_0b` and `_1b` off the field names,
+so each coordinate carries its own convention — `restriction_mapper` now
+declares eight of them correctly. And the global `coordinates` is no longer
+defaulted: it is derived when every coordinate field agrees, and left
+unrecorded when they disagree or when there are none. The default was a guess
+this module had no business making.
+
+#### The interface gaps this turned up
+
+* **Nine public tools of fifteen.** Six have no provenance download, because
+  they have no `ResultEnvelope` at the export point. Not attempted rather than
+  faked. The count is held by a test, since this register has miscounted tools
+  three times already.
+* **An untranslated string in a translated interface.** `translate()` returns
+  the source unchanged when a string is absent from the catalogue, so a new
+  label is silently English in German and Chinese and nothing fails. Entries
+  were added to `ui_de.json` and `ui_zh.json` for the label and help text.
+  **Those two wordings are mine and have not been checked by a native
+  speaker** — held by a test so they cannot vanish, not vouched for.
+* **The caption cannot be translated at all.** It composes its sentence from
+  field paths, so it has no catalogue key and shows in English in every
+  language. Closing that needs interpolation support in `i18n.py`. Pinned by a
+  test rather than left to be noticed.
+
+#### Eleven tests failed, and they were right to
+
+Eight test files pin the exact list of download buttons on each page. Adding a
+button broke all of them. They were updated to include the record — which is a
+real change to the export surface, made with the owner's authorisation, not a
+test bent to fit. One of them also showed the labels coming back in German,
+which is how the translation gap above was found.
+
+#### The mutation sweeps
+
+Eight mutations against the declaration layer, all eight killed after the one
+survivor turned out to be guarding dead code. Eight more against the interface
+layer and the coordinate derivation, seven killed. **The survivor was another
+vacuous test of mine**: it checked that a long list of unitless fields was
+truncated by asserting the summary said "and 5 more", but that count is
+appended by a separate branch, so it still read "and 5 more" when the list was
+not truncated at all. Now it asserts the tail is genuinely absent. That is the
+third vacuous assertion a sweep has caught in two days, all three mine.
+
+#### Standing
+
+**Substantially resolved.** The mechanism is built, derives its declarations
+from the repository, is offered on 9 of the 15 public tools, and says out loud
+what it does not know. What is left is recorded above: six pages without an
+envelope, the five boilerplate strings on the handoff wrappers, and the
+numeric fields whose names carry no unit — `theoretical_pI`, `aromaticity`,
+`instability_index`, `gravy` and the `fraction_*` family, which may well be
+dimensionless, but saying so is a scientific statement and not mine to make.
 
 ## How to resume this work
 

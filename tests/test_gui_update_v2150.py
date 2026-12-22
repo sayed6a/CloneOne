@@ -200,7 +200,7 @@ def test_suggested_primer_page_runs_and_exposes_all_downloads():
     app.number_input(key="suggested_primers_target_end_v2150").set_value(500).run(timeout=30)
     app.button(key="suggested_primers_run_v2150").click().run(timeout=30)
     assert not app.exception
-    assert [download.label for download in app.get("download_button")][-10:] == [
+    assert [download.label for download in app.get("download_button")][-11:] == [
         "Download primer table as CSV",
         "Download primers as FASTA",
         "Download amplicons as FASTA",
@@ -211,6 +211,7 @@ def test_suggested_primer_page_runs_and_exposes_all_downloads():
         "Download map as SVG",
         "Download map as PNG",
         "Download full report as Markdown",
+        "Download provenance record (JSON)",
     ]
 
 

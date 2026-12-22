@@ -6469,5 +6469,7 @@
   "Each computer can use CloneOne for {p0} days from the day the code is first entered. New installations must enter it by {p1}.": "每台电脑自首次输入该代码之日起可使用 CloneOne {p0} 天。新安装必须在 {p1} 之前输入。",
   "CloneOne for Linux is coming soon. Until it is ready, every CloneOne tool works in your browser under **Tools**.": "CloneOne Linux 版即将推出。在此之前，所有 CloneOne 工具都可以在浏览器中通过 **工具** 使用。",
   "Can I install CloneOne on my computer?": "我可以在自己的电脑上安装 CloneOne 吗？",
-  "Yes. Home ▸ Download CloneOne has the macOS and Windows apps, the steps to install them and the trial code. A Linux version is coming soon.": "可以。在“首页 ▸ 下载 CloneOne”中可以找到 macOS 和 Windows 应用、安装步骤和试用码。Linux 版即将推出。"
+  "Yes. Home ▸ Download CloneOne has the macOS and Windows apps, the steps to install them and the trial code. A Linux version is coming soon.": "可以。在“首页 ▸ 下载 CloneOne”中可以找到 macOS 和 Windows 应用、安装步骤和试用码。Linux 版即将推出。",
+  "Download provenance record (JSON)": "下载来源记录 (JSON)",
+  "How this result was produced: CloneOne version, the checksum of the input that was read, the settings, the coordinate convention, the units, and the limitations the tool declares. Intended for a methods section or a re-check, not for re-importing into CloneOne.": "本结果的生成方式：CloneOne 版本、所读取输入的校验和、设置、坐标约定、单位，以及该工具声明的局限性。供方法部分或复核使用，不用于重新导入 CloneOne。"
 }

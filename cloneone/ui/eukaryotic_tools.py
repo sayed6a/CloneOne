@@ -54,6 +54,7 @@ from cloneone.ui.sequence_input import (
 from cloneone.ui.upload_controls import limited_file_uploader
 
 from cloneone.services.analysis_identity import fingerprint, invalidate_changed
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 GENETIC_CODE_OPTIONS = {
     "Standard nuclear code (NCBI table 1)": 1,
@@ -693,6 +694,14 @@ def render_eukaryotic_sequence_tool() -> None:
             width="stretch",
             key="eukaryotic_sequence_all_products_fasta_v2191",
         )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="Eukaryotic CDS & Transcript Analysis",
+        stem=output_stem,
+        key="eukaryotic_sequence_provenance_json_v2210",
+    )
 
     st.markdown("### 6. Method and References")
     _references(
@@ -799,6 +808,14 @@ def render_protein_targeting_tool() -> None:
         tool="Protein Targeting & Secretion Analysis",
         width="stretch",
         key="protein_targeting_csv_v2190",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="Protein Targeting & Secretion Analysis",
+        stem=output_stem,
+        key="protein_targeting_provenance_json_v2210",
     )
     st.caption(
         "No protein sequence file is offered because this tool analyzes the supplied protein and does not generate a new sequence."
@@ -950,6 +967,14 @@ def render_eukaryotic_cassette_tool() -> None:
         tool="Eukaryotic Expression Cassette Validator",
         width="stretch",
         key="eukaryotic_cassette_csv_v2190",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="Eukaryotic Expression Cassette Validator",
+        stem=output_stem,
+        key="eukaryotic_cassette_provenance_json_v2210",
     )
     st.caption(
         "No DNA sequence file is offered because validation does not generate or alter a sequence."

@@ -27,6 +27,7 @@ from cloneone.ui.sequence_input import (
     render_shared_sequence_input,
     set_shared_input,
 )
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RESULT_KEY = "translate_result_v2139"
 # Retain the legacy state key as an alias for session compatibility. It now
@@ -387,6 +388,14 @@ def render_translate_tool() -> None:
         width="stretch",
         disabled=selected is None,
         key="translate_selected_frame_protein_fasta_v2183",
+    )
+    provenance_download_button(
+        st,
+        result,
+        documents=as_documents(result_input),
+        tool="Translate",
+        stem=result_input.name,
+        key="translate_provenance_json_v2210",
     )
 
     st.markdown("### 6. Method and References")
