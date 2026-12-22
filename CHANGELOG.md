@@ -1382,7 +1382,7 @@ package version is unchanged.
 - Consolidated protein motif/hydropathy screens, retained exact regions, added HMMER domain-table imports and carried identity/evidence through protein-directed DNA design.
 - Shared navigation reset/scroll handling, repaired Home guide return paths and added responsive light/dark and persistent English/German/Chinese interface preferences.
 - Extended the existing moderated comments service with institution, public replies and an optional private GitHub storage adapter.
-- Preserved previous scientific/transcript/RNA/cloning repairs. See docs/INPUT_HOST_INTERFACE_UPDATE.md and the final validation evidence.
+- Preserved previous scientific/transcript/RNA/cloning repairs. See docs/INPUT_HOST_INTERFACE_UPDATE.md, docs/EXPRESSION_SCIENTIFIC_RATIONALE.md and docs/PRE_IMPLEMENTATION_AUDIT.md, and the final validation evidence.
 
 # CloneOne Changelog
 
