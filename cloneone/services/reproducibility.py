@@ -266,6 +266,18 @@ NAMED_FIELD_UNITS: dict[str, str] = {
     # protein_analysis.py:390-391 -- "M^-1 cm^-1 at 280 nm".
     "extinction_coefficient_reduced_molar": "M^-1 cm^-1 at 280 nm",
     "extinction_coefficient_disulfide_molar": "M^-1 cm^-1 at 280 nm",
+    # protein_analysis.py _absorbance_0_1_percent -- ProtParam's "Abs 0.1%".
+    # An absorbance is dimensionless, but it means nothing without the
+    # concentration and path length it was computed for, so both are named.
+    "absorbance_0_1_percent_reduced": "dimensionless (A280 of 1 g/L, 1 cm path)",
+    "absorbance_0_1_percent_disulfide": "dimensionless (A280 of 1 g/L, 1 cm path)",
+    # protein_analysis.py _net_charge_curve. The charge is a sum of fractional
+    # residue charges, so it is a formal charge in units of e and not an
+    # integer: 3.4983 at pH 7 is the expected shape of the number.
+    "net_charge": "e (elementary charge, sum of fractional residue charges)",
+    "net_charge_at_ph_7": "e (elementary charge, sum of fractional residue charges)",
+    # The abscissa of that curve. A pH, by construction of the grid.
+    "ph": "pH",
 }
 
 
