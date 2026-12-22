@@ -10,7 +10,7 @@ supplied by that package or its upstream project.
 | Biopython | `>=1.83` | Biopython License Agreement |
 | sgffp | `>=0.21,<0.23` | MIT |
 | pandas | `>=2.2` | BSD 3-Clause |
-| primer3-py and Primer3 | `>=2.0.3`, **not bundled** | GNU GPL v2. CloneOne does not ship it: the app bundle excludes it, and the tools that need it name it and the line that installs it into the person's own extras folder (`cloneone/extras.py`). Installing it is the person's own act on their own Mac. |
+| primer3-py and Primer3 | `>=2.0.3`, **bundled in both apps** | GNU GPL v2 **or later** — see "How the Primer3 licence position was established" below. CloneOne is GPL-3.0-or-later, so the two may be distributed together under GPL v3. Both app bundles carry Primer3 together with the C and Cython source of libprimer3 and of the bindings, which is what the GPL asks a binary carrying GPL code to carry. `cloneone/extras.py` remains the path for a checkout that is missing it, and puts the person's own extras folder ahead of the bundled copy so a newer Primer3 they install wins. |
 | ReportLab | `>=4.2` | BSD-style |
 | XlsxWriter | `>=3.2` | BSD 2-Clause |
 | Pillow | `>=10.0` | HPND/MIT-CMU-style project licence |
@@ -62,18 +62,39 @@ deployment does not install them.
 | pytest-qt | `==4.5.0` (development only) | MIT |
 
 The `CloneOne.app` built by `tools/build_macos_app.py` is ad-hoc signed and not
-yet notarised by Apple. It bundles the runtime dependencies above **except
-primer3-py**, which is left out from the time CloneOne was not GPL-licensed and
-could not carry Primer3's GPL v2 code. Now that CloneOne is GPL-3.0-or-later the
-two may travel together, as they do in the Windows app, so this is a packaging
-choice and no longer a licence requirement; the Mac app is unchanged for now.
-Primer design and oligo thermodynamics are switched off until
-the person installs primer3-py themselves, into
-`~/Library/Application Support/CloneOne/Extras`, which CloneOne puts on the
-import path at startup; the tools that need it show the licence reason and the
-exact install command. Before the app is shared beyond the owner, obtain a
-qualified licence review covering the remaining LGPL (Qt) obligations, and add a
-Developer ID signature and Apple notarization.
+yet notarised by Apple. It bundles the runtime dependencies above **including
+primer3-py and Primer3**, as the Windows app does. Primer3 was left out of the
+Mac app for years, from the time CloneOne was not GPL-licensed and could not
+carry Primer3's GPL v2 code; CloneOne has been GPL-3.0-or-later since, so that
+reason ended, and the app was changed to carry it rather than ask the person to
+install it. Primer design and oligo thermodynamics therefore work on a fresh
+install, with no extras folder and no network.
+
+What the bundle carries with it, because the GPL asks for it:
+
+- the C and Cython source of libprimer3 and of the bindings, in
+  `Contents/Resources/primer3/` (also reachable as
+  `Contents/Frameworks/primer3/`, which symlinks to it);
+- `Contents/Resources/licenses/GPL-2.0.txt`, the licence that source is under;
+- `Contents/Resources/licenses/SOURCE.txt`, naming the exact commit this build
+  came from, so CloneOne's own corresponding source can be found.
+
+`.github/workflows/macos-app.yml` checks all of that on each build rather than
+trusting this paragraph: that the app reports a working Primer3, that
+`libprimer3.c` is inside it, and that each licence file is present. The check
+matters because it could otherwise pass for the wrong reason —
+`cloneone/extras.py` puts the person's own extras folder on the import path, so
+on a machine where someone installed primer3-py themselves the app reports a
+working Primer3 whether or not the bundle holds one, which is exactly what
+happened while this change was being made.
+
+`cloneone/extras.py` still exists, and still matters: it is the path for a
+checkout missing primer3-py, and it keeps the person's own extras folder ahead
+of the bundled copy, so a newer Primer3 they install wins over the one shipped.
+
+Before the app is shared beyond the owner, obtain a qualified licence review
+covering the remaining LGPL (Qt) obligations, and add a Developer ID signature
+and Apple notarization.
 
 ## CloneOne for Windows
 

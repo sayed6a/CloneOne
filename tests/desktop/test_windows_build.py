@@ -122,10 +122,25 @@ def test_the_windows_spec_carries_primer3_and_no_web_server():
     assert (ROOT / "licenses" / "GPL-2.0.txt").read_text(encoding="utf-8").startswith("GNU GENERAL PUBLIC LICENSE")
 
 
-def test_the_mac_spec_still_leaves_primer3_out():
+def test_the_mac_spec_now_carries_primer3_as_windows_does():
+    """Both apps bundle Primer3, and both must carry its source and licence.
+
+    The Mac app excluded it for years because CloneOne was not GPL-licensed and
+    could not carry Primer3's GPL v2 code. CloneOne is now GPL-3.0-or-later and
+    Primer3 grants version 2 or later in its own source headers, so the reason
+    ended. include_py_files is what ships the C and Cython source, which is the
+    obligation that comes with the permission -- a bundle carrying the compiled
+    modules alone would be a licence breach rather than a packaging choice.
+    """
     text = (ROOT / "packaging" / "CloneOne.spec").read_text(encoding="utf-8")
     excluded = text[text.index("EXCLUDED = [") : text.index("]", text.index("EXCLUDED = ["))]
-    assert '"primer3"' in excluded
+    assert '"primer3"' not in excluded
+    assert 'collect_data_files("primer3", include_py_files=True)' in text
+    assert 'collect_submodules("primer3")' in text
+    assert "GPL-2.0.txt" in text, "the GPL v2 text must travel with the GPL v2 code"
+    assert "CLONEONE_SOURCE_NOTE" in text, (
+        "a binary carrying GPL code has to say where its source is"
+    )
 
 
 def test_the_installer_keeps_one_app_id_and_opens_key_files():

@@ -39,6 +39,7 @@ SPEC = ROOT / "packaging" / "CloneOne.spec"
 ENTITLEMENTS = ROOT / "packaging" / "CloneOne.entitlements"
 LOGO = ROOT / "cloneone" / "assets" / "cloneone_logo.png"
 TRIAL_PUBLIC_KEY = ROOT / "cloneone" / "data" / "trial_public_key.json"
+REPOSITORY = "https://github.com/sayed6a/CloneOne"
 ICON_SIZES = (16, 32, 128, 256, 512)
 AD_HOC = "-"
 SIGN_IDENTITY_ENV = "CLONEONE_SIGN_IDENTITY"
@@ -75,6 +76,65 @@ def check_trial_public_key(path: Path = TRIAL_PUBLIC_KEY, codes_file: Path | Non
             read_key(signed, public)
         except KeyRejected as problem:
             raise SystemExit(f"A code in {codes_file or CODES_FILE} is not valid: {problem}")
+
+
+def check_primer3() -> None:
+    """The Mac app carries Primer3; a build without it would lose primer design.
+
+    It was left out while CloneOne was not GPL-licensed. CloneOne is now
+    GPL-3.0-or-later and Primer3 grants version 2 or later, so the two travel
+    together, as they already do on Windows.
+    """
+    from importlib.util import find_spec
+
+    if find_spec("primer3") is None:
+        raise SystemExit(
+            "primer3-py is not installed in this Python, and the Mac app carries it.\n"
+            "    .venv/bin/python -m pip install primer3-py"
+        )
+
+
+def git_commit(root: Path = ROOT) -> str:
+    sha = os.environ.get("GITHUB_SHA", "")
+    if sha:
+        return sha
+    try:
+        done = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def source_note_text(version: str, commit: str) -> str:
+    """Where the source of this exact build is, as the GPL asks a binary to say.
+
+    The Mac app carried no such note until Primer3 was bundled, which is when
+    the obligation stopped being hypothetical: the app now distributes two
+    separate bodies of GPL code, CloneOne's own and Primer3's.
+    """
+    where = f"{REPOSITORY}/tree/{commit}" if commit else REPOSITORY
+    return (
+        f"CloneOne {version} for macOS\n\n"
+        "CloneOne is free software under the GNU General Public License, version 3 or\n"
+        "later (GPL-3.0.txt). The complete source code of this build is at:\n\n"
+        f"    {where}\n\n"
+        "Primer3 and primer3-py (GPL-2.0.txt) are included; their C and Cython source\n"
+        "travels inside this program, in Contents/Resources/primer3/ (reachable\n"
+        "also as Contents/Frameworks/primer3/, which symlinks to it).\n"
+        "Qt for Python (PySide6) is used under the LGPL v3 (LGPL-3.0.txt); its libraries\n"
+        "are separate files in Contents/Frameworks and may be replaced. See\n"
+        "THIRD_PARTY_NOTICES.md for every component and its licence.\n"
+    )
+
+
+def app_version() -> str:
+    text = (ROOT / "cloneone" / "__init__.py").read_text(encoding="utf-8")
+    found = re.search(r'__version__\s*=\s*"([^"]+)"', text)
+    if found is None:
+        raise SystemExit("cloneone/__init__.py carries no __version__.")
+    return found.group(1)
 
 
 def pyinstaller_command(spec: Path, dist: Path, work: Path) -> list[str]:
@@ -296,8 +356,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     check_signing_identity(args.sign_identity)
     check_trial_public_key()
+    check_primer3()
     icns = make_icns(LOGO, args.work / "icon")
-    env = dict(os.environ, CLONEONE_ICON=str(icns))
+    args.work.mkdir(parents=True, exist_ok=True)
+    source_note = args.work / "SOURCE.txt"
+    source_note.write_text(source_note_text(app_version(), git_commit()), encoding="utf-8")
+    env = dict(os.environ, CLONEONE_ICON=str(icns), CLONEONE_SOURCE_NOTE=str(source_note))
     subprocess.run(pyinstaller_command(SPEC, args.dist, args.work), cwd=ROOT, env=env, check=True)
     app = args.dist / "CloneOne.app"
     sign_app(app, args.sign_identity)

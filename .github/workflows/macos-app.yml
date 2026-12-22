@@ -64,10 +64,9 @@ jobs:
       # in pyproject.toml rather than in two workflows. Pillow comes with the
       # core dependencies and tools/report_smoke.py needs it for thumbnails.
       #
-      # primer3-py is deliberately NOT installed. The Windows workflow installs
-      # it because that app bundles it; packaging/CloneOne.spec lists it in
-      # EXCLUDED, so installing it here would only make the build environment
-      # differ from what the bundle contains.
+      # primer3-py needs no separate install: it is a core dependency in
+      # pyproject.toml, so `-e .` brings it, and the build refuses to run
+      # without it (tools/build_macos_app.py, check_primer3).
       - name: Install CloneOne with the desktop and macOS build extras
         run: python -m pip install -e ".[desktop,macos-build]"
 
@@ -78,17 +77,20 @@ jobs:
       # imports every screen inside the built app and reports how many it
       # found. See packaging/cloneone_launcher.py.
       #
-      # It asserts primer3 is *absent*, which is the opposite of the Windows
-      # check and is deliberate. The Mac bundle leaves Primer3 out and the
-      # tools that need it install it into the person's own extras folder, so
-      # a build that suddenly carried it would be a packaging change nobody
-      # asked for. THIRD_PARTY_NOTICES.md records that this is now a packaging
-      # choice rather than a licence requirement -- CloneOne is
-      # GPL-3.0-or-later and the two may travel together, as they do on
-      # Windows -- so if the Mac app is ever changed to bundle it, this check
-      # is the one to update, along with the stale licence reason still given
-      # in packaging/CloneOne.spec:38-42.
-      - name: Check the built app starts and carries its screens
+      # It asserts Primer3 is present, as the Windows check does. The Mac app
+      # carried no Primer3 for years because CloneOne was not GPL-licensed and
+      # could not carry its GPL v2 code; CloneOne is now GPL-3.0-or-later and
+      # Primer3 grants version 2 or later in its own source headers, so the two
+      # travel together. THIRD_PARTY_NOTICES.md quotes that grant.
+      #
+      # The check is worth making precisely because it can pass for the wrong
+      # reason: cloneone/extras.py puts the person's own extras folder on the
+      # import path, so on a machine where someone installed primer3-py
+      # themselves the app would report a working Primer3 whether or not the
+      # bundle contained one. A runner has no such folder, which is what makes
+      # this a test of the bundle. The step below checks the source is really
+      # inside, which cannot pass by that accident.
+      - name: Check the built app starts and carries its screens and Primer3
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/self-test.txt"
@@ -97,8 +99,27 @@ jobs:
           cat "$out"
           grep -Eq '^screens: [1-9][0-9]*$' "$out" \
             || { echo "::error::the built app reported no tool screens"; exit 1; }
-          grep -Fqx 'primer3: not bundled' "$out" \
-            || { echo "::error::the Mac bundle is expected to leave Primer3 out; it did not"; exit 1; }
+          grep -Eq '^primer3 [0-9]' "$out" \
+            || { echo "::error::Primer3 is not working inside the built app"; exit 1; }
+
+      # The GPL asks a binary carrying GPL code to carry its source too, and
+      # THIRD_PARTY_NOTICES.md and Contents/Resources/licenses/SOURCE.txt both
+      # say this app does. This checks the claim rather than repeating it.
+      - name: Check Primer3's source and licence travel inside the app
+        run: |
+          set -euo pipefail
+          app="dist/CloneOne.app"
+          test -f "$app/Contents/Resources/primer3/src/libprimer3/libprimer3.c" \
+            || { echo "::error::libprimer3.c is not inside the bundle"; exit 1; }
+          count="$(find "$app/Contents/Resources/primer3" \
+            \( -name '*.c' -o -name '*.h' -o -name '*.pyx' \) | wc -l | tr -d ' ')"
+          echo "Primer3 source files inside the bundle: $count"
+          test "$count" -ge 30 \
+            || { echo "::error::only $count Primer3 source files travelled; expected the C core"; exit 1; }
+          for name in GPL-2.0.txt GPL-3.0.txt LGPL-3.0.txt SOURCE.txt THIRD_PARTY_NOTICES.md; do
+            test -f "$app/Contents/Resources/licenses/$name" \
+              || { echo "::error::$name is missing from the bundle's licences"; exit 1; }
+          done
 
       # A .app is a directory, so what gets a digest is the archive. ditto is
       # what the notarising path already uses, and it keeps the bundle's

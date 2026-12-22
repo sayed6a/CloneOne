@@ -60,21 +60,29 @@ def test_the_macos_workflow_signs_nothing_and_reads_no_secret():
     assert "CLONEONE_NOTARY_PROFILE" not in text
 
 
-def test_the_macos_workflow_holds_the_bundle_to_leaving_primer3_out():
-    """The opposite of the Windows check, and deliberately so.
+def test_the_macos_workflow_checks_primer3_and_its_source_are_in_the_bundle():
+    """Presence alone can pass for the wrong reason; the source check cannot.
 
-    The Mac bundle leaves Primer3 out and the tools that need it install it
-    into the person's own extras folder. A build that suddenly carried it would
-    be a packaging change nobody asked for, so the self-test asserts its
-    absence rather than its presence.
+    `cloneone/extras.py` puts the person's own extras folder on the import
+    path, so on a machine where someone installed primer3-py themselves the app
+    reports a working Primer3 whether or not the bundle holds one. That is
+    exactly what happened on the machine this workflow was written on, before
+    the bundle carried Primer3 at all. A runner has no such folder, but the
+    workflow does not rest on that: it also checks `libprimer3.c` is inside the
+    app, which no import path can fake.
     """
     text = _read(MACOS)
-    assert "primer3: not bundled" in text
+    assert "'^primer3 [0-9]'" in text, "the self-test must require a working Primer3"
+    assert "libprimer3.c" in text, (
+        "presence of the module is not presence of the source the GPL asks for"
+    )
+    for name in ("GPL-2.0.txt", "GPL-3.0.txt", "LGPL-3.0.txt", "SOURCE.txt"):
+        assert name in text, f"{name} must be checked into the bundle"
     spec = _read(ROOT / "packaging" / "CloneOne.spec")
     excluded = spec[spec.index("EXCLUDED = [") : spec.index("]", spec.index("EXCLUDED = ["))]
-    assert '"primer3"' in excluded, (
-        "the workflow asserts the bundle carries no Primer3, so the spec must "
-        "still exclude it; if the Mac app is changed to bundle it, both change"
+    assert '"primer3"' not in excluded, (
+        "the workflow checks the bundle carries Primer3, so the spec must not "
+        "exclude it; if the Mac app ever stops bundling it, both change"
     )
 
 
