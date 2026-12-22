@@ -1,3 +1,25 @@
+"""Starting CloneOne, and asking an operator's questions about it.
+
+This is a **launcher and operator tool**, not a scientific command line. It
+starts the web application, prints an environment report, validates deployment
+settings, summarises a downloaded log and emits the public page manifest. It
+computes no sequence, calls no scientific service, and produces no result a
+paper could cite.
+
+That is worth saying plainly because the opposite is easy to assume. A
+``cloneone`` entry point on the PATH looks like somewhere to pipe a FASTA file,
+and an audit of this project began from the expectation that web, desktop and
+CLI each offer the science and should be compared against one another. Two of
+those three exist; this is not the third. The comparison that does matter --
+the web application against the native Mac application, on the thirteen tools
+both carry -- lives in ``tests/desktop/test_tool_parity_*.py``.
+
+``tests/test_cli.py`` holds this claim to a test: nothing here may import
+``cloneone.services`` or a scientific module. If this file ever does acquire a
+scientific subcommand, that test fails and this docstring has to be rewritten
+rather than quietly left standing.
+"""
+
 from __future__ import annotations
 
 import argparse
