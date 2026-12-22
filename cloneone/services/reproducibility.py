@@ -170,3 +170,163 @@ def to_json(built: Mapping[str, Any], *, indent: int = 2) -> str:
     result compare equal, and so a checksum of the file means something.
     """
     return json.dumps(built, indent=indent, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Deriving the declarations instead of hand-writing them
+#
+# The first version of this module left `units` and `limitations` to the
+# caller, on the grounds that naming either is a scientific statement. That was
+# half right. Both turn out to be recorded in this repository already, and the
+# honest move is to read them out rather than to ask for them again:
+#
+#   * `EvidenceRecord.limitations` is set in 28 service modules, by whoever
+#     wrote the science. Nothing was exporting it as the result's limitations.
+#   * Units are carried in the field names themselves -- `molecular_weight_kDa`,
+#     `length_aa`, `tm_c` -- and in the export headers users already see
+#     ("Tm (°C)", "GC (%)").
+#
+# What is *not* derived is anything that would require deciding what a number
+# means. A field whose name carries no unit from the closed table below is
+# reported as undeclared, never assigned a plausible one.
+# ---------------------------------------------------------------------------
+
+#: `compatibility.py`'s `_direct_evidence` helper attaches this to every tool it
+#: wraps. It is true of all software and says nothing about any tool, so it is
+#: not counted as a limitations declaration. Recognising it is the point: a
+#: record that reported this string as its limitations would look declared and
+#: be empty.
+BOILERPLATE_LIMITATIONS = frozenset({
+    "Interpret results in the context of the selected input and settings.",
+})
+
+#: Field-name suffix to unit. A closed table, longest suffix first, matched
+#: exactly at the end of the final path segment. This is transcription of this
+#: codebase's own naming convention, not an inference about meaning: `_kDa`
+#: means kilodaltons because the author wrote kDa, and a field that ends in
+#: nothing on this list gets no unit at all.
+UNIT_SUFFIXES: tuple[tuple[str, str], ...] = (
+    ("_kcal_mol", "kcal/mol"),
+    ("_percent", "%"),
+    ("_bits", "bits"),
+    ("_kda", "kDa"),
+    ("_bp", "bp"),
+    ("_nt", "nt"),
+    ("_aa", "aa"),
+    ("_da", "Da"),
+    ("_c", "°C"),
+)
+
+
+def numeric_fields(results: Any, prefix: str = "") -> dict[str, Any]:
+    """Every number in a result tree, by dotted path.
+
+    Booleans are skipped: `True` is an `int` in Python and a flag has no unit.
+    A list contributes one path ending in `[]`, because its elements share a
+    schema and a unit declared per index would be unreadable.
+    """
+    found: dict[str, Any] = {}
+    if isinstance(results, Mapping):
+        for key, value in results.items():
+            found.update(numeric_fields(value, f"{prefix}.{key}" if prefix else str(key)))
+    elif isinstance(results, (list, tuple)):
+        if results:
+            found.update(numeric_fields(results[0], f"{prefix}[]"))
+    elif isinstance(results, bool):
+        pass
+    elif isinstance(results, (int, float)):
+        found[prefix] = results
+    return found
+
+
+def units_from_field_names(results: Any) -> dict[str, str] | None:
+    """The units this result's own field names declare.
+
+    Returns only what the names say; the remainder is reported by
+    `undeclared_units` rather than filled in here.
+
+    The three return values are distinct on purpose, for the same reason
+    `limitations_from_evidence` returns `None` rather than `[]`:
+
+    * `{}` -- the result holds no numbers at all, so there are genuinely no
+      units to declare. A plasmid map returning two SVG strings is this case.
+    * `None` -- the result holds numbers and not one field name carries a unit,
+      so nobody has declared them. Saying `{}` here would assert that a set of
+      undeclared numbers is dimensionless.
+    * a partial mapping -- some fields declare a unit and some do not, which is
+      the usual case and what `undeclared_units` exists to report.
+    """
+    numbers = numeric_fields(results)
+    if not numbers:
+        return {}
+    units: dict[str, str] = {}
+    for path in numbers:
+        leaf = path.rsplit(".", 1)[-1].removesuffix("[]").lower()
+        for suffix, unit in UNIT_SUFFIXES:
+            if leaf.endswith(suffix) and len(leaf) > len(suffix):
+                units[path] = unit
+                break
+    return units or None
+
+
+def limitations_from_evidence(envelope: ResultEnvelope) -> list[str] | None:
+    """What the tool's own evidence records say the result does not establish.
+
+    Deduplicated, order preserved, boilerplate dropped.
+
+    **Returns `None`, not `[]`, when nothing specific was found**, and the
+    difference is the whole point of this function. `[]` means "declared, and
+    there are none"; a tool whose only limitations string was the boilerplate
+    has not declared that. Reporting it as `[]` would state, in a file that
+    reads as machine-verifiable fact, that a tool with known uncovered outputs
+    has no limitations -- which is how `protein_properties` would have exported
+    silence about its instability index. Only a person can say there are
+    genuinely none, by passing `[]` to `record` themselves.
+    """
+    seen: list[str] = []
+    for item in envelope.evidence:
+        text = (item.limitations or "").strip()
+        if text and text not in BOILERPLATE_LIMITATIONS and text not in seen:
+            seen.append(text)
+    return seen or None
+
+
+def undeclared_units(built: Mapping[str, Any]) -> list[str]:
+    """Numeric fields in the record that no unit covers.
+
+    This is the counterpart to `missing_declarations`. That one catches a
+    record with no units at all; this one catches the subtler failure -- a
+    units mapping that is present, looks like a declaration, and silently
+    omits half the numbers.
+    """
+    declared = built.get("units") or {}
+    return [path for path in numeric_fields(built.get("results")) if path not in declared]
+
+
+def declared_record(
+    envelope: ResultEnvelope,
+    *,
+    documents: Sequence[SequenceDocument] = (),
+    coordinates: str = UI_COORDINATES,
+) -> dict[str, Any]:
+    """A record whose declarations come from the tool, not from the caller.
+
+    Units are read from the result's field names and limitations from its
+    evidence records, so a tool is wired by calling this and saving `to_json`
+    of what comes back -- no per-tool table to write and keep true.
+
+    This does **not** refuse a partial units mapping, and the choice is
+    deliberate. Refusing would leave a tool with one unsuffixed field
+    unexportable, and the pressure would be to give that field a plausible
+    unit, which is the exact failure this module exists to prevent. The gap is
+    reported by `undeclared_units` instead, where it can be read and fixed at
+    the source: rename the field, or say in the open that the number is an
+    index with no unit.
+    """
+    return record(
+        envelope,
+        documents=documents,
+        coordinates=coordinates,
+        units=units_from_field_names(envelope.results),
+        limitations=limitations_from_evidence(envelope),
+    )

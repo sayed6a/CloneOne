@@ -1,0 +1,282 @@
+"""The declarations in a provenance record must be read out, never guessed.
+
+`test_reproducibility_record.py` covers the assembler. This file covers the
+layer that fills in its two hand-written declarations from what the repository
+already records -- `EvidenceRecord.limitations`, written in 28 service modules
+by whoever wrote the science, and the units carried in the field names
+themselves.
+
+The discipline being held here is narrow and worth stating. The derivation is
+allowed to *transcribe* (`molecular_weight_kDa` declares kDa because its author
+wrote kDa) and is not allowed to *infer* (a field whose name carries no unit
+gets none, however obvious the unit may seem). The tests below mostly exist to
+make the second half of that sentence fail loudly if it stops being true.
+
+Several tests drive real services rather than hand-built envelopes, so what is
+asserted is the shape those tools actually produce.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from cloneone.core.contracts import EvidenceKind, EvidenceRecord, ResultEnvelope
+from cloneone.services import compatibility as compat
+from cloneone.services import reproducibility as repro
+from cloneone.services.sequence_io import parse_pasted_sequences
+from cloneone.services.translation import six_frame_translation_result
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+SERVICES = REPOSITORY_ROOT / "cloneone" / "services"
+
+SEQUENCE = (
+    "ATGGCTGGTAAAGAATTCTCTAGAGGATCCAAACGTGACCTGTTCGAAGCTAAAGGTCTGGAA"
+    "CTGCTGAACCTGGAAAAAGCTTAA"
+)
+PROTEIN = "MAGKEFSRGSKRDLFEAKGLELLNLEKA"
+
+
+@pytest.fixture
+def document():
+    """A parsed document, so the provenance carries a real checksum."""
+    return parse_pasted_sequences(">demo\n" + SEQUENCE)[0]
+
+
+def _evidence(limitations: str) -> EvidenceRecord:
+    return EvidenceRecord(
+        kind=EvidenceKind.DIRECT_CALCULATION,
+        statement="A statement.",
+        limitations=limitations,
+    )
+
+
+def _envelope(results: dict, *evidence: EvidenceRecord) -> ResultEnvelope:
+    return ResultEnvelope(
+        tool_id="test_tool",
+        method_version="0.0.0",
+        input_ids=["demo"],
+        results=results,
+        evidence=list(evidence),
+    )
+
+
+class TestFindingTheNumbers:
+    def test_numbers_are_found_through_nesting_and_lists(self):
+        found = repro.numeric_fields(
+            {"a": 1, "b": {"c": 2.5}, "d": [{"e": 3}, {"e": 4}], "f": "text"}
+        )
+        assert found == {"a": 1, "b.c": 2.5, "d[].e": 3}
+
+    def test_a_list_contributes_one_path_not_one_per_element(self):
+        """Declaring a unit per index would be unreadable and would also
+        change length with the data, so the path ends in `[]`."""
+        found = repro.numeric_fields({"sites": [{"count": 1}, {"count": 9}]})
+        assert list(found) == ["sites[].count"]
+
+    def test_booleans_are_not_numbers(self):
+        """`True` is an `int` in Python. A flag has no unit, and declaring one
+        for it would put a meaningless entry in every record."""
+        assert repro.numeric_fields({"circular": True, "length_bp": 10}) == {"length_bp": 10}
+
+    def test_an_empty_list_contributes_nothing(self):
+        assert repro.numeric_fields({"sites": []}) == {}
+
+
+class TestUnitsComeFromTheFieldNames:
+    def test_a_name_that_carries_a_unit_declares_it(self):
+        units = repro.units_from_field_names({"length_aa": 28, "molecular_weight_kDa": 3.1})
+        assert units == {"length_aa": "aa", "molecular_weight_kDa": "kDa"}
+
+    def test_a_name_that_carries_no_unit_is_left_undeclared(self):
+        """The whole point. `theoretical_pI` is not given a unit because its
+        name does not carry one, however confidently a reader might supply it."""
+        units = repro.units_from_field_names({"length_aa": 1, "theoretical_pI": 8.19})
+        assert units == {"length_aa": "aa"}
+        assert "theoretical_pI" not in units
+
+    def test_no_numbers_at_all_declares_no_units(self):
+        """`{}` is the right answer here: a result of two SVG strings has
+        nothing to give units to."""
+        assert repro.units_from_field_names({"circular_svg": "<svg/>", "linear_svg": "<svg/>"}) == {}
+
+    def test_numbers_with_no_units_anywhere_is_not_recorded_rather_than_none(self):
+        """The distinction this schema exists for. Returning `{}` here would
+        assert that a set of undeclared numbers is dimensionless."""
+        assert repro.units_from_field_names({"strand": 1, "frame_offset": 0}) is None
+
+    def test_a_field_named_only_for_its_unit_is_not_treated_as_one(self):
+        """A field whose whole name is the suffix has no stem to qualify, so
+        reading it as a declaration would produce the empty claim `_nt: nt`.
+
+        The fixture is `_nt` rather than `nt` on purpose. An earlier version of
+        this test used `nt`, which never reaches the guard at all --
+        `"nt".endswith("_nt")` is already false -- so it passed whether the
+        guard was there or not. A mutation sweep found it."""
+        assert repro.units_from_field_names({"_nt": 5}) is None
+
+    def test_every_suffix_in_the_table_begins_with_an_underscore(self):
+        """What makes the guard above narrow enough to be safe. A suffix
+        written without its underscore would match any field name ending in
+        those letters -- `nt` would catch `codon_count` is not true, but `aa`
+        would catch a field named `trinucleotide_aa`-style stems far more
+        loosely than intended."""
+        for suffix, _unit in repro.UNIT_SUFFIXES:
+            assert suffix.startswith("_"), f"{suffix} would match too loosely"
+
+    def test_every_unit_offered_is_written_somewhere_in_the_services(self):
+        """The anti-fabrication guard: a unit in the table must be one this
+        codebase already uses, so the table stays a transcription of the
+        project's own vocabulary rather than a list someone thought up."""
+        sources = "\n".join(path.read_text() for path in SERVICES.glob("*.py"))
+        for _suffix, unit in repro.UNIT_SUFFIXES:
+            assert unit in sources, f"{unit} is declared by this module but written nowhere"
+
+
+class TestLimitationsComeFromTheEvidence:
+    def test_a_specific_limitation_is_carried_through(self):
+        envelope = _envelope({}, _evidence("A translated frame is not an expressed protein."))
+        assert repro.limitations_from_evidence(envelope) == [
+            "A translated frame is not an expressed protein."
+        ]
+
+    def test_the_same_limitation_on_two_evidence_items_is_reported_once(self):
+        envelope = _envelope({}, _evidence("One limit."), _evidence("One limit."))
+        assert repro.limitations_from_evidence(envelope) == ["One limit."]
+
+    def test_boilerplate_alone_is_not_recorded_rather_than_none(self):
+        """The failure this catches: dropping the boilerplate and reporting
+        `[]` would state that a tool with known uncovered outputs has no
+        limitations at all."""
+        boilerplate = next(iter(repro.BOILERPLATE_LIMITATIONS))
+        envelope = _envelope({}, _evidence(boilerplate))
+        assert repro.limitations_from_evidence(envelope) is None
+
+    def test_boilerplate_beside_a_real_limitation_leaves_the_real_one(self):
+        boilerplate = next(iter(repro.BOILERPLATE_LIMITATIONS))
+        envelope = _envelope({}, _evidence(boilerplate), _evidence("A real limit."))
+        assert repro.limitations_from_evidence(envelope) == ["A real limit."]
+
+    def test_no_evidence_at_all_is_not_recorded(self):
+        assert repro.limitations_from_evidence(_envelope({})) is None
+
+    def test_the_boilerplate_string_is_still_the_one_in_the_source(self):
+        """Holds the constant to what it describes. If `compatibility.py`
+        rewords its helper, this module would silently start exporting the new
+        wording as a real limitation."""
+        source = (SERVICES / "compatibility.py").read_text()
+        for text in repro.BOILERPLATE_LIMITATIONS:
+            assert text in source, f"no longer in compatibility.py: {text}"
+
+
+class TestTheGapIsReported:
+    def test_undeclared_units_names_the_numbers_no_unit_covers(self):
+        built = repro.record(
+            _envelope({"length_aa": 1, "theoretical_pI": 8.19}),
+            units={"length_aa": "aa"},
+            coordinates=repro.UI_COORDINATES,
+            limitations=[],
+        )
+        assert repro.undeclared_units(built) == ["theoretical_pI"]
+
+    def test_a_complete_units_mapping_leaves_no_gap(self):
+        built = repro.record(
+            _envelope({"length_aa": 1}),
+            units={"length_aa": "aa"},
+            coordinates=repro.UI_COORDINATES,
+            limitations=[],
+        )
+        assert repro.undeclared_units(built) == []
+
+    def test_a_record_with_no_units_at_all_reports_every_number(self):
+        """`missing_declarations` catches the absent mapping; this catches
+        which numbers it would have had to cover."""
+        built = repro.record(_envelope({"a": 1, "b": {"c": 2}}))
+        assert repro.missing_declarations(built) == ["coordinates", "units", "limitations"]
+        assert set(repro.undeclared_units(built)) == {"a", "b.c"}
+
+
+class TestAgainstRealTools:
+    def test_six_frame_translation_carries_its_own_limitation(self, document):
+        """Driven through the real service: the limitation in the record is
+        the one `translation.py` wrote, not one this test supplied."""
+        built = repro.declared_record(
+            six_frame_translation_result(document), documents=[document]
+        )
+        assert built["limitations"] == [
+            (
+                "A translated frame is not evidence of an expressed protein or a "
+                "biologically validated CDS."
+            )
+        ]
+        assert "limitations" not in repro.missing_declarations(built)
+
+    def test_six_frame_translation_declares_no_units_for_five_real_numbers(self, document):
+        """Pins the gap rather than hiding it. `translation.py`'s own export
+        header calls one of these "Frame offset (nt)", so the unit is recorded
+        in the repository and not in the field name -- which is why the
+        derivation cannot see it."""
+        built = repro.declared_record(
+            six_frame_translation_result(document), documents=[document]
+        )
+        assert built["units"] is None
+        assert "six_frames[].frame_offset" in repro.undeclared_units(built)
+        assert "Frame offset (nt)" in (SERVICES / "translation.py").read_text()
+
+    def test_protein_properties_exports_no_limitations_at_all(self):
+        """The defect M-09 was raised about, now measurable. This is the tool
+        `VALIDATION_STATUS.md` section 2 sets out in full -- pI
+        `internally-tested`, the instability index **uncovered** -- and the
+        record it produces declares no limitations, because the only string
+        attached to its evidence is the boilerplate.
+
+        The assertion is deliberately on the tool and not on the module: this
+        fails when somebody gives `protein_properties` a real limitation,
+        which is the point at which the test should be rewritten rather than
+        kept passing."""
+        built = repro.declared_record(compat.protein_properties_result(PROTEIN))
+        assert built["limitations"] is None
+        assert repro.missing_declarations(built) == ["limitations"]
+        validation = (REPOSITORY_ROOT / "VALIDATION_STATUS.md").read_text()
+        assert "Instability index" in validation
+        assert "uncovered" in validation
+
+    def test_protein_properties_declares_mass_and_length_but_not_its_indices(self):
+        built = repro.declared_record(compat.protein_properties_result(PROTEIN))
+        assert built["units"] == {
+            "properties.length_aa": "aa",
+            "properties.molecular_weight_kDa": "kDa",
+        }
+        assert "properties.instability_index" in repro.undeclared_units(built)
+
+    def test_a_result_of_pictures_declares_no_units_and_means_it(self, document):
+        """`{}` rather than `null`, because a map returning SVG has genuinely
+        no numbers to give units to."""
+        built = repro.declared_record(compat.sequence_map_result(document), documents=[document])
+        assert built["units"] == {}
+        assert repro.undeclared_units(built) == []
+
+    def test_a_declared_record_still_refuses_to_pass_as_complete(self, document):
+        """`declared_record` fills in what it can and does not pretend. A tool
+        whose limitations nobody wrote still fails `strict_record`."""
+        envelope = compat.restriction_scan_result(document)
+        built = repro.declared_record(envelope, documents=[document])
+        assert "limitations" in repro.missing_declarations(built)
+        with pytest.raises(ValueError, match="must declare"):
+            repro.strict_record(
+                envelope,
+                documents=[document],
+                coordinates=repro.UI_COORDINATES,
+                units=repro.units_from_field_names(envelope.results),
+                limitations=None,
+            )
+
+    def test_the_derived_record_serialises_and_identifies_its_input(self, document):
+        built = repro.declared_record(
+            six_frame_translation_result(document), documents=[document]
+        )
+        text = repro.to_json(built)
+        assert text.endswith("\n")
+        assert document.source.sha256 in text
+        assert built["inputs"][0]["sha256"] == document.source.sha256
