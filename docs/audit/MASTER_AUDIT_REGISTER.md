@@ -809,7 +809,7 @@ retire themselves when C-01 lands.
 |---|---|
 | **Priority** | High (cross-platform release) |
 | **File** | `.github/workflows/windows-app.yml`, `tools/build_macos_app.py` |
-| **Status** | **Confirmed** |
+| **Status** | **Resolved — 22 December 2026**, pending the owner's merge; `.github/workflows/` changes cannot be merged from here. |
 
 `windows-app.yml` builds the installer, checks the built program starts and
 carries Primer3, publishes digests and retains artifacts. **No workflow builds
@@ -825,6 +825,56 @@ tested on macOS. It is the **packaged app** that is unverified.
 launch-smoke, digest, retain. Signing and notarization stay out of it until
 H-05 is resolved; an ad-hoc-signed CI build still proves the bundle assembles
 and starts.
+
+### Resolution — 22 December 2026
+
+`.github/workflows/macos-app.yml`, mirroring the Windows job: build on
+Apple-silicon runners, start the built app, archive it, record its digest in the
+run summary, keep it for thirty days, then drive it as a person would.
+
+**Verified by building it, not by reading it.** Every step except the last was
+run on this Mac against the real toolchain: `tools/build_macos_app.py` produced
+`dist/CloneOne.app` (ad-hoc signed, PyInstaller 6.22.3, arm64), the self-test
+reported `screens: 26`, `ditto` produced a 56 MB archive, and
+`tools/checksums.py` wrote, re-checked and formatted the digest table. The one
+step not verified is the GUI smoke test, and the reason it is not gating is
+written into the workflow: nothing has yet shown whether GitHub's macOS runners
+give a Qt application a window server, so a failure there would not distinguish
+a broken app from a runner without a display. The gate is the self-test, which
+sets Qt's offscreen platform itself and needs no display at all.
+
+**The self-test asserts the opposite of the Windows one, and finding that out
+took the build.** Windows checks that Primer3 *is* inside the program.
+Run here, the Mac app reported `primer3 2.4.0: Tm 54.7` — a working Primer3,
+from a *different* version than the one in the project's own environment
+(2.3.0). The bundle contains no Primer3 at all; `cloneone/extras.py` had put
+this Mac's extras folder on the import path and the app found the copy the owner
+installed there. That is the documented design working, and it meant the
+assertion could not simply be copied from Windows. Re-run with `HOME` pointed at
+an empty directory, which is the state of a fresh runner, the app reported
+`primer3: not bundled`, and a search of the bundle found no Primer3 files. So
+the Mac workflow asserts **absence**, which also pins the packaging choice:
+a build that suddenly carried Primer3 would be a change nobody asked for.
+
+**Signing and notarising stay out**, as the proposed correction required, and
+`tests/test_ci_workflows.py` holds that: the workflow may contain no
+`--sign-identity`, no `--notarize`, no signing environment variable and no
+`secrets.` reference at all. H-05 is where that changes, and it is an Apple
+enrolment matter rather than an engineering one.
+
+**A stale comment found on the way.** `packaging/CloneOne.spec:38-42` still
+explains Primer3's exclusion as a licence requirement — "CloneOne is not"
+GPL-licensed. CloneOne has been GPL-3.0-or-later since; `THIRD_PARTY_NOTICES.md`
+already records that the exclusion is now a packaging choice rather than a
+licence one, and the spec contradicts it. Not changed here, because editing the
+spec's reasoning is not what this finding is for, and because changing what the
+Mac app bundles is a distribution decision. Carried to M-01.
+
+**Not merged.** This touches `.github/workflows/`, so it needs the owner's click
+or a token refresh, and the workflow has therefore never run on GitHub. Until it
+does, the claim is "the build and its checks work on an Apple-silicon Mac", not
+"CI builds the Mac app".
+
 
 ---
 
@@ -1082,6 +1132,23 @@ guards against with a test; the audit files have no such guard.
 **Correction:** date-stamp the claim or re-measure it. Prefer a short
 `ruff --statistics` snapshot committed alongside, so drift is visible.
 
+**Two more drifted statements, found while closing other findings and carried
+here rather than fixed in passing:**
+
+- `packaging/CloneOne.spec:38-42` explains Primer3's exclusion from the Mac
+  bundle as a licence requirement — that it "is published under the GNU General
+  Public Licence version 2, which asks that software distributed with it be
+  distributed under the same terms, and CloneOne is not". CloneOne has been
+  GPL-3.0-or-later since, and `THIRD_PARTY_NOTICES.md:66-70` already records
+  that the exclusion is now a packaging choice and no longer a licence one. The
+  spec and the notices contradict each other on a licensing question, which is
+  the worst subject for them to disagree about. Found under H-04.
+- M-04's "38 desktop tool screens" counts `.py` files in
+  `cloneone/desktop/tools/`, infrastructure modules included.
+  `NATIVE_SCREENS` registers 26, and the built app's self-test reports
+  `screens: 26` independently. Found under M-03, corrected in both places,
+  recorded here because the figure also appears in the score table.
+
 ## M-02 — 26 legacy modules install as flat top-level names
 
 `pyproject.toml:57-63` declares `py-modules` including `visualization`,
@@ -1237,6 +1304,71 @@ click to merge), and Semgrep. Semgrep is largely redundant beside CodeQL plus
 Bandit and is the lowest value of the three.
 **Correction:** generate a CycloneDX SBOM in the release workflow and attach it
 to artifacts with the existing digests.
+
+### Resolution — 22 December 2026
+
+Both halves done, and **the proposed correction above was wrong about where the
+SBOM should go.**
+
+**The coverage artifact (H-01's other half).** A `coverage` job in
+`tests.yml`, run once on one interpreter rather than five times across the
+matrix — the number is a property of the suite, not of the platform. It runs
+`pytest --cov`, which takes its scope from `[tool.coverage.run] source`, writes
+the total into the run summary and keeps the HTML and XML for thirty days.
+**There is deliberately no pass mark.** A `fail_under` would turn the
+measurement into a target and the number would then be defended by writing
+tests that cover lines instead of tests that check behaviour, which is the
+opposite of what `docs/audit/COVERAGE_REPORT.md` was for.
+`tests/test_coverage_scope.py` already held that absence in `pyproject.toml`;
+it could not see a threshold passed on a command line, so
+`tests/test_ci_workflows.py` now holds that too, across all three workflows,
+with comments stripped first so the prose explaining the absence does not read
+as one.
+
+**The SBOM, in its own workflow rather than the release one.** The correction
+above says to generate it "in the release workflow". Doing that breaks
+`test_release_workflow_does_not_package_source_or_binaries`
+(`tests/test_ip_compliance_v2181.py:69-74`), which asserts flatly that
+`release-evidence.yml` contains no `upload-artifact`: that workflow produces
+evidence and emits nothing, by design. An SBOM is metadata rather than source
+or a binary, so uploading one arguably keeps to the spirit of the control — but
+it is written as a flat ban, it is an intellectual-property control, and
+loosening it to make room for a convenience would be the wrong trade. **A
+separate `sbom.yml` costs nothing and leaves that guarantee whole.** The
+register proposed the cheaper thing; the test caught it, which is what it was
+for. `release-evidence.yml` is unchanged.
+
+`sbom.yml` builds a clean environment with `.[desktop]` only — the runtime and
+desktop dependencies and nothing else — because generating from an environment
+that also carries pytest, ruff and hypothesis would describe the test chain
+rather than the product. CycloneDX 1.6 JSON, `--output-reproducible` so the
+recorded digest means something (without it the document carries a fresh serial
+number each run), `--validate`, `--add-python-runtime` since a bundled app ships
+its interpreter, and `--gather-license-texts` since licence inventory is half
+the point. Verified by running it: **83 components**, 82 of them carrying
+licence data, root component `cloneone 2.21.0` declared `GPL-3.0-or-later`,
+plus `python 3.13.15` as a platform component.
+
+**It demonstrates H-08's predicted conflict rather than predicting it.** The
+generated document records `primer3-py 2.3.0` as **`GPL-2.0-only`**, taken from
+the packaging metadata, directly beside `GPL-3.0-or-later` for CloneOne. Read
+literally, the project's own SBOM says its Windows bundle is a licence
+violation. It is not one — Primer3 and its bindings grant version 2 "or (at your
+option) any later version" in their own source headers — but an SBOM that
+contradicts `THIRD_PARTY_NOTICES.md` without explaining itself would send every
+future reader to re-derive H-08 from nothing. So a
+`READ-ME-ABOUT-LICENCES.txt` travels inside the artifact, naming the two source
+files, pointing at the notices section, and saying plainly that a scanner
+flagging this has found the metadata mismatch and not a conflict. Both files are
+digested together and the table goes to the run summary.
+
+**Semgrep: still not added, and still the right call.** It is largely redundant
+beside CodeQL plus Bandit, as this entry already said. Nothing learned since
+changes that.
+
+**Not merged.** Both changes touch `.github/workflows/`, so neither has run on
+GitHub.
+
 
 ## M-06 — `cloneone/ui/workbench.py` bypasses the service layer
 
@@ -1472,17 +1604,18 @@ which is itself the finding.
 | Scientific accuracy and validation | 25% | **7.7** | Was 7.5. Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia, and now hand-worked anchors under variant consequence classification, where H-11 found and fixed a defect that reported a real Ala→Gly substitution as synonymous. Held back, unchanged, by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
 | Scientific functionality | 15% | **7.0** | 15 web tools, 26 native screens (not 38 — see the correction under M-03), broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
-| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2663 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all thirteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%, and the coverage measurement still not published by CI (M-05). |
+| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2663 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all thirteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
 | Security and privacy | 10% | **8.0** | Was 7.0, then 7.5. Strong scanning, justified suppressions, enumerated and content-free egress; C-02 fixed with its refusal path tested. M-08 now holds the strongest privacy claim to a test rather than to code inspection: desktop startup traced to zero `listen`, zero `accept` and zero outbound connections, and the whole 388-test science suite runs with the network removed. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
-| Cross-platform compatibility | 5% | **6.0** | Three-OS test matrix and a fully verified Windows build. No macOS app build in CI (H-04); macOS distribution blocked on Apple enrolment (H-05); Linux unstarted. |
+| Cross-platform compatibility | 5% | **6.5** | Was 6.0. Three-OS test matrix and a fully verified Windows build. H-04 closed: a `macos-app.yml` now builds the app, starts it, digests it and keeps it, and every step but the GUI smoke test was verified by building on an Apple-silicon Mac. **Not higher, because the workflow has never run on GitHub** — it touches `.github/workflows/` and awaits the owner's merge, so what is proved is that the build works on a Mac, not that CI builds it. macOS distribution still blocked on Apple enrolment (H-05); Linux unstarted. |
 | Documentation and reproducibility | 10% | **8.0** | The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software. Held back by audit-document drift (M-01) and uneven structured exports (M-09). |
 | User experience | 5% | **7.0** | Evidence kinds surfaced in both interfaces so predictions do not look like measurements. Web/desktop tool asymmetry undocumented (M-04). |
 | Licensing and release readiness | 5% | **7.5** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Was 7.0. H-08 closed: the Primer3 position is now confirmable from the repository, read out of the authors' own source notices rather than from the GPL v2 appendix this register first mistook for them, and held by six tests. Held back by H-05 (Apple enrolment) and H-10 (German legal review), neither an engineering matter. |
 
-**Weighted total: 7.53 / 10**, up from **7.45**, **7.40**, **7.35**, **7.25**,
-**7.08**, and **6.98** when this register was first written. The movement is
-C-01, C-02, H-03, H-01, H-11, M-08, H-02, M-03 and H-08. Only H-02 touched
+**Weighted total: 7.55 / 10**, up from **7.53**, **7.45**, **7.40**, **7.35**,
+**7.25**, **7.08**, and **6.98** when this register was first written. The
+movement is C-01, C-02, H-03, H-01, H-11, M-08, H-02, M-03, H-08, H-04 and
+M-05. Only H-02 touched
 scientific standing, which is why the total has moved just 0.55 in all: the
 engineering floor has risen a long way and the ceiling has not moved, because
 the ceiling is set by external review this audit cannot perform.
@@ -1521,9 +1654,9 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~8~~ | ~~**H-02** property tests for sequence primitives~~ | **Done** 21 Dec — 50 properties; found the empty-interval coordinate defect | — |
 | ~~9~~ | ~~**M-03** document the CLI, test cross-interface parity~~ | **Done** 22 Dec — the parity half of the finding was false (all 13 shared tools were already covered); 2 tests added for settings-level parity, which was the real gap | — |
 | ~~10~~ | ~~**H-08** record the Primer3 licence evidence~~ | **Done** 22 Dec — the conclusion held but the evidence first cited for it did not; source-level grant recorded, 6 tests | — |
-| **11** | **H-04** macOS app build workflow | **Now the top open item.** Parity with Windows; carries the held coverage artifact (H-01) and the SBOM (M-05) in one batch, since each touches `.github/workflows/`. **Merging needs the owner's click** | No, but merge is gated |
-| 12 | **M-05** CycloneDX SBOM and published coverage artifact | Batched into H-04's workflow change; splitting them would mean two gated merges | No, but merge is gated |
-| 13 | **M-01, M-04, M-09** documentation accuracy and exports | Cheap, keeps the register honest. M-04 needs the screen-count correction recorded under M-03 before it is actioned | No |
+| ~~11~~ | ~~**H-04** macOS app build workflow~~ | **Written 22 Dec** — build, self-test, digest and retain, verified by building on an Apple-silicon Mac. **Awaiting the owner's merge**, so it has never run on GitHub | Merge is gated |
+| ~~12~~ | ~~**M-05** CycloneDX SBOM and published coverage artifact~~ | **Written 22 Dec** — coverage job in `tests.yml`, SBOM in its own `sbom.yml` rather than the release workflow, which would have broken an IP control. **Awaiting the owner's merge** | Merge is gated |
+| **13** | **M-01, M-04, M-09** documentation accuracy and exports | **Now the top open item**, and the only one needing no approval. M-04 needs the screen-count correction recorded under M-03, and M-01 has gained the stale licence comment at `packaging/CloneOne.spec:38-42` | No |
 | 14 | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | 3,032 lines importing eight legacy modules directly; the parity tests above only cover the thirteen shared tools, so divergence here is unguarded | **Yes** — architectural |
 | 15 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
 | 16 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
