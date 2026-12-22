@@ -83,12 +83,20 @@ def test_session_rate_limiter_is_bounded_and_clears_by_window():
 
 
 def test_admin_login_rate_limit_is_not_reset_by_new_sessions():
+    """A deployment-wide cap is asked for by name; sign-in asks for one.
+
+    Public comments ask for a much larger one, so that three comments from one
+    visitor no longer close the form for everybody: see
+    tests/test_comment_rate_limit_per_session.py, which also checks that
+    _login() really passes a cap.
+    """
     first_session = {}
     second_session = {}
     enforce_session_rate_limit(
         first_session,
         "admin_login_attempt",
         limit=2,
+        global_limit=2,
         window_seconds=60,
         now=0,
     )
@@ -96,6 +104,7 @@ def test_admin_login_rate_limit_is_not_reset_by_new_sessions():
         first_session,
         "admin_login_attempt",
         limit=2,
+        global_limit=2,
         window_seconds=60,
         now=1,
     )
@@ -104,6 +113,7 @@ def test_admin_login_rate_limit_is_not_reset_by_new_sessions():
             second_session,
             "admin_login_attempt",
             limit=2,
+            global_limit=2,
             window_seconds=60,
             now=2,
         )

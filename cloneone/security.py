@@ -22,6 +22,15 @@ RATE_STATE_KEY = "cloneone_security_rate_windows_v2162"
 SESSION_EVENT_KEY = "cloneone_session_event_logged_v2170"
 MAX_PUBLIC_SESSION_UPLOAD_BYTES = 30 * 1024 * 1024
 HEAVY_OPERATION_THRESHOLD_BP = 1_000_000
+
+# What one visitor may send from the public Support page, and the backstop that
+# holds a flood back across the whole deployment. The three count one browser
+# session: a visitor writing a comment and two replies must not stop anybody
+# else from writing. The backstop is deliberately far above that, because
+# session state resets with a new browser session and is no obstacle on its own.
+COMMENT_SESSION_LIMIT = 3
+COMMENT_GLOBAL_LIMIT = 60
+COMMENT_WINDOW_SECONDS = 600
 _GLOBAL_RATE_WINDOWS: dict[str, list[float]] = {}
 _RATE_LOCK = threading.Lock()
 
@@ -173,16 +182,25 @@ def enforce_session_rate_limit(
     *,
     limit: int,
     window_seconds: int,
+    global_limit: int | None = None,
     now: float | None = None,
 ) -> None:
     """Apply a fixed-window limit without storing identity or input content.
 
-    The limiter keeps a per-session window and also checks a process-global window
-    so a fresh browser session cannot bypass a shared admin or public-action rate
-    limit in the same deployment.
+    ``limit`` counts one browser session. ``global_limit`` counts every session
+    the process is serving and is only applied when a caller asks for one, which
+    it must be larger than ``limit`` to mean anything: the two were once the same
+    number, so three comments from one visitor closed the form for everybody.
+
+    A caller wants a global cap when a fresh browser session must not be a way
+    around the limit -- the administrator sign-in, where it is the retry count
+    that matters, not who is retrying -- or as a backstop against a flood on a
+    public form, set far above any legitimate use.
     """
     if limit < 1 or window_seconds < 1:
         raise ValueError("Rate-limit settings must be positive.")
+    if global_limit is not None and global_limit < limit:
+        raise ValueError("A global rate limit cannot be smaller than the session limit.")
     action_key = str(action or "").strip()
     if not action_key or len(action_key) > 64:
         raise ValueError("A bounded rate-limit action is required.")
@@ -200,13 +218,16 @@ def enforce_session_rate_limit(
     windows[action_key] = session_recent
     state[RATE_STATE_KEY] = windows
 
+    if global_limit is None:
+        return
+
     with _RATE_LOCK:
         global_windows = {key: list(values) for key, values in _GLOBAL_RATE_WINDOWS.items()}
         global_previous = global_windows.get(action_key, [])
         global_recent = [
             float(item) for item in global_previous if timestamp - float(item) < window_seconds
         ]
-        if len(global_recent) >= limit:
+        if len(global_recent) >= global_limit:
             security_event("session_rate_limit", outcome="blocked", operation=action_key)
             raise RateLimitExceeded(
                 "Too many requests across this deployment. Please wait and try again."
@@ -215,6 +236,12 @@ def enforce_session_rate_limit(
         global_windows[action_key] = global_recent
         _GLOBAL_RATE_WINDOWS.clear()
         _GLOBAL_RATE_WINDOWS.update(global_windows)
+
+
+def reset_global_rate_windows() -> None:
+    """Forget every process-global window. For tests, which share one process."""
+    with _RATE_LOCK:
+        _GLOBAL_RATE_WINDOWS.clear()
 
 
 def record_application_session(state: MutableMapping[str, Any]) -> None:
