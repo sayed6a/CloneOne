@@ -207,7 +207,7 @@ class ViewerTabs(QWidget):
         self.loaded_item_id = None
         if not self.store.read_only:
             self.store.index.record_opened(item_id)
-        self._path = self.store.root / record.rel_path
+        self._path = self.store.item_path(record.rel_path)
         self.name_label.setText(record.name)
         parts = [record.type_label, length_text(record)]
         if record.status == "ok" and record.description:

@@ -9,7 +9,7 @@ import shutil
 import uuid
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Sequence
 
 from Bio import SeqIO
@@ -259,9 +259,41 @@ class LibraryStore:
             raise FileNotFoundError(f"The folder {folder_label(rel_folder)} no longer exists.")
         return folder
 
+    def item_path(self, rel_path: str) -> Path:
+        """Join an indexed path to the root, refusing anything outside the library.
+
+        The index is a file on disk. It can be edited in a SQLite browser,
+        corrupted, or carried in a library folder shared between machines, so a
+        record's path is input, not something CloneOne wrote and can trust. A
+        record holding ``..`` segments or an absolute path would otherwise reach
+        a file the library does not own: ``root / "/etc/passwd"`` is
+        ``/etc/passwd``, and ``Trash/../../x`` escaped the Trash check in
+        ``empty_trash`` because only the first segment was examined.
+
+        Containment is judged on the path itself and on the folder holding it,
+        not on the final name. A library may legitimately hold a symbolic link
+        to a file kept elsewhere -- ``scan`` indexes one, because it tests
+        ``is_file()`` -- and opening that item keeps working. Walking *into* a
+        linked folder is a different matter and cannot arise: ``os.walk`` does
+        not follow directory links, so no indexed item sits behind one.
+        """
+        if not rel_path:
+            raise PermissionError("That library item has no path.")
+        candidate = PurePosixPath(rel_path)
+        if candidate.is_absolute() or Path(rel_path).is_absolute():
+            raise PermissionError("That library item is outside the CloneOne library.")
+        if any(part in ("..", "") for part in candidate.parts):
+            raise PermissionError("That library item is outside the CloneOne library.")
+        path = self.root / rel_path
+        root = self.root.resolve()
+        holder = path.parent.resolve()
+        if holder != root and root not in holder.parents:
+            raise PermissionError("That library item is outside the CloneOne library.")
+        return path
+
     def path_of(self, item_id: str) -> Path:
         record = self._get(item_id)
-        return self.root / record.rel_path
+        return self.item_path(record.rel_path)
 
     def _get(self, item_id: str) -> ItemRecord:
         record = self.index.get(item_id)
@@ -536,7 +568,7 @@ class LibraryStore:
         self._writable()
         record = self._get(item_id)
         clean = clean_name(new_name)
-        path = self.root / record.rel_path
+        path = self.item_path(record.rel_path)
         target = path.with_name(clean + path.suffix)
         if target == path:
             return record
@@ -556,7 +588,7 @@ class LibraryStore:
         moved = []
         for item_id in item_ids:
             record = self._get(item_id)
-            source = self.root / record.rel_path
+            source = self.item_path(record.rel_path)
             if source.parent == folder:
                 moved.append(record)
                 continue
@@ -571,7 +603,7 @@ class LibraryStore:
     def duplicate_item(self, item_id: str) -> ItemRecord:
         self._writable()
         record = self._get(item_id)
-        source = self.root / record.rel_path
+        source = self.item_path(record.rel_path)
         target = unique_path(source)
         shutil.copy2(source, target)
         return self._add(target, created_by="Duplicated", history=f"Duplicated from {record.name}")
@@ -654,7 +686,7 @@ class LibraryStore:
             record = self._get(item_id)
             if record.status == "trashed":
                 continue
-            source = self.root / record.rel_path
+            source = self.item_path(record.rel_path)
             target = unique_path(trash / source.name)
             shutil.move(source, target)
             self._save(
@@ -674,10 +706,11 @@ class LibraryStore:
             record = self._get(item_id)
             if record.status != "trashed":
                 continue
-            original = self.root / record.original_rel_path
+            source = self.item_path(record.rel_path)
+            original = self.item_path(record.original_rel_path)
             original.parent.mkdir(parents=True, exist_ok=True)
             target = unique_path(original)
-            shutil.move(self.root / record.rel_path, target)
+            shutil.move(source, target)
             updated = self._build_record(
                 target,
                 item_id=item_id,
@@ -704,7 +737,7 @@ class LibraryStore:
         self._writable()
         records = self.trashed()
         for record in records:
-            path = self.root / record.rel_path
+            path = self.item_path(record.rel_path)
             if record.rel_path.split("/", 1)[0] == self.TRASH_DIR:
                 if path.is_dir() and not path.is_symlink():
                     shutil.rmtree(path)

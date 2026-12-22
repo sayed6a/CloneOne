@@ -283,7 +283,7 @@ class RnaOptimizationScreen(ToolScreen):
             record = self.store.index.get(dialog.chosen_id)
             if record is None:
                 return
-            data = (self.store.root / record.rel_path).read_bytes()
+            data = self.store.item_path(record.rel_path).read_bytes()
             self.evidence_panel.set_file(which, record.name, data)
 
         dialog.finished.connect(chosen)

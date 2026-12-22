@@ -612,7 +612,7 @@ class PlasmidDesignScreen(ToolScreen):
             record = self.store.index.get(dialog.chosen_id)
             if record is None:
                 return
-            content = read_item(self.store.root / record.rel_path)
+            content = read_item(self.store.item_path(record.rel_path))
             if content.error or not content.documents:
                 self.notice.fail(content.error or "CloneOne found no sequence record in that file.")
                 return

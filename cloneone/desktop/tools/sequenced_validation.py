@@ -328,7 +328,7 @@ class SequencedValidationScreen(ToolScreen):
             record = self.store.index.get(item_id)
             if record is None:
                 continue
-            path = self.store.root / record.rel_path
+            path = self.store.item_path(record.rel_path)
             suffix = path.suffix.lower().lstrip(".")
             data = path.read_bytes()
             if suffix in {"ab1", "abi"}:
@@ -387,7 +387,7 @@ class SequencedValidationScreen(ToolScreen):
             record = self.store.index.get(dialog.chosen_id)
             if record is None:
                 return
-            content = read_item(self.store.root / record.rel_path)
+            content = read_item(self.store.item_path(record.rel_path))
             if content.error or not content.documents:
                 self.notice.fail(content.error or "CloneOne found no sequence in that file.")
                 return

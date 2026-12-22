@@ -213,7 +213,7 @@ class CrisprGuideFinderScreen(ToolScreen):
             if not dialog.chosen_id:
                 return
             record = self.store.index.get(dialog.chosen_id)
-            content = read_item(self.store.root / record.rel_path)
+            content = read_item(self.store.item_path(record.rel_path))
             if content.error or not content.documents:
                 self.notice.fail(content.error or "That item holds no sequence record.")
                 return

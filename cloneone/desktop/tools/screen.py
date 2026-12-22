@@ -499,7 +499,7 @@ class ToolScreen(QWidget):
             return
         self.item_name = str(record.name or "")
         self.item_label.setText(self._item_description(record))
-        content = read_item(self.store.root / record.rel_path)
+        content = read_item(self.store.item_path(record.rel_path))
         if content.error or not content.documents:
             self.notice.fail(content.error or "CloneOne found no sequence record in this file.")
             self.run_bar.set_ready(False, "")
