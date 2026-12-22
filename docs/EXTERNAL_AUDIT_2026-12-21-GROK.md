@@ -45,9 +45,11 @@ Checked on 22 December 2026 against `main` at `ebf636f` (version 2.21.0).
   2.4 hours of CPU and 6.6 GB of memory for a single request. A fix exists
   but has not yet reached `main`.
 - Two issues found by the next day's review,
-  [EXTERNAL_AUDIT_2026-12-22.md](EXTERNAL_AUDIT_2026-12-22.md), are not
-  mentioned: desktop library item paths are not checked to stay inside the
-  library, and public comments share one limit across the whole web service.
+  [EXTERNAL_AUDIT_2026-12-22-PERPLEXITY.md](EXTERNAL_AUDIT_2026-12-22-PERPLEXITY.md),
+  are not mentioned: desktop library item paths are not checked to stay
+  inside the library, and public comments share one limit across the whole
+  web service. A third review of the same commit, by ChatGPT, is filed as
+  [EXTERNAL_AUDIT_2026-12-22-CHATGPT.Rmd](EXTERNAL_AUDIT_2026-12-22-CHATGPT.Rmd).
 
 **Recommendations, as they stand now.**
 1. *Code signing and notarisation.* This is waiting on Apple Developer

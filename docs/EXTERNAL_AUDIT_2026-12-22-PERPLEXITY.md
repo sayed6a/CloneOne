@@ -1,11 +1,13 @@
 # External audit — 22 December 2026
 
 This file keeps an outside security-focused review of CloneOne exactly as it
-was received, below the line. The auditor (Perplexity) read the source but
-could not run the tests. This note records what holds up when each finding is checked
-against the repository. It does not replace the project's own
+was received, below the line. The auditor (Perplexity Computer, model
+Computer-1) read the source but could not run the tests. This note records
+what holds up when each finding is checked against the repository. It does
+not replace the project's own
 [audit of 21 November 2026](AUDIT_2026-11-21.md), and nothing has been fixed
-yet.
+yet. A second review of the same commit, by ChatGPT, is filed as
+[EXTERNAL_AUDIT_2026-12-22-CHATGPT.Rmd](EXTERNAL_AUDIT_2026-12-22-CHATGPT.Rmd).
 
 ## Checked against the repository
 
@@ -54,6 +56,9 @@ has not yet reached `main`.
 
 Repository: [CloneOne](https://github.com/sayed6a/CloneOne)  
 Reviewed commit: `ebf636f`  
+Auditor: Perplexity Computer  
+Model: Computer-1  
+Audit date: 22 December 2026  
 License shown by the project: GPL-3.0-or-later ([pyproject.toml](https://github.com/sayed6a/CloneOne/blob/ebf636f/pyproject.toml#L7))
 
 ## Scope and method

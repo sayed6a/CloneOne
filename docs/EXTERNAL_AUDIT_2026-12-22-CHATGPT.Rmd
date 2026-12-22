@@ -1,0 +1,366 @@
+---
+title: "CloneOne 2.21.0 — Preliminary Scientific and Software Audit"
+author: "ChatGPT (OpenAI) — AI auditor, GPT-6.2 Sol"
+date: "2026-12-22"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+  github_document:
+    toc: true
+---
+
+# Repository check — not part of the audit {-}
+
+*This section was added when the audit was filed in the repository. Everything
+from "Auditor identity and accountability" onwards is the audit exactly as it
+was received. The auditor read GitHub source excerpts and CI metadata and ran
+nothing, and says so. Checked on 22 December 2026 against `main` at
+`ebf636f`, the commit the audit names. Nothing here is fixed yet.*
+
+## Register entries that hold {-}
+
+- **SCI-001** (`clean_sequence` strips non-alphabetic characters silently).
+  Confirmed at `sequence_utils.py` line 33. One qualification: in the web
+  workbench the cleaned text then passes `validate_dna`, which rejects any
+  letter outside the IUPAC set, so stray *letters* are caught and reported.
+  What disappears without a word is digits, punctuation and whitespace.
+- **SCI-002** (legacy `translate` takes no genetic code). Confirmed at
+  `sequence_utils.py` lines 65-68. It is latent: `cloneone/ui/workbench.py`
+  imports the name but never calls it, and the only other callers are tests.
+  Current translation goes through `cloneone/services/cds_annotations.py`.
+- **SCI-003** (Wallace fallback and ambiguous bases). The arithmetic is
+  right: `ACGN` gives 10 °C, against 12 for A/T and 14 for C/G. One
+  qualification: `tm_estimate` does not pass the number off as a Primer3
+  result. It returns the method as `wallace` together with a message naming
+  the ambiguous bases, and the docstring states that the rule ignores salt
+  and oligo concentration.
+- **SCI-004** (unknown residues score zero). Confirmed:
+  `protein_profiling.py` line 47 uses `HYDROPATHY.get(aa, 0.0)`, and the
+  table holds only the twenty standard residues.
+- **SEC-001** (Extras import precedence). Confirmed: `cloneone/extras.py`
+  line 106 does `sys.path.insert(0, path)`, and no wheel hash check appears
+  in that module.
+- **SEC-002** (Bandit exclusions). Confirmed: B404, B603, B406 and B101 are
+  skipped project-wide. Each has a written reason in `pyproject.toml`.
+- **QA-001** (partial matrix). Confirmed, and the table in the audit is
+  accurate: Ubuntu on 3.11, 3.12 and 3.13; Windows and macOS on 3.12 only.
+- **DOC-001** (Alpha versus beta). Confirmed: `pyproject.toml` declares
+  `Development Status :: 3 - Alpha` while the README describes a public beta.
+- **DIST-002** (signing outstanding). Correct, and it is waiting on Apple
+  Developer Program enrolment rather than on code.
+- The configuration facts are accurate: Python 3.11-3.13, Streamlit 1.67.0,
+  PySide6 6.11.3, XSRF and CORS protection on, `gatherUsageStats` off.
+
+## Corrections {-}
+
+- **"Session timeout is 60 seconds" is a misreading.** The setting is
+  `disconnectedSessionTTL = 60` in `.streamlit/config.toml`. It governs how
+  long Streamlit keeps the state of a session that has *already*
+  disconnected before discarding it. It does not log active users out after a
+  minute.
+- **The upload figures belong to different places.** The 1 MB per plasmid and
+  per insert limits are CloneOne's own, documented in the README.
+  `maxUploadSize = 25` and `maxMessageSize = 30` are Streamlit server
+  settings in megabytes, applying per file and per message rather than "per
+  genome" and "total".
+- **The "approximately 2,350 tests" figure is from `CONTRIBUTING.md`, and it
+  is out of date.** The audit is right that it did not count them. A local
+  run on 20 December 2026 gave 2448 passed and 4 skipped.
+- **There is no `.github/workflows/ci.yml`.** The audit reports the 404 and
+  leaves the inventory open; the six workflows are `tests.yml`, `codeql.yml`,
+  `security.yml`, `windows-app.yml`, `deployment-health.yml` and
+  `release-evidence.yml`.
+- **The GC convention is deliberate, not a defect.** Counting ambiguous bases
+  in the denominator is the documented convention, chosen so that the web and
+  desktop applications report the same number for the same sequence. The
+  reason is written at `sequence_utils.py` lines 44-49.
+
+## What the audit does not reach {-}
+
+Its own limitations section is candid about this, and three specific things
+sit outside it:
+
+- The 25 Mbp input limit for ORF analysis and translation in the shared web
+  process (`cloneone/security.py` lines 37-38), measured at about 2.4 hours
+  of CPU and 6.6 GB of memory for one request. The audit lists runtime
+  enforcement as unverified rather than naming this. A fix exists but has not
+  yet reached `main`.
+- Desktop library item paths are not checked for containment: see finding 1
+  of [EXTERNAL_AUDIT_2026-12-22-PERPLEXITY.md](EXTERNAL_AUDIT_2026-12-22-PERPLEXITY.md).
+- Public comments share one rate limit across the whole web service: finding
+  2 of the same review.
+
+The 7.8/10 and the component scores are the auditor's own preliminary
+estimate, and the audit says so twice. The weighting table is a proposal, not
+a result. The remediation prompt in this document addresses a future
+implementer; it is kept as received and is not an instruction this repository
+has adopted.
+
+---
+
+*The audit as received follows. Its text is unchanged.*
+
+---
+
+# Auditor identity and accountability
+
+| Field | Record |
+|---|---|
+| Auditor | ChatGPT, developed by OpenAI |
+| AI model | GPT-6.2 Sol (GPT-6.2 family) |
+| Audit type | AI-assisted, read-only preliminary source and CI review |
+| Audit date | 22 December 2026 |
+| Report revision | Extended edition, revision 2 |
+| Repository owner | GitHub account `sayed6a` |
+| Human reviewer | Not assigned or signed off |
+| Independent specialist agents | Not dispatched |
+
+The auditor is an AI system, not an accredited human auditor. The model name identifies the assistant preparing this report; no separate Claude or Codex audit was performed. The remediation prompt is a proposed future workflow. No endorsement or certification by OpenAI is implied.
+
+# Scope and status
+
+**Status: preliminary; read-only.** Repository: [sayed6a/CloneOne](https://github.com/sayed6a/CloneOne). Baseline: [ebf636f517911f4496047d710d4306f81c0295b8](https://github.com/sayed6a/CloneOne/commit/ebf636f517911f4496047d710d4306f81c0295b8). Version 2.21.0; branch main; GPL-3.0-or-later. No repository files were modified.
+
+The review used GitHub source excerpts and CI metadata. A complete local checkout, recursive inventory, independent runtime tests, external scientific benchmarks and specialist-agent reviews were not completed. Findings must not be interpreted as release certification. Suggested repository destination: `docs/audits/2026-12-22-preliminary-audit.Rmd`.
+
+# Repository inventory and file-level review
+
+This is a partial inventory, not an exhaustive tree. Source paths refer to the baseline commit.
+
+| Path | Observation |
+|---|---|
+| `cloneone/services/protein_profiling.py` | Rolling hydropathy, motif and complexity screens; unknown residue handling needs review |
+| `cloneone/services/expression_hosts.py` | Curated host catalogue; shared codon presets explicitly disclosed |
+| `cloneone/services/sequence_io.py` | Metadata and sequence identity provenance |
+| `sequence_utils.py` | Input cleaning and legacy translation concerns |
+| `primer_tools.py` | Primer3 and labelled Wallace fallback |
+| `cloneone/extras.py` | Optional dependency installation and import precedence |
+| `README.md` | Public beta scope, limits and privacy claims |
+| `DEVELOPMENT.md` | Cross-platform setup |
+| `pyproject.toml` | Python 3.11–3.13; dependency and scanner configuration |
+| `.streamlit/config.toml` | XSRF/CORS protection, telemetry settings and session timeout |
+| `SECURITY.md` | Security and distribution limitations |
+| `THIRD_PARTY_NOTICES.md` | Dependency attribution and unresolved data redistribution terms |
+| `CONTRIBUTING.md` | Test and contribution documentation |
+| `docs/EXPRESSION_SCIENTIFIC_RATIONALE.md` | Scientific assumptions and evidence boundaries |
+| `docs/PRE_IMPLEMENTATION_AUDIT.md` | Historical findings; not proof of current defects |
+
+# Scientific accuracy and analytical reference checks
+
+The inspected hydropathy scale and rolling-window implementation are consistent with Kyte–Doolittle values. N-X-S/T screening excludes proline and detects overlapping motifs. Motifs are candidates, not validated biological modifications. Host identity and codon evidence are distinguished. Primer thermodynamic method provenance is a positive feature.
+
+| Case | Expected | Source-level assessment |
+|---|---|---|
+| 19 isoleucines | Hydropathy 4.5 | Consistent |
+| 19 arginines | Hydropathy -4.5 | Consistent |
+| GGGGNNNN | Minimum GC fraction 50% | Consistent |
+| NNST | N-glycosylation candidates 1 and 2 | Consistent |
+| NPT | No candidate | Consistent |
+| ACGT | Wallace estimate 12 C | Consistent |
+| ACGN | Possible Wallace estimates 12–14 C | Fallback formula returns 10 C |
+| TGA | Translation depends on genetic code | Legacy helper uses default code |
+
+These are analytical checks, not executions of CloneOne. The following optional R chunk independently demonstrates the Wallace arithmetic; it does not import or test CloneOne.
+
+```{r reference-wallace}
+wallace <- function(s) {
+  bases <- strsplit(s, "", fixed = TRUE)[[1]]
+  2 * sum(bases %in% c("A", "T")) + 4 * sum(bases %in% c("G", "C"))
+}
+data.frame(sequence = c("ACGN", "ACGA", "ACGC", "ACGG", "ACGT"),
+           estimate = vapply(c("ACGN", "ACGA", "ACGC", "ACGG", "ACGT"), wallace, numeric(1)))
+```
+
+# Independent benchmarking plan
+
+External comparisons remain pending. Use versioned reference datasets and compare deterministic protein properties against ProtParam/Biopython, sequence operations against EMBOSS/Biopython, thermodynamics against Primer3 with matched parameters, and restriction maps against curated reference cases. Evaluate signal peptide, localization and membrane predictions against validated tools such as SignalP and DeepTMHMM only where the claimed capability is comparable. Record versions, parameters, tolerances, input hashes, expected and actual results. Do not equate heuristic screens with trained models.
+
+# Functional completeness
+
+Investigate rather than presume absence: host-specific codon datasets, solubility and aggregation evidence, disulfide connectivity, structural evidence, signal cleavage, purification and buffer guidance, antibody multichain context, reproducible reports, uncertainty communication and database versioning. External evidence imports may already cover some requirements.
+
+# Security and privacy
+
+XSRF/CORS protections and disabled Streamlit usage statistics were observed in configuration. Session timeout is 60 seconds. Documented upload limits are 1 MB per plasmid or insert, 25 MB per genome and 30 MB total. Runtime enforcement, cross-user isolation, outbound requests, credential scanning and malformed-file resistance remain unverified. Public Streamlit processing occurs on the hosting server, not exclusively in the browser; desktop processing is a separate context. Review optional dependency import precedence and global Bandit exclusions. Passing security workflows do not establish absence of vulnerabilities.
+
+# Testing and CI
+
+Eight retrieved workflow runs succeeded, including two each for tests, CodeQL, security checks and Windows builds. The [test workflow](https://github.com/sayed6a/CloneOne/actions/runs/50622998226) reported five successful jobs with dependency checks, compilation, tests and distribution builds.
+
+| Platform | Python 3.11 | Python 3.12 | Python 3.13 |
+|---|---|---|---|
+| Ubuntu | Pass | Pass | Pass |
+| Windows | Not in matrix | Pass | Not in matrix |
+| macOS | Not in matrix | Pass | Not in matrix |
+
+Approximately 2,350 tests are documented, not independently counted. Line and branch coverage, skipped tests, mutation testing and independent regression execution remain pending.
+
+# Performance
+
+Rolling hydropathy is linear in sequence length. Fixed-window complexity screening is also linear but has repeated counting overhead. No runtime measurements were obtained. Benchmark proteins of 100–10,000 residues, plasmids of 5–100 kb, genome parsing up to 25 MB, alignment, exports, desktop startup, repeated resets and 1–50 synthetic web sessions. Record time, peak memory and failure behavior.
+
+# Licensing and distribution
+
+GPL-3.0-or-later and third-party notices are present. Primer3 is described as GPL-2.0-or-later; Mac packaging excludes it while Windows includes it. Review compatibility and corresponding-source obligations before changing packaging. GenBank redistribution terms remain unresolved. macOS notarization and Windows signing are outstanding according to documentation. Verify SBOM, citation metadata, lock-file usage and reproducible builds.
+
+# Prioritized issue register
+
+Priorities are provisional; source patterns do not establish user-facing defects.
+
+| ID | Priority | Finding | Evidence / next action |
+|---|---|---|---|
+| SCI-001 | P1 | Silent removal of nonalphabetic characters | `sequence_utils.py`, `clean_sequence`; trace validation callers |
+| SCI-002 | P1 | Legacy translation lacks genetic-code argument | `sequence_utils.py`, `translate`; trace callers |
+| SCI-003 | P1 | Ambiguous-base Wallace fallback underestimates Tm | `primer_tools.py`, `_wallace_tm`; reproduce UI impact |
+| SCI-004 | P2 | Unknown residues assigned zero hydropathy | `protein_profiling.py`, `_window_hydropathy`; verify validation |
+| SCI-005 | P2 | Shared codon presets | Documented limitation; assess calibration |
+| SEC-001 | P2 | Extras import precedence | `cloneone/extras.py`; assess module shadowing threat model |
+| SEC-002 | P2 | Global Bandit exclusions | Review targeted suppressions |
+| DIST-001 | P2 | Primer3 packaging asymmetry | Verify clean installation |
+| DIST-002 | P1 | Trusted desktop signing outstanding | Verify release artifacts |
+| LIC-001 | P2 | GenBank redistribution terms unresolved | Verify rights |
+| QA-001 | P2 | Partial OS/Python matrix | Expand or clarify support |
+| QA-002 | P2 | Independent benchmark evidence incomplete | Build reference suite |
+| DOC-001 | P3 | Alpha classifier versus beta documentation | Align metadata |
+| DOC-002 | P3 | Historical revision information in README | Clarify current release |
+| ENH-001 | P4 | Expand host datasets | Proposed enhancement |
+| ENH-002 | P4 | Expand evidence and uncertainty reporting | Proposed enhancement |
+
+No P0 issue was established in the inspected material; absence of evidence is not evidence of absence.
+
+# Preliminary rating
+
+**7.8/10**, subjective preliminary estimate, not the approved final weighted rating. Performance, full functional coverage and UI/UX were not independently scored.
+
+```{r rating, echo=FALSE, fig.width=8, fig.height=4}
+scores <- c(Architecture=8, Testing=8.5, Science=7.5, Security=8, Documentation=8, Distribution=7)
+barplot(rev(scores), horiz=TRUE, las=1, xlim=c(0,10), xlab="Preliminary score / 10", cex.names=0.8)
+```
+
+# Master remediation prompt for Claude or Codex
+
+Act as a multidisciplinary scientific software audit team. Freeze the baseline commit above. Load available planning, systematic debugging, scientific validation, test-driven development, code review and verification skills. Generate a recursive inventory and map every UI entry point to its scientific backend. Run the existing suite, coverage and static analysis before changes. Trace each issue in the register to exact paths, line numbers and callers; distinguish confirmed defects from hypotheses and documented limitations. Create failing regression tests for confirmed defects before fixing them. Independently validate scientific outputs using versioned references and peer-reviewed evidence. Audit input integrity, session isolation, dependency integrity, network behavior, licensing and release packaging. Benchmark performance and cross-platform behavior. Preserve existing validated functionality and GPL licensing. Report expected versus actual results, severity, fixes and verification evidence. Do not weaken tests, invent validation results, merge or publish without explicit approval.
+
+# Extended audit methodology and evidence register
+
+The approved plan assigns the following review disciplines: architecture, Python engineering, molecular biology, bioinformatics, protein biochemistry, cloning, genome engineering, literature review, scientific validation, QA, cybersecurity, privacy, performance, UI/UX, desktop, Streamlit, DevOps, licensing, documentation and independent review. These are review perspectives, not twenty independently executed agent reviews. Planning and verification skills were consulted or selected; the full planned workflow was not executed.
+
+The intended workflow is to freeze the commit, enumerate all tracked files, map entry points and services, inspect scientific methods, compare reference outputs, execute tests and security scans, benchmark performance, review distribution and independently verify each finding. Direct local checkout failed in the original audit environment; GitHub source excerpts and workflow metadata were used instead. No external literature search or external benchmark execution was completed in that audit.
+
+## Detailed source observations
+
+All links below point to the frozen revision. The six Python modules were inspected in excerpts of their first 100 lines, not in their entirety. Other documentation was also inspected in excerpts; configuration observations from the initial review were not all independently re-fetched at the frozen SHA.
+
+### Protein profiling
+
+[Source](https://github.com/sayed6a/CloneOne/blob/ebf636f517911f4496047d710d4306f81c0295b8/cloneone/services/protein_profiling.py). `HYDROPATHY` contains the conventional twenty-residue Kyte–Doolittle values. `_window_hydropathy` computes rolling means with a default width of 19. `_hydrophobic_regions` uses a mean threshold of 1.6 and merges nearby windows; these thresholds are heuristic, not validated membrane topology predictions. `_low_complexity_regions` uses 24-residue windows and an entropy threshold of 2.3. `_nglyc_sites` detects overlapping N-X-S/T candidates excluding proline. The P-loop, HExxH, zinc-finger-like and RGD patterns are explicitly labelled candidates. Unknown residues receive zero hydropathy in the window function; test whether input validation prevents inappropriate interpretation. No sensitivity or specificity has been measured.
+
+### Expression host catalogue
+
+[Source](https://github.com/sayed6a/CloneOne/blob/ebf636f517911f4496047d710d4306f81c0295b8/cloneone/services/expression_hosts.py). The catalogue separates taxonomy, expression context and codon evidence. BL21 derivatives share a profile; Rosetta supplemental tRNA supply is not modelled. Mammalian cell lines may share species presets, which cannot predict cell-line-specific processing or yield. Nuclear and chloroplast contexts are distinguished. Verify taxonomic aliases, translation-table choices and imported frequency-table provenance. Shared presets are disclosed limitations, not automatically defects.
+
+### Sequence input and legacy utilities
+
+[Sequence input service](https://github.com/sayed6a/CloneOne/blob/ebf636f517911f4496047d710d4306f81c0295b8/cloneone/services/sequence_io.py) extracts metadata from annotations, selected features and headers; explicit identity revisions preserve original identifiers and derive a revision signature. Review precedence when annotations conflict and confirm identity changes do not mutate original sequence content.
+
+[Legacy utilities](https://github.com/sayed6a/CloneOne/blob/ebf636f517911f4496047d710d4306f81c0295b8/sequence_utils.py) include `clean_sequence`, which removes nonalphabetic characters, and `translate`, which trims incomplete codons and uses the default Biopython genetic code. The GC convention counts ambiguous bases in the denominator, reporting a lower bound rather than GC among known bases. SnapGene signature handling and supported format declarations are present, but full parser security and coordinate fidelity were not tested.
+
+### Primer thermodynamics
+
+[Source](https://github.com/sayed6a/CloneOne/blob/ebf636f517911f4496047d710d4306f81c0295b8/primer_tools.py). Primer metrics distinguish annealing length, total length and method provenance. The fallback Wallace estimate ignores salt and oligo concentration. For ACGN, the inspected formula returns 10 degrees C, whereas replacing N with A/T gives 12 and C/G gives 14. This is a demonstrated arithmetic limitation, not proof that the UI accepts the value as a valid design result. Test all callers and export labels.
+
+### Desktop optional dependencies
+
+[Source](https://github.com/sayed6a/CloneOne/blob/ebf636f517911f4496047d710d4306f81c0295b8/cloneone/extras.py). The documented Extras mechanism installs a wheel into a user-owned directory and gives that directory import precedence. Review package version pinning, wheel integrity, permissions, module shadowing and architecture compatibility. No exploit was demonstrated. Primer3 is excluded from the Mac bundle for historical licensing reasons; Windows includes it.
+
+### Configuration, documentation and release metadata
+
+`pyproject.toml` declares Python 3.11–3.13, Streamlit 1.67.0 and optional PySide6 6.11.3 in the reviewed baseline. Dependency lower bounds and a documented `uv.lock` require verification of actual release-build lock usage. Bandit exclusions B404, B603, B406 and B101 have documented reasons but deserve scope review. `requirements.txt` is retained for compatibility; `LICENSE` declares GPL-3.0-or-later. `DEVELOPMENT.md` recommends Python 3.12. `README.md` documents disabled project saving, bounded workloads and anonymous operational events. `.streamlit/config.toml` enables XSRF and CORS protection and disables Streamlit usage statistics. `SECURITY.md` describes optional explicit organism-name lookup and unsigned or non-notarized desktop distribution. `THIRD_PARTY_NOTICES.md` identifies unresolved GenBank redistribution terms. `docs/EXPRESSION_SCIENTIFIC_RATIONALE.md` describes evidence boundaries; `docs/PRE_IMPLEMENTATION_AUDIT.md` is historical and cannot establish current defects. `docs/INPUT_HOST_INTERFACE_UPDATE.md` and `docs/SCIENTIFIC_EXPRESSION_UPDATE.md` are referenced in README but were not fully reviewed. An attempted fetch of `.github/workflows/ci.yml` returned 404; the actual workflow paths remain to be inventoried.
+
+## CI evidence links
+
+| Workflow | Retrieved successful runs |
+|---|---|
+| Tests | [50622998226](https://github.com/sayed6a/CloneOne/actions/runs/50622998226), [50622284315](https://github.com/sayed6a/CloneOne/actions/runs/50622284315) |
+| CodeQL | [50622998217](https://github.com/sayed6a/CloneOne/actions/runs/50622998217), [50622284380](https://github.com/sayed6a/CloneOne/actions/runs/50622284380) |
+| Security checks | [50622998281](https://github.com/sayed6a/CloneOne/actions/runs/50622998281), [50622284358](https://github.com/sayed6a/CloneOne/actions/runs/50622284358) |
+| Windows app | [50622998243](https://github.com/sayed6a/CloneOne/actions/runs/50622998243), [50622284357](https://github.com/sayed6a/CloneOne/actions/runs/50622284357) |
+
+All eight returned success. The five jobs in run 50622998226 passed dependency verification, source compilation, tests and distribution builds. Workflow success is not a measured coverage percentage or proof of scientific validity.
+
+## Expanded benchmark and functionality matrix
+
+| Area | Proposed reference or verification | Acceptance criterion |
+|---|---|---|
+| Protein properties | ProtParam, Biopython | Match documented conventions and numerical tolerances |
+| Sequence operations | EMBOSS, Biopython | Exact sequence and coordinate agreement |
+| Codon datasets | CoCoPUTs, versioned organism datasets | Explicit source, taxon, genetic code and frequency provenance |
+| Thermodynamics | Primer3, matched settings | Agreement within declared numerical tolerance |
+| RNA structure | ViennaRNA | Compare only equivalent models and conditions |
+| Restriction mapping | REBASE, NEBcutter, curated fixtures | Exact expected sites under matching conventions |
+| Signal peptides and localization | SignalP, DeepLoc | Separate heuristic and model outputs; measure only comparable claims |
+| Membrane topology | DeepTMHMM | No equivalence claim without validation |
+| Domains and structure | InterPro, Pfam, curated annotations | Traceable evidence and versioned identifiers |
+| Solubility and aggregation | Protein-Sol and suitable validated references | Report uncertainty and applicability |
+| Disulfides and PTMs | Curated experimental annotations | Separate motif presence from confirmed modification |
+| Purification and buffer guidance | Peer-reviewed biochemical evidence | Explicit assumptions about pH, ionic strength, cofactors and protein context |
+| Antibody expression | Curated multichain examples | Distinguish assembly, processing and host constraints |
+| Scientific reports | Repeated synthetic fixtures | Reproducible outputs, method versions and input hashes |
+
+All external benchmarks in this matrix are proposed, not completed. The named tools are reference candidates rather than sources actually consulted in the audit. Review their licenses before integration.
+
+## Issue-specific verification criteria
+
+| ID | Required closure evidence |
+|---|---|
+| SCI-001 | Malformed input rejected or explicitly normalized with visible warning; valid formats unchanged |
+| SCI-002 | Selected genetic code propagated consistently through relevant callers and exports |
+| SCI-003 | Ambiguous Tm rejected or clearly bounded and labelled; no unsupported design decisions |
+| SCI-004 | Unsupported residues rejected or explicitly treated as unknown; no silent neutral assumption |
+| SCI-005 | Shared presets labelled and dataset provenance available |
+| SEC-001 | Threat model and import integrity tests; justified or constrained import precedence |
+| SEC-002 | Each scanner suppression justified and narrowly scoped where feasible |
+| DIST-001 | Clean-install feature parity or explicit documented limitations |
+| DIST-002 | Verified signing/notarization or explicit supported distribution policy |
+| LIC-001 | Documented redistribution rights or removal of unsupported bundled data |
+| QA-001 | Supported matrix tested or support claims narrowed |
+| QA-002 | Versioned independent benchmark suite with expected and actual outputs |
+| DOC-001 | Consistent release maturity metadata |
+| DOC-002 | Current release clearly separated from historical notes |
+| ENH-001 | Provenance and license checks for any added host datasets |
+| ENH-002 | Evidence classes and uncertainty visible in reports |
+
+Priority definitions: P0 critical, P1 high, P2 medium, P3 low, P4 enhancement. Priorities remain provisional until impact and reachability are established.
+
+## Approved final scoring framework
+
+| Dimension | Weight |
+|---|---:|
+| Scientific accuracy | 25% |
+| Architecture | 15% |
+| Testing | 15% |
+| Functional completeness | 10% |
+| Security and privacy | 10% |
+| Performance | 5% |
+| Cross-platform support | 5% |
+| UI/UX | 5% |
+| Documentation | 5% |
+| Licensing and distribution | 5% |
+
+The earlier 7.8/10 is retained as a subjective estimate for historical consistency, not a computed weighted result. The six component scores shown above are preliminary judgments. A final weighted score must await evidence for all ten dimensions. An unresolved critical issue blocks a release-ready conclusion regardless of score.
+
+## Full remediation instructions for the repository maintainer
+
+1. Establish baseline: load relevant planning, systematic debugging, scientific validation, TDD, worktree and verification skills. Enumerate tracked files and map every UI entry point to its backend. Run the existing suite, record skips and failures, dependency versions, line and branch coverage and static analysis.
+2. Investigate SCI-001 through SCI-003 first. Trace callers, identify actual impact and create failing regression tests before fixing confirmed defects. Preserve valid input formatting, propagate selected genetic codes and avoid unsupported thermodynamic estimates.
+3. Validate scientific methods independently using versioned datasets, peer-reviewed literature and official documentation. Separate deterministic calculations, heuristic screens, trained-model predictions and experimental evidence. Do not invent prediction accuracy or yield probabilities.
+4. Review optional dependency integrity, unsafe file handling, resource exhaustion, session isolation and outbound requests using synthetic inputs. Review global scanner exclusions and clarify server-side versus desktop processing.
+5. Review Primer3 packaging, dependency licenses, reference-data redistribution, SBOM, clean installation, trusted signing and notarization.
+6. Measure processing time, peak memory, error behavior, repeated resets, rendering and report generation. Review desktop/web consistency and accessibility.
+7. Run the complete regression suite and reproduce every confirmed finding. Report exact file paths, line ranges, expected and actual results, severity, fixes and verification evidence. Never weaken assertions to obtain a passing build. Preserve validated functionality and GPL licensing. Do not merge or publish without explicit approval.
+
+# Completion and limitations
+
+The remediation prompt is prepared. Inventory, file-by-file review, scientific validation, independent benchmarking, missing functionality, security/privacy, test coverage, performance, licensing, rating and issue register are preliminary or pending. Complete the audit using a full checkout of the frozen commit. This R Markdown report was generated from the prior audit findings; it has not been knitted in RStudio or independently rendered. No repository upload or modification has been performed.
