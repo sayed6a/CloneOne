@@ -7,6 +7,7 @@ from collections import Counter
 from typing import Any
 from xml.sax.saxutils import escape
 
+from Bio.SeqUtils.IsoelectricPoint import IsoelectricPoint
 from Bio.SeqUtils.ProtParam import ProteinAnalysis
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
@@ -135,6 +136,52 @@ def _atomic_composition(sequence: str) -> dict[str, Any]:
     return {"counts": dict(atoms), "formula": formula, "total_atoms": sum(atoms.values())}
 
 
+#: The pH range the net-charge curve is reported over, and its step. Fixed
+#: rather than exposed as a parameter: the curve is a property of the sequence,
+#: and a caller-chosen grid would make two exports of the same protein
+#: incomparable. 0 to 14 covers the aqueous range; 0.25 is fine enough that the
+#: zero crossing falls within one step of the reported pI for any standard
+#: protein. The step is a power of two, so the grid is exact in binary and the
+#: same pH values come out on every platform.
+CHARGE_CURVE_PH_MIN = 0.0
+CHARGE_CURVE_PH_MAX = 14.0
+CHARGE_CURVE_PH_STEP = 0.25
+
+
+def _net_charge_curve(sequence: str) -> list[dict[str, float]]:
+    """Net charge against pH, from the model that produced the reported pI.
+
+    ``IsoelectricPoint`` is the class ``ProteinAnalysis.isoelectric_point()``
+    calls, so the curve and the pI cannot disagree: the reported pI is by
+    construction a root of this curve, which is what
+    ``test_the_net_charge_is_zero_at_the_reported_pi`` already checks. A curve
+    derived from a second, independently written ionisation model would allow a
+    protein whose plotted curve crosses zero somewhere other than its stated
+    pI -- two numbers on one screen contradicting each other, with nothing to
+    say which is wrong.
+    """
+    model = IsoelectricPoint(sequence)
+    steps = round((CHARGE_CURVE_PH_MAX - CHARGE_CURVE_PH_MIN) / CHARGE_CURVE_PH_STEP)
+    return [
+        {"ph": round(ph, 4), "net_charge": round(model.charge_at_pH(ph), 6)}
+        for ph in (
+            CHARGE_CURVE_PH_MIN + index * CHARGE_CURVE_PH_STEP
+            for index in range(steps + 1)
+        )
+    ]
+
+
+def _absorbance_0_1_percent(molar: float, molecular_weight_da: float) -> float:
+    """A280 of a 1 g/L solution down a 1 cm path -- ProtParam's "Abs 0.1%".
+
+    The molar coefficient divided by the mass. The **average** mass is the
+    right one here and the monoisotopic mass is not: the quantity is defined
+    per gram of bulk protein, and a gram of protein in a tube is the natural
+    isotopic mixture, not the all-light-isotope species.
+    """
+    return round(molar / molecular_weight_da, 6)
+
+
 def calculate_protein_properties(
     protein: str,
     *,
@@ -175,10 +222,16 @@ def calculate_protein_properties(
             "amino_acid_composition": composition,
             "molecular_weight_da": None,
             "molecular_weight_kda": None,
+            "molecular_weight_monoisotopic_da": None,
+            "molecular_weight_monoisotopic_kda": None,
             "theoretical_pi": None,
+            "net_charge_curve": None,
+            "net_charge_at_ph_7": None,
             "atomic_composition": None,
             "extinction_coefficient_reduced_molar": None,
             "extinction_coefficient_disulfide_molar": None,
+            "absorbance_0_1_percent_reduced": None,
+            "absorbance_0_1_percent_disulfide": None,
             "estimated_half_life": None,
             "instability_index": None,
             "instability_interpretation": "Not assessable",
@@ -199,19 +252,32 @@ def calculate_protein_properties(
     }
     instability = analysis.instability_index()
     extinction_reduced, extinction_disulfide = analysis.molar_extinction_coefficient()
+    average_mass = analysis.molecular_weight()
+    monoisotopic_mass = ProteinAnalysis(sequence, monoisotopic=True).molecular_weight()
+    charge_curve = _net_charge_curve(sequence)
     half_life_values = dict(zip(HALF_LIFE_CONTEXTS, _HALF_LIFE[sequence[0]], strict=True))
     return {
         "status": "Calculated",
         "protein_length_aa": len(sequence),
         "sequence": sequence,
         "unknown_symbols": [],
-        "molecular_weight_da": round(analysis.molecular_weight(), 6),
-        "molecular_weight_kda": round(analysis.molecular_weight() / 1000, 6),
+        "molecular_weight_da": round(average_mass, 6),
+        "molecular_weight_kda": round(average_mass / 1000, 6),
+        "molecular_weight_monoisotopic_da": round(monoisotopic_mass, 6),
+        "molecular_weight_monoisotopic_kda": round(monoisotopic_mass / 1000, 6),
         "theoretical_pi": round(analysis.isoelectric_point(), 6),
+        "net_charge_curve": charge_curve,
+        "net_charge_at_ph_7": round(IsoelectricPoint(sequence).charge_at_pH(7.0), 6),
         "amino_acid_composition": composition,
         "atomic_composition": _atomic_composition(sequence),
         "extinction_coefficient_reduced_molar": extinction_reduced,
         "extinction_coefficient_disulfide_molar": extinction_disulfide,
+        "absorbance_0_1_percent_reduced": _absorbance_0_1_percent(
+            extinction_reduced, average_mass
+        ),
+        "absorbance_0_1_percent_disulfide": _absorbance_0_1_percent(
+            extinction_disulfide, average_mass
+        ),
         "estimated_half_life": half_life_values[half_life_context],
         "estimated_half_life_all_contexts": half_life_values,
         "half_life_context": half_life_context,
@@ -236,7 +302,10 @@ def calculate_protein_properties(
         },
         "assumptions": {
             "molecular_weight": "Average isotopic residue masses; unmodified single polypeptide.",
+            "molecular_weight_monoisotopic": "Lightest isotope of each element; the species a high-resolution mass spectrometer resolves, not the bulk average.",
             "extinction_coefficient": "Water at 280 nm; reduced and all-paired-cystine limits; no other chromophores.",
+            "absorbance_0_1_percent": "The molar coefficient per gram of bulk protein, so the average mass is used and not the monoisotopic mass. A 1 g/L solution down a 1 cm path.",
+            "net_charge_curve": "The ionisation model that produced the reported pI, evaluated across pH 0-14; the curve crosses zero at that pI by construction.",
             "half_life": "N-end-rule estimate for the selected model context; not applicable to N-terminally modified proteins.",
             "instability_index": "Dipeptide-composition estimate; threshold 40 is predictive, not an experimental measurement.",
             "aliphatic_index": "Ikai composition formula using Ala, Val, Ile and Leu mole percentages.",
@@ -245,6 +314,8 @@ def calculate_protein_properties(
         "limitations": [
             "Post-translational modifications, cofactors, oligomerization and experimental conditions are not modelled.",
             "Estimated half-life is context-dependent and is not a direct measurement of intracellular stability.",
+            "The net-charge curve shares the pI's pKa set, so it inherits the pI's accuracy rather than confirming it. Side-chain pKa values shift in a folded protein; the curve is a sequence-derived estimate, not a titration.",
+            "The monoisotopic mass assumes no modification and no incomplete labelling; an observed mass that differs by a discrete amount is evidence of a modification, not of an error in this number.",
         ],
     }
 
@@ -307,10 +378,14 @@ def protein_analysis_pdf(
         ["Protein length", properties.get("protein_length_aa", ""), "amino acids"],
         ["Status", properties.get("status", ""), "calculation status"],
         ["Molecular weight", properties.get("molecular_weight_kda", ""), "kDa; average isotopic masses"],
+        ["Molecular weight - monoisotopic", properties.get("molecular_weight_monoisotopic_da", ""), "Da; lightest isotopes, for mass spectrometry"],
         ["Theoretical pI", properties.get("theoretical_pi", ""), "sequence-derived"],
+        ["Net charge at pH 7.0", properties.get("net_charge_at_ph_7", ""), "e; from the pI's own ionisation model"],
         ["Atomic formula", (properties.get("atomic_composition") or {}).get("formula", ""), "unmodified polypeptide"],
         ["Extinction coefficient - reduced", properties.get("extinction_coefficient_reduced_molar", ""), "M^-1 cm^-1 at 280 nm"],
         ["Extinction coefficient - disulfides", properties.get("extinction_coefficient_disulfide_molar", ""), "M^-1 cm^-1 at 280 nm"],
+        ["Abs 0.1% - reduced", properties.get("absorbance_0_1_percent_reduced", ""), "A280 of 1 g/L, 1 cm path"],
+        ["Abs 0.1% - disulfides", properties.get("absorbance_0_1_percent_disulfide", ""), "A280 of 1 g/L, 1 cm path"],
         ["Estimated half-life", properties.get("estimated_half_life", ""), properties.get("half_life_context", "")],
         ["Instability index", properties.get("instability_index", ""), properties.get("instability_interpretation", "")],
         ["Aliphatic index", properties.get("aliphatic_index", ""), "Ikai composition formula"],
@@ -385,10 +460,14 @@ def property_rows(properties: dict) -> list[dict]:
     rows = [
         {"Property": "Protein length", "Value": properties.get("protein_length_aa"), "Unit / interpretation": "aa"},
         {"Property": "Molecular weight", "Value": properties.get("molecular_weight_kda"), "Unit / interpretation": "kDa; average isotopic masses"},
+        {"Property": "Molecular weight — monoisotopic", "Value": properties.get("molecular_weight_monoisotopic_da"), "Unit / interpretation": "Da; lightest isotopes, for mass spectrometry"},
         {"Property": "Theoretical pI", "Value": properties.get("theoretical_pi"), "Unit / interpretation": "Sequence-derived"},
+        {"Property": "Net charge at pH 7.0", "Value": properties.get("net_charge_at_ph_7"), "Unit / interpretation": "e; from the pI's own ionisation model"},
         {"Property": "Atomic formula", "Value": atomic.get("formula"), "Unit / interpretation": "Unmodified polypeptide"},
         {"Property": "Extinction coefficient — reduced", "Value": properties.get("extinction_coefficient_reduced_molar"), "Unit / interpretation": "M^-1 cm^-1 at 280 nm"},
         {"Property": "Extinction coefficient — disulfides", "Value": properties.get("extinction_coefficient_disulfide_molar"), "Unit / interpretation": "M^-1 cm^-1 at 280 nm"},
+        {"Property": "Abs 0.1% — reduced", "Value": properties.get("absorbance_0_1_percent_reduced"), "Unit / interpretation": "A280 of 1 g/L, 1 cm path"},
+        {"Property": "Abs 0.1% — disulfides", "Value": properties.get("absorbance_0_1_percent_disulfide"), "Unit / interpretation": "A280 of 1 g/L, 1 cm path"},
         {"Property": "Estimated half-life", "Value": properties.get("estimated_half_life"), "Unit / interpretation": properties.get("half_life_context")},
         {"Property": "Instability index", "Value": properties.get("instability_index"), "Unit / interpretation": properties.get("instability_interpretation")},
         {"Property": "Aliphatic index", "Value": properties.get("aliphatic_index"), "Unit / interpretation": "Ikai composition formula"},
