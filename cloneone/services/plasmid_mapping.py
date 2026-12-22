@@ -11,7 +11,13 @@ from copy import deepcopy
 
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature, BeforePosition, AfterPosition
+from Bio.SeqFeature import (
+    AfterPosition,
+    BeforePosition,
+    CompoundLocation,
+    FeatureLocation,
+    SeqFeature,
+)
 from Bio.SeqRecord import SeqRecord
 from PIL import ImageFont
 
@@ -24,7 +30,12 @@ from cloneone.core.contracts import (
     ResultEnvelope,
     SequenceDocument,
 )
-from visualization import linear_map_raster, linear_map_svg, plasmid_raster, plasmid_svg
+from cloneone.legacy.visualization import (
+    linear_map_raster,
+    linear_map_svg,
+    plasmid_raster,
+    plasmid_svg,
+)
 
 INSDC_FEATURE_TABLE_URL = "https://www.insdc.org/submitting-standards/feature-table/"
 NCBI_GENBANK_URL = "https://www.ncbi.nlm.nih.gov/genbank/"

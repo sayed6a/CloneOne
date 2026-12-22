@@ -1,21 +1,32 @@
 """Host comparison, exact sequence regions and linked DNA design panels."""
-from copy import deepcopy
 import html
 import json
+from copy import deepcopy
+
 import pandas as pd
-from cloneone.ui.i18n import st, translate as translate_ui
 from Bio.Seq import Seq
-from cloneone.core.contracts import SequenceDocument, MoleculeType, SourceProvenance
+
+from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
+from cloneone.security import guarded_operation
 from cloneone.services.analysis_identity import fingerprint, invalidate_changed
 from cloneone.services.cds_annotations import annotated_cds, translate_annotated_cds
-from cloneone.services.expression_host_analysis import EXPRESSION_GOALS, HOST_CONTEXTS
-from cloneone.services.protein_dna_design import analyze_coding_dna, design_dna_from_protein, load_codon_frequencies
 from cloneone.services.construct_validation import annotated_genbank
 from cloneone.services.export_branding import branded_download_button
-from cloneone.services.sequence_io import document_from_sequence, parse_single_nucleotide_input, sequence_metadata
-from cloneone.ui.sequence_input import set_shared_input, render_legacy_identity_summary
+from cloneone.services.expression_host_analysis import EXPRESSION_GOALS, HOST_CONTEXTS
+from cloneone.services.protein_dna_design import (
+    analyze_coding_dna,
+    design_dna_from_protein,
+    load_codon_frequencies,
+)
+from cloneone.services.sequence_io import (
+    document_from_sequence,
+    parse_single_nucleotide_input,
+    sequence_metadata,
+)
 from cloneone.ui.evidence_controls import evidence_input, folding_controls
-from cloneone.security import guarded_operation
+from cloneone.ui.i18n import st
+from cloneone.ui.i18n import translate as translate_ui
+from cloneone.ui.sequence_input import render_legacy_identity_summary, set_shared_input
 
 
 def resolve_protein_input(document):
@@ -173,7 +184,7 @@ def render_expression_results(profile, document):
         code=st.number_input('NCBI genetic code for new DNA',1,33,profile.get('recipient',{}).get('genetic_code',11 if design_host.startswith(('E. coli','Bacillus')) else 1),key='protein_design_code')
         initial=st.checkbox('Add an initiator methionine if this selected region does not begin with M',key='protein_design_initial_m')
         stop=st.checkbox('Include a terminal translation stop',value=True,key='protein_design_stop')
-        from enzyme_data import ENZYMES
+        from cloneone.legacy.enzyme_data import ENZYMES
         enzymes=st.multiselect('Restriction sites to avoid in new DNA',list(ENZYMES),default=['BsaI','BsmBI'],key='protein_design_enzymes')
         gc=st.slider('Target overall / local GC interval (%)',0,100,(35,65),key='protein_design_gc')
         frequency_json=st.text_area('Host codon-frequency JSON (optional; documented in update notes)',height=90,key='protein_design_frequencies')

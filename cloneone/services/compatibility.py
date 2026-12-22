@@ -11,12 +11,12 @@ from dataclasses import asdict
 
 from cloneone import __version__
 from cloneone.core.contracts import EvidenceKind, EvidenceRecord, ResultEnvelope, SequenceDocument
+from cloneone.legacy.expression_tools import protein_properties
+from cloneone.legacy.final_review_tools import six_frame_translations
+from cloneone.legacy.primer_tools import primer_metrics
+from cloneone.legacy.restriction_tools import commercial_site_scan
+from cloneone.legacy.visualization import linear_map_svg, plasmid_svg
 from cloneone.services.protein_analysis import calculate_protein_properties
-from expression_tools import protein_properties
-from final_review_tools import six_frame_translations
-from primer_tools import primer_metrics
-from restriction_tools import commercial_site_scan
-from visualization import linear_map_svg, plasmid_svg
 
 #: What each wrapper's operation is known not to establish.
 #:
@@ -77,7 +77,7 @@ def six_frame_translation_result(document: SequenceDocument) -> ResultEnvelope:
         results={"translations": translations},
         evidence=_direct_evidence(
             "Translations were calculated directly from the nucleotide sequence.",
-            "final_review_tools.six_frame_translations",
+            "cloneone.legacy.final_review_tools.six_frame_translations",
             LIMITATIONS["six_frame_translation"],
         ),
         export_targets=["json"],
@@ -94,7 +94,7 @@ def protein_properties_result(protein: str, *, input_id: str = "protein") -> Res
         results={"properties": properties},
         evidence=_direct_evidence(
             "Protein properties were calculated from the supplied amino-acid sequence.",
-            "expression_tools.protein_properties",
+            "cloneone.legacy.expression_tools.protein_properties",
             # Read from the service rather than copied: calculate_protein_properties
             # returns its own list, and expression_tools.protein_properties drops it.
             calculate_protein_properties(protein)["limitations"],
@@ -120,7 +120,7 @@ def primer_metrics_result(
         settings={"overlap_supplied": bool(overlap_sequence)},
         evidence=_direct_evidence(
             "Primer metrics were calculated directly from the supplied sequences.",
-            "primer_tools.primer_metrics",
+            "cloneone.legacy.primer_tools.primer_metrics",
             LIMITATIONS["primer_metrics"],
         ),
         export_targets=["json", "csv"],
@@ -143,7 +143,7 @@ def restriction_scan_result(
         settings={"circular": circular_input},
         evidence=_direct_evidence(
             "Restriction sites were found by direct sequence matching.",
-            "restriction_tools.commercial_site_scan",
+            "cloneone.legacy.restriction_tools.commercial_site_scan",
             LIMITATIONS["commercial_restriction_scan"],
         ),
         export_targets=["json", "csv"],

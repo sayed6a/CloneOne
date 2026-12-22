@@ -1,15 +1,19 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import hashlib
 import html
 import math
+from dataclasses import dataclass, field
 
-from cloning_tools import ConstructResult, restriction_construct
-from enzyme_data import ENZYMES
-from primer_tools import optimize_terminal_annealing_primers
-from restriction_tools import cut_positions, enzyme_ends_compatible, recognition_hits
-from sequence_utils import reverse_complement, validate_dna
+from cloneone.legacy.cloning_tools import ConstructResult, restriction_construct
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.primer_tools import optimize_terminal_annealing_primers
+from cloneone.legacy.restriction_tools import (
+    cut_positions,
+    enzyme_ends_compatible,
+    recognition_hits,
+)
+from cloneone.legacy.sequence_utils import reverse_complement, validate_dna
 
 
 @dataclass

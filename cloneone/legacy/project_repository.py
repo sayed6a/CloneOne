@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from io import BytesIO
-from pathlib import Path
 import json
 import re
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from io import BytesIO
+from pathlib import Path
 
 # Kept as legacy category names so older call sites remain compatible. In 2.12.2
 # every category resolves to the single flat project directory; no subfolders are

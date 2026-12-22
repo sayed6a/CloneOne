@@ -1,7 +1,9 @@
 """INSDC CDS qualifiers with explicit conflicts and source-coordinate exceptions."""
 import re
+
 from Bio.Data import CodonTable
 from Bio.Seq import Seq
+
 from cloneone.services.feature_coordinates import extract_feature
 
 

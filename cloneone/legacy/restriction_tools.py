@@ -7,8 +7,8 @@ from Bio.Data.IUPACData import ambiguous_dna_values
 from Bio.Restriction import CommOnly
 from Bio.Seq import Seq
 
-from enzyme_data import ENZYMES
-from sequence_utils import reverse_complement
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.sequence_utils import reverse_complement
 
 
 @dataclass

@@ -1,19 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
-from copy import deepcopy
-from difflib import SequenceMatcher
 import hashlib
 import io
 import json
 import re
+from collections.abc import Iterable
+from copy import deepcopy
+from difflib import SequenceMatcher
 
 from Bio.Seq import Seq
 
-from visualization import _centered_stroke_box
-
-from cloning_tools import ConstructResult
-from feature_tools import remap_features_for_replacement
+from cloneone.legacy.cloning_tools import ConstructResult
+from cloneone.legacy.feature_tools import remap_features_for_replacement
+from cloneone.legacy.visualization import _centered_stroke_box
 
 DNA_BASES = set("ATGC")
 FRAME_LABELS = ("+1", "+2", "+3", "-1", "-2", "-3")
@@ -268,8 +267,12 @@ def metadata_auto_annotations(cr: ConstructResult, goi_name: str = "") -> list[d
 
 def payload_document_from_record(record: dict, name: str, sequence: str | None = None):
     """Project selected GenBank CDS metadata through its actual extraction map."""
-    from cloneone.core.contracts import SequenceDocument, MoleculeType
-    from cloneone.services.feature_coordinates import extract_feature, feature_parts, remap_location_qualifiers
+    from cloneone.core.contracts import MoleculeType, SequenceDocument
+    from cloneone.services.feature_coordinates import (
+        extract_feature,
+        feature_parts,
+        remap_location_qualifiers,
+    )
     source=str(record.get('sequence') or '').upper()
     selected=record.get('selected_feature')
     expected=str(record.get('selected_sequence') or source).upper()
@@ -351,7 +354,12 @@ def review_identity(cr: ConstructResult) -> str:
 def goi_validation(cr: ConstructResult, feature: dict, frame='+1', genetic_code=1) -> dict:
     """Separate CDS phase/integrity from the chosen whole-vector display frame."""
     from Bio.Data import CodonTable
-    from cloneone.services.cds_annotations import annotated_cds, translate_annotated_cds, qualifier_values
+
+    from cloneone.services.cds_annotations import (
+        annotated_cds,
+        qualifier_values,
+        translate_annotated_cds,
+    )
     from cloneone.services.feature_coordinates import feature_parts
     result={'name':str(feature.get('label') or 'GOI'),'status':'UNVERIFIED','selected_frame':frame}
     try:
@@ -405,7 +413,7 @@ def goi_validation(cr: ConstructResult, feature: dict, frame='+1', genetic_code=
 
 def final_sequence_exports(cr: ConstructResult, name: str, topology: str, *, translation_sequence: str, acknowledge_review=False, genetic_code=1):
     """Export one explicitly refreshed sequence with its current, valid coordinates."""
-    from cloneone.core.contracts import SequenceDocument, MoleculeType
+    from cloneone.core.contracts import MoleculeType, SequenceDocument
     from cloneone.services.plasmid_mapping import genbank_export
     if translation_sequence!=cr.sequence:raise ValueError('Update Translation for the current edited DNA before exporting.')
     problems=list((cr.metadata or {}).get('review_unmapped_features') or [])
@@ -448,7 +456,7 @@ def annotated_plasmid_svg(
     title: str = "Final cloned vector",
 ) -> str:
     """Compatibility entry point for CloneOne's canonical plasmid renderer."""
-    from visualization import plasmid_svg
+    from cloneone.legacy.visualization import plasmid_svg
 
     return plasmid_svg(
         sequence_length,
@@ -468,7 +476,7 @@ def annotated_plasmid_raster(
     dpi: int = 300,
 ) -> bytes:
     """Compatibility entry point for CloneOne's canonical plasmid renderer."""
-    from visualization import plasmid_raster
+    from cloneone.legacy.visualization import plasmid_raster
 
     return plasmid_raster(
         sequence_length,
@@ -487,7 +495,7 @@ def annotated_plasmid_pdf(
     title: str,
 ) -> bytes:
     """Compatibility entry point for CloneOne's canonical plasmid renderer."""
-    from visualization import plasmid_pdf
+    from cloneone.legacy.visualization import plasmid_pdf
 
     return plasmid_pdf(
         sequence_length,

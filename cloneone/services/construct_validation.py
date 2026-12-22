@@ -165,7 +165,7 @@ def validate_rna_construct(result, cassette, plan=None, *, location_feature=None
 def rna_review_details(result, feature=None):
     """One RNA review of the edited construct using preserved intent, current features and shared site logic."""
     from cloneone.core.contracts import MoleculeType, SequenceDocument
-    from restriction_tools import recognition_hits
+    from cloneone.legacy.restriction_tools import recognition_hits
     metadata=result.metadata or {}
     context=metadata.get('rna_review_context') or {}
     saved=context.get('cassette') or {}

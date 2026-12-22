@@ -1,17 +1,17 @@
 from pathlib import Path
 
-from enzyme_data import ENZYMES, conventional_site_addition_names
-from restriction_tools import commercial_site_scan
-from cloning_workflow_tools import (
-    validate_restriction_plan,
-    prepare_insert_with_restriction_sites,
-    verify_prepared_restriction_plan,
+from cloneone.legacy.cloning_workflow_tools import (
     digest_restriction_plan,
-    selected_fragment_ligation_check,
     ligate_selected_restriction_fragment,
+    prepare_insert_with_restriction_sites,
     restriction_digest_svg,
+    selected_fragment_ligation_check,
+    validate_restriction_plan,
+    verify_prepared_restriction_plan,
 )
-from sequence_utils import parse_sequence_upload
+from cloneone.legacy.enzyme_data import ENZYMES, conventional_site_addition_names
+from cloneone.legacy.restriction_tools import commercial_site_scan
+from cloneone.legacy.sequence_utils import parse_sequence_upload
 
 
 class Upload:

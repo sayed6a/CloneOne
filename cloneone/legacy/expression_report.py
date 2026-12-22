@@ -1,17 +1,17 @@
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
-from io import BytesIO, StringIO
-from zipfile import ZipFile, ZIP_DEFLATED
 import csv
 import json
+from dataclasses import asdict, is_dataclass
+from io import BytesIO, StringIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from cloneone import __version__
 

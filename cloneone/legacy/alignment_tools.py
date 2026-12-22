@@ -1,5 +1,7 @@
 from dataclasses import dataclass
+
 from Bio.Align import PairwiseAligner
+
 
 @dataclass
 class Variant:

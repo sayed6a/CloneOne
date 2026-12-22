@@ -185,7 +185,7 @@ def test_a_clone_can_be_inspected(screen, library, qtbot):
 
 
 def test_the_four_reports_are_produced(screen, library, qtbot):
-    from report_tools import clone_results_csv
+    from cloneone.legacy.report_tools import clone_results_csv
 
     _add_reads(screen, library)
     _group_by_clone(screen)

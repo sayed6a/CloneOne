@@ -8,6 +8,14 @@ from streamlit.testing.v1 import AppTest
 
 from cloneone.analytics import PUBLIC_EVENT_MARKER, record_public_tool_event
 from cloneone.cli import main as cloneone_cli
+from cloneone.legacy.expression_architecture import design_expression_construct
+from cloneone.legacy.expression_tools import (
+    PREFERRED,
+    buffer_guidance,
+    expression_assessment,
+    optimize_cds,
+    optimize_disfavored_cds,
+)
 from cloneone.public_tools import (
     HANDLER_IMPORTS,
     public_tool_by_id,
@@ -17,14 +25,6 @@ from cloneone.public_tools import (
 )
 from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
 from cloneone.web_metadata import public_web_manifest
-from expression_architecture import design_expression_construct
-from expression_tools import (
-    PREFERRED,
-    buffer_guidance,
-    expression_assessment,
-    optimize_cds,
-    optimize_disfavored_cds,
-)
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECT_APP = ROOT / "tests" / "direct_route_app.py"

@@ -6,6 +6,7 @@ import pytest
 
 from cloneone import desktop_bridge as bridge
 from cloneone.desktop.tools.goi_optimization import GoiOptimizationScreen
+from cloneone.legacy.expression_architecture import DONOR_GROUPS
 from cloneone.services.expression import (
     C_TAG_STOP_WARNING,
     CODON_STRATEGY_LABELS,
@@ -20,7 +21,6 @@ from cloneone.services.expression import (
     run_expression_design,
 )
 from cloneone.services.expression_preflight import inspect_expression_input
-from expression_architecture import DONOR_GROUPS
 
 ROOT = Path(__file__).resolve().parents[2]
 TOKEN = "desktop-test-token"
@@ -277,8 +277,8 @@ def test_the_lists_are_chosen_from_a_drop_down(screen):
 def test_the_sites_to_avoid_are_the_cloning_tools_enzymes(screen):
     """A site avoided while the gene is designed is one it can be cloned at."""
 
+    from cloneone.legacy.enzyme_data import TYPE_IIS, conventional_site_addition_names
     from cloneone.services.expression import avoidable_enzymes
-    from enzyme_data import TYPE_IIS, conventional_site_addition_names
 
     offered = screen.avoid_list.choices()
     assert offered == avoidable_enzymes()

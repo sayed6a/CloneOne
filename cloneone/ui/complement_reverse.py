@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from cloneone.ui.i18n import st
-
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.services.export_branding import branded_download_button
@@ -13,13 +11,14 @@ from cloneone.services.sequence_operations import (
     fasta_export,
     run_sequence_operations,
 )
+from cloneone.ui.i18n import st
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
     set_shared_input,
 )
-from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 RESULT_KEY = "complement_reverse_result_v2138"
 RESULT_INPUT_KEY = "complement_reverse_result_input_v2138"

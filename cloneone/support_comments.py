@@ -7,11 +7,11 @@ read-only and directs visitors to the support email.
 
 from __future__ import annotations
 
-import ipaddress
 import base64
-import re
+import ipaddress
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request

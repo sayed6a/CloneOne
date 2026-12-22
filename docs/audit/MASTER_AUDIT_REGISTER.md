@@ -1206,6 +1206,68 @@ old paths, preserving the public interface. This is an architectural change
 touching 26 modules and many tests; it needs approval and its own branch, and
 should not be bundled with any other work.
 
+### Resolution — 22 December 2026
+
+**Done, but not as this entry prescribed: the shims were left out, because a
+shim would not have fixed the finding.** A re-export shim at `visualization.py`
+still installs the top-level name `visualization` into `site-packages`. The
+collision this entry is about is the *name*, not the contents behind it, so
+shims would have preserved the defect exactly while also keeping twenty-six
+files at the root — the thing the entry complains about. They are worth having
+only to avoid breaking existing importers, and CloneOne has none to break: the
+repository is not yet public and the package is not on PyPI, so the moment to
+make this change without a deprecation period is now. That is a correction to
+the prescribed fix, recorded here rather than silently departed from.
+
+**What moved.** The 26 modules named in `pyproject.toml` `py-modules` are now
+`cloneone/legacy/*.py`. The four remaining root modules are entry points, not
+library code: `app.py`, `admin_app.py`, `verify_cloneone.py` and
+`sitecustomize.py`. `cloneone/legacy/__init__.py` records why the directory
+exists and states plainly that it is not an archive of dead code — these
+modules carry live science, and the name marks where they sit relative to the
+`ResultEnvelope` boundary, not whether they run.
+
+**What it touched.** 276 import sites across 100 files, rewritten
+mechanically: `from X import …` to `from cloneone.legacy.X import …`, and
+`import X [as Y]` to `from cloneone.legacy import X [as Y]`, which preserves
+every call site using `X.foo()` unchanged. Then, beyond the imports:
+
+| Site | Why the import rewrite alone was not enough |
+|---|---|
+| `pyproject.toml` | `py-modules` **removed**; `packages.find include = ["cloneone*"]` now covers the legacy package. `[tool.coverage.run] source` collapses from 27 entries to `["cloneone"]` |
+| `packaging/CloneOne.spec` | Read `py-modules` into `hiddenimports`, so it would have raised `KeyError` at build time. Verified that `collect_submodules("cloneone")` now returns all 27 legacy names, so nothing is lost by dropping the list |
+| `tests/test_coverage_scope.py` | Its whole premise — two lists in `pyproject.toml` held together — dissolved. Rewritten to hold the property that replaced it: nothing is shipped from outside the package, and no library module is left at the root |
+| `tests/desktop/test_build_script.py` | Same `KeyError`; its `rglob` over `cloneone/` now already reaches the legacy modules, so the appended list was redundant |
+| `tests/test_cli.py` | The guard that `cli.py` imports no science matched on the bare names `sequence_utils`, `mutation_tools`, `alignment_tools`. Those names no longer appear, so **the guard would have gone blind while still passing.** `cloneone.legacy` added to its prefix tuple |
+| `cloneone/services/compatibility.py` | Four `EvidenceRecord.method` strings name the function that computed a result and are exported in provenance records. Now fully qualified — `cloneone.legacy.primer_tools.primer_metrics`. Checked that none of the four appears in either UI catalogue, so no translation silently fell back to English |
+| Four source-reading tests and `scripts/build_ui_catalogues.py` | Read a module's text from a path (`root/"sequence_utils.py"`), which simply no longer exists |
+
+**What was deliberately left alone.** `docs/validation/*_tested_code_sha256.json`
+record the SHA-256 of the code as it was when a validation run happened. Nothing
+recomputes them, and rewriting the keys to the new paths would claim those
+hashes were measured at paths that did not exist at the time, so they stand.
+`docs/audit/COVERAGE_REPORT.md` is likewise a dated measurement and keeps its
+rows, with a note saying where the files went. Two UI catalogue strings name
+`sequence_utils.parse_sequence_upload` and `visualization.plasmid_svg` to the
+user; qualifying them would invalidate the German and Chinese keys and buy
+nothing, since both are already unambiguous. The historical documents —
+`CHANGELOG.md`, `docs/AUDIT_2026-11-21.md`, the `superpowers` plans and specs —
+describe past trees and were not rewritten.
+
+**A side effect worth naming.** `app.py:16-22` carries a workaround that walks
+`sys.path` to make sure the project root precedes a sibling Downloads folder
+"that contains a different `visualization.py` module" — the collision M-02 is
+about, hit in practice. That hazard is now gone for the moved modules. The
+workaround was left in place rather than removed in the same change.
+
+**Verification.** 2,810 passed, 4 skipped, 2 xfailed, 0 failed. Lint 372 → 237;
+the drop is mostly `I001`, which the move forced a re-sort of and which is
+discussed in `docs/audit/LINT_SNAPSHOT.md` — it reverses that document's own
+stated position on mass-fixing, so it is recorded there as a decision. Also
+verified directly, not assumed: `find_packages` returns `cloneone.legacy`,
+`collect_submodules("cloneone")` returns 27 legacy submodules, and the spec
+still parses.
+
 ## M-03 — There is no scientific CLI to compare against
 
 | | |
@@ -1783,8 +1845,8 @@ which is itself the finding.
 |---|---:|---:|---|
 | Scientific accuracy and validation | 25% | **7.7** | Was 7.5. Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia, and now hand-worked anchors under variant consequence classification, where H-11 found and fixed a defect that reported a real Ala→Gly substitution as synonymous. Held back, unchanged, by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
 | Scientific functionality | 15% | **7.0** | 15 web tools, 26 native screens (not 38 — see the correction under M-03), broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
-| Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
-| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2809 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity, and for M-09's provenance record a sweep that found a genuinely vacuous determinism test (it compared two exports of the same object, so key order could not fail) and one mutation that had silently failed to apply, which looks identical to a survivor until the indentation is checked; and for the declaration layer 8 of 8, after the one survivor turned out to be guarding dead code that was itself wrong. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all fourteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
+| Software architecture | 10% | **7.8** | Clean separation of science from UI frameworks — a real achievement. M-02 is resolved: the 26 flat `py-modules` are now `cloneone/legacy/`, and the root holds only entry points. Still held back by `workbench.py` bypassing services (M-06), which is the larger of the two and unaddressed. |
+| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2810 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity, and for M-09's provenance record a sweep that found a genuinely vacuous determinism test (it compared two exports of the same object, so key order could not fail) and one mutation that had silently failed to apply, which looks identical to a survivor until the indentation is checked; and for the declaration layer 8 of 8, after the one survivor turned out to be guarding dead code that was itself wrong. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all fourteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
 | Security and privacy | 10% | **8.0** | Was 7.0, then 7.5. Strong scanning, justified suppressions, enumerated and content-free egress; C-02 fixed with its refusal path tested. M-08 now holds the strongest privacy claim to a test rather than to code inspection: desktop startup traced to zero `listen`, zero `accept` and zero outbound connections, and the whole 388-test science suite runs with the network removed. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.5** | Was 6.0. Three-OS test matrix and a fully verified Windows build. H-04 closed: a `macos-app.yml` now builds the app, starts it, digests it and keeps it, and every step but the GUI smoke test was verified by building on an Apple-silicon Mac. **Not higher, because the workflow has never run on GitHub** — it touches `.github/workflows/` and awaits the owner's merge, so what is proved is that the build works on a Mac, not that CI builds it. macOS distribution still blocked on Apple enrolment (H-05); Linux unstarted. |
@@ -1792,10 +1854,10 @@ which is itself the finding.
 | User experience | 5% | **7.0** | Unchanged. Evidence kinds surfaced in both interfaces so predictions do not look like measurements. M-04 is closed, but documenting the web/desktop asymmetry did not improve it — it established that the asymmetry is **worse than this register assumed**: one tool carries two names across the interfaces (`goi-optimization` on the desktop, `codon-optimization` on the web), three desktop screens are absent from the web for no recorded reason at all, and one public tool has no desktop screen, so neither interface is a superset of the other. Those are the holdbacks now, and they are real rather than documentary. |
 | Licensing and release readiness | 5% | **7.5** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Was 7.0. H-08 closed: the Primer3 position is now confirmable from the repository, read out of the authors' own source notices rather than from the GPL v2 appendix this register first mistook for them, and held by six tests. Held back by H-05 (Apple enrolment) and H-10 (German legal review), neither an engineering matter. |
 
-**Weighted total: 7.63 / 10**, up from **7.60**, **7.55**, **7.53**, **7.45**, **7.40**,
-**7.35**, **7.25**, **7.08**, and **6.98** when this register was first
-written. The movement is C-01, C-02, H-03, H-01, H-11, M-08, H-02, M-03, H-08,
-H-04, M-05, M-01 and M-04. Only H-02 touched
+**Weighted total: 7.71 / 10**, up from **7.63**, **7.60**, **7.55**, **7.53**, **7.45**,
+**7.40**, **7.35**, **7.25**, **7.08**, and **6.98** when this register was
+first written. The movement is C-01, C-02, H-03, H-01, H-11, M-08, H-02, M-03,
+H-08, H-04, M-05, M-01, M-04, M-09 and M-02. Only H-02 touched
 scientific standing, which is why the total has moved just 0.55 in all: the
 engineering floor has risen a long way and the ceiling has not moved, because
 the ceiling is set by external review this audit cannot perform.
@@ -1844,7 +1906,7 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | 17 | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | 3,032 lines importing eight legacy modules directly; the parity tests above only cover the fourteen shared tools, so divergence here is unguarded | **Yes** — architectural |
 | ~~18a~~ | ~~**H-06, H-07** pI and instability index~~ | **Partly done** 22 Dec — the premise was wrong: both are Biopython's, so they are `delegated`, now tested as such in 20 tests. The ProtParam anchor is still pending | — |
 | **18** | **H-06, H-07, H-09** the remaining anchors and the cross-tool benchmark | Needs ExPASy ProtParam values and a shared-dataset run against mfold, ViennaRNA, ProtParam or EMBOSS. Not installed here | **Yes** — external tool access |
-| 19 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
+| ~~19~~ | ~~**M-02** relocate legacy modules under `cloneone/legacy/`~~ | **Done** 22 Dec — 276 import sites in 100 files, plus the packaging spec, the coverage scope and a `cli.py` guard that would have gone blind while still passing. Shims deliberately left out: a shim keeps the colliding top-level name, so it would not have fixed the finding | — |
 | 20 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |
 | ~~21~~ | ~~**H-01 dead-code removals**~~ | **Done** 22 Dec — six functions, 124 lines, each re-verified unreferenced before deletion; four orphaned imports went with them. Lint 373 → 372 | — |
 

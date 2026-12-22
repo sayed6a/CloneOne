@@ -2,7 +2,6 @@ import pytest
 
 from scripts import verify_live_deployment as monitor
 
-
 URL = "https://example.invalid"
 ENV = dict(CLONEONE_PUBLIC_APP_URL=URL, CLONEONE_EXPECTED_VERSION="2.0",
            CLONEONE_DEPLOYMENT_SHA="a" * 40)

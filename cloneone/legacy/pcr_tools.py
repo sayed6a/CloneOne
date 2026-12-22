@@ -1,5 +1,7 @@
 from dataclasses import dataclass
-from sequence_utils import reverse_complement
+
+from cloneone.legacy.sequence_utils import reverse_complement
+
 
 @dataclass
 class PCRResult:

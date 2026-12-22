@@ -286,7 +286,7 @@ class TestAgainstRealTools:
         the suffix table. Each entry claims the project documents the field, so
         each field name must appear in the source it is credited to."""
         sources = "\n".join(path.read_text() for path in SERVICES.glob("*.py"))
-        sources += (REPOSITORY_ROOT / "expression_tools.py").read_text()
+        sources += (REPOSITORY_ROOT / "cloneone" / "legacy" / "expression_tools.py").read_text()
         for field in repro.NAMED_FIELD_UNITS:
             assert field in sources.lower(), f"{field} is declared but written nowhere"
 

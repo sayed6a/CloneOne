@@ -3,10 +3,18 @@ from zipfile import ZipFile
 
 import pytest
 
-from expression_architecture import design_expression_construct, resolve_component
-from expression_report import build_expression_package
-from expression_tools import PREFERRED, optimize_cds, expression_assessment, buffer_guidance
-from expression_visualization import final_construct_html, full_design_change_table_rows
+from cloneone.legacy.expression_architecture import design_expression_construct, resolve_component
+from cloneone.legacy.expression_report import build_expression_package
+from cloneone.legacy.expression_tools import (
+    PREFERRED,
+    buffer_guidance,
+    expression_assessment,
+    optimize_cds,
+)
+from cloneone.legacy.expression_visualization import (
+    final_construct_html,
+    full_design_change_table_rows,
+)
 
 
 def test_explicit_atg_start_codon_is_applied_and_logged():
@@ -105,7 +113,7 @@ def test_n_terminal_tag_places_start_at_five_prime_and_removes_internal_target_s
 
 
 def test_n_terminal_component_with_own_atg_is_not_given_duplicate_start():
-    from expression_architecture import ArchitectureComponent
+    from cloneone.legacy.expression_architecture import ArchitectureComponent
     pref=PREFERRED["E. coli BL21(DE3)"]
     leader=ArchitectureComponent(
         name="Custom leader", position="N", kind="signal_peptide",

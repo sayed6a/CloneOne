@@ -1,13 +1,14 @@
 import pytest
 from Bio.Seq import Seq
-from cloneone.services.expression_hosts import host_choices, resolve_host
-from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
-from cloneone.services.expression_preflight import inspect_expression_input
-from cloneone.services.protein_profiling import profile_protein_expression
-from cloneone.services.expression_host_analysis import analyze_expression_hosts
-from cloneone.services.sequence_io import document_from_sequence
+
 from cloneone.core.contracts import MoleculeType
 from cloneone.services.eukaryotic_analysis import analyze_protein_targeting
+from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
+from cloneone.services.expression_host_analysis import analyze_expression_hosts
+from cloneone.services.expression_hosts import host_choices, resolve_host
+from cloneone.services.expression_preflight import inspect_expression_input
+from cloneone.services.protein_profiling import profile_protein_expression
+from cloneone.services.sequence_io import document_from_sequence
 
 
 def test_host_hierarchy_and_explicit_surrogates():
@@ -97,7 +98,7 @@ def test_cross_host_signal_and_cell_wall_context_are_actual_findings():
 
 
 def test_legacy_protein_properties_no_longer_deletes_internal_stops():
-    from expression_tools import protein_properties
+    from cloneone.legacy.expression_tools import protein_properties
     with pytest.raises(ValueError,match='Internal stop'):
         protein_properties('MK*AC')
 

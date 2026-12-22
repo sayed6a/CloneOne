@@ -1,9 +1,10 @@
 """Inspect actual input before architecture or synonymous design is changed."""
 from Bio.Seq import Seq
-from cloneone.services.protein_profiling import profile_protein_expression
+
+from cloneone.legacy.sequence_utils import coding_boundary_summary
 from cloneone.services.protein_dna_design import analyze_coding_dna
+from cloneone.services.protein_profiling import profile_protein_expression
 from cloneone.services.sequence_io import sequence_metadata
-from sequence_utils import coding_boundary_summary
 
 
 def inspect_expression_input(sequence, *, donor_group, recipient, source_record=None):

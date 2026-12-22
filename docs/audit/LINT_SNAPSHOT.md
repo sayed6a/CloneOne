@@ -24,18 +24,18 @@ distribution claim was wrong, which is the harder kind of error to notice.
 
 | Area | Findings |
 |---|---|
-| `tests` | 93 |
-| `cloneone/ui` | 89 |
-| root legacy modules (`./*.py`) | 82 |
-| `cloneone/services` | 44 |
-| `cloneone/desktop` | 24 |
-| `cloneone/storage` | 4 |
-| `cloneone/core` | 4 |
-| `cloneone/platform` | 3 |
+| `cloneone/ui` | 61 |
+| `cloneone/legacy` | 52 |
+| `tests` | 43 |
+| `cloneone/services` | 28 |
+| `cloneone/desktop` | 23 |
+| `cloneone/core` | 3 |
 | `packaging` and `tools` | 3 |
+| `cloneone/storage` | 2 |
+| `cloneone/platform` | 2 |
 | `cloneone/licensing` | 0 |
 | `cloneone/ai` | 0 |
-| **Whole project** | **372** |
+| **Whole project** | **237** |
 
 **Re-measured 22 December 2026, after H-01's dead-code removal: 373 → 372.**
 Six unreferenced scientific functions were deleted (124 lines), which orphaned
@@ -48,12 +48,39 @@ matching it was imported for now lives in `transcript_matching.py`, which still
 uses it, so the module's `alignment_method` claim remains accurate. Only
 `cloneone/services` moved, 45 → 44.
 
+**Re-measured again 22 December 2026, after M-02's relocation: 372 → 237**, and
+the row `root legacy modules (./*.py)` is now `cloneone/legacy`. Most of that
+drop is one rule. M-02 moved twenty-six top-level modules into the package,
+which rewrote the import statement itself at 276 sites in 100 files; those
+imports then genuinely were unsorted, so `I001` rose 135 → 170 and had to be
+re-sorted in exactly the files the move had touched. Running
+`ruff check --select I001 --fix` over the repository cleared all 170, the 135
+that predated the move included. `I001` is now **0** and has left the rule
+table.
+
+**That reverses the position this file takes in "Why they are not fixed", and
+it should be read as a decision rather than as tidying.** The stated risk was
+that reformatting `cloneone/ui/workbench.py` would churn 328 lines and that 33
+web tests read that source for wording. The churn was real — `workbench.py`
+shows 209 insertions and 69 deletions — but the full suite stayed green, so the
+wording tests did not in fact depend on import order. The argument for *not
+mass-fixing the rest* is weaker now than it was, because the thing it warned
+about has been tried once and cost nothing; that is evidence, not a licence,
+and the remaining 237 are still recorded rather than fixed. Reverting just the
+sort is a single `git revert` away if the churn proves unwelcome in future
+diffs.
+
+The other 35 of the drop is spread across rules the move removed outright:
+imports that were unused only because a module was imported two ways, and
+`RUF100` directives that stopped applying once the import line changed.
+
 Two areas genuinely are clean: `cloneone/licensing` and `cloneone/ai`. They are
 also the two newest and smallest, so this says less than it appears to.
 
-`tests` leads the table, which matters less than it looks: test code is not
-shipped, and 93 findings across a suite of 2,678 tests is thin. **Among shipped
-code `cloneone/ui` leads**, and it also trails the coverage table in
+`tests` no longer leads the table — it fell 93 → 43 with the sort — and it
+matters less than it looks in any case: test code is not shipped, and 43
+findings across a suite of 2,810 tests is thin. **`cloneone/ui` now leads
+outright**, and it also trails the coverage table in
 `COVERAGE_REPORT.md` at 68.7%, the worst-covered area. The same directory being
 worst on both measures is a stronger signal than either measure alone, and it is
 the same directory M-06 raises for bypassing the service layer. Three findings
@@ -61,13 +88,13 @@ pointing at one place.
 
 ## By rule
 
-The twelve commonest, of 42 rules in all. "auto" marks what
+The twelve commonest, of 43 rules in all. `I001` led this table with 135
+until M-02; it is now 0 and gone from it. "auto" marks what
 `ruff check --fix` would correct without a judgement call.
 
 | Count | Rule | | Fixable |
 |---|---|---|---|
-| 135 | `I001` | unsorted-imports | auto |
-| 81 | `F401` | unused-import | — |
+| 80 | `F401` | unused-import | — |
 | 25 | `C408` | unnecessary-collection-call | — |
 | 23 | `BLE001` | blind-except | — |
 | 22 | `RUF100` | unused-noqa | auto |
@@ -78,14 +105,15 @@ The twelve commonest, of 42 rules in all. "auto" marks what
 | 4 | `SIM114` | if-with-same-arms | auto |
 | 3 | `UP017` | datetime-timezone-utc | auto |
 | 3 | `ISC004` | implicit-string-concatenation-in-collection-literal | — |
+| 3 | `SIM118` | in-dict-keys | — |
 
-Three mechanical rules — unsorted imports, unused imports and stale `noqa`
-directives — account for **238 of the 373**, or 64%. Ruff's own summary reports **270
-fixable with `--fix`**, with 49 further fixes available behind
-`--unsafe-fixes` — so about three quarters of the total is formatting rather
-than anything about behaviour. (The per-rule markers above and that 270 do not
-add up to each other: the markers say whether a rule *has* a fix, the summary
-counts individual fixable findings.)
+Two mechanical rules — unused imports and stale `noqa` directives — account for
+**102 of the 237**, or 43%. That share was 64% before M-02 cleared the unsorted
+imports, so what is left is proportionally less formatting than it was. Ruff's
+own summary reports **134 fixable with `--fix`**, with 49 further fixes
+available behind `--unsafe-fixes`. (The per-rule markers above and that 134 do
+not add up to each other: the markers say whether a rule *has* a fix, the
+summary counts individual fixable findings.)
 
 The findings that are *not* mechanical are the ones worth reading: 23 blind
 `except Exception` handlers (`BLE001`) and 6 closures capturing a loop
@@ -103,4 +131,5 @@ not an argument for not knowing.** Hence this file.
 
 The one place lint was fixed rather than recorded was `mutation_tools.py`
 during H-11, where an `I001` was corrected because the module was being edited
-anyway — which took the project total from 374 to 373.
+anyway — which took the project total from 374 to 373. The second was M-02's sort,
+described above, which took it from 372 to 237.

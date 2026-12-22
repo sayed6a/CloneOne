@@ -1,19 +1,20 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from io import BytesIO, StringIO
-from zipfile import ZIP_DEFLATED, ZipFile
 import csv
 import json
 import math
+from dataclasses import dataclass
+from io import BytesIO, StringIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from Bio.Seq import Seq
 from PIL import Image, ImageDraw, ImageFont
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
 from reportlab.platypus import (
     PageBreak,
     Paragraph,
@@ -22,10 +23,9 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
-from alignment_tools import ComparisonResult, compare_sequences
 from cloneone import __version__
+from cloneone.legacy.alignment_tools import ComparisonResult, compare_sequences
 
 
 @dataclass

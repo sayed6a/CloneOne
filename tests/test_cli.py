@@ -50,8 +50,8 @@ def test_the_cli_is_a_launcher_and_performs_no_science():
     scientific = [
         name
         for name in imported
-        if name.startswith(("cloneone.services", "cloneone.core", "Bio."))
-        or name in {"Bio", "sequence_utils", "mutation_tools", "alignment_tools"}
+        if name.startswith(("cloneone.services", "cloneone.core", "cloneone.legacy", "Bio."))
+        or name == "Bio"
     ]
     assert scientific == [], (
         "cloneone/cli.py documents itself as a launcher that performs no "

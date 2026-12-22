@@ -5,7 +5,7 @@ import io
 import math
 import re
 
-from construct_review_tools import feature_label
+from cloneone.legacy.construct_review_tools import feature_label
 
 COLORS = {
     "backbone": "#26363D",
@@ -1408,6 +1408,7 @@ def linear_map_raster(
 def final_map_artifacts(length, features, title, *, topology="circular", restriction_sites=None, dpi=600):
     """Return the exported TIFF and a pixel-identical PNG display preview."""
     from PIL import Image
+
     from cloneone.services.export_branding import brand_export
 
     if topology not in {"circular", "linear"}:

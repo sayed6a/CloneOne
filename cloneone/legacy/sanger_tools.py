@@ -1,9 +1,13 @@
 from __future__ import annotations
-from dataclasses import dataclass, field
-from collections import Counter, defaultdict
+
 import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+
 from Bio.Align import PairwiseAligner
-from sequence_utils import reverse_complement
+
+from cloneone.legacy.sequence_utils import reverse_complement
+
 
 @dataclass
 class SangerAlignment:

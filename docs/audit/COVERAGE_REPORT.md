@@ -2,6 +2,15 @@
 
 **Measured:** 20 December 2026, against the working tree of branch
 `perf/baseline-measurements`.
+
+> **Paths changed after this measurement (M-02, 22 December 2026).** The
+> twenty-six modules named here without a directory — `mutation_tools.py`,
+> `ab1_tools.py`, `sequence_utils.py` and the rest — moved from the repository
+> root into `cloneone/legacy/`. The percentages below are unaffected: the file
+> contents did not change, only where they sit. The rows are left as they were
+> measured rather than relabelled, so that this document keeps saying what was
+> true when it was run; prefix any bare `*_tools.py` path with
+> `cloneone/legacy/` to find the file today.
 **Finding this closes:** H-01, "Code coverage is not measured anywhere"
 (`docs/audit/MASTER_AUDIT_REGISTER.md`).
 

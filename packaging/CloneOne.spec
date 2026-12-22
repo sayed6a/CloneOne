@@ -11,7 +11,6 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-root_modules = pyproject["tool"]["setuptools"]["py-modules"]
 version = re.search(
     r'__version__\s*=\s*"([^"]+)"', (ROOT / "cloneone" / "__init__.py").read_text(encoding="utf-8")
 ).group(1)
@@ -56,7 +55,9 @@ for package in ("Bio", "sgffp", "reportlab", "pypdf", "xlsxwriter"):
 # the import path, so a newer Primer3 they install themselves still wins over
 # the bundled one.
 datas += collect_data_files("primer3", include_py_files=True)
-hiddenimports = [*collect_submodules("cloneone"), *root_modules, *collect_submodules("primer3")]
+# `collect_submodules("cloneone")` now covers the legacy modules too: they moved
+# into `cloneone/legacy/`, so there is no separate list of root modules to add.
+hiddenimports = [*collect_submodules("cloneone"), *collect_submodules("primer3")]
 
 # The web application stays in the repository; it is simply not shipped here.
 #

@@ -5,14 +5,11 @@ from __future__ import annotations
 import hashlib
 import os
 
-from cloneone.ui.i18n import st
-
-from cloneone.ui.navigation_state import change_view, request_top
-from branding import cloneone_logo_svg
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.distribution import configured_downloads, shared_trial_code
 from cloneone.learning import COURSE_TRACKS, CourseTrack, course_lessons, get_course
+from cloneone.legacy.branding import cloneone_logo_svg
 from cloneone.legal import (
     ADMIN_EMAIL,
     CONTACT_EMAIL,
@@ -29,6 +26,8 @@ from cloneone.support_comments import (
     published_comments,
     submit_comment,
 )
+from cloneone.ui.i18n import st
+from cloneone.ui.navigation_state import change_view, request_top
 from cloneone.ui.scientific_guides import (
     render_cloning_strategy_guide,
     render_crispr_system_guide,

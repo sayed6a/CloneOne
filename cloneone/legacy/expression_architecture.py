@@ -1,8 +1,10 @@
 
 from __future__ import annotations
-from dataclasses import dataclass, asdict
-from Bio.Seq import Seq
+
 import re
+from dataclasses import asdict, dataclass
+
+from Bio.Seq import Seq
 
 DONOR_GROUPS = [
     "Bacterium",

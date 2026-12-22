@@ -1,16 +1,18 @@
 """Additional independent checks of feature orientation and unsupported success."""
-from Bio.Seq import Seq
-from copy import deepcopy
 import io
 import random
+from copy import deepcopy
+
 import pytest
 from Bio import SeqIO
-from cloneone.services.feature_coordinates import extract_feature, map_insert_features
+from Bio.Seq import Seq
+
+from cloneone.legacy.cloning_tools import ConstructResult
+from cloneone.legacy.sanger_tools import align_sanger_read, clone_level_results
 from cloneone.services.construct_validation import annotated_genbank, validate_rna_construct
+from cloneone.services.feature_coordinates import extract_feature, map_insert_features
 from cloneone.services.protein_dna_design import design_dna_from_protein
 from cloneone.services.rna_expression import assemble_rna_expression_cassette
-from sanger_tools import align_sanger_read, clone_level_results
-from cloning_tools import ConstructResult
 from cloneone.services.sequence_io import document_from_legacy_record
 
 
@@ -61,7 +63,7 @@ def test_insdc_rna_in_t_notation_is_usable_with_recorded_normalization():
 
 
 def test_legacy_genbank_export_uses_compound_parts_without_mutation():
-    from sequence_utils import make_genbank
+    from cloneone.legacy.sequence_utils import make_genbank
     feature={'type':'ncRNA','start':0,'end':12,'strand':-1,
              'parts':[{'start':8,'end':12,'strand':-1},{'start':0,'end':4,'strand':-1}]}
     before=deepcopy(feature)

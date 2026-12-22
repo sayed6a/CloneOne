@@ -100,7 +100,7 @@ def picker_items(
 
 def open_library_item(item_id: str, environ: Mapping[str, str] = os.environ):
     """The item as an upload-like file, refusing anything outside the library."""
-    from project_repository import LocalProjectFile
+    from cloneone.legacy.project_repository import LocalProjectFile
 
     root = library_root(environ)
     index = LibraryIndex(root, read_only=True)

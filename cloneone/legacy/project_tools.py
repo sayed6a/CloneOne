@@ -5,7 +5,7 @@ from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from cloneone import __version__
-from report_tools import build_cloneone_pdf, clone_results_csv
+from cloneone.legacy.report_tools import build_cloneone_pdf, clone_results_csv
 
 
 def make_project_json(project_name, reference_length, insert_start, insert_end,

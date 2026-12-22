@@ -1,5 +1,6 @@
 """Strict feature extraction and immutable coordinate transforms."""
 from copy import deepcopy
+
 from Bio.Seq import Seq
 
 # 'precursor_rna' is GenBank's own type for a pre-miRNA or pre-tRNA transcript:

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from io import BytesIO
 from typing import Iterable
 
-from sequence_utils import gc_percent, reverse_complement
+from cloneone.legacy.sequence_utils import gc_percent, reverse_complement
 
 try:
     import primer3

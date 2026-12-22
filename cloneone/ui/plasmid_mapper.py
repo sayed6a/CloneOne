@@ -8,13 +8,13 @@ from cloneone.core.contracts import MoleculeType
 from cloneone.deployment import clear_keys
 from cloneone.services.export_branding import branded_download_button, safe_export_stem
 from cloneone.services.plasmid_mapping import (
-    edits_from_editor_rows,
-    feature_editor_rows,
     CATEGORY_COLORS,
     FEATURE_CATEGORIES,
     add_user_feature,
     apply_feature_edits,
     build_plasmid_map,
+    edits_from_editor_rows,
+    feature_editor_rows,
     genbank_export,
     map_png,
     map_svg,
@@ -24,13 +24,13 @@ from cloneone.services.plasmid_mapping import (
 )
 from cloneone.services.restriction_mapping import POPULAR_ENZYMES, scan_restriction_sites
 from cloneone.ui.i18n import st
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 from cloneone.ui.restriction_mapper import HANDOFF_KEY
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
 )
-from cloneone.ui.provenance_export import as_documents, provenance_download_button
 
 FEATURES_KEY = "plasmid_mapper_features_v2141"
 FEATURES_INPUT_KEY = "plasmid_mapper_features_input_v2141"

@@ -4,10 +4,9 @@ Preferred commands after installation are ``cloneone`` or ``python -m cloneone``
 This file remains useful for ``streamlit run app.py`` during development.
 """
 
+import runpy
 import sys
 from pathlib import Path
-import runpy
-
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:

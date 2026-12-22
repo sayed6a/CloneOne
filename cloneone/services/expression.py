@@ -1,26 +1,35 @@
 from __future__ import annotations
+
 from dataclasses import dataclass, field
 from typing import Any
-from Bio.Seq import Seq
+
 from Bio.Data import CodonTable
-from cloneone.services.expression_hosts import resolve_host
-from cloneone.services.expression_preflight import inspect_expression_input
-from cloneone.services.expression_host_analysis import recipient_context_analysis, EXPRESSION_GOALS
-from cloneone.services.protein_profiling import profile_protein_expression
-from cloneone.services.protein_dna_design import design_dna_from_protein, load_codon_frequencies
+from Bio.Seq import Seq
 
 # Transitional service layer: it calls the legacy scientific modules retained from
 # the v1.6 workbench while presenting a stable API independent from Streamlit.
-from expression_architecture import (
-    donor_expression_transition, resolve_component, design_expression_construct,
+from cloneone.legacy.expression_architecture import (
+    design_expression_construct,
+    donor_expression_transition,
+    resolve_component,
 )
-from expression_tools import (
-    PREFERRED, optimize_cds, optimize_disfavored_cds,
-    expression_assessment, buffer_guidance,
-    find_sites, RESTRICTION_SITES,
-    OptimizationResult, gc_percent,
+from cloneone.legacy.expression_tools import (
+    PREFERRED,
+    RESTRICTION_SITES,
+    OptimizationResult,
+    buffer_guidance,
     build_change_log,
+    expression_assessment,
+    find_sites,
+    gc_percent,
+    optimize_cds,
+    optimize_disfavored_cds,
 )
+from cloneone.services.expression_host_analysis import EXPRESSION_GOALS, recipient_context_analysis
+from cloneone.services.expression_hosts import resolve_host
+from cloneone.services.expression_preflight import inspect_expression_input
+from cloneone.services.protein_dna_design import design_dna_from_protein, load_codon_frequencies
+from cloneone.services.protein_profiling import profile_protein_expression
 
 
 @dataclass
@@ -268,7 +277,7 @@ def avoidable_enzymes() -> list[str]:
     designed is a site that can still be used to clone it.
     """
 
-    from enzyme_data import TYPE_IIS, conventional_site_addition_names
+    from cloneone.legacy.enzyme_data import TYPE_IIS, conventional_site_addition_names
 
     names = set(conventional_site_addition_names()) | set(TYPE_IIS) | set(RESTRICTION_SITES)
     return sorted(names, key=str.casefold)

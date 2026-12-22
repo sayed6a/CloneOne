@@ -1,19 +1,27 @@
 from __future__ import annotations
-import io, re
-from pathlib import Path
-from Bio.Seq import Seq
-from Bio import SeqIO
-from Bio.SeqRecord import SeqRecord
-from Bio.SeqFeature import SeqFeature, FeatureLocation
 
-from snapgene_probe import (
-    validate_signature as _probe_validate_signature,
-    scan_snapgene_packets as _probe_scan_snapgene_packets,
-    extract_with_sgffp as _probe_extract_with_sgffp,
-    extract_uncompressed_block0 as _probe_extract_uncompressed_block0,
-)
+import io
+import re
+from pathlib import Path
+
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
 
 from cloneone import __version__
+from cloneone.legacy.snapgene_probe import (
+    extract_uncompressed_block0 as _probe_extract_uncompressed_block0,
+)
+from cloneone.legacy.snapgene_probe import (
+    extract_with_sgffp as _probe_extract_with_sgffp,
+)
+from cloneone.legacy.snapgene_probe import (
+    scan_snapgene_packets as _probe_scan_snapgene_packets,
+)
+from cloneone.legacy.snapgene_probe import (
+    validate_signature as _probe_validate_signature,
+)
 
 IUPAC_DNA=set("ACGTRYSWKMBDHVN")
 

@@ -4,25 +4,53 @@ import json
 import random
 import subprocess
 from copy import deepcopy
+
 import pytest
 from Bio import SeqIO
 from Bio.Seq import Seq
-from cloneone.core.contracts import SequenceDocument, MoleculeType
+
+from cloneone.core.contracts import MoleculeType, SequenceDocument
+from cloneone.legacy.cloning_tools import ConstructResult, gibson_design, golden_gate_design
+from cloneone.legacy.restriction_tools import cut_positions, recognition_hits
+from cloneone.legacy.sanger_tools import align_sanger_read, clone_level_results
 from cloneone.services.analysis_identity import fingerprint
-from cloneone.services.feature_coordinates import extract_feature, map_insert_features, sequence_occurrences
-from cloneone.services.construct_validation import finalize_construct, validate_rna_construct, annotated_genbank
-from cloneone.services.rna_expression import assemble_rna_expression_cassette, resolve_rna_expression_sequence, RNA_INPUT_ORIENTATIONS
-from cloneone.services.expression_host_analysis import analyze_expression_hosts
-from cloneone.services.protein_dna_design import design_dna_from_protein, analyze_coding_dna, load_codon_frequencies
-from cloneone.services.scientific_evidence import evidence_template, load_evidence, infernal_tblout, trnascan_table
-from cloneone.services.rna_folding import fold_rna
 from cloneone.services.cds_annotations import annotated_cds, translate_annotated_cds
-from cloneone.services.transcript_annotations import import_transcript_annotations
-from cloneone.services.eukaryotic_analysis import align_transcript_to_genome, inspect_eukaryotic_sequence, TRANSCRIPT_ALIGNMENT_INPUT_TYPE, document_with_annotation_text
+from cloneone.services.construct_validation import (
+    annotated_genbank,
+    finalize_construct,
+    validate_rna_construct,
+)
+from cloneone.services.eukaryotic_analysis import (
+    TRANSCRIPT_ALIGNMENT_INPUT_TYPE,
+    align_transcript_to_genome,
+    document_with_annotation_text,
+    inspect_eukaryotic_sequence,
+)
+from cloneone.services.expression_host_analysis import analyze_expression_hosts
+from cloneone.services.feature_coordinates import (
+    extract_feature,
+    map_insert_features,
+    sequence_occurrences,
+)
 from cloneone.services.primer_thermodynamics import full_oligo_structures
-from cloning_tools import golden_gate_design, gibson_design, ConstructResult
-from restriction_tools import recognition_hits, cut_positions
-from sanger_tools import align_sanger_read, clone_level_results
+from cloneone.services.protein_dna_design import (
+    analyze_coding_dna,
+    design_dna_from_protein,
+    load_codon_frequencies,
+)
+from cloneone.services.rna_expression import (
+    RNA_INPUT_ORIENTATIONS,
+    assemble_rna_expression_cassette,
+    resolve_rna_expression_sequence,
+)
+from cloneone.services.rna_folding import fold_rna
+from cloneone.services.scientific_evidence import (
+    evidence_template,
+    infernal_tblout,
+    load_evidence,
+    trnascan_table,
+)
+from cloneone.services.transcript_annotations import import_transcript_annotations
 
 
 def dna(n,seed=861):
@@ -46,7 +74,7 @@ def test_type_iis_physical_fragments_reassemble(enzyme):
 
 @pytest.mark.parametrize('enzyme',['BsaI','BsmBI','AarI'])
 def test_type_iis_reverse_cut_geometry(enzyme):
-    from enzyme_data import ENZYMES
+    from cloneone.legacy.enzyme_data import ENZYMES
     motif=ENZYMES[enzyme]['site'];seq='A'*30+str(Seq(motif).reverse_complement())+'C'*30
     hit=recognition_hits(seq,enzyme)[0]
     assert hit['start']==30 and hit['strand']==-1

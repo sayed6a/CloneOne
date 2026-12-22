@@ -55,15 +55,6 @@ macos-build = [
 cloneone = "cloneone.cli:main"
 cloneone-desktop = "cloneone.desktop.app:main"
 
-[tool.setuptools]
-py-modules = [
-  "ab1_tools", "alignment_tools", "branding", "cloning_tools", "cloning_workflow_tools", "construct_review_tools", "enzyme_data",
-  "expression_architecture", "expression_report", "expression_tools",
-  "expression_visualization", "feature_tools", "golden_gate_tools", "mutation_tools",
-  "pcr_tools", "primer_tools", "project_tools", "report_tools", "restriction_tools",
-  "sanger_tools", "sequence_utils", "snapgene_probe", "visualization", "final_review_tools", "verification_export_tools", "project_repository"
-]
-
 [tool.setuptools.package-data]
 cloneone = ["assets/*.png", "data/*.json"]
 
@@ -83,18 +74,12 @@ addopts = "-ra"
 
 [tool.coverage.run]
 branch = true
-# `cloneone` plus the legacy top-level modules. This list must match
-# `[tool.setuptools] py-modules` above, or a shipped module would be measured
-# by nobody; `tests/test_coverage_scope.py` holds the two together.
-source = [
-  "cloneone",
-  "ab1_tools", "alignment_tools", "branding", "cloning_tools", "cloning_workflow_tools",
-  "construct_review_tools", "enzyme_data", "expression_architecture", "expression_report",
-  "expression_tools", "expression_visualization", "feature_tools", "final_review_tools",
-  "golden_gate_tools", "mutation_tools", "pcr_tools", "primer_tools", "project_repository",
-  "project_tools", "report_tools", "restriction_tools", "sanger_tools", "sequence_utils",
-  "snapgene_probe", "verification_export_tools", "visualization",
-]
+# One entry, because everything CloneOne ships lives in the package -- the
+# twenty-six legacy modules that used to be installed as top-level names are
+# now `cloneone.legacy`. That removes a whole class of measurement gap: a new
+# module no longer has to be added to a list by hand to be counted.
+# `tests/test_coverage_scope.py` holds that property.
+source = ["cloneone"]
 
 [tool.coverage.report]
 show_missing = true

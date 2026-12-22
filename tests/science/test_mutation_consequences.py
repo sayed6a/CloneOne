@@ -31,8 +31,8 @@ from __future__ import annotations
 
 import pytest
 
-from alignment_tools import Variant
-from mutation_tools import (
+from cloneone.legacy.alignment_tools import Variant
+from cloneone.legacy.mutation_tools import (
     classify_indel,
     classify_snv,
     consequences_from_comparison,

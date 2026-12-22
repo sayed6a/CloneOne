@@ -47,6 +47,7 @@ def remap_features_for_replacement(features,replace_start,replace_end,new_len,*,
 def _review_remap(features, start, end, new_len, ambiguous_span):
     """Keep uncertain annotations as review records, never plausible stale locations."""
     from copy import deepcopy
+
     from cloneone.services.feature_coordinates import remap_location_qualifiers
     delta=new_len-(end-start)
     output=[]

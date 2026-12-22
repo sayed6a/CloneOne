@@ -108,7 +108,7 @@ def restriction_message(message: str) -> str:
 def enzyme_choice_rows(enzymes: Sequence[str]) -> list[dict[str, str]]:
     """What each chosen enzyme is and what ends it leaves."""
 
-    from enzyme_data import ENZYMES
+    from cloneone.legacy.enzyme_data import ENZYMES
 
     rows = []
     for name in enzymes:
@@ -129,7 +129,7 @@ def enzyme_choice_rows(enzymes: Sequence[str]) -> list[dict[str, str]]:
 def first_verification_rows(check: Any, enzymes: Sequence[str]) -> list[dict[str, Any]]:
     """The vector and the original GOI, counted against what the strategy needs."""
 
-    from enzyme_data import ENZYMES
+    from cloneone.legacy.enzyme_data import ENZYMES
 
     return [
         {
@@ -195,7 +195,7 @@ def ladder_rows(
     an empty cell says plainly that nothing was added.
     """
 
-    from enzyme_data import ENZYMES
+    from cloneone.legacy.enzyme_data import ENZYMES
 
     return [
         {
@@ -253,7 +253,7 @@ def vector_input_summary(
 ) -> dict[str, Any]:
     """The one-line description of the supplied vector."""
 
-    from sequence_utils import gc_percent
+    from cloneone.legacy.sequence_utils import gc_percent
 
     return {
         "Input": "Vector",
@@ -273,7 +273,7 @@ def insert_input_summary(
 ) -> dict[str, Any]:
     """The one-line description of the supplied GOI, with its coding boundaries."""
 
-    from sequence_utils import gc_percent
+    from cloneone.legacy.sequence_utils import gc_percent
 
     return {
         "Input": "GOI",

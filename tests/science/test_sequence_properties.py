@@ -167,7 +167,7 @@ class TestAgreementWithBiopython:
 
     @given(dna)
     def test_reverse_complement_matches(self, sequence):
-        from sequence_utils import reverse_complement
+        from cloneone.legacy.sequence_utils import reverse_complement
 
         assert reverse_complement_iupac(sequence) == reverse_complement(sequence)
 
@@ -176,7 +176,7 @@ class TestAgreementWithBiopython:
         # G pairs with C, so reading the other strand cannot change how much
         # of the duplex is G or C. This holds under the project's stated
         # convention of counting ambiguous bases in the denominator only.
-        from sequence_utils import gc_percent
+        from cloneone.legacy.sequence_utils import gc_percent
 
         assert gc_percent(sequence) == gc_percent(reverse_complement_iupac(sequence))
 
@@ -185,7 +185,7 @@ class TestTranslation:
     @given(unambiguous_dna)
     @settings(max_examples=50)
     def test_the_protein_is_a_third_the_length_of_the_coding_sequence(self, sequence):
-        from sequence_utils import translate
+        from cloneone.legacy.sequence_utils import translate
 
         assert len(translate(sequence)) == len(sequence) // 3
 
@@ -194,7 +194,7 @@ class TestTranslation:
     def test_translating_whole_codons_is_translating_them_separately(self, left, right):
         # Translation reads one codon at a time and carries nothing between
         # them, so splitting on a codon boundary must change nothing.
-        from sequence_utils import translate
+        from cloneone.legacy.sequence_utils import translate
 
         left = left[: len(left) - len(left) % 3]
         assume(left)
@@ -203,7 +203,7 @@ class TestTranslation:
     @given(unambiguous_dna, st.integers(min_value=0, max_value=2))
     @settings(max_examples=50)
     def test_reading_from_an_offset_is_translating_the_shifted_sequence(self, sequence, frame):
-        from sequence_utils import translate
+        from cloneone.legacy.sequence_utils import translate
 
         assert translate(sequence, frame=frame) == translate(sequence[frame:])
 
@@ -230,9 +230,9 @@ class TestTheAlphabetIsAgreedAcross:
 
     def test_the_four_dna_alphabets_are_the_same_fifteen_symbols(self):
         from cloneone.core.sequence import IUPAC_DNA as core
+        from cloneone.legacy.sequence_utils import IUPAC_DNA as legacy
         from cloneone.services.plasmid_design import IUPAC_DNA as plasmid
         from cloneone.services.sequence_io import IUPAC_DNA as sequence_io
-        from sequence_utils import IUPAC_DNA as legacy
 
         expected = set(IUPAC_SYMBOLS)
         assert set(core) == expected

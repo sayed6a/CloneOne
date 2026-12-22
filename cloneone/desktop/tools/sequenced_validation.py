@@ -23,8 +23,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ab1_tools import parse_ab1_bytes, quality_summary, suggested_trim
-from alignment_tools import compare_sequences
 from cloneone import __version__
 from cloneone.core.contracts import MoleculeType
 from cloneone.desktop.item_reader import read_item
@@ -40,6 +38,23 @@ from cloneone.desktop.tools.widgets import (
     SequenceBox,
     SvgFigure,
 )
+from cloneone.legacy.ab1_tools import parse_ab1_bytes, quality_summary, suggested_trim
+from cloneone.legacy.alignment_tools import compare_sequences
+from cloneone.legacy.project_tools import build_project_package
+from cloneone.legacy.report_tools import build_cloneone_pdf, clone_results_csv
+from cloneone.legacy.sanger_tools import (
+    align_many,
+    clone_level_results,
+    combined_coverage,
+    infer_clone_group,
+    trim_sanger_sequence,
+)
+from cloneone.legacy.verification_export_tools import (
+    comparison_region_summary,
+    identify_reference_regions,
+    orient_query_by_backbone,
+)
+from cloneone.legacy.visualization import coverage_svg, sanger_tracks_svg
 from cloneone.services.verification_tables import (
     ASSEMBLY_DIFFERS,
     ASSEMBLY_PASS,
@@ -62,21 +77,6 @@ from cloneone.services.verification_tables import (
     reference_component_rows,
     variant_rows,
 )
-from project_tools import build_project_package
-from report_tools import build_cloneone_pdf, clone_results_csv
-from sanger_tools import (
-    align_many,
-    clone_level_results,
-    combined_coverage,
-    infer_clone_group,
-    trim_sanger_sequence,
-)
-from verification_export_tools import (
-    comparison_region_summary,
-    identify_reference_regions,
-    orient_query_by_backbone,
-)
-from visualization import coverage_svg, sanger_tracks_svg
 
 METHOD = (
     "<b>Sequencing validation method and limitations</b><br>"

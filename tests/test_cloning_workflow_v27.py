@@ -1,13 +1,13 @@
 from pathlib import Path
 
-from cloning_workflow_tools import (
-    validate_restriction_plan,
-    prepare_insert_with_restriction_sites,
+from cloneone.legacy.cloning_workflow_tools import (
+    design_recombination_construct,
     digest_restriction_plan,
     ligate_restriction_plan,
-    design_recombination_construct,
+    prepare_insert_with_restriction_sites,
+    validate_restriction_plan,
 )
-from enzyme_data import ENZYMES
+from cloneone.legacy.enzyme_data import ENZYMES
 
 
 def _vector_with_ncoi_xhoi():

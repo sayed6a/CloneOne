@@ -28,16 +28,16 @@ from cloneone.core.contracts import (
     ResultEnvelope,
     SequenceDocument,
 )
-from cloneone.services.primer3_runtime import primer3_module, primer3_version
-from enzyme_data import ENZYMES
-from primer_tools import (
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.primer_tools import (
     design_sanger_primers,
     optimize_terminal_annealing_primers,
     suggest_ladder,
     validate_ladder,
 )
-from restriction_tools import restriction_sites
-from sequence_utils import gc_percent, reverse_complement
+from cloneone.legacy.restriction_tools import restriction_sites
+from cloneone.legacy.sequence_utils import gc_percent, reverse_complement
+from cloneone.services.primer3_runtime import primer3_module, primer3_version
 
 PRIMER3_MANUAL_URL = "https://primer3.org/manual.html"
 PRIMER3_PY_URL = "https://libnano.github.io/primer3-py/"

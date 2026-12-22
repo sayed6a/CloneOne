@@ -1,11 +1,13 @@
 
 from __future__ import annotations
-from dataclasses import dataclass
-from collections import Counter
-from Bio.Seq import Seq
-from Bio.SeqUtils.ProtParam import ProteinAnalysis
+
 import math
 import re
+from collections import Counter
+from dataclasses import dataclass
+
+from Bio.Seq import Seq
+from Bio.SeqUtils.ProtParam import ProteinAnalysis
 
 # Prototype host preference profiles.
 # These are intentionally compact "preferred synonymous codon" maps rather than
@@ -163,8 +165,8 @@ def preferred_fraction(seq, host):
     return good/eligible if eligible else 0.0
 
 def find_sites(seq, enzyme_names=None, circular=False):
-    from restriction_tools import recognition_hits
-    from enzyme_data import ENZYMES
+    from cloneone.legacy.enzyme_data import ENZYMES
+    from cloneone.legacy.restriction_tools import recognition_hits
     names=tuple(RESTRICTION_SITES) if enzyme_names is None else tuple(enzyme_names)
     return [(name,h['start']+1,h['sequence']) for name in names for h in recognition_hits(seq,name,circular)]
 
@@ -431,7 +433,7 @@ def protein_properties(protein):
 
 
 def hydrophobic_windows(protein, window=19, threshold=1.6):
-    from cloneone.services.protein_profiling import _window_hydropathy, _merge_regions, HYDROPATHY
+    from cloneone.services.protein_profiling import HYDROPATHY, _merge_regions, _window_hydropathy
     seq="".join(protein.split()).upper().removesuffix("*")
     if set(seq)-set(HYDROPATHY): raise ValueError("Resolve unsupported residues or internal stops before hydropathy analysis.")
     prof=_window_hydropathy(seq,window)

@@ -30,6 +30,7 @@ from cloneone.desktop.tools.widgets import (
     ResultTable,
     SequenceBox,
 )
+from cloneone.legacy.enzyme_data import conventional_site_addition_names
 from cloneone.security import guarded_operation
 from cloneone.services.primer3_runtime import (
     has_primer3,
@@ -45,15 +46,14 @@ from cloneone.services.primer_design import (
     design_detection_primers,
     design_qpcr_primers,
     design_sequencing_primers,
+    off_target_site_rows,
     primer_csv,
     primer_rows,
-    off_target_site_rows,
     screen_terminal_restriction_sites,
     terminal_screen_rows,
     unintended_product_rows,
     validate_target_region,
 )
-from enzyme_data import conventional_site_addition_names
 
 METHOD = (
     "<b>Evidence, design parameters and limitations</b><br>"

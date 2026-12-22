@@ -37,6 +37,7 @@ from cloneone.desktop.tools.widgets import (
     SvgFigure,
     plain_button,
 )
+from cloneone.legacy.enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
 from cloneone.security import guarded_operation
 from cloneone.services.export_branding import safe_export_stem
 from cloneone.services.plasmid_design import (
@@ -70,7 +71,6 @@ from cloneone.services.plasmid_design import (
     source_manifest_rows,
 )
 from cloneone.services.plasmid_mapping import feature_table_csv, genbank_export, map_svg
-from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
 
 METHOD = (
     "<b>Design rules and limitations</b><br>"

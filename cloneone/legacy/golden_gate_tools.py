@@ -1,5 +1,6 @@
-from sequence_utils import reverse_complement,find_motif
-from enzyme_data import TYPE_IIS
+from cloneone.legacy.enzyme_data import TYPE_IIS
+from cloneone.legacy.sequence_utils import find_motif, reverse_complement
+
 
 def _mismatches(a,b):
     """Positional mismatch count for two equal-length overhangs."""
@@ -41,5 +42,5 @@ def validate_overhangs(left,right):
     return report["blocking"]+report["advisory"]
 
 def internal_sites(seq,enzyme):
-    from restriction_tools import restriction_sites
+    from cloneone.legacy.restriction_tools import restriction_sites
     return [i+1 for i in restriction_sites(seq,enzyme,False)]

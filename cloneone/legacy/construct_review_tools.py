@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from Bio.Seq import Seq
 
 START_CODONS={"ATG"}

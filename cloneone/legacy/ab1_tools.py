@@ -1,9 +1,12 @@
 from __future__ import annotations
+
+import math
 from dataclasses import dataclass, field
 from io import BytesIO
 from typing import Optional
-import math
+
 from Bio import SeqIO
+
 
 @dataclass
 class AB1Record:

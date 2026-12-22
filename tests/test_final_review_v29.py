@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from final_review_tools import (
+from cloneone.legacy.final_review_tools import (
     _centered_stroke_box,
     annotated_plasmid_raster,
     annotated_plasmid_svg,

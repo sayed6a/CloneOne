@@ -1,4 +1,8 @@
-from sequence_utils import parse_sequence_upload, extract_feature_sequence, make_genbank
+from cloneone.legacy.sequence_utils import (
+    extract_feature_sequence,
+    make_genbank,
+    parse_sequence_upload,
+)
 
 
 class Upload:
@@ -103,7 +107,7 @@ def test_snapgene_prose_comment_does_not_become_the_molecule_name():
 
 
 def test_coding_boundary_summary_is_advisory_data():
-    from sequence_utils import coding_boundary_summary
+    from cloneone.legacy.sequence_utils import coding_boundary_summary
     with_stop=coding_boundary_summary("ATGAAATAA")
     assert with_stop["canonical_start"] is True
     assert with_stop["terminal_stop"]=="TAA"
@@ -159,7 +163,9 @@ def test_text_named_dna_is_not_mistaken_for_native_snapgene():
 
 
 def test_snapgene_compressed_block_uses_modern_parser(monkeypatch):
-    import struct, sys, types
+    import struct
+    import sys
+    import types
 
     sequence="ATGCCCGGGTAA"
     cookie=struct.pack(">8sHHH", b"SnapGene", 1, 15, 19)
@@ -197,7 +203,12 @@ def test_snapgene_compressed_block_uses_modern_parser(monkeypatch):
 
 def test_cloneone_uses_same_sequence_as_standalone_snapgene_probe():
     import struct
-    from snapgene_probe import validate_cookie, extract_with_sgffp, extract_uncompressed_block0
+
+    from cloneone.legacy.snapgene_probe import (
+        extract_uncompressed_block0,
+        extract_with_sgffp,
+        validate_cookie,
+    )
 
     sequence="ATGCGTACCGGTTAA"
     cookie=struct.pack(">8sHHH", b"SnapGene", 1, 1, 1)
@@ -229,11 +240,12 @@ def test_cloneone_uses_same_sequence_as_standalone_snapgene_probe():
 
 
 def test_genbank_preserves_record_metadata_compound_location_and_reverse_strand():
+    import io
+
     from Bio import SeqIO
     from Bio.Seq import Seq
+    from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
     from Bio.SeqRecord import SeqRecord
-    from Bio.SeqFeature import SeqFeature, FeatureLocation, CompoundLocation
-    import io
 
     rec=SeqRecord(Seq("A"*1200),id="PTEST.2",name="pTEST",description="annotated circular plasmid")
     rec.annotations["molecule_type"]="DNA"
@@ -292,7 +304,8 @@ def test_snapgene_malformed_trailing_packet_does_not_block_sequence_or_recoverab
 
 
 def test_snapgene_uncompressed_sequence_path_does_not_require_sgffp(monkeypatch):
-    import struct, sys
+    import struct
+    import sys
     sequence="ATGCGTACGTAA"
     cookie=struct.pack(">8sHHH", b"SnapGene", 1, 15, 19)
     dna=bytes([0])+sequence.encode("ascii")

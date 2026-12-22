@@ -1,5 +1,11 @@
-from cloneone.core.sequence import clean_dna,gc_percent,reverse_complement,to_ui_interval,from_ui_interval
-from cloneone.core.models import SequenceRecord,SequenceChange
+from cloneone.core.models import SequenceChange, SequenceRecord
+from cloneone.core.sequence import (
+    clean_dna,
+    from_ui_interval,
+    gc_percent,
+    reverse_complement,
+    to_ui_interval,
+)
 
 
 def test_sequence_core():

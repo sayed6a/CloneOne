@@ -1,7 +1,8 @@
 from __future__ import annotations
-from pathlib import Path
+
 import json
 import zipfile
+from pathlib import Path
 
 
 def save_project_bundle(project: dict, output: str | Path) -> Path:

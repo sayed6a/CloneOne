@@ -2339,8 +2339,8 @@ def analyze_protein_targeting(
     if not document.is_valid:
         raise ValueError("The supplied protein did not pass input validation.")
     from cloneone.services.protein_profiling import (
-        profile_protein_expression,
         basic_cluster_regions,
+        profile_protein_expression,
     )
 
     shared = profile_protein_expression(

@@ -4,6 +4,7 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 from cloneone.learning import COURSE_TRACKS
+from cloneone.legacy.final_review_tools import construct_from_record
 
 # These three moved into the shared service so CloneOne for Mac's primer
 # stage produces the same files as the page.
@@ -14,7 +15,6 @@ from cloneone.services.primer_design import (
     primer_report_markdown,
     validate_target_region,
 )
-from final_review_tools import construct_from_record
 
 ROOT = Path(__file__).resolve().parents[1]
 

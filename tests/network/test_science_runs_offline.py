@@ -134,8 +134,8 @@ class TestScienceRunsWithNoNetwork:
         assert result.results
 
     def test_variant_consequence_classification(self):
-        from alignment_tools import Variant
-        from mutation_tools import consequences_from_comparison
+        from cloneone.legacy.alignment_tools import Variant
+        from cloneone.legacy.mutation_tools import consequences_from_comparison
 
         reference = "CCCC" + "ATGAAAGGGTGTTAA" + "GGGG"
         observed = reference[:14] + "A" + reference[15:]
@@ -146,7 +146,7 @@ class TestScienceRunsWithNoNetwork:
         assert [r.consequence for r in results] == ["missense"]
 
     def test_sequence_comparison(self):
-        from alignment_tools import compare_sequences
+        from cloneone.legacy.alignment_tools import compare_sequences
 
         with no_network():
             result = compare_sequences("ATGAAAGGGTGTTAA", "ATGAAAGGCTGTTAA")

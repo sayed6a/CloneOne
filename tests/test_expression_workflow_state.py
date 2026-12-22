@@ -1,9 +1,10 @@
 """User-visible state transitions: stale results and downloads cannot survive edits."""
 from streamlit.testing.v1 import AppTest
+
 from cloneone.core.contracts import MoleculeType
+from cloneone.services.protein_dna_design import design_dna_from_protein
 from cloneone.services.sequence_io import document_from_sequence
 from cloneone.ui.sequence_input import INPUT_DOCS_KEY
-from cloneone.services.protein_dna_design import design_dna_from_protein
 
 
 def rna_app():
@@ -229,8 +230,9 @@ def test_direct_rna_final_input_and_real_workbench_navigation():
 
 
 def test_rna_rough_and_final_maps_use_real_600_dpi_tiff_for_both_topologies():
-    from PIL import Image
     from io import BytesIO
+
+    from PIL import Image
     app=_restriction_app()
     app.button(key='rna_clone_digest_v131_button').click().run()
     app.button(key='rna_clone_ligate_v131').click().run()
@@ -320,6 +322,7 @@ def test_legacy_unspecified_host_is_not_silently_assigned_a_cell_line():
 
 def test_rna_evidence_template_is_inline_and_saved_import_survives_stage_navigation():
     import json
+
     from cloneone.services.scientific_evidence import evidence_template
     app=rna_app()
     sequence=app.session_state[INPUT_DOCS_KEY][0].sequence

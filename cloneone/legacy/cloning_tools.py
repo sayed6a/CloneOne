@@ -1,8 +1,15 @@
 from dataclasses import dataclass
-from restriction_tools import unique_cut,restriction_sites,make_end,ends_compatible
-from enzyme_data import ENZYMES
-from sequence_utils import reverse_complement
-from feature_tools import remap_features_for_replacement
+
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.feature_tools import remap_features_for_replacement
+from cloneone.legacy.restriction_tools import (
+    ends_compatible,
+    make_end,
+    restriction_sites,
+    unique_cut,
+)
+from cloneone.legacy.sequence_utils import reverse_complement
+
 
 @dataclass
 class ConstructResult:
@@ -110,7 +117,7 @@ def golden_gate_design(vector,insert,pos,left_oh,right_oh,vector_features=None,*
     backbone against its own cassette can be assembled without the gene ending
     up pointed away from the promoter.
     """
-    from restriction_tools import recognition_hits
+    from cloneone.legacy.restriction_tools import recognition_hits
     from cloneone.services.analysis_identity import fingerprint
     vector,insert,left_oh,right_oh=(str(x).upper() for x in (vector,insert,left_oh,right_oh))
     if not vector or not insert or set(vector+insert+left_oh+right_oh)-set('ACGT'):

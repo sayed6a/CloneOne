@@ -21,9 +21,9 @@ from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.desktop.tools.construct_review import ConstructReviewPanel
 from cloneone.desktop.tools.screen import ToolOutput, ToolScreen
 from cloneone.desktop.workbench import PlasmidWorkbench
+from cloneone.legacy.final_review_tools import construct_from_record
 from cloneone.services.export_branding import safe_export_stem
 from cloneone.services.plasmid_mapping import genbank_export
-from final_review_tools import construct_from_record
 
 METHOD = (
     "<b>What this tool does, and what it does not</b><br>"
