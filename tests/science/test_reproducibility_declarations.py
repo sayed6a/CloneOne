@@ -179,13 +179,22 @@ class TestLimitationsComeFromTheEvidence:
     def test_no_evidence_at_all_is_not_recorded(self):
         assert repro.limitations_from_evidence(_envelope({})) is None
 
-    def test_the_boilerplate_string_is_still_the_one_in_the_source(self):
-        """Holds the constant to what it describes. If `compatibility.py`
-        rewords its helper, this module would silently start exporting the new
-        wording as a real limitation."""
-        source = (SERVICES / "compatibility.py").read_text()
-        for text in repro.BOILERPLATE_LIMITATIONS:
-            assert text in source, f"no longer in compatibility.py: {text}"
+    def test_the_boilerplate_is_no_longer_written_anywhere(self):
+        """This test previously asserted the opposite -- that the string was
+        still in `compatibility.py` -- so that a reword there could not
+        silently start being exported as a real limitation. The five wrappers
+        now carry real limitations and the string is gone, so what is worth
+        holding is that it stays gone.
+
+        The constant remains, and so does the code recognising it. That is
+        deliberate: recognising the string is what stops it being exported as
+        a declaration if it ever returns."""
+        for path in SERVICES.glob("*.py"):
+            if path.name == "reproducibility.py":
+                continue  # where the constant itself lives
+            source = path.read_text()
+            for text in repro.BOILERPLATE_LIMITATIONS:
+                assert text not in source, f"the boilerplate returned in {path.name}"
 
 
 class TestTheGapIsReported:
@@ -242,23 +251,22 @@ class TestAgainstRealTools:
         assert "six_frames[].frame_offset" in repro.undeclared_units(built)
         assert "Frame offset (nt)" in (SERVICES / "translation.py").read_text()
 
-    def test_protein_properties_exports_no_limitations_at_all(self):
-        """The defect M-09 was raised about, now measurable. This is the tool
-        `VALIDATION_STATUS.md` section 2 sets out in full -- pI
-        `internally-tested`, the instability index **uncovered** -- and the
-        record it produces declares no limitations, because the only string
-        attached to its evidence is the boilerplate.
+    def test_protein_properties_now_exports_real_limitations(self):
+        """The defect M-09 was raised about, now fixed rather than measured.
 
-        The assertion is deliberately on the tool and not on the module: this
-        fails when somebody gives `protein_properties` a real limitation,
-        which is the point at which the test should be rewritten rather than
-        kept passing."""
+        The earlier version of this test asserted the opposite and said so:
+        "this fails when somebody gives `protein_properties` a real
+        limitation, which is the point at which the test should be rewritten
+        rather than kept passing." That happened, and this is the rewrite. The
+        limitations now come from `calculate_protein_properties`, which
+        returned them all along while `expression_tools.protein_properties`
+        dropped them."""
         built = repro.declared_record(compat.protein_properties_result(PROTEIN))
-        assert built["limitations"] is None
-        assert "limitations" in repro.missing_declarations(built)
-        validation = (REPOSITORY_ROOT / "VALIDATION_STATUS.md").read_text()
-        assert "Instability index" in validation
-        assert "uncovered" in validation
+        assert built["limitations"]
+        assert "limitations" not in repro.missing_declarations(built)
+        assert any(
+            "Post-translational modifications" in text for text in built["limitations"]
+        )
 
     def test_protein_properties_now_declares_every_one_of_its_numbers(self):
         """This test previously asserted the opposite -- that mass and length
@@ -289,12 +297,11 @@ class TestAgainstRealTools:
         assert built["units"] == {}
         assert repro.undeclared_units(built) == []
 
-    def test_a_declared_record_still_refuses_to_pass_as_complete(self, document):
-        """`declared_record` fills in what it can and does not pretend. A tool
-        whose limitations nobody wrote still fails `strict_record`."""
+    def test_strict_record_still_refuses_an_undeclared_limitation(self, document):
+        """`declared_record` fills in what it can and does not pretend. The
+        refusal is what matters, so it is now driven directly: every wrapper
+        has a real limitation, so no tool reaches this state by accident."""
         envelope = compat.restriction_scan_result(document)
-        built = repro.declared_record(envelope, documents=[document])
-        assert "limitations" in repro.missing_declarations(built)
         with pytest.raises(ValueError, match="must declare"):
             repro.strict_record(
                 envelope,
