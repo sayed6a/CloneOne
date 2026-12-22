@@ -1149,6 +1149,50 @@ here rather than fixed in passing:**
   `screens: 26` independently. Found under M-03, corrected in both places,
   recorded here because the figure also appears in the score table.
 
+### Resolution — 22 December 2026
+
+`docs/audit/LINT_SNAPSHOT.md`: the measurement, dated, with the ruff version and
+the command that produced it. Measured 22 December 2026 with ruff 0.16.6:
+**373** findings, `tests` 93, `cloneone/ui` 89, root legacy modules 82,
+`cloneone/services` 45, `cloneone/desktop` 24, and two areas genuinely clean
+(`cloneone/licensing`, `cloneone/ai`) which are also the two newest and
+smallest.
+
+**The November claim is left in place, with a dated correction beneath it.**
+Editing a dated audit's findings would destroy the record of what was believed
+in November, which is the only thing that document is for now. So
+`docs/AUDIT_2026-11-21.md:200-201` still says the three areas are clean, and a
+block quote under it gives the measurement, the date and the pointer. The
+headline figure it gave (378) has barely moved, to 373 — which is the whole
+shape of the error: the total held while the distribution beneath it did not,
+and nothing was checking the distribution.
+
+Three mechanical rules are 238 of the 373 — unsorted imports, unused imports,
+stale `noqa`. Ruff reports 270 fixable with `--fix`. The findings worth reading
+are the 23 blind `except Exception` handlers and the 6 closures capturing a
+loop variable; `B023` in particular has a history of producing real bugs.
+Neither is addressed, both are now recorded, and the November reason for not
+mass-fixing still holds: reformatting `cloneone/ui/workbench.py` churns 328
+lines that 33 web tests read for wording. **That is an argument for not fixing,
+not for not knowing.**
+
+`tests/test_lint_snapshot.py`, five tests. One is a gate and the rest are not,
+which the module docstring states rather than glosses: the per-area counts are
+recorded but not asserted, because a test that fails for a documentation reason
+during unrelated work gets deleted rather than obeyed; what *is* asserted is
+that **no area called clean has stopped being clean**, which is the specific
+way the November claim went wrong, and that the whole-project total still
+matches ruff. The total being gated is a real cost, accepted because M-01 asked
+for drift to be visible and a stale headline is the drift it meant. It earned
+its keep within the hour: two `FURB167` findings in a test file written later
+in this same session took the total to 375 and the suite went red until they
+were fixed.
+
+**The spec comment is fixed, not carried.** `packaging/CloneOne.spec:38-42` no
+longer gives the stale licence reason, because the Mac app now bundles Primer3
+and the comment was rewritten with the change.
+
+
 ## M-02 — 26 legacy modules install as flat top-level names
 
 `pyproject.toml:57-63` declares `py-modules` including `visualization`,
@@ -1198,9 +1242,13 @@ reading of it.
 **The parity half was false.** The claim rested on a module-name search for
 `parity`, `equivalence` or `consistency`, and that search method was the whole
 of the error: the comparisons exist, under per-tool names. Counted properly,
-**thirteen tools exist in both interfaces** (fifteen public web tools and
-twenty-six native screens, intersecting on thirteen; two are web-only and
-thirteen desktop-only), and **every one of the thirteen was already covered**
+**fourteen tools exist in both interfaces** (fifteen public web tools and
+twenty-six native screens; one public tool has no native screen and twelve
+native screens are not public). *Corrected 22 December 2026 under M-04: this
+first said thirteen, because it matched the two registries by tool id, and one
+tool is catalogued publicly as `codon_optimization` while the desktop routes to
+`goi-optimization`. The handler is the join key.* **Every one of the fourteen
+was already covered**
 by a cross-interface comparison before this finding was actioned. Twelve test
 files drive both Streamlit's `AppTest` and a native Qt screen and compare the
 results — among them `test_tool_parity_orf.py`, which compares classifications
@@ -1212,7 +1260,7 @@ a criticism of this register's search method rather than of the test suite.
 
 **The first attempt to fix it was also wrong, and is recorded here rather than
 quietly dropped.** On finding the claim false, a narrower version was adopted —
-that four of the thirteen (DNA translation, reverse-complement, restriction
+that four of the fourteen (DNA translation, reverse-complement, restriction
 sites, the plasmid map) had no comparison — and a 363-line
 `tests/desktop/test_tool_parity_basics.py` was written with fifteen tests and
 its mutation sweep run. Checking the four against the existing suite afterwards
@@ -1290,6 +1338,59 @@ all 23 absent tools are absent for that reason.
 **Correction:** record, per desktop tool, why it is or is not public. A test
 can then hold the explanation to the registry, as
 `tests/test_validation_status.py` already does for the 15.
+
+### Resolution — 22 December 2026
+
+`docs/audit/TOOL_EXPOSURE.md`, a row for every native screen, and
+`tests/test_tool_exposure.py`, thirteen tests holding it to both registries at
+once — because the claim it makes is about the relationship between them, and a
+claim about a relationship can go stale from either side.
+
+**Both figures in this finding were wrong.** "38 desktop screens" counted `.py`
+files in `cloneone/desktop/tools/`, nine of which are infrastructure;
+`NATIVE_SCREENS` registers **26**, corroborated independently by the built Mac
+app reporting `screens: 26`. And the matching must be done by **handler**, not
+by tool id: `codon_optimization` is catalogued publicly at the slug
+`codon-optimization` while the desktop reaches the same code by the route
+`goi-optimization`. Matching by id gives 13 shared and misses it — **which is
+what M-03's resolution in this register did, so that entry's "thirteen shared
+tools" is corrected to fourteen.** Its conclusion is unaffected:
+`tests/desktop/test_tool_goi_optimization.py:230-235` compares the two
+interfaces for that tool too, so all **fourteen** shared tools had
+cross-interface coverage before M-03 was actioned.
+
+So: 26 native screens, 15 public tools, 14 shared, **12** desktop-only — not 23
+— and **1 public tool with no native screen**. The gap runs both ways:
+`rna_final_construct_validation` is on the web and not in the Mac app, which
+nothing in this register had recorded, every entry having assumed the desktop
+was a superset.
+
+**The README's policy is not the reason for any of the twelve.** The sentence
+"tools that have not passed their scientific validation stage remain disabled"
+would explain the gap, and explains none of it. Three are the Scientific
+Guides, which are articles rather than calculations and are not absent from the
+web at all (`cloneone/ui/desktop_pages.py:24-28` renders all three). Six have
+no web page because none was built, which the code says itself in a comment
+above them in `cloneone/desktop/tool_catalog.py:359-360`. **Three have no
+recorded reason anywhere**, and the record says exactly that — `not-recorded`,
+with a note that this document does not invent one. Whether they are held back
+for scope, for validation or by oversight is an owner decision.
+
+`test_nothing_is_recorded_as_held_back_for_validation` asserts the absence, so
+if a tool is ever genuinely withheld pending validation the suite fails and both
+the record and the README get revisited. The alternative is that the README goes
+on implying a constraint that has never bound anything.
+
+**Still open for the owner**, and the only part of M-04 that is:
+
+1. Give `cds-expression-cloning`, `rna-optimization` and
+   `sequenced-construct-validation` a reason, or accept `not-recorded` as the
+   standing answer.
+2. Decide whether the README should say the public catalogue is a curated
+   subset rather than everything that passed validation.
+3. Decide whether `goi-optimization` and `codon-optimization` should keep two
+   names for one tool.
+
 
 ## M-05 — CI has no SBOM and no coverage artifact
 
@@ -1604,18 +1705,18 @@ which is itself the finding.
 | Scientific accuracy and validation | 25% | **7.7** | Was 7.5. Per-output evidence grading, honest declaration of what is not run, ground-truth anchors against NCBI/UniProt/mfold/SantaLucia, and now hand-worked anchors under variant consequence classification, where H-11 found and fixed a defect that reported a real Ala→Gly substitution as synonymous. Held back, unchanged, by: no independent peer review, no cross-tool benchmark (H-09), pI unanchored (H-06), instability index uncovered (H-07). |
 | Scientific functionality | 15% | **7.0** | 15 web tools, 26 native screens (not 38 — see the correction under M-03), broad cloning/expression/verification coverage. Gap matrix honestly records the absent protein-production phases. |
 | Software architecture | 10% | **7.0** | Clean separation of science from UI frameworks — a real achievement. Held back by flat top-level `py-modules` (M-02) and `workbench.py` bypassing services (M-06). |
-| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2663 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all thirteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
+| Testing and reliability | 10% | **8.5** | Was 6.5, then 7.0, then 7.5, then 8.0. 2696 passing tests, 4 skipped, 2 strict xfails recording latent defects, and a documentation-holds-the-code discipline that is genuinely unusual. Coverage measured at 81.5% (H-01); H-11 closed, taking the variant-classification chain from 13.8% to 90%; M-08 holding the offline claims; H-02 closed, putting generative properties under the sequence primitives and the coordinate conversions. Each new suite was mutation-checked rather than assumed non-vacuous — 16 of 17 killed for H-11 (the seventeenth provably unkillable), 7 of 7 for the taxonomy lookup, 12 of 12 for the properties, 5 of 5 for the Primer3 licence evidence, 3 of 3 for the settings parity. **Was 8.0, when the stated holdback was "no parity tests (M-03)". That holdback was false:** all fourteen tools shared between the interfaces were already compared across twelve test files, so the suite was better than this register assessed it. M-03 is closed. Held back now by what the row should have said instead: `cloneone/ui` covered at 68.7% against the science core's 90.5%. The coverage measurement is now published by CI, without a pass mark and with that absence held by a test, but like the rest of this round's workflow changes it awaits the owner's merge. |
 | Security and privacy | 10% | **8.0** | Was 7.0, then 7.5. Strong scanning, justified suppressions, enumerated and content-free egress; C-02 fixed with its refusal path tested. M-08 now holds the strongest privacy claim to a test rather than to code inspection: desktop startup traced to zero `listen`, zero `accept` and zero outbound connections, and the whole 388-test science suite runs with the network removed. |
 | Performance and scalability | 5% | **7.5** | Was 4.0, then 6.0. Both critical findings are now fixed and measured: C-01 (9–16×, output proved identical) and C-02 (ceilings re-derived from measured memory, with a hard refusal above them). H-03's baseline and regression tests guard both. Held back only by three ceilings left deliberately unmeasured, recorded in the C-02 closing note. |
 | Cross-platform compatibility | 5% | **6.5** | Was 6.0. Three-OS test matrix and a fully verified Windows build. H-04 closed: a `macos-app.yml` now builds the app, starts it, digests it and keeps it, and every step but the GUI smoke test was verified by building on an Apple-silicon Mac. **Not higher, because the workflow has never run on GitHub** — it touches `.github/workflows/` and awaits the owner's merge, so what is proved is that the build works on a Mac, not that CI builds it. macOS distribution still blocked on Apple enrolment (H-05); Linux unstarted. |
-| Documentation and reproducibility | 10% | **8.0** | The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software. Held back by audit-document drift (M-01) and uneven structured exports (M-09). |
-| User experience | 5% | **7.0** | Evidence kinds surfaced in both interfaces so predictions do not look like measurements. Web/desktop tool asymmetry undocumented (M-04). |
+| Documentation and reproducibility | 10% | **8.5** | Was 8.0. The strongest category. `VALIDATION_STATUS.md`, `SCIENTIFIC_LIMITS.md` and the gap matrix are better than most published scientific software, and M-01 closed with `LINT_SNAPSHOT.md` and `TOOL_EXPOSURE.md` joining them — each dated, each held by a test, one of them gated so a stale headline figure cannot sit unnoticed. The November audit's false claim is corrected in place rather than edited away, which keeps the record of what was believed. Held back by uneven structured exports (M-09). |
+| User experience | 5% | **7.0** | Unchanged. Evidence kinds surfaced in both interfaces so predictions do not look like measurements. M-04 is closed, but documenting the web/desktop asymmetry did not improve it — it established that the asymmetry is **worse than this register assumed**: one tool carries two names across the interfaces (`goi-optimization` on the desktop, `codon-optimization` on the web), three desktop screens are absent from the web for no recorded reason at all, and one public tool has no desktop screen, so neither interface is a superset of the other. Those are the holdbacks now, and they are real rather than documentary. |
 | Licensing and release readiness | 5% | **7.5** | Licence declared consistently as GPL-3.0-or-later in three places; notices, trademarks and provenance all present. Was 7.0. H-08 closed: the Primer3 position is now confirmable from the repository, read out of the authors' own source notices rather than from the GPL v2 appendix this register first mistook for them, and held by six tests. Held back by H-05 (Apple enrolment) and H-10 (German legal review), neither an engineering matter. |
 
-**Weighted total: 7.55 / 10**, up from **7.53**, **7.45**, **7.40**, **7.35**,
-**7.25**, **7.08**, and **6.98** when this register was first written. The
-movement is C-01, C-02, H-03, H-01, H-11, M-08, H-02, M-03, H-08, H-04 and
-M-05. Only H-02 touched
+**Weighted total: 7.60 / 10**, up from **7.55**, **7.53**, **7.45**, **7.40**,
+**7.35**, **7.25**, **7.08**, and **6.98** when this register was first
+written. The movement is C-01, C-02, H-03, H-01, H-11, M-08, H-02, M-03, H-08,
+H-04, M-05, M-01 and M-04. Only H-02 touched
 scientific standing, which is why the total has moved just 0.55 in all: the
 engineering floor has risen a long way and the ceiling has not moved, because
 the ceiling is set by external review this audit cannot perform.
@@ -1656,8 +1757,9 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | ~~10~~ | ~~**H-08** record the Primer3 licence evidence~~ | **Done** 22 Dec — the conclusion held but the evidence first cited for it did not; source-level grant recorded, 6 tests | — |
 | ~~11~~ | ~~**H-04** macOS app build workflow~~ | **Written 22 Dec** — build, self-test, digest and retain, verified by building on an Apple-silicon Mac. **Awaiting the owner's merge**, so it has never run on GitHub | Merge is gated |
 | ~~12~~ | ~~**M-05** CycloneDX SBOM and published coverage artifact~~ | **Written 22 Dec** — coverage job in `tests.yml`, SBOM in its own `sbom.yml` rather than the release workflow, which would have broken an IP control. **Awaiting the owner's merge** | Merge is gated |
-| **13** | **M-01, M-04, M-09** documentation accuracy and exports | **Now the top open item**, and the only one needing no approval. M-04 needs the screen-count correction recorded under M-03, and M-01 has gained the stale licence comment at `packaging/CloneOne.spec:38-42` | No |
-| 14 | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | 3,032 lines importing eight legacy modules directly; the parity tests above only cover the thirteen shared tools, so divergence here is unguarded | **Yes** — architectural |
+| ~~13~~ | ~~**M-01, M-04** documentation accuracy~~ | **Done** 22 Dec — a dated lint snapshot with the November claim corrected in place, and a per-screen exposure record. Both found the register's own figures wrong again: 26 screens not 38, 14 shared not 13, 12 absent not 23 | — |
+| **14** | **M-09** machine-readable export with provenance | **Now the top open item**, and the only one needing no approval | No |
+| 14 | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | 3,032 lines importing eight legacy modules directly; the parity tests above only cover the fourteen shared tools, so divergence here is unguarded | **Yes** — architectural |
 | 15 | **H-06, H-07, H-09** external anchoring and benchmark | Needs external software; may need network approval | **Yes** — external tool access |
 | 16 | **M-02** relocate legacy modules under `cloneone/legacy/` | Touches 26 modules and many tests | **Yes** — architectural |
 | 17 | **H-05, H-10, C-06** signing, German legal review, trial-gate position | Not engineering decisions | **Yes** — owner / external |

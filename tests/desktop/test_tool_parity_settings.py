@@ -1,6 +1,6 @@
 """Cross-interface parity where a *setting* is moved off its default.
 
-All thirteen tools that exist in both the web application and the native Mac
+All fourteen tools that exist in both the web application and the native Mac
 application were already held to a cross-interface comparison before this file
 was written -- ``test_tool_parity_orf.py``, ``test_tool_figures.py`` for
 restriction sites and the plasmid map, ``test_tool_sequence_group.py`` for

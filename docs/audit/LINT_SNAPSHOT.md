@@ -1,0 +1,95 @@
+# Lint snapshot
+
+Measured **22 December 2026** with **ruff 0.16.6**, configured by
+`[tool.ruff]` in `pyproject.toml` (line length 100).
+
+    python -m ruff check . --statistics
+
+This file exists because `docs/AUDIT_2026-11-21.md` §6 made a claim about where
+the findings are and the claim drifted out of date without anything noticing
+(M-01). An audit document that has stopped corresponding to the code is the
+failure `VALIDATION_STATUS.md` guards against with a test; the audit files had
+no such guard. `tests/test_lint_snapshot.py` now holds the one claim here that
+can be wrong in a way that matters — which areas are clean.
+
+## What the November audit said, and what is true
+
+`docs/AUDIT_2026-11-21.md:200-201` states: *"The newer `cloneone/desktop`,
+`cloneone/services` and test modules are clean."* **None of the three is
+clean**, and two are among the worst areas in the repository. The repository
+total it gave, 378, has barely moved — so the headline number was right and the
+distribution claim was wrong, which is the harder kind of error to notice.
+
+## By area
+
+| Area | Findings |
+|---|---|
+| `tests` | 93 |
+| `cloneone/ui` | 89 |
+| root legacy modules (`./*.py`) | 82 |
+| `cloneone/services` | 45 |
+| `cloneone/desktop` | 24 |
+| `cloneone/storage` | 4 |
+| `cloneone/core` | 4 |
+| `cloneone/platform` | 3 |
+| `packaging` and `tools` | 3 |
+| `cloneone/licensing` | 0 |
+| `cloneone/ai` | 0 |
+| **Whole project** | **373** |
+
+Two areas genuinely are clean: `cloneone/licensing` and `cloneone/ai`. They are
+also the two newest and smallest, so this says less than it appears to.
+
+`tests` leads the table, which matters less than it looks: test code is not
+shipped, and 93 findings across a suite of 2,678 tests is thin. **Among shipped
+code `cloneone/ui` leads**, and it also trails the coverage table in
+`COVERAGE_REPORT.md` at 68.7%, the worst-covered area. The same directory being
+worst on both measures is a stronger signal than either measure alone, and it is
+the same directory M-06 raises for bypassing the service layer. Three findings
+pointing at one place.
+
+## By rule
+
+The twelve commonest, of 42 rules in all. "auto" marks what
+`ruff check --fix` would correct without a judgement call.
+
+| Count | Rule | | Fixable |
+|---|---|---|---|
+| 135 | `I001` | unsorted-imports | auto |
+| 81 | `F401` | unused-import | — |
+| 25 | `C408` | unnecessary-collection-call | — |
+| 23 | `BLE001` | blind-except | — |
+| 22 | `RUF100` | unused-noqa | auto |
+| 7 | `RUF010` | explicit-f-string-type-conversion | auto |
+| 6 | `B023` | function-uses-loop-variable | — |
+| 6 | `FURB167` | regex-flag-alias | auto |
+| 5 | `PLW1510` | subprocess-run-without-check | — |
+| 4 | `SIM114` | if-with-same-arms | auto |
+| 3 | `UP017` | datetime-timezone-utc | auto |
+| 3 | `ISC004` | implicit-string-concatenation-in-collection-literal | — |
+
+Three mechanical rules — unsorted imports, unused imports and stale `noqa`
+directives — account for **238 of the 373**, or 64%. Ruff's own summary reports **270
+fixable with `--fix`**, with 49 further fixes available behind
+`--unsafe-fixes` — so about three quarters of the total is formatting rather
+than anything about behaviour. (The per-rule markers above and that 270 do not
+add up to each other: the markers say whether a rule *has* a fix, the summary
+counts individual fixable findings.)
+
+The findings that are *not* mechanical are the ones worth reading: 23 blind
+`except Exception` handlers (`BLE001`) and 6 closures capturing a loop
+variable (`B023`). Those are the only two rules here that can hide a defect
+rather than an untidiness, and `B023` in particular has a history of producing
+real bugs. Neither is addressed by this snapshot; both are recorded by it.
+
+## Why they are not fixed
+
+`docs/AUDIT_2026-11-21.md` gives the reason and it still holds: reformatting
+`cloneone/ui/workbench.py` alone churns 328 lines, and 33 web tests read that
+source for wording, so the churn would be larger than the benefit and would
+hide real changes in future diffs. **That is an argument for not mass-fixing,
+not an argument for not knowing.** Hence this file.
+
+The one place lint was fixed rather than recorded was `mutation_tools.py`
+during H-11, where an `I001` was corrected because the module was being edited
+anyway — which took the project total from 374 to 373.
