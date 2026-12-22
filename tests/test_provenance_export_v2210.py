@@ -328,19 +328,56 @@ class TestTheLabelIsTranslated:
 
         assert translate(provenance_export.LABEL, "en") == provenance_export.LABEL
 
-    def test_the_caption_is_not_translated_and_that_is_recorded(self):
-        """`undeclared_summary` composes its sentence from field paths, so it
-        cannot be a catalogue entry and shows in English in every language.
-        Pinned rather than hidden: closing it needs the catalogue to support
-        interpolation, which is a change to `i18n.py`, not to this module."""
+    def test_both_caption_sentences_are_in_both_catalogues(self):
+        """The caption used to be English in every language. It is now built
+        from two whole sentences with one `{p0}` each, which is the shape
+        `i18n.py` already knew how to translate -- `_templates` turns such a
+        key into a pattern and substitutes the match back into the target.
+
+        Each sentence is rendered as its own caption, because `translate`
+        matches a whole string: two sentences joined would match nothing."""
+        from cloneone.ui.i18n import translate
+
+        for sentence in (
+            provenance_export.MISSING_SENTENCE,
+            provenance_export.UNITLESS_SENTENCE,
+        ):
+            rendered = sentence.replace("{p0}", "units")
+            for language in ("de", "zh"):
+                translated = translate(rendered, language)
+                assert translated != rendered, f"{language} falls back to English"
+
+    def test_the_json_keys_inside_the_caption_stay_english(self):
+        """`coordinates`, `units` and `limitations` are the literal keys the
+        user reads in the downloaded file, and a field path is a path into it.
+        Translating either would describe a file that does not exist."""
         from cloneone.ui.i18n import translate
 
         built = repro.record(
-            ResultEnvelope(tool_id="t", method_version="0", input_ids=[], results={})
+            ResultEnvelope(
+                tool_id="t", method_version="0", input_ids=[], results={"frame_offset": 0}
+            )
         )
-        summary = provenance_export.undeclared_summary(built)
-        assert summary
-        assert translate(summary, "de") == summary
+        notes = provenance_export.undeclared_notes(built)
+        assert notes
+        for note in notes:
+            for language in ("de", "zh"):
+                translated = translate(note, language)
+                assert translated != note
+                for key in ("coordinates", "units", "limitations", "frame_offset"):
+                    if key in note:
+                        assert key in translated, f"{language} translated the key {key}"
+
+    def test_each_sentence_is_rendered_as_its_own_caption(self, document):
+        """Not cosmetic: a single joined string matches no catalogue template
+        and would silently fall back to English."""
+        container = _Recorder()
+        envelope = ResultEnvelope(
+            tool_id="t", method_version="0", input_ids=[], results={"frame_offset": 0}
+        )
+        provenance_export.provenance_download_button(container, envelope, key="k")
+        assert len(container.captions) == 2
+        assert all(text.count(".") >= 1 for text in container.captions)
 
 
 #: The public tools whose interface offers the provenance download, and the

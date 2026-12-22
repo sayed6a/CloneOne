@@ -56,28 +56,57 @@ def as_documents(*candidates: Any) -> list[SequenceDocument]:
     return [item for item in candidates if isinstance(item, SequenceDocument)]
 
 
-def undeclared_summary(built: dict[str, Any]) -> str:
-    """One sentence naming what this record does not declare, or an empty one.
+#: The two sentences the caption is built from. Each is a whole sentence with a
+#: single `{p0}`, which is the shape `cloneone/ui/i18n.py` can translate: its
+#: `_templates` turns a catalogue key containing `{p0}` into a pattern and
+#: substitutes the matched text back into the translated target.
+#:
+#: The field names and JSON keys inside `{p0}` are deliberately **not**
+#: translated. `coordinates`, `units` and `limitations` are the literal keys the
+#: user will read in the downloaded file, and `six_frames[].frame_offset` is a
+#: path into it. Translating either would describe a file that does not exist.
+MISSING_SENTENCE = (
+    "This record does not declare {p0}, which is exported as null and means "
+    "not recorded rather than declared as none."
+)
+UNITLESS_SENTENCE = "This record carries no unit for {p0}."
 
-    Read from the record itself rather than from a per-tool table, so it cannot
-    drift away from the file the user is about to download.
+#: How many field paths to name before counting the rest.
+SHOWN_FIELDS = 4
+
+
+def undeclared_notes(built: dict[str, Any]) -> tuple[str, ...]:
+    """The sentences naming what this record does not declare.
+
+    Read from the record itself rather than from a per-tool table, so they
+    cannot drift away from the file the user is about to download.
+
+    Returned as separate sentences, and rendered as separate captions, because
+    that is what makes them translatable: `translate` matches a whole string
+    against a catalogue template, so two sentences joined into one string match
+    nothing and fall back to English.
     """
     notes: list[str] = []
     absent = missing_declarations(built)
     if absent:
-        notes.append(
-            "declares no " + ", ".join(absent) + " (exported as null, meaning not recorded "
-            "rather than none)"
-        )
+        notes.append(MISSING_SENTENCE.replace("{p0}", ", ".join(absent)))
     unitless = undeclared_units(built)
     if unitless:
-        shown = ", ".join(unitless[:4])
-        if len(unitless) > 4:
-            shown += f", and {len(unitless) - 4} more"
-        notes.append(f"carries no unit for {shown}")
-    if not notes:
-        return ""
-    return "This record " + "; and ".join(notes) + "."
+        shown = ", ".join(unitless[:SHOWN_FIELDS])
+        if len(unitless) > SHOWN_FIELDS:
+            shown += f", and {len(unitless) - SHOWN_FIELDS} more"
+        notes.append(UNITLESS_SENTENCE.replace("{p0}", shown))
+    return tuple(notes)
+
+
+def undeclared_summary(built: dict[str, Any]) -> str:
+    """The notes as one string, for callers that want a single line.
+
+    Not what the button renders -- it renders one caption per note, so each can
+    be translated. Kept because reading the whole caption as one string is the
+    natural thing to assert about.
+    """
+    return " ".join(undeclared_notes(built))
 
 
 def provenance_download_button(
@@ -109,10 +138,19 @@ def provenance_download_button(
         width="stretch",
         key=key,
     )
-    summary = undeclared_summary(built)
-    if summary:
-        (caption_container or container).caption(summary)
+    where = caption_container or container
+    for note in undeclared_notes(built):
+        where.caption(note)
     return rendered
 
 
-__all__ = ["HELP", "LABEL", "as_documents", "provenance_download_button", "undeclared_summary"]
+__all__ = [
+    "HELP",
+    "LABEL",
+    "MISSING_SENTENCE",
+    "UNITLESS_SENTENCE",
+    "as_documents",
+    "provenance_download_button",
+    "undeclared_notes",
+    "undeclared_summary",
+]

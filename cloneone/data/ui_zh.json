@@ -6471,5 +6471,7 @@
   "Can I install CloneOne on my computer?": "我可以在自己的电脑上安装 CloneOne 吗？",
   "Yes. Home ▸ Download CloneOne has the macOS and Windows apps, the steps to install them and the trial code. A Linux version is coming soon.": "可以。在“首页 ▸ 下载 CloneOne”中可以找到 macOS 和 Windows 应用、安装步骤和试用码。Linux 版即将推出。",
   "Download provenance record (JSON)": "下载来源记录 (JSON)",
-  "How this result was produced: CloneOne version, the checksum of the input that was read, the settings, the coordinate convention, the units, and the limitations the tool declares. Intended for a methods section or a re-check, not for re-importing into CloneOne.": "本结果的生成方式：CloneOne 版本、所读取输入的校验和、设置、坐标约定、单位，以及该工具声明的局限性。供方法部分或复核使用，不用于重新导入 CloneOne。"
+  "How this result was produced: CloneOne version, the checksum of the input that was read, the settings, the coordinate convention, the units, and the limitations the tool declares. Intended for a methods section or a re-check, not for re-importing into CloneOne.": "本结果的生成方式：CloneOne 版本、所读取输入的校验和、设置、坐标约定、单位，以及该工具声明的局限性。供方法部分或复核使用，不用于重新导入 CloneOne。",
+  "This record does not declare {p0}, which is exported as null and means not recorded rather than declared as none.": "本记录未声明 {p0}，导出为 null，表示未记录，而非声明为无。",
+  "This record carries no unit for {p0}.": "本记录未为 {p0} 给出单位。"
 }
