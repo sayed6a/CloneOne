@@ -376,7 +376,7 @@ class ProteinAnalysisScreen(ToolScreen):
             if not dialog.chosen_id:
                 return
             record = self.store.index.get(dialog.chosen_id)
-            data = (self.store.root / record.rel_path).read_bytes()
+            data = self.store.item_path(record.rel_path).read_bytes()
             self.evidence_panel.set_file(which, record.name, data)
 
         dialog.finished.connect(chosen)

@@ -645,7 +645,7 @@ class MainWindow(QMainWindow):
             return
         document = None
         if record.kind == "sequence":
-            content = item_reader.read_item(self.store.root / record.rel_path)
+            content = item_reader.read_item(self.store.item_path(record.rel_path))
             document = content.documents[0] if content.documents else None
             if document is None:
                 self.show_problem(content.error or "CloneOne found no sequence in that file.")
@@ -1235,7 +1235,7 @@ class MainWindow(QMainWindow):
 
             def finished(_code) -> None:
                 if box.clickedButton() is box.delete_button:
-                    (self.store.root / record.rel_path).unlink(missing_ok=True)
+                    self.store.item_path(record.rel_path).unlink(missing_ok=True)
                     self.store.scan()
                     self.refresh_library()
 
@@ -1255,7 +1255,7 @@ class MainWindow(QMainWindow):
         record = self.store.index.get(item_id)
         if record is None or record.status == "missing":
             return
-        source = self.store.root / record.rel_path
+        source = self.store.item_path(record.rel_path)
         suggested = record.name
         if record.kind == "sequence":
             suggested = f"{record.name}.fasta"

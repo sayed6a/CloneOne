@@ -161,7 +161,7 @@ class Inspector(QWidget):
         self.made_value.setText(record.created_by or "—")
         self.created_value.setText(_format_time(record.created_at))
         self.modified_value.setText(modified_text(record))
-        self.path_label.setText(_display_path(self.store.root / record.rel_path))
+        self.path_label.setText(_display_path(self.store.item_path(record.rel_path)))
         self._fill_links(item_id)
         self.tags_field.setText(", ".join(record.tags))
         self.notes_field.blockSignals(True)
