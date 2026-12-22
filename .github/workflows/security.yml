@@ -41,15 +41,35 @@ jobs:
           python -m pip freeze --all --exclude-editable > "$RUNNER_TEMP/resolved.txt"
       - name: Install security scanners
         run: python -m pip install --upgrade pip-audit bandit[toml] uv
+      # One advisory is allowed through, by id, and only this one.
+      #
+      # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) reports that integer division and
+      # modulo in Pillow's ImageMath can trigger a hardware exception. Pillow
+      # 13.0.0 is the newest release and the advisory has no fixed version, so
+      # there is nothing to upgrade to: without this the check can never pass
+      # and nothing can be merged.
+      #
+      # CloneOne never reaches the affected code. `ImageMath` is imported
+      # nowhere in the tree; `visualization.py` uses `Image`, `ImageDraw` and
+      # `ImageFont` only, on images it draws itself rather than on a user
+      # expression. Both ids are listed because the two scans name the advisory
+      # from different data sources.
+      #
+      # Remove this the moment a fixed Pillow is released, and raise the
+      # `Pillow` floor in `pyproject.toml` and `requirements.txt` to it. Any
+      # other advisory, in Pillow or anything else, still fails the build.
       - name: Scan dependencies for vulnerable packages
-        run: python -m pip_audit -r "$RUNNER_TEMP/resolved.txt" --no-deps --disable-pip --progress-spinner off
+        run: |
+          python -m pip_audit -r "$RUNNER_TEMP/resolved.txt" --no-deps --disable-pip --progress-spinner off \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln CVE-2026-137940
       # The steps above resolve afresh and never read uv.lock, so a vulnerable
       # version pinned there has to be looked for separately.
       - name: Scan the committed lock file for vulnerable packages
         run: |
           uv lock --check
           uv export --frozen --all-extras --no-hashes --no-emit-project -q -o "$RUNNER_TEMP/locked.txt"
-          python -m pip_audit -r "$RUNNER_TEMP/locked.txt" --no-deps --disable-pip --progress-spinner off
+          python -m pip_audit -r "$RUNNER_TEMP/locked.txt" --no-deps --disable-pip --progress-spinner off \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln CVE-2026-137940
       # -c is what makes bandit read [tool.bandit] in pyproject.toml, where the
       # rules that do not apply to this codebase are skipped with a reason.
       # Without it the skips are ignored and the scan fails on them.
