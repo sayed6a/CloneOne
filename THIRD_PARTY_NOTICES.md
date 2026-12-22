@@ -99,6 +99,55 @@ Qt stays in separate, replaceable DLLs in `_internal\PySide6` (LGPL v3).
 The Windows program is not code-signed, so Windows SmartScreen warns the first
 time it is opened until a code-signing certificate is used.
 
+## How the Primer3 licence position was established
+
+Both claims above — that Primer3 is **GPL-2.0-or-later**, and that it may
+therefore travel with GPL-3.0-or-later CloneOne in the Windows app — rest on the
+grant Primer3 and its bindings carry in their own source, not on the `LICENSE`
+file shipped in the wheel.
+
+That file is worth a word of warning, because it looks like evidence and is not.
+It is the plain text of GPL v2, and the sentence *"either version 2 of the
+License, or (at your option) any later version"* appears in it only inside the
+appendix headed **"How to Apply These Terms to Your New Programs"**, beside the
+`{description}`, `{year}` and `{fullname}` placeholders a project is meant to
+fill in. That appendix is in every copy of GPL v2 ever distributed, so it says
+nothing about what Primer3 elected. CloneOne's own audit cited it as the
+evidence once; the citation was wrong, and it is described here so the mistake
+is not repeated by the next reader.
+
+The election is in the source files. Read in **primer3-py 2.3.0**, the version
+installed when this was checked:
+
+- `primer3/src/libprimer3/libprimer3.c`, upstream Primer3's own notice, under
+  the Whitehead Institute and Steve Rozen, Andreas Untergasser and Helen
+  Skaletsky copyright: *"The primer3 suite and libraries are free software; you
+  can redistribute them and/or modify them under the terms of the GNU General
+  Public License as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version."*
+- `primer3/__init__.py`, the bindings' own notice, under the Ben Pruitt and
+  Nick Conway copyright, granting the same terms in the same words.
+
+Forty-two files in the installed package carry that sentence. Two are the GPL v2
+text itself; the other forty are source, among them nineteen `.c` and fourteen
+`.h` files of the bundled Primer3 C core. So both layers the Windows app
+distributes — the C library and the Python bindings — are v2-or-later by their
+own authors' words, and the right to redistribute under GPL v3 follows from the
+grant rather than from an interpretation of it.
+
+**An automated scanner will disagree, and that is expected.** The wheel's
+packaging metadata declares v2-only: `License: GPLv2`, and the trove classifier
+`License :: OSI Approved :: GNU General Public License v2 (GPLv2)`. Licence
+scanners and SBOM generators read that metadata and not the source headers, so
+each will report GPLv2-only and flag a conflict against the GPL-3.0-or-later
+bundle. That hit is known, and it is a limitation of reading metadata, not a
+finding about Primer3.
+
+`tests/test_third_party_licences.py` holds this section to the installed
+package: it reads the grant out of the source rather than trusting this text,
+and fails if a later primer3-py drops it or if the version named here stops
+matching the version installed.
+
 ## Nearest-neighbour thermodynamic tables (MIT)
 
 `cloneone/services/nucleic_thermodynamics.py` carries the Turner
