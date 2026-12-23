@@ -1,8 +1,16 @@
 # CloneOne Streamlit Community Cloud deployment checklist
 
 This repository checklist incorporates the recommendations captured from
-`CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the final
-1.1.0 public-beta, intellectual-property and direct-route requirements.
+`CloneOne_Streamlit_Community_Cloud_Deployment_Checklist(1).txt` and the
+public-beta, intellectual-property and direct-route requirements written for the
+first public beta.
+
+It applies to whichever release is being deployed, and so it holds no version
+number of its own. An operator reads the version from the package. A version
+written down here reads as current long after it has stopped being true, which
+is what happened: this file went on naming the first public beta while the
+package moved on, and an operator following it would have rejected a valid
+release.
 
 ## 1. Must be completed before making the app public
 
@@ -25,8 +33,15 @@ This repository checklist incorporates the recommendations captured from
       guide catalog `2026.08.29-r1`.
 - [ ] Confirm `LICENSE`, `COPYRIGHT.md`, `THIRD_PARTY_NOTICES.md`,
       `TRADEMARKS.md` and `ASSET_PROVENANCE.md` have qualified legal approval.
-- [ ] Confirm the deployment repository remains private and no source or binary
-      package is published. Obtain qualified GPL review before any distribution.
+- [ ] Confirm every published source and binary carries GPL-3.0-or-later, its
+      licence notices and the corresponding source the licence requires. The
+      repository is public and the desktop apps are offered from Home, so this
+      is a release duty rather than a question of whether to distribute.
+- [ ] Confirm no signing key, secret or credential is committed. Only the trial
+      public key and the generated codes belong in the repository.
+- [ ] Confirm the qualified licence review of the remaining LGPL (Qt)
+      obligations in `THIRD_PARTY_NOTICES.md` is either done or recorded as
+      outstanding, with the risk accepted in writing.
 - [ ] Confirm Sayed Abdullah's ownership position and the written operational
       authorization for Hizbullah Khan, including any employment or institutional rights.
 - [ ] Replace `STREAMLIT_HOST` in `cloneone/legal.py` if the final subdomain is
@@ -37,7 +52,8 @@ Do not publish while any item above is unresolved.
 ## 2. Repository readiness
 
 - [ ] Root entrypoint is `app.py`.
-- [ ] `cloneone.__version__` and `pyproject.toml` both report 1.1.0.
+- [ ] `cloneone.__version__`, `pyproject.toml` and `CITATION.cff` all report
+      the same version, and it is the release being deployed.
 - [ ] `requirements.txt` and `pyproject.toml` agree on runtime dependencies.
 - [ ] Streamlit is pinned to the verified release.
 - [ ] No `.streamlit/secrets.toml`, passwords, API keys or identity-provider
@@ -74,12 +90,12 @@ Do not publish while any item above is unresolved.
 
 ## 4. Streamlit Community Cloud setup
 
-- [ ] Push the reviewed 1.1.0 commit to the intended private GitHub deployment branch.
+- [ ] Push the reviewed release commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
 - [ ] Select Python 3.12.
-- [ ] Set `CLONEONE_DEPLOYMENT_ROLE=public`,
-      `CLONEONE_EXPECTED_VERSION=1.1.0`, the deployed Git SHA and final public URL.
+- [ ] Set `CLONEONE_DEPLOYMENT_ROLE=public`, `CLONEONE_EXPECTED_VERSION` to the
+      release being deployed, the deployed Git SHA and final public URL.
 - [ ] The public app has no authentication secrets. If comments are enabled,
       set only `CLONEONE_COMMENTS_ENABLED=true`, `CLONEONE_COMMENTS_URL` and
       `CLONEONE_COMMENTS_ANON_KEY` there.
@@ -90,8 +106,18 @@ Do not publish while any item above is unresolved.
 - [ ] Confirm the showcase renders before opening tools.
 - [ ] Confirm Home Explore pages are informational and contain no tool-launch
       or workflow-start actions.
-- [ ] Confirm Resources displays the tutorial but no CloneOne application
-      download or installation section.
+- [ ] Confirm Home ▸ Download CloneOne offers only platforms that have a
+      build: set `CLONEONE_DOWNLOAD_MAC_APPLE_URL`, `CLONEONE_DOWNLOAD_WINDOWS_URL`
+      and `CLONEONE_DOWNLOAD_WINDOWS_ZIP_URL` to the published release links. A
+      platform whose variable is unset shows as unavailable, and Linux says
+      coming soon for as long as there is no Linux build.
+- [ ] Confirm the macOS steps say the app is not notarised yet and tell the
+      reader to choose **Open Anyway**, for as long as that is true.
+- [ ] Confirm `CLONEONE_TRIAL_CODE` holds a code the desktop app accepts and
+      that its activation date has not passed, so that Home shows it rather
+      than hiding it.
+- [ ] Confirm Resources displays the tutorial and the scientific guides, and
+      that the download and installation section is on Home only.
 - [ ] Confirm both Basic Tools biological groups and the Cloning Workflow open without login.
 - [ ] Confirm every route in `docs/WEB_DISCOVERABILITY.md` opens its intended
       tool in a fresh browser session without requiring Home navigation.
