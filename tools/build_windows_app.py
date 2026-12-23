@@ -39,13 +39,12 @@ INNO_DEFAULTS = (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_macos_app import check_trial_public_key, pyinstaller_command  # noqa: E402
+from build_macos_app import (  # noqa: E402
+    app_version,
+    check_trial_public_key,
+    pyinstaller_command,
+)
 from checksums import SUMS_NAME, write_sums  # noqa: E402
-
-
-def app_version(root: Path = ROOT) -> str:
-    text = (root / "cloneone" / "__init__.py").read_text(encoding="utf-8")
-    return re.search(r'__version__\s*=\s*"([^"]+)"', text).group(1)
 
 
 def artifact_name(version: str, kind: str) -> str:

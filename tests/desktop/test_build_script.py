@@ -83,7 +83,10 @@ def test_install_moves_existing_app_to_trash_not_delete(tmp_path):
     assert installed == old_app
     assert (installed / "Contents" / "new.txt").read_text(encoding="utf-8") == "new"
     trashed = list((home / ".Trash").iterdir())
-    assert len(trashed) == 1 and (trashed[0] / "Contents" / "old.txt").read_text(encoding="utf-8") == "old"
+    assert (
+        len(trashed) == 1
+        and (trashed[0] / "Contents" / "old.txt").read_text(encoding="utf-8") == "old"
+    )
 
 
 def test_install_refuses_missing_build(tmp_path):
@@ -111,12 +114,16 @@ def test_the_build_stops_when_a_code_was_signed_with_another_key(tmp_path):
 
     build = _build_module()
     public = tmp_path / "trial_public_key.json"
-    public.write_text('{"ed25519": "' + ed25519.public_key(bytes(32)).hex() + '"}', encoding="utf-8")
+    public.write_text(
+        '{"ed25519": "' + ed25519.public_key(bytes(32)).hex() + '"}', encoding="utf-8"
+    )
     terms = TrialTerms("id", date(2027, 1, 1), date(2027, 1, 31), date(2028, 1, 31), 365)
     codes = tmp_path / "trial_codes.json"
     codes.write_text('{"codes": {"h": "' + make_key(bytes(32), terms) + '"}}', encoding="utf-8")
     build.check_trial_public_key(public, codes)
-    codes.write_text('{"codes": {"h": "' + make_key(bytes([1]) * 32, terms) + '"}}', encoding="utf-8")
+    codes.write_text(
+        '{"codes": {"h": "' + make_key(bytes([1]) * 32, terms) + '"}}', encoding="utf-8"
+    )
     with pytest.raises(SystemExit, match="not valid"):
         build.check_trial_public_key(public, codes)
 
@@ -304,7 +311,9 @@ def test_nothing_the_bundle_collects_imports_pandas():
         # The Streamlit pages use pandas and are excluded from the bundle.
         if "ui" not in path.relative_to(ROOT / "cloneone").parts
     ]
-    modules = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]
+    modules = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
+        "setuptools"
+    ]
     collected += [ROOT / f"{name}.py" for name in modules["py-modules"]]
     importing = [
         str(path.relative_to(ROOT))
@@ -371,3 +380,98 @@ print("ok", len(workbook), len(csv_text))
     )
     assert finished.returncode == 0, finished.stderr
     assert finished.stdout.startswith("ok ")
+
+
+# --- making the download ----------------------------------------------------
+#
+# The zip was made by hand, with the README asking for `ditto`. Plain `zip -r`
+# stores what a symlink points at instead of the link, and PySide6 ships Qt as
+# real frameworks held together by symlinks, so an app zipped that way loses its
+# framework structure and no longer verifies.
+# `--package` makes the artifact, so it can no longer be assembled the wrong way,
+# and checks the copy that comes out of the zip rather than the one that went in.
+# test_release_archive.py measures that difference against real `codesign`.
+
+
+def test_the_download_is_named_for_the_version_and_the_architecture():
+    build = _build_module()
+    assert build.artifact_name("2.21.0") == "CloneOne-2.21.0-macos-arm64.zip"
+
+
+def test_the_version_is_read_from_the_package():
+    build = _build_module()
+    import cloneone
+
+    assert build.app_version() == cloneone.__version__
+
+
+def test_packaging_checks_what_comes_out_of_the_zip_not_what_went_in(tmp_path):
+    build = _build_module()
+    app = tmp_path / "CloneOne.app"
+    archive = tmp_path / "CloneOne-2.21.0-macos-arm64.zip"
+    unpacked = tmp_path / "packaged"
+    commands = build.package_commands(app, archive, unpacked, notarized=True)
+
+    made, extracted, verified, assessed = commands
+    assert made == ["ditto", "-c", "-k", "--keepParent", str(app), str(archive)]
+    assert extracted == ["ditto", "-x", "-k", str(archive), str(unpacked)]
+    # The copy out of the zip is the one a person will open.
+    checked = str(unpacked / "CloneOne.app")
+    assert verified == ["codesign", "--verify", "--deep", "--strict", checked]
+    assert assessed[:2] == ["spctl", "--assess"]
+    assert assessed[-1] == checked
+
+
+def test_packaging_asks_gatekeeper_only_about_an_app_apple_has_seen(tmp_path):
+    """`spctl` can only pass for a notarised app, so it is not run otherwise.
+
+    An ad-hoc build is still worth packaging - it is what ships today - and its
+    signature must still survive the zip, which `codesign --verify` is what
+    checks.
+    """
+
+    build = _build_module()
+    commands = build.package_commands(
+        tmp_path / "CloneOne.app", tmp_path / "a.zip", tmp_path / "out", notarized=False
+    )
+    assert [command[0] for command in commands] == ["ditto", "ditto", "codesign"]
+    assert not any(command[0] == "spctl" for command in commands)
+
+
+def test_packaging_writes_the_checksum_list_beside_the_download(tmp_path):
+    build = _build_module()
+    app = tmp_path / "CloneOne.app"
+    app.mkdir()
+    dist = tmp_path / "dist"
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command[:2] == ["ditto", "-c"]:  # stand in for the zip ditto would write
+            Path(command[-1]).write_bytes(b"zip")
+
+    archive, sums = build.package_app(app, dist, tmp_path / "work", notarized=False, run=run)
+    assert archive == dist / f"CloneOne-{build.app_version()}-macos-arm64.zip"
+    assert sums.name == "SHA256SUMS.txt"
+    assert sums.parent == dist
+    assert archive.name in sums.read_text(encoding="utf-8")
+    assert [command[0] for command in calls] == ["ditto", "ditto", "codesign"]
+
+
+def test_packaging_does_not_check_a_stale_copy_from_an_earlier_run(tmp_path):
+    """A leftover unpacked app would be verified in place of the new one."""
+
+    build = _build_module()
+    app = tmp_path / "CloneOne.app"
+    app.mkdir()
+    work = tmp_path / "work"
+    stale = work / "packaged" / "CloneOne.app"
+    stale.mkdir(parents=True)
+    (stale / "older").write_text("from the run before", encoding="utf-8")
+
+    def run(command, **kwargs):
+        if command[:2] == ["ditto", "-c"]:
+            Path(command[-1]).write_bytes(b"zip")
+
+    build.package_app(app, tmp_path / "dist", work, notarized=False, run=run)
+    assert not stale.exists(), "the previous run's unpacked app was left to be checked again"
