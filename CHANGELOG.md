@@ -1,3 +1,5 @@
+# CloneOne Changelog
+
 ## 2.21.0 — CloneOne for Windows, and open source (19 December 2026)
 
 CloneOne now also runs on Windows, is open source under GPL-3.0-or-later, and
@@ -1384,8 +1386,6 @@ package version is unchanged.
 - Extended the existing moderated comments service with institution, public replies and an optional private GitHub storage adapter.
 - Preserved previous scientific/transcript/RNA/cloning repairs. See docs/INPUT_HOST_INTERFACE_UPDATE.md, docs/EXPRESSION_SCIENTIFIC_RATIONALE.md and docs/PRE_IMPLEMENTATION_AUDIT.md, and the final validation evidence.
 
-# CloneOne Changelog
-
 ## 1.3.0 — scientific and expression revision (2026-09-08; version retained)
 
 - Preserved the latest transcript matching, annotation import, gene-model images, isoform comparison and UCSC additions.
@@ -1411,8 +1411,6 @@ package version is unchanged.
 - Added transparent host-compatibility interpretation for E. coli cytoplasm/periplasm, Bacillus secretion, HEK293/HEK293T, CHO, insect cells, yeast and Pichia/Komagataella contexts.
 - Added external validation catalog for NCBI CDD, Pfam/HMMER, InterPro, UniProt, PROSITE, SignalP, Phobius, DeepTMHMM, IUPred, NetSurfP, Protein-Sol, AGGRESCAN3D, Foldseek, PSORTb/DeepLoc and phage-specific PHROGs/HHpred without bundling external databases.
 - Preserved existing ProtParam-style physicochemical calculations and CDS/RNA workflows.
-
-# Changelog
 
 ## 1.0.0
 
