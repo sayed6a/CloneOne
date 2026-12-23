@@ -168,9 +168,10 @@ Open a pull request and merge only after tests pass. The supplied GitHub Actions
 
 ## 8. Streamlit deployment
 
-Deploy `app.py` from the reviewed GitHub branch with Python 3.12. Keep the
-repository private unless and until a source licence is deliberately selected.
-Complete `docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md` before making the app public.
+Deploy `app.py` from the reviewed GitHub branch with Python 3.12. The repository
+is public and licensed under GPL-3.0-or-later, so never commit a secret, signing
+key or credential: set them in the Streamlit deployment's own secrets instead.
+Complete `docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md` before each public deployment.
 
 ## 9. Repository/data policy
 
@@ -234,6 +235,27 @@ keep the file this short.
 
 Notarising uploads the app to Apple, waits for the answer and staples it to the
 bundle. The staple is what lets the app open on a Mac that is offline.
+
+### The download
+
+`--package` writes the zip people download, `CloneOne-<version>-macos-arm64.zip`,
+and its `SHA256SUMS.txt`, both into `dist/`. Do not make that zip by hand. Plain
+`zip -r` stores what a symlink points at rather than the link, and PySide6 ships
+Qt as real frameworks held together by symlinks, so an app archived that way
+loses its framework structure; `codesign` then calls the bundle format ambiguous
+and refuses it. `--package` archives with `ditto`,
+unpacks the result and verifies *that* copy, and for a notarised build also runs
+`spctl --assess` on it, which is the same question Gatekeeper asks.
+`tests/desktop/test_release_archive.py` measures both archives against the real
+`codesign` on a small bundle with one framework.
+
+It runs after notarising, so the zip carries the staple:
+
+```bash
+.venv/bin/python tools/build_macos_app.py \
+    --sign-identity "Developer ID Application: NAME (TEAMID)" \
+    --notarize --keychain-profile cloneone-notary --package
+```
 
 ### Dependency and distribution checks
 

@@ -9,7 +9,12 @@ notarising, or macOS refuses the first open:
 
     .venv/bin/python tools/build_macos_app.py \\
         --sign-identity "Developer ID Application: NAME (TEAMID)" \\
-        --notarize --keychain-profile cloneone-notary
+        --notarize --keychain-profile cloneone-notary --package
+
+--package writes the zip people download and checks the copy that comes out of
+it. Make the release artifact this way rather than by hand: plain
+``zip -r`` stores what a symlink points at instead of the link, which flattens
+Qt's frameworks and breaks their seal.
 
 The profile is one stored beforehand, which is also where the app-specific
 password stays, out of this repository and out of the shell history:
@@ -33,6 +38,9 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from checksums import SUMS_NAME, write_sums
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "packaging" / "CloneOne.spec"
@@ -210,6 +218,70 @@ def notarize_commands(app: Path, archive: Path, profile: str) -> list[list[str]]
     ]
 
 
+def app_version(root: Path = ROOT) -> str:
+    """The version the app will report, read without importing the package."""
+
+    text = (root / "cloneone" / "__init__.py").read_text(encoding="utf-8")
+    return re.search(r'__version__\s*=\s*"([^"]+)"', text).group(1)
+
+
+def artifact_name(version: str) -> str:
+    """``CloneOne-2.21.0-macos-arm64.zip`` - the name a download carries."""
+
+    return f"CloneOne-{version}-macos-arm64.zip"
+
+
+def package_commands(
+    app: Path, archive: Path, unpacked: Path, *, notarized: bool
+) -> list[list[str]]:
+    """Write the download, then check the copy that comes out of it.
+
+    ``ditto`` is not a preference. Plain ``zip -r`` stores what a symlink points
+    at rather than the link itself, and PySide6 ships Qt as real frameworks held
+    together by symlinks: ``Versions/Current``, and the binary and ``Resources``
+    links beside it. Flatten those and ``codesign`` calls the bundle format
+    ambiguous and refuses the whole app. Measured on a bundle with one framework:
+    plain ``zip -r`` left no symlinks and failed verification, ``ditto`` kept all
+    three and passed.
+
+    What is verified is the app that comes back out of the zip, not the one that
+    went in: the point is to catch an archive that did not carry the signature.
+    ``spctl`` is asked only about a notarised app, since it cannot pass for one
+    Apple has never seen; an ad-hoc build still has a signature to keep, and
+    ``codesign --verify`` is what checks it survived.
+    """
+
+    checked = str(unpacked / app.name)
+    commands = [
+        ["ditto", "-c", "-k", "--keepParent", str(app), str(archive)],
+        ["ditto", "-x", "-k", str(archive), str(unpacked)],
+        ["codesign", "--verify", "--deep", "--strict", checked],
+    ]
+    if notarized:
+        commands.append(["spctl", "--assess", "--type", "execute", "--verbose=4", checked])
+    return commands
+
+
+def package_app(
+    app: Path, dist: Path, work: Path, *, notarized: bool, run=subprocess.run
+) -> tuple[Path, Path]:
+    """Make the release zip and its checksum list; return both paths.
+
+    An unpacked copy from an earlier run is removed first, or the check would
+    pass on a stale app while the new zip went out unexamined.
+    """
+
+    app = Path(app)
+    archive = Path(dist) / artifact_name(app_version())
+    unpacked = Path(work) / "packaged"
+    shutil.rmtree(unpacked, ignore_errors=True)
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    archive.unlink(missing_ok=True)
+    for command in package_commands(app, archive, unpacked, notarized=notarized):
+        run(command, check=True)
+    return archive, write_sums(Path(dist) / SUMS_NAME, [archive])
+
+
 def _pixel_size(png: Path) -> tuple[int, int]:
     output = subprocess.run(
         ["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(png)],
@@ -277,6 +349,11 @@ def main(argv: list[str] | None = None) -> int:
         "--notarize", action="store_true", help="send the signed app to Apple and staple the answer"
     )
     parser.add_argument(
+        "--package",
+        action="store_true",
+        help="write the zip people download and check the app that comes out of it",
+    )
+    parser.add_argument(
         "--keychain-profile",
         default=os.environ.get(NOTARY_PROFILE_ENV, ""),
         help="the notarytool credentials to use, stored with notarytool store-credentials",
@@ -311,6 +388,14 @@ def main(argv: list[str] | None = None) -> int:
         ):
             subprocess.run(command, check=True)
         print(f"Notarised and stapled {app}")
+    if args.package:
+        archive, sums = package_app(app, args.dist, args.work, notarized=args.notarize)
+        print(f"Wrote {archive}\nWrote {sums}")
+        if not args.notarize:
+            print(
+                "The signature survived the zip, but the app is not notarised: macOS will "
+                "still stop the first open."
+            )
     if args.install:
         print(f"Installed {install(app)}")
     return 0
