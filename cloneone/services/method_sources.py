@@ -31,6 +31,69 @@ from cloneone.core.contracts import EvidenceRecord, ReferenceRecord
 # -- the catalogue ----------------------------------------------------------
 
 SOURCES: dict[str, ReferenceRecord] = {
+    # Affinity and epitope tags, and the proteases that remove them.
+    # Verified against PubMed records rather than transcribed from memory; the
+    # two 1988 Bio/Technology papers are not indexed there for that year, so
+    # they carry no DOI here rather than a guessed one.
+    "waugh_2011": ReferenceRecord(
+        source_id="waugh_2011",
+        title="An overview of enzymatic reagents for the removal of affinity tags",
+        citation="Waugh DS. Protein Expr Purif 80(2):283-293 (2011)",
+        doi="10.1016/j.pep.2011.08.005",
+    ),
+    "schmidt_skerra_2007": ReferenceRecord(
+        source_id="schmidt_skerra_2007",
+        title=(
+            "The Strep-tag system for one-step purification and high-affinity "
+            "detection or capturing of proteins"
+        ),
+        citation="Schmidt TGM, Skerra A. Nat Protoc 2(6):1528-1535 (2007)",
+        doi="10.1038/nprot.2007.209",
+    ),
+    "hanke_1992": ReferenceRecord(
+        source_id="hanke_1992",
+        title=(
+            "Construction of solid matrix-antibody-antigen complexes containing "
+            "simian immunodeficiency virus p27 using tag-specific monoclonal "
+            "antibody and tag-linked antigen"
+        ),
+        citation="Hanke T, Szawlowski P, Randall RE. J Gen Virol 73(Pt 3):653-660 (1992)",
+        doi="10.1099/0022-1317-73-3-653",
+    ),
+    "evan_1985": ReferenceRecord(
+        source_id="evan_1985",
+        title="Isolation of monoclonal antibodies specific for human c-myc proto-oncogene product",
+        citation="Evan GI, Lewis GK, Ramsay G, Bishop JM. Mol Cell Biol 5(12):3610-3616 (1985)",
+        doi="10.1128/mcb.5.12.3610-3616.1985",
+    ),
+    "field_1988": ReferenceRecord(
+        source_id="field_1988",
+        title=(
+            "Purification of a RAS-responsive adenylyl cyclase complex from "
+            "Saccharomyces cerevisiae by use of an epitope addition method"
+        ),
+        citation=(
+            "Field J, Nikawa J, Broek D, MacDonald B, Rodgers L, Wilson IA, "
+            "Lerner RA, Wigler M. Mol Cell Biol 8(5):2159-2165 (1988)"
+        ),
+        doi="10.1128/mcb.8.5.2159-2165.1988",
+    ),
+    "hopp_1988": ReferenceRecord(
+        source_id="hopp_1988",
+        title="A short polypeptide marker sequence useful for recombinant protein identification and purification",
+        citation="Hopp TP, Prickett KS, Price VL, et al. Bio/Technology 6:1204-1210 (1988)",
+    ),
+    "hochuli_1988": ReferenceRecord(
+        source_id="hochuli_1988",
+        title=(
+            "Genetic approach to facilitate purification of recombinant proteins "
+            "with a novel metal chelate adsorbent"
+        ),
+        citation=(
+            "Hochuli E, Bannwarth W, Dobeli H, Gentz R, Stuber D. "
+            "Bio/Technology 6:1321-1325 (1988)"
+        ),
+    ),
     # Nearest-neighbour thermodynamics, DNA and RNA.
     "santalucia_hicks_2004": ReferenceRecord(
         source_id="santalucia_hicks_2004",
