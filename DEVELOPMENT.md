@@ -168,9 +168,10 @@ Open a pull request and merge only after tests pass. The supplied GitHub Actions
 
 ## 8. Streamlit deployment
 
-Deploy `app.py` from the reviewed GitHub branch with Python 3.12. Keep the
-repository private unless and until a source licence is deliberately selected.
-Complete `docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md` before making the app public.
+Deploy `app.py` from the reviewed GitHub branch with Python 3.12. The repository
+is public and licensed under GPL-3.0-or-later, so never commit a secret, signing
+key or credential: set them in the Streamlit deployment's own secrets instead.
+Complete `docs/STREAMLIT_DEPLOYMENT_CHECKLIST.md` before each public deployment.
 
 ## 9. Repository/data policy
 
