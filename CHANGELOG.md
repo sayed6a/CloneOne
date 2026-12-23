@@ -1,5 +1,18 @@
 # CloneOne Changelog
 
+Releases run newest first, by date, not by version number. CloneOne's version
+numbers are not monotonic. The pre-release series reached 2.13.x in late August
+2026 and this file carried entries up to 2.19.1 by 4 September; the project then
+renumbered for its first public release as 1.0.0 on 5 September and ran to 1.3.1
+on 10 September, before resuming the earlier series at 2.20.0 in November. The
+1.x entries therefore sit between 2.20.0 and 2.19.1, which is where they belong
+in time. Sorting this file by version number would move them below 2.1.0 and so
+imply that the first public release came before the 2.x work it in fact followed.
+
+Only the five most recent sections carry dates. For the rest, the date a section
+first appeared in this file is recoverable with `git log -S'## <heading>' --
+CHANGELOG.md`.
+
 ## 2.21.0 — CloneOne for Windows, and open source (19 December 2026)
 
 CloneOne now also runs on Windows, is open source under GPL-3.0-or-later, and
