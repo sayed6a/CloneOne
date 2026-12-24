@@ -71,6 +71,8 @@ def _installed_ruff_version() -> str:
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     found = re.search(r"(\d+\.\d+\.\d+)", done.stdout)
@@ -96,6 +98,13 @@ def _measure(target: str) -> int:
         cwd=ROOT,
         capture_output=True,
         text=True,
+        # Decode as UTF-8 explicitly. `text=True` alone uses the platform
+        # encoding, which is cp1252 on the Windows runner, and ruff quotes the
+        # offending source line: a non-cp1252 character anywhere in the
+        # repository then crashes the test with a UnicodeDecodeError that has
+        # nothing to do with linting.
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if "No such file or directory" in done.stderr or done.returncode > 1:
