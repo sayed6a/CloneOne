@@ -5,6 +5,15 @@ Measured **22 December 2026** with **ruff 0.16.6**, configured by
 
     python -m ruff check . --statistics
 
+**The ruff version is part of the measurement, not a footnote.** These counts
+are only reproducible against the version named above, so `pyproject.toml`
+pins ruff exactly rather than flooring it. The first CI run of this snapshot
+reported 230 where this file records 235, on identical code, because
+`ruff>=0.6` had resolved to 0.17.8 on the runner and 0.16.6 locally.
+`tests/test_lint_snapshot.py` now checks the pin, this file and the installed
+ruff against each other, and reports a version mismatch as such. Bumping the
+pin means re-measuring every figure below.
+
 This file exists because `docs/AUDIT_2026-11-21.md` §6 made a claim about where
 the findings are and the claim drifted out of date without anything noticing
 (M-01). An audit document that has stopped corresponding to the code is the

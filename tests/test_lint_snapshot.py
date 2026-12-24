@@ -21,6 +21,18 @@ it was asked to make visible. Updating it is one number. If this proves more
 annoying than useful, the honest fix is to drop the assertion and say in the
 snapshot that its total is as-of-date only -- not to leave a number asserted
 that nobody maintains.
+
+**The gate is only meaningful against a fixed ruff.** The first time this ran
+on GitHub it failed: the snapshot records 235 and CI reported 230, with no
+change to any file. `ruff>=0.6` had resolved to 0.17.8 there and 0.16.6 here,
+and ruff's finding count moves between releases. A count asserted against a
+floored dependency is not reproducible, so `pyproject.toml` now pins ruff
+exactly, as it already pinned `pytest-qt` and `PySide6`.
+
+Three things therefore have to name the same version -- the pin, the snapshot,
+and the ruff actually running -- and the version is checked before the count,
+so a bumped linter reports itself as a bumped linter rather than as 5 findings
+that nobody can find.
 """
 
 from __future__ import annotations
@@ -44,6 +56,38 @@ def _recorded() -> dict[str, int]:
     rows = ROW.findall(SNAPSHOT.read_text(encoding="utf-8"))
     assert rows, "no area table found in the lint snapshot"
     return {area: int(count) for area, count in rows}
+
+
+def _snapshot_ruff_version() -> str:
+    """The ruff version the snapshot says it was measured with."""
+    found = re.search(r"ruff (\d+\.\d+\.\d+)", SNAPSHOT.read_text(encoding="utf-8"))
+    assert found, "the snapshot does not name the exact ruff version it was measured with"
+    return found.group(1)
+
+
+def _installed_ruff_version() -> str:
+    done = subprocess.run(
+        [sys.executable, "-m", "ruff", "--version"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    found = re.search(r"(\d+\.\d+\.\d+)", done.stdout)
+    if not found:
+        pytest.skip(f"could not read ruff's version: {done.stderr.strip()[:120]}")
+    return found.group(1)
+
+
+def _pinned_ruff_version() -> str:
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    found = re.search(r'"ruff==(\d+\.\d+\.\d+)"', pyproject)
+    assert found, (
+        "pyproject.toml does not pin ruff to an exact version. The snapshot "
+        "records an exact finding count, which is only reproducible against an "
+        "exact ruff."
+    )
+    return found.group(1)
 
 
 def _measure(target: str) -> int:
@@ -115,8 +159,37 @@ def test_the_snapshot_total_is_the_sum_of_nothing_it_invents():
     text = SNAPSHOT.read_text(encoding="utf-8")
     total = re.search(r"\*\*Whole project\*\*\s*\|\s*\*\*(\d+)\*\*", text)
     assert total, "no whole-project total recorded"
+
+    # Check the version before the count. A mismatch here produces a number
+    # that looks like code drift and is not, which is how this gate first
+    # failed in CI: 0.17.8 reports 230 where 0.16.6 reports 235, on identical
+    # code. Saying so is more useful than reporting the difference.
+    recorded_version = _snapshot_ruff_version()
+    installed_version = _installed_ruff_version()
+    assert installed_version == recorded_version, (
+        f"the snapshot was measured with ruff {recorded_version} but ruff "
+        f"{installed_version} is installed, so the counts are not comparable: "
+        f"ruff's findings change between releases without the code changing. "
+        f"Install the pinned ruff, or re-measure the snapshot and move the pin "
+        f"in pyproject.toml to match."
+    )
+
     measured = _measure(".")
     assert int(total.group(1)) == measured, (
         f"the snapshot records {total.group(1)} findings for the whole project "
-        f"but ruff reports {measured}. Re-measure and update it."
+        f"but ruff {installed_version} reports {measured}. Re-measure and update it."
+    )
+
+
+def test_the_pinned_ruff_is_the_one_the_snapshot_was_measured_with():
+    """The pin, the snapshot and the running tool must name one version.
+
+    Without this, bumping the pin and forgetting the snapshot fails later in a
+    test about lint counts, which reads as a code problem rather than a
+    dependency one.
+    """
+    assert _pinned_ruff_version() == _snapshot_ruff_version(), (
+        f"pyproject.toml pins ruff {_pinned_ruff_version()} but "
+        f"docs/audit/LINT_SNAPSHOT.md was measured with {_snapshot_ruff_version()}. "
+        f"Re-measure the snapshot after bumping the pin."
     )

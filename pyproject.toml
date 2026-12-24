@@ -41,7 +41,12 @@ dev = [
   "hypothesis>=6",
   "pytest>=8",
   "pytest-cov>=5",
-  "ruff>=0.6",
+  # Pinned, not floored: docs/audit/LINT_SNAPSHOT.md records an exact finding
+  # count, and ruff's count changes between releases with no change to the
+  # code -- 0.17.8 reports 230 where 0.16.6 reports 235. A floor made that
+  # snapshot unreproducible, so the gate failed in CI and passed locally.
+  # Bumping this means re-measuring the snapshot; a test holds the two together.
+  "ruff==0.16.6",
   "pytest-qt==4.5.0",
 ]
 desktop = [
