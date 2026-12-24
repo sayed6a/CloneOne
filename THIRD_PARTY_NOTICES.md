@@ -137,8 +137,9 @@ nothing about what Primer3 elected. CloneOne's own audit cited it as the
 evidence once; the citation was wrong, and it is described here so the mistake
 is not repeated by the next reader.
 
-The election is in the source files. Read in **primer3-py 2.3.0**, the version
-installed when this was checked:
+The election is in the source files. First read in **primer3-py 2.3.0**, and
+re-read in **primer3-py 2.4.0** when that version appeared and CI resolved to
+it. Both carry the same grant, in the same two places:
 
 - `primer3/src/libprimer3/libprimer3.c`, upstream Primer3's own notice, under
   the Whitehead Institute and Steve Rozen, Andreas Untergasser and Helen
@@ -149,20 +150,44 @@ installed when this was checked:
 - `primer3/__init__.py`, the bindings' own notice, under the Ben Pruitt and
   Nick Conway copyright, granting the same terms in the same words.
 
-Forty-two files in the installed package carry that sentence. Two are the GPL v2
-text itself; the other forty are source, among them nineteen `.c` and fourteen
-`.h` files of the bundled Primer3 C core. So both layers the Windows app
-distributes — the C library and the Python bindings — are v2-or-later by their
-own authors' words, and the right to redistribute under GPL v3 follows from the
-grant rather than from an interpretation of it.
+The counts differ slightly between the two versions, which is why they are given
+per version rather than as one figure:
 
-**An automated scanner will disagree, and that is expected.** The wheel's
-packaging metadata declares v2-only: `License: GPLv2`, and the trove classifier
-`License :: OSI Approved :: GNU General Public License v2 (GPLv2)`. Licence
-scanners and SBOM generators read that metadata and not the source headers, so
-each will report GPLv2-only and flag a conflict against the GPL-3.0-or-later
-bundle. That hit is known, and it is a limitation of reading metadata, not a
-finding about Primer3.
+| Files carrying the grant | 2.3.0 | 2.4.0 |
+| --- | --- | --- |
+| Total, text files in the installed package | 42 | 41 |
+| Of those, the full GPL v2 text | 2 | 3 |
+| Source files | 40 | 38 |
+| …of which `.c` | 19 | 17 |
+| …of which `.h` | 14 | 13 |
+
+In 2.4.0 the remaining source files are three `.py`, two `.pyx`, one `.pxd`, one
+`.pxi` and the libprimer3 `Makefile`. Five compiled artefacts also contain the
+sentence — four built executables and `thermoanalysis….so` — and are excluded
+from the counts, because a string inside a binary is not a notice a reader can
+rely on. The third GPL v2 text in 2.4.0 is
+`primer3_py-2.4.0.dist-info/licenses/LICENSE`, which packaging added; the two
+inside `src/libprimer3/` are unchanged.
+
+So both layers the apps distribute — the C library and the Python bindings — are
+v2-or-later by their own authors' words in both versions, and the right to
+redistribute under GPL v3 follows from the grant rather than from an
+interpretation of it.
+
+**The packaging metadata was wrong in 2.3.0 and is right from 2.4.0.** This
+section previously warned that an automated scanner *will* disagree, because
+2.3.0's wheel declared v2-only: `License: GPLv2`, with the trove classifier
+`License :: OSI Approved :: GNU General Public License v2 (GPLv2)`. Scanners and
+SBOM generators read metadata rather than source headers, so each reported
+GPLv2-only and flagged a conflict against the GPL-3.0-or-later bundle.
+
+Upstream has since corrected it. primer3-py 2.4.0 declares
+`License: GPL-2.0-or-later` with the classifier
+`License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)`,
+which now agrees with the source. **On 2.4.0 and later that scanner hit should
+not appear, and if one is reported it is a finding to look into rather than the
+known false positive described above.** The warning is kept here, marked as
+historical, because an SBOM generated from an older lockfile will still show it.
 
 `tests/test_third_party_licences.py` holds this section to the installed
 package: it reads the grant out of the source rather than trusting this text,
