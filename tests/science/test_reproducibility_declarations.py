@@ -147,7 +147,7 @@ class TestUnitsComeFromTheFieldNames:
         """The anti-fabrication guard: a unit in the table must be one this
         codebase already uses, so the table stays a transcription of the
         project's own vocabulary rather than a list someone thought up."""
-        sources = "\n".join(path.read_text() for path in SERVICES.glob("*.py"))
+        sources = "\n".join(path.read_text(encoding="utf-8") for path in SERVICES.glob("*.py"))
         for _suffix, unit in repro.UNIT_SUFFIXES:
             assert unit in sources, f"{unit} is declared by this module but written nowhere"
 
@@ -192,7 +192,7 @@ class TestLimitationsComeFromTheEvidence:
         for path in SERVICES.glob("*.py"):
             if path.name == "reproducibility.py":
                 continue  # where the constant itself lives
-            source = path.read_text()
+            source = path.read_text(encoding="utf-8")
             for text in repro.BOILERPLATE_LIMITATIONS:
                 assert text not in source, f"the boilerplate returned in {path.name}"
 
@@ -249,7 +249,7 @@ class TestAgainstRealTools:
         )
         assert built["units"] is None
         assert "six_frames[].frame_offset" in repro.undeclared_units(built)
-        assert "Frame offset (nt)" in (SERVICES / "translation.py").read_text()
+        assert "Frame offset (nt)" in (SERVICES / "translation.py").read_text(encoding="utf-8")
 
     def test_protein_properties_now_exports_real_limitations(self):
         """The defect M-09 was raised about, now fixed rather than measured.
@@ -285,8 +285,8 @@ class TestAgainstRealTools:
         `test_every_unit_offered_is_written_somewhere_in_the_services` is for
         the suffix table. Each entry claims the project documents the field, so
         each field name must appear in the source it is credited to."""
-        sources = "\n".join(path.read_text() for path in SERVICES.glob("*.py"))
-        sources += (REPOSITORY_ROOT / "cloneone" / "legacy" / "expression_tools.py").read_text()
+        sources = "\n".join(path.read_text(encoding="utf-8") for path in SERVICES.glob("*.py"))
+        sources += (REPOSITORY_ROOT / "cloneone" / "legacy" / "expression_tools.py").read_text(encoding="utf-8")
         for field in repro.NAMED_FIELD_UNITS:
             assert field in sources.lower(), f"{field} is declared but written nowhere"
 
