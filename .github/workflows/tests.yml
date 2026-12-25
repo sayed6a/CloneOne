@@ -1,8 +1,27 @@
 name: tests
 
+# A push to a branch with an open pull request started this workflow twice:
+# once for the push, once for the pull request. Every job ran in both, so each
+# push asked for two macOS runners on top of the one macos-app.yml wants, and
+# jobs that waited too long for the scarcest runner class were cancelled
+# without ever being given one -- a red required check on a commit whose other
+# copy of the same job had passed. `push` is now narrowed to the branches that
+# have no pull request to cover them, which is what codeql.yml and
+# security.yml already do. `pull_request` is deliberately left unfiltered, so a
+# pull request into a branch other than develop or main still runs the suite.
 on:
   push:
+    branches: [develop, main]
   pull_request:
+
+# Narrowing `push` stops the duplicate; this stops the queue behind it. A
+# rebase or a force-push leaves the superseded run going, still holding its
+# place in the runner queue, so a branch under active work can have several
+# runs competing. Runs on main are never cancelled: every commit that lands
+# keeps a finished run of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

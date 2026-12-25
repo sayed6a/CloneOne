@@ -189,3 +189,100 @@ def test_every_action_is_pinned_to_a_commit(workflow: Path):
         assert re.fullmatch(r"[0-9a-f]{40}", version), (
             f"{ref} in {workflow.name} is not pinned to a full commit SHA"
         )
+
+
+# --- CI load: one run per change -------------------------------------------
+
+
+def _trigger(text: str, name: str) -> list[str] | None:
+    """The lines under one trigger in a workflow's `on:` block, or None.
+
+    Parsed as text rather than with PyYAML, which is installed here only as
+    something else's dependency and is declared nowhere in pyproject.toml.
+    Returns an empty list for a trigger written bare, as `push:` with nothing
+    under it -- which is the shape this file exists to catch.
+    """
+    lines = text.splitlines()
+    try:
+        start = lines.index("on:")
+    except ValueError:
+        return None
+    block: list[str] = []
+    for line in lines[start + 1 :]:
+        if line and not line.startswith(" "):
+            break
+        block.append(line)
+    for index, line in enumerate(block):
+        if line.strip().rstrip(":") == name and line.startswith("  ") and not line.startswith("   "):
+            under: list[str] = []
+            for following in block[index + 1 :]:
+                if following.strip() and not following.startswith("    "):
+                    break
+                under.append(following)
+            return under
+    return None
+
+
+@pytest.mark.parametrize("workflow", sorted(WORKFLOWS.glob("*.yml")), ids=lambda path: path.name)
+def test_a_workflow_does_not_run_twice_for_one_change(workflow: Path):
+    """A `push` with no branches beside a `pull_request` runs everything twice.
+
+    GitHub treats the two events as unrelated, so a push to a branch that has
+    an open pull request starts the whole workflow once for each, and the
+    second copy is not a retry -- it competes with the first for runners. That
+    cost tests.yml a required macOS check: the push copy of the job passed and
+    the pull request copy was cancelled, having never been given a runner.
+    """
+    text = _read(workflow)
+    push = _trigger(text, "push")
+    if push is None or _trigger(text, "pull_request") is None:
+        pytest.skip(f"{workflow.name} does not answer to both events")
+    branches = [line for line in push if line.strip().startswith("branches:")]
+    assert branches, (
+        f"{workflow.name} answers to every push and to pull requests, so every "
+        f"push to a branch with an open pull request runs it twice"
+    )
+    assert '"**"' not in branches[0] and "'**'" not in branches[0], (
+        f"{workflow.name} filters push to every branch, which is no filter"
+    )
+
+
+def test_the_test_workflow_still_runs_for_a_pull_request_into_any_base():
+    """Narrowing `push` puts pull requests in sole charge of branch coverage.
+
+    codeql.yml and security.yml filter `pull_request` to develop and main as
+    well, and so run on no stacked pull request at all. tests.yml must not copy
+    that half: a pull request based on another branch is exactly where the
+    suite still has to run, and it is the only thing left that runs it there.
+    """
+    under = _trigger(_read(TESTS), "pull_request")
+    assert under is not None
+    assert not [line for line in under if line.strip().startswith("branches:")], (
+        "a base-branch filter here would leave a stacked pull request untested"
+    )
+
+
+def test_the_test_workflow_cancels_superseded_runs_except_on_main():
+    """Cancel work a later push has replaced, but never a commit's only run.
+
+    Keyed on the ref: a force-push leaves the previous run going, holding a
+    place in the runner queue for a commit nobody will merge. main is excluded
+    because a run there is the record for a commit that has landed, not a
+    draft, and the next push must not take it away.
+    """
+    text = _read(TESTS)
+    assert "\nconcurrency:\n" in text
+    block = text.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
+    # The ref has to be in the group line itself. Looking for it anywhere in
+    # the block passes on the `cancel-in-progress` condition below, which was
+    # how the first version of this test let a group of `${{ github.workflow }}`
+    # through -- one bucket for the whole repository, where a push to any
+    # branch cancels every other branch's run.
+    group = [line for line in block.splitlines() if line.strip().startswith("group:")]
+    assert len(group) == 1, block
+    assert "github.ref" in group[0], "a group that ignores the ref cancels other branches' runs"
+    assert "cancel-in-progress:" in block
+    assert "refs/heads/main" in block, (
+        "cancel-in-progress must be conditioned, or a push to main can cancel "
+        "the only run the commit before it will ever have"
+    )
