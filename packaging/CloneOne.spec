@@ -4,13 +4,11 @@
 
 import os
 import re
-import tomllib
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
-pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 version = re.search(
     r'__version__\s*=\s*"([^"]+)"', (ROOT / "cloneone" / "__init__.py").read_text(encoding="utf-8")
 ).group(1)
