@@ -1,6 +1,11 @@
 from dataclasses import asdict
 
 from cloneone.core.contracts import EvidenceKind, SequenceDocument
+from cloneone.legacy.expression_tools import protein_properties
+from cloneone.legacy.final_review_tools import six_frame_translations
+from cloneone.legacy.primer_tools import primer_metrics
+from cloneone.legacy.restriction_tools import commercial_site_scan
+from cloneone.legacy.visualization import linear_map_svg, plasmid_svg
 from cloneone.services.compatibility import (
     primer_metrics_result,
     protein_properties_result,
@@ -8,11 +13,6 @@ from cloneone.services.compatibility import (
     sequence_map_result,
     six_frame_translation_result,
 )
-from expression_tools import protein_properties
-from final_review_tools import six_frame_translations
-from primer_tools import primer_metrics
-from restriction_tools import commercial_site_scan
-from visualization import linear_map_svg, plasmid_svg
 
 
 def _document():

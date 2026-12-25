@@ -1,14 +1,14 @@
 from io import BytesIO
 from zipfile import ZipFile
 
-from primer_tools import (
-    suggest_ladder,
-    validate_ladder,
-    primer_annealing_guidance,
+from cloneone.legacy.primer_tools import (
+    build_primer_excel,
     design_detection_primers,
     design_sanger_primers,
+    primer_annealing_guidance,
     primer_rows_for_export,
-    build_primer_excel,
+    suggest_ladder,
+    validate_ladder,
 )
 
 

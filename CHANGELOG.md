@@ -1,3 +1,7 @@
+### replacing of changelog information from README.md to CHANGELOG.md(22 December 2026)
+- **Input, host and interface revision (9 September 2026):** 
+- **Scientific/expression revision (8 September 2026):** 
+
 ## 2.21.0 — CloneOne for Windows, and open source (19 December 2026)
 
 CloneOne now also runs on Windows, is open source under GPL-3.0-or-later, and
@@ -474,6 +478,20 @@ and the generated trial codes are committed.
   written the old way no longer shows that name anywhere. The review panel's
   name field starts empty, with the construct's name as its placeholder,
   instead of the invented "Final cloned construct".
+
+### Input, host and interface revision (9 September 2026): 
+see the [installation and update notes](docs/INPUT_HOST_INTERFACE_UPDATE.md),
+[scientific rationale](docs/EXPRESSION_SCIENTIFIC_RATIONALE.md) and
+[pre-change audit](docs/PRE_IMPLEMENTATION_AUDIT.md). The recipient hierarchy,
+shared sequence identity, protein evidence, navigation, themes, languages and
+optional Git-backed comments extend the existing tools. Version and GOI donor
+list remain unchanged.
+
+### Scientific/expression revision (8 September 2026): 
+see [update notes](docs/SCIENTIFIC_EXPRESSION_UPDATE.md) for the RNA repairs,
+host-aware protein/CDS analysis, model-evidence formats and reference tests.
+That revision shipped as package version 1.3.1; the current version is at the
+top of this file.
 
 ### Proprietary again; Primer3 out of the Windows app (7 December 2026)
 

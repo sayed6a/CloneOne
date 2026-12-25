@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import html
 
-from cloneone.ui.i18n import st
-
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
@@ -15,12 +13,14 @@ from cloneone.services.rna_analysis import lightweight_rna_detection
 from cloneone.services.sequence_io import document_from_sequence
 from cloneone.services.sequence_operations import reverse_complement_iupac
 from cloneone.services.translation import (
-    methionine_to_stop_segments,
     frame_protein_fasta,
+    methionine_to_stop_segments,
     six_frame_translation_csv,
     six_frame_translation_result,
 )
+from cloneone.ui.i18n import st
 from cloneone.ui.orf_finder import ORF_HANDOFF_KEY
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
@@ -387,6 +387,14 @@ def render_translate_tool() -> None:
         width="stretch",
         disabled=selected is None,
         key="translate_selected_frame_protein_fasta_v2183",
+    )
+    provenance_download_button(
+        st,
+        result,
+        documents=as_documents(result_input),
+        tool="Translate",
+        stem=result_input.name,
+        key="translate_provenance_json_v2210",
     )
 
     st.markdown("### 6. Method and References")

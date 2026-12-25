@@ -19,7 +19,7 @@ from cloneone.desktop.tools.sequence_track import (
     frame_orfs,
     is_coding_annotation,
 )
-from sequence_utils import reverse_complement
+from cloneone.legacy.sequence_utils import reverse_complement
 
 # The note CloneOne writes on the insert it annotates from its ligation
 # boundaries. The in-session flag does not survive GenBank; this does.

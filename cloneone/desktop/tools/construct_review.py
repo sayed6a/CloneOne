@@ -46,6 +46,18 @@ from cloneone.desktop.tools.widgets import (
     ResultTable,
     SequenceBox,
 )
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.final_review_tools import (
+    FRAME_LABELS,
+    apply_review_sequence,
+    final_sequence_exports,
+    goi_validation,
+    merge_features,
+    prepare_review_construct,
+    review_identity,
+    six_frame_translations,
+)
+from cloneone.legacy.restriction_tools import recognition_hits
 from cloneone.services.cds_annotations import qualifier_values
 from cloneone.services.construct_validation import (
     CHANGED_ANNOTATION_WARNING,
@@ -64,18 +76,6 @@ from cloneone.services.frame_integrity import (
     integrity_rows,
     ribosome_binding_site,
 )
-from enzyme_data import ENZYMES
-from final_review_tools import (
-    FRAME_LABELS,
-    apply_review_sequence,
-    final_sequence_exports,
-    goi_validation,
-    merge_features,
-    prepare_review_construct,
-    review_identity,
-    six_frame_translations,
-)
-from restriction_tools import recognition_hits
 
 STALE_RNA = "DNA changed. Refresh RNA validation; previous RNA findings are hidden."
 STALE_CDS = (
@@ -1048,7 +1048,7 @@ class ConstructReviewPanel(QWidget):
         return self.name_field.text().strip() or self._default_name or "construct"
 
     def _generate_map(self) -> None:
-        from visualization import final_map_artifacts
+        from cloneone.legacy.visualization import final_map_artifacts
 
         topology = str(self.topology_box.currentData())
         dpi = 600 if self.rna else int(self.dpi_box.currentData())

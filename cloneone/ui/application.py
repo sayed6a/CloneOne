@@ -16,17 +16,16 @@ for index, entry in enumerate(list(sys.path)):
         break
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from cloneone.ui.i18n import st
-
-from cloneone.ui.preferences import render_language_selector, render_common_style
-from cloneone.ui.navigation_state import render_scroll_reset
 from cloneone import __version__
+from cloneone.desktop_bridge import desktop_mode
 from cloneone.public_tools import public_tools
 from cloneone.security import record_application_session
 from cloneone.ui.basic_tools import render_basic_tools_workspace
 from cloneone.ui.direct_tool_page import render_direct_tool_page
+from cloneone.ui.i18n import st
+from cloneone.ui.navigation_state import render_scroll_reset
+from cloneone.ui.preferences import render_common_style, render_language_selector
 from cloneone.ui.showcase import render_showcase
-from cloneone.desktop_bridge import desktop_mode
 
 st.set_page_config(
     page_title=f"CloneOne {__version__}",

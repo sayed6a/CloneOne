@@ -13,20 +13,20 @@ Writing the payload forwards there points it away from the promoter.
 
 import pytest
 
+from cloneone.legacy.cloning_tools import gibson_design, golden_gate_design, homology_design
+from cloneone.legacy.cloning_workflow_tools import (
+    digest_restriction_plan,
+    ligate_selected_restriction_fragment,
+    prepare_insert_with_restriction_sites,
+)
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.sequence_utils import reverse_complement
 from cloneone.services.construct_validation import finalize_construct, validate_rna_construct
 from cloneone.services.feature_coordinates import extract_feature, sequence_occurrences
 from cloneone.services.rna_expression import (
     assemble_rna_expression_cassette,
     name_rna_construct_features,
 )
-from cloning_tools import gibson_design, golden_gate_design, homology_design
-from cloning_workflow_tools import (
-    digest_restriction_plan,
-    ligate_selected_restriction_fragment,
-    prepare_insert_with_restriction_sites,
-)
-from enzyme_data import ENZYMES
-from sequence_utils import reverse_complement
 
 VECTOR = "ACGTTGCAATCGGATTCAACGGTAGCCAT" * 8
 RNA_GENE = "GGCTTAATCCGGTTAACGGATTAAGCCGGTTAACCGGATTAAGCCTTAACGGATT"
@@ -243,7 +243,7 @@ def test_the_review_page_annotates_the_gene_on_the_strand_it_is_on(name):
     names the right strand and reads back out as the gene that went in.
     """
 
-    from final_review_tools import metadata_auto_annotations
+    from cloneone.legacy.final_review_tools import metadata_auto_annotations
 
     goi = "ATGAAACGTTTAGGCATCAAGTGGTTCAACGGATTACCGGTTAACGGTTAACCGGTTAA"
     engine = _engine(name)

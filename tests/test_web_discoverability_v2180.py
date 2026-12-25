@@ -8,6 +8,14 @@ from streamlit.testing.v1 import AppTest
 
 from cloneone.analytics import PUBLIC_EVENT_MARKER, record_public_tool_event
 from cloneone.cli import main as cloneone_cli
+from cloneone.legacy.expression_architecture import design_expression_construct
+from cloneone.legacy.expression_tools import (
+    PREFERRED,
+    buffer_guidance,
+    expression_assessment,
+    optimize_cds,
+    optimize_disfavored_cds,
+)
 from cloneone.public_tools import (
     HANDLER_IMPORTS,
     public_tool_by_id,
@@ -17,14 +25,6 @@ from cloneone.public_tools import (
 )
 from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
 from cloneone.web_metadata import public_web_manifest
-from expression_architecture import design_expression_construct
-from expression_tools import (
-    PREFERRED,
-    buffer_guidance,
-    expression_assessment,
-    optimize_cds,
-    optimize_disfavored_cds,
-)
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECT_APP = ROOT / "tests" / "direct_route_app.py"
@@ -285,6 +285,9 @@ def test_standalone_protein_analysis_uses_shared_service_and_exposes_result_down
     assert result["status"] == "Calculated"
     assert result["protein_length_aa"] == 19
     assert [item.label for item in app.get("download_button")] == [
+        # First, because it belongs to section 4 and describes that section's
+        # numbers only -- not the whole-page PDF below it (M-09).
+        "Download provenance record (JSON)",
         "Download expression regions and hosts as CSV",
         "Download complete expression analysis as JSON",
         "Download protein sequence analysis report as PDF"

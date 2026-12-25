@@ -1,6 +1,11 @@
-from cloning_tools import ConstructResult, edit_replace
-from construct_review_tools import window_bounds, translation_window, features_near_locus, apply_window_edit
-from visualization import plasmid_svg, linear_map_svg, sequence_window_html
+from cloneone.legacy.cloning_tools import ConstructResult, edit_replace
+from cloneone.legacy.construct_review_tools import (
+    apply_window_edit,
+    features_near_locus,
+    translation_window,
+    window_bounds,
+)
+from cloneone.legacy.visualization import linear_map_svg, plasmid_svg, sequence_window_html
 
 
 def _construct():

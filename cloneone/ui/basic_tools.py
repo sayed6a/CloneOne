@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import hashlib
 
-from cloneone.ui.i18n import st
-
-from cloneone.ui.navigation_state import request_top
 from cloneone import __version__
 from cloneone.deployment import clear_all_session_data
 from cloneone.public_tools import (
@@ -25,6 +22,8 @@ from cloneone.ui.eukaryotic_tools import (
     render_eukaryotic_sequence_tool,
     render_protein_targeting_tool,
 )
+from cloneone.ui.i18n import st
+from cloneone.ui.navigation_state import request_top
 from cloneone.ui.orf_finder import render_orf_finder_tool
 from cloneone.ui.plasmid_mapper import render_plasmid_mapper_tool
 from cloneone.ui.protein_analysis import render_protein_analysis_tool

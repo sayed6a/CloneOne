@@ -5,11 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from cloneone.ui.i18n import st
-
 from cloneone import __version__
 from cloneone.analytics import record_public_tool_event
 from cloneone.deployment import clear_all_session_data
+from cloneone.desktop_bridge import desktop_mode
 from cloneone.public_tools import (
     PublicTool,
     public_tool_by_id,
@@ -17,7 +16,7 @@ from cloneone.public_tools import (
     resolve_public_tool_handler,
 )
 from cloneone.ui.basic_style import render_basic_tools_css
-from cloneone.desktop_bridge import desktop_mode
+from cloneone.ui.i18n import st
 
 
 def _clear_direct_tool() -> None:

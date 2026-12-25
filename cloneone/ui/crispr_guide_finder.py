@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pandas as pd
-from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import MEBIBYTE, clear_keys, session_upload_bytes
@@ -27,6 +26,8 @@ from cloneone.services.crispr_rules import (
 )
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.sequence_io import parse_uploaded_sequences
+from cloneone.ui.i18n import st
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
@@ -352,6 +353,14 @@ def _render_exports(envelope: ResultEnvelope, document: SequenceDocument) -> Non
         tool="CRISPR-Cas Guide RNA and PAM Finder",
         width="stretch",
         key="crispr_guide_offtarget_csv_v2144",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="CRISPR-Cas Guide RNA and PAM Finder",
+        stem=document.name,
+        key="crispr_guide_provenance_json_v2210",
     )
 
     st.markdown("### 9. Method and References")

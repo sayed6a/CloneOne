@@ -1,7 +1,8 @@
 """Explicit GFF3/GTF/genePred import; .gp remains GenPept in sequence input."""
-import re
 import hashlib
+import re
 from urllib.parse import unquote
+
 from cloneone.services.analysis_identity import sequence_sha256
 
 

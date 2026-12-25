@@ -4,14 +4,11 @@
 
 import os
 import re
-import tomllib
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
-pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-root_modules = pyproject["tool"]["setuptools"]["py-modules"]
 version = re.search(
     r'__version__\s*=\s*"([^"]+)"', (ROOT / "cloneone" / "__init__.py").read_text(encoding="utf-8")
 ).group(1)
@@ -23,24 +20,44 @@ datas = collect_data_files("cloneone")
 # the program. The PySide6 wheels ship no copy, so CloneOne carries one.
 datas += [
     (str(ROOT / "licenses" / name), "licenses")
-    for name in ("LGPL-3.0.txt", "GPL-3.0.txt", "MIT-seqfold.txt", "README.md")
+    for name in ("LGPL-3.0.txt", "GPL-3.0.txt", "GPL-2.0.txt", "MIT-seqfold.txt", "README.md")
 ]
 datas.append((str(ROOT / "THIRD_PARTY_NOTICES.md"), "licenses"))
+# Where the source of this exact build is, as the GPL asks a binary to say.
+# tools/build_macos_app.py writes it and points this at it.
+source_note = os.environ.get("CLONEONE_SOURCE_NOTE")
+if source_note:
+    datas.append((source_note, "licenses"))
 for package in ("Bio", "sgffp", "reportlab", "pypdf", "xlsxwriter"):
     try:
         datas += collect_data_files(package)
     except Exception:  # an optional package that is not installed
         pass
 
-hiddenimports = [*collect_submodules("cloneone"), *root_modules]
+# Primer3 (primer3-py) is carried, as it is on Windows. It was left out for
+# years because CloneOne was not GPL-licensed and could not carry Primer3's
+# GPL v2 code; that reason ended when CloneOne became GPL-3.0-or-later.
+# Primer3 and its bindings grant version 2 "or (at your option) any later
+# version" in their own source headers -- not in the LICENSE file, whose
+# or-later sentence belongs to the GPL v2 appendix template -- so the two may
+# travel together under GPL v3. THIRD_PARTY_NOTICES.md quotes that grant and
+# names the files it was read from, and tests/test_third_party_licences.py
+# checks it against the installed package.
+#
+# Collecting its data files with include_py_files ships the C and Cython
+# source of libprimer3 and of the bindings beside the compiled modules, which
+# is what the GPL asks a binary to carry, along with the thermodynamic
+# parameter files it reads at run time.
+#
+# cloneone/extras.py still puts the person's own extras folder at the FRONT of
+# the import path, so a newer Primer3 they install themselves still wins over
+# the bundled one.
+datas += collect_data_files("primer3", include_py_files=True)
+# `collect_submodules("cloneone")` now covers the legacy modules too: they moved
+# into `cloneone/legacy/`, so there is no separate list of root modules to add.
+hiddenimports = [*collect_submodules("cloneone"), *collect_submodules("primer3")]
 
 # The web application stays in the repository; it is simply not shipped here.
-#
-# Primer3 (primer3-py) is left out on purpose. It is published under the GNU
-# General Public Licence version 2, which asks that software distributed with
-# it be distributed under the same terms, and CloneOne is not. The tools that
-# use it say what to install and where, and work the moment it is there:
-# cloneone/extras.py puts the person's own extras folder on the import path.
 #
 # pandas is left out because nothing in the app uses it. The web pages do, and
 # it stays a dependency of the project for them, but the two export functions
@@ -52,7 +69,6 @@ hiddenimports = [*collect_submodules("cloneone"), *root_modules]
 # may import pandas again without bringing all of that back, which
 # tests/desktop/test_build_script.py checks.
 EXCLUDED = [
-    "primer3",
     "pandas",
     "pyarrow",
     "tkinter",

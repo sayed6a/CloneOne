@@ -180,6 +180,9 @@ def test_web_download_button_unchanged_without_env(web):
     app.text_area(key="protein_analysis_v2180_paste_text").set_value(PROTEIN)
     app.button(key="protein_analysis_v2180_load_paste").click().run()
     app.button(key="run_protein_analysis_v2180").click().run()
-    assert [item.label for item in app.get("download_button")][:1] == [
-        "Download expression regions and hosts as CSV"
+    assert [item.label for item in app.get("download_button")][:2] == [
+        # The provenance record for section 4's properties comes first on the
+        # page; the CSV this test is about is unchanged behind it.
+        "Download provenance record (JSON)",
+        "Download expression regions and hosts as CSV",
     ]

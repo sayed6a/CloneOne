@@ -35,6 +35,26 @@ from cloneone.desktop.tools.widgets import (
     SequenceBox,
     SvgFigure,
 )
+from cloneone.legacy.cloning_tools import gibson_design, golden_gate_design, homology_design
+from cloneone.legacy.cloning_workflow_tools import (
+    FusionFrame,
+    digest_restriction_plan,
+    frame_bases_for_fusion,
+    fusion_frame_in_construct,
+    ligate_selected_restriction_fragment,
+    prepare_insert_with_restriction_sites,
+    restriction_digest_svg,
+    selected_fragment_ligation_check,
+    validate_restriction_plan,
+    verify_prepared_restriction_plan,
+)
+from cloneone.legacy.enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
+from cloneone.legacy.primer_tools import (
+    build_cloning_primer,
+    optimize_terminal_annealing_primers,
+    suggest_ladder,
+)
+from cloneone.legacy.sequence_utils import make_genbank, reverse_complement
 from cloneone.services.cloning_tables import (
     INSERT_ORIENTATION_LABELS,
     INSERT_ORIENTATION_NOTE,
@@ -54,22 +74,6 @@ from cloneone.services.rna_expression import (
     vector_architecture_rows,
     vector_fragment_rows,
 )
-from cloning_tools import gibson_design, golden_gate_design, homology_design
-from cloning_workflow_tools import (
-    FusionFrame,
-    digest_restriction_plan,
-    frame_bases_for_fusion,
-    fusion_frame_in_construct,
-    ligate_selected_restriction_fragment,
-    prepare_insert_with_restriction_sites,
-    restriction_digest_svg,
-    selected_fragment_ligation_check,
-    validate_restriction_plan,
-    verify_prepared_restriction_plan,
-)
-from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
-from primer_tools import build_cloning_primer, optimize_terminal_annealing_primers, suggest_ladder
-from sequence_utils import make_genbank, reverse_complement
 
 NO_VECTOR = "Choose the expression vector this RNA cassette goes into."
 NOT_CIRCULAR_RESTRICTION = (

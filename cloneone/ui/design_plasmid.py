@@ -5,13 +5,12 @@ from __future__ import annotations
 from copy import deepcopy
 
 import pandas as pd
-from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import FindingSeverity, MoleculeType, SequenceDocument
 from cloneone.deployment import clear_keys
+from cloneone.legacy.enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
 from cloneone.security import guarded_operation
 from cloneone.services.export_branding import branded_download_button, safe_export_stem
-from cloneone.services.sequence_io import parse_single_nucleotide_input
 from cloneone.services.plasmid_design import (
     ASSEMBLY_METHODS,
     CARGO_MODES,
@@ -49,14 +48,16 @@ from cloneone.services.plasmid_mapping import (
     genbank_export,
     map_svg,
 )
+from cloneone.services.sequence_io import parse_single_nucleotide_input
+from cloneone.ui.i18n import st
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
-    render_shared_sequence_input,
     render_legacy_identity_summary,
+    render_shared_sequence_input,
     set_shared_input,
 )
-from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
 
 RESULT_KEY = "design_plasmid_result_v2143"
 RESULT_INPUT_KEY = "design_plasmid_input_v2143"
@@ -364,6 +365,14 @@ def _render_outputs(design: PlasmidDesign) -> None:
         tool="Design and Generate Plasmid/Vector",
         width="stretch",
         key="design_plasmid_json_v2143",
+    )
+    provenance_download_button(
+        st,
+        design.envelope,
+        documents=as_documents(design.document),
+        tool="Design and Generate Plasmid/Vector",
+        stem=output_stem,
+        key="design_plasmid_provenance_json_v2210",
     )
     st.caption(
         "All outputs are generated in this browser session and labelled DRAFT. CloneOne does not save them."

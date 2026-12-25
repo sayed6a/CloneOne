@@ -40,21 +40,154 @@ _RATE_LOCK = threading.Lock()
 _ALL_OPERATION_SLOTS = threading.BoundedSemaphore(8)
 _HEAVY_OPERATION_SLOTS = threading.BoundedSemaphore(1)
 
+# --- How the memory-derived ceilings below were arrived at -------------------
+#
+# The semaphores above bound how many operations run at once. They place no
+# bound on the cost of a single one, and until December 2026 nothing did: the
+# ORF and translation ceilings were 25,000,000 bp, which is roughly what the
+# 25 MB upload cap admits. That made them an *upload* bound wearing a
+# *compute* bound's clothes. One request at that size needed about 7.5 GB and
+# over two hours, so it could not complete on this host -- it would exhaust
+# memory and take every other session down with the process.
+#
+# The ceilings are now derived from measurement instead. Peak process RSS,
+# each operation in a fresh process, the marginal cost taken as the slope
+# between 200 kb and 1 Mbp so that fixed import cost cancels:
+#
+#   budget                    1,024 MB   Community Cloud, conservative figure
+#   measured floor              147 MB   streamlit + pandas + Biopython +
+#                                        numpy + cloneone, before user work
+#   available                   877 MB
+#   one heavy operation's share 350 MB   40%, leaving the rest for the seven
+#                                        other slots and for fragmentation
+#
+# Full method and figures: docs/benchmarks/PERFORMANCE_REPORT.md.
+# The hosted figure, and the default: a process that has not said otherwise is
+# assumed to be the shared one, because that is the assumption that fails safe.
+PUBLIC_MEMORY_BUDGET_MB = 1024
+MEASURED_BASELINE_MB = 147
+HEAVY_OPERATION_MEMORY_SHARE = 0.4
+
+#: Overridden by the desktop application, which is not the shared 1 GB process
+#: and should not inherit its ceilings. See `set_memory_budget_mb`.
+_memory_budget_mb = PUBLIC_MEMORY_BUDGET_MB
+
+
+def set_memory_budget_mb(budget_mb: int) -> None:
+    """Declare how much memory this process may use for one calculation.
+
+    The ceilings below exist because one Streamlit process serves every
+    hosted session, so a single large request takes everyone down with it.
+    None of that is true of the desktop application: it is one person's own
+    machine, usually with more memory than the hosted app has in total, and
+    an ORF scan there is the user's own resource to spend.
+
+    Both ran the same ceilings until December 2026, which meant the desktop
+    app refused a bacterial genome for a reason that only applied to a server
+    it was not running on. The desktop entry point now says what it has.
+
+    The default is the hosted figure deliberately. A process that forgets to
+    call this is treated as the shared one and gets the restrictive limits,
+    which is the direction that fails safe.
+    """
+
+    global _memory_budget_mb
+    budget = int(budget_mb)
+    if budget < MEASURED_BASELINE_MB * 2:
+        raise ValueError(
+            f"A memory budget of {budget} MB leaves nothing for a calculation "
+            f"above the measured {MEASURED_BASELINE_MB} MB floor."
+        )
+    _memory_budget_mb = budget
+
+
+def memory_budget_mb() -> int:
+    """The budget this process is working to."""
+
+    return _memory_budget_mb
+
+#: Marginal peak RSS in MB per Mbp of input. Measured, not estimated; an entry
+#: here is what justifies the matching ceiling, and `tests/performance/
+#: test_workload_limits.py` holds the two together.
+MEASURED_MB_PER_MBP = {
+    "orf_analysis": 303.0,
+    "translation": 59.0,
+    "restriction_mapping": 25.0,
+}
+
+
+def heavy_operation_memory_allowance_mb() -> float:
+    """How much memory one heavy operation may claim, from the figures above."""
+
+    return (_memory_budget_mb - MEASURED_BASELINE_MB) * HEAVY_OPERATION_MEMORY_SHARE
+
+
+def _budget_scale() -> float:
+    """This process's allowance as a multiple of the hosted one."""
+
+    hosted = (PUBLIC_MEMORY_BUDGET_MB - MEASURED_BASELINE_MB) * HEAVY_OPERATION_MEMORY_SHARE
+    return heavy_operation_memory_allowance_mb() / hosted
+
+
+def operation_limit(operation: str) -> int:
+    """The ceiling in bases for one guarded operation, in this process.
+
+    Exists so that a caller -- a test, usually -- can ask what the limit is
+    instead of writing the number down a second time. One test did write it
+    down, and lowering the ORF ceiling to something the host can survive
+    failed there rather than in the code that was wrong.
+
+    For an operation whose memory cost has been measured, the ceiling scales
+    with whatever budget this process declared, so the desktop application is
+    not held to a figure derived from a 1 GB shared server. An operation with
+    no measurement keeps its fixed ceiling, because scaling a number nobody
+    measured would only make it wrong in a new way.
+    """
+
+    key = str(operation or "").strip()
+    try:
+        base = _OPERATION_LIMITS_BP[key]
+    except KeyError:
+        raise ValueError("Unknown guarded scientific operation.") from None
+    if key not in MEASURED_MB_PER_MBP:
+        return base
+    return int(base * _budget_scale())
+
+
 _OPERATION_LIMITS_BP = {
     "read_verification": 420_000,
     "sequence_comparison": 200_000,
-    "orf_analysis": 25_000_000,
-    "translation": 25_000_000,
+    # Derived: 350 MB / 303 MB per Mbp = 1.15 Mbp, taken down to a round
+    # 1,000,000, which is also where HEAVY_OPERATION_THRESHOLD_BP sits -- so
+    # an ORF request at its ceiling is exactly one heavy operation.
+    "orf_analysis": 1_000_000,
+    # Derived: 350 MB / 59 MB per Mbp = 5.9 Mbp. Translation holds far less
+    # than ORF analysis because it keeps no candidate set.
+    "translation": 5_000_000,
     "protein_analysis": 1_000_000,
     "protein_expression": 20000,
     "protein_dna_design": 5000,
     "rna_analysis": 1000000,
     "rna_folding": 1500,
+    # The next three are far larger than anything their service will accept,
+    # and are deliberately left that way. They are NOT dead numbers to be
+    # tidied down to the service's cap, because the two guard different
+    # quantities: these count the whole document and its background records,
+    # while `crispr_design.MAX_TARGET_REGION_BP` (100,000) and
+    # `primer_design.MAX_DESIGN_TEMPLATE_BP` (200,000) cap the selected
+    # *region*. A 150 kb document with a 50 kb target region is legitimate
+    # work today; aligning these to the region caps would refuse it.
+    # Measuring them properly means measuring per region, which has not been
+    # done -- recorded as unmeasured rather than quietly assumed safe.
     "primer_design": 30_000_000,
     "crispr_discovery": 25_000_000,
     "crispr_off_targets": 30_000_000,
     "restriction_mapping": 1_100_000,
     "plasmid_design": 2_200_000,
+    # Likewise bounded inside the service for the path that needs it:
+    # `eukaryotic_analysis.RAW_SPLICE_MAX_SEQUENCE_NT` (250,000) applies to
+    # raw splice input, not to the cheap coding-sequence path measured at
+    # 1.8 MB for 200 kb.
     "eukaryotic_sequence": 25_000_000,
     "protein_targeting": 1_000_000,
     "eukaryotic_cassette": 2_200_000,
@@ -260,15 +393,23 @@ def assess_workload(operation: str, total_bases: int) -> Workload:
     bases = int(total_bases)
     if bases < 0:
         raise ValueError("Workload size cannot be negative.")
-    maximum = _OPERATION_LIMITS_BP[operation_key]
+    maximum = operation_limit(operation_key)
     if bases > maximum:
         security_event(
             "workload_validation", outcome="rejected", operation=operation_key, size=bases
         )
-        raise ValueError(
-            f"This {operation_key.replace('_', ' ')} request exceeds its hosted beta limit "
+        message = (
+            f"This {operation_key.replace('_', ' ')} request exceeds its limit "
             f"of {maximum:,} bases. Reduce the selected region or background data."
         )
+        if operation_key in MEASURED_MB_PER_MBP:
+            needed = bases / 1_000_000 * MEASURED_MB_PER_MBP[operation_key]
+            message += (
+                f" At {bases:,} bases this calculation needs about {needed:,.0f} MB, "
+                f"against the {heavy_operation_memory_allowance_mb():,.0f} MB one "
+                f"calculation may use in a {_memory_budget_mb:,} MB process."
+            )
+        raise ValueError(message)
     return Workload(
         operation=operation_key,
         total_bases=bases,

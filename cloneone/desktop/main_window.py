@@ -57,14 +57,14 @@ from cloneone.desktop.trial_view import TrialButton, TrialKeyDialog
 from cloneone.desktop.viewer import ViewerTabs
 from cloneone.desktop_bridge import list_pending
 
-# Primer3 travels with the Windows app. The Mac app still leaves it out, from
-# the time CloneOne was not GPL-licensed, and asks the person to install it.
-PRIMER3_SENTENCE = (
-    "Primer3 is included, under the GNU GPL v2 or later."
-    if host.IS_WINDOWS
-    else "Primer3 is not included: it is published under the GNU GPL v2, and the tools that "
-    "need it say how to install it."
-)
+# Primer3 travels with both apps. It was left out of the Mac app from the time
+# CloneOne was not GPL-licensed; CloneOne is GPL-3.0-or-later now and Primer3
+# grants version 2 or later, so both bundles carry it. This is stated flatly
+# rather than asked of `extras` at import time because both build scripts
+# refuse to build without Primer3 (check_primer3), so there is no build in
+# which the sentence could be wrong -- and asking at import time would depend
+# on whether `extras.enable()` had run yet.
+PRIMER3_SENTENCE = "Primer3 is included, under the GNU GPL v2 or later."
 
 # What the app says about itself: who holds the rights, what it may be used
 # for, and the software it is built on. A tool that designs experiments has to

@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QLabel
 
 from cloneone import desktop_bridge as bridge
 from cloneone.desktop.tools.cds_expression import CdsExpressionScreen
-from cloning_workflow_tools import validate_restriction_plan
+from cloneone.legacy.cloning_workflow_tools import validate_restriction_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 TOKEN = "desktop-test-token"

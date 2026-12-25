@@ -14,7 +14,6 @@ import csv
 import io
 import math
 import re
-from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,6 +26,7 @@ from cloneone.core.contracts import (
     ResultEnvelope,
     SequenceDocument,
 )
+from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES
 
 PROKARYOTIC_DOMAIN = "Prokaryotic Analysis"
 EUKARYOTIC_DOMAIN = "Eukaryotic Analysis"

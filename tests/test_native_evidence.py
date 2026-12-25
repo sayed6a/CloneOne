@@ -1,9 +1,15 @@
 """Documented native file formats with synthetic, sequence-bound model output."""
 import hashlib
+
 import pytest
-from cloneone.services.scientific_evidence import (
-    interproscan_tsv, signalp_summary, load_evidence, evidence_template)
+
 from cloneone.services.expression_host_analysis import analyze_expression_hosts
+from cloneone.services.scientific_evidence import (
+    evidence_template,
+    interproscan_tsv,
+    load_evidence,
+    signalp_summary,
+)
 
 
 def test_signalp_summary_preserves_predicted_boundary_and_original_identity():

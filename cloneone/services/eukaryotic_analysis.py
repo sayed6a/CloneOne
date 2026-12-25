@@ -15,7 +15,6 @@ import math
 import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
-from difflib import SequenceMatcher
 from itertools import pairwise
 from typing import Any
 from urllib.parse import quote
@@ -473,20 +472,6 @@ def _splice_components(
     return exons, introns
 
 
-def _annotation_attributes(text: str) -> dict[str, list[str]]:
-    attributes: dict[str, list[str]] = {}
-    for field in str(text).strip().strip(";").split(";"):
-        field = field.strip()
-        if not field:
-            continue
-        if "=" in field:
-            key, value = field.split("=", 1)
-        elif " " in field:
-            key, value = field.split(None, 1)
-        else:
-            key, value = field, ""
-        attributes.setdefault(key.strip(), []).append(value.strip().strip('"'))
-    return attributes
 
 
 def parse_gff_annotations(
@@ -2337,16 +2322,6 @@ def eukaryotic_sequence_csv(envelope: ResultEnvelope) -> str:
     )
 
 
-def _merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    if not intervals:
-        return []
-    merged = [list(intervals[0])]
-    for start, end in intervals[1:]:
-        if start <= merged[-1][1] + 2:
-            merged[-1][1] = max(merged[-1][1], end)
-        else:
-            merged.append([start, end])
-    return [(start, end) for start, end in merged]
 
 
 def analyze_protein_targeting(
@@ -2364,8 +2339,8 @@ def analyze_protein_targeting(
     if not document.is_valid:
         raise ValueError("The supplied protein did not pass input validation.")
     from cloneone.services.protein_profiling import (
-        profile_protein_expression,
         basic_cluster_regions,
+        profile_protein_expression,
     )
 
     shared = profile_protein_expression(

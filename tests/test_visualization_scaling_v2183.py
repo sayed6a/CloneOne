@@ -4,9 +4,14 @@ from xml.etree import ElementTree
 from PIL import Image
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
+from cloneone.legacy.visualization import (
+    _raster_label_font_px,
+    _raster_title_font_px,
+    plasmid_raster,
+    plasmid_svg,
+)
 from cloneone.services.plasmid_mapping import map_png, map_svg, restriction_overlay_features
 from cloneone.services.restriction_mapping import restriction_map_svg
-from visualization import _raster_label_font_px, _raster_title_font_px, plasmid_raster, plasmid_svg
 
 
 def _feature_rows(count: int, length: int) -> list[dict]:
@@ -165,7 +170,7 @@ def test_the_raster_map_never_draws_a_missing_glyph_box():
 
     from PIL import ImageDraw, ImageFont
 
-    from visualization import _font_draws, _raster_text
+    from cloneone.legacy.visualization import _font_draws, _raster_text
 
     assert _raster_text("→ T7 promoter") == "> T7 promoter"
     assert _raster_text("← lacI") == "< lacI"

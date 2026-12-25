@@ -1,0 +1,36 @@
+# Inert here. Only after owner approval, copy to .github/workflows/checkdomain.yml.
+name: Publish CloneOne website
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/public/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checkdomain-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: checkdomain-production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Verify the static files
+        run: python3 website/verify.py
+      - name: Upload public files over explicit FTPS
+        env:
+          CHECKDOMAIN_HOST: ${{ secrets.CHECKDOMAIN_HOST }}
+          CHECKDOMAIN_PORT: ${{ secrets.CHECKDOMAIN_PORT }}
+          CHECKDOMAIN_USER: ${{ secrets.CHECKDOMAIN_USER }}
+          CHECKDOMAIN_PASSWORD: ${{ secrets.CHECKDOMAIN_PASSWORD }}
+          CHECKDOMAIN_DIRECTORY: ${{ secrets.CHECKDOMAIN_DIRECTORY }}
+        run: python3 website/deployment/upload.py

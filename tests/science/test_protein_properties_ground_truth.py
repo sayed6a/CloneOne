@@ -27,9 +27,13 @@ right, so the claim rested on trusting the dependency.
   check Biopython. What is verified is the defining property: net charge is
   zero at the reported pI. A pI that is simply the wrong root of the right
   equation passes this; a pI that is not a root fails it.
-* *Instability index* is not covered. Guruprasad's DIWV matrix is not
-  published in a form this repository holds, and the index is declared a
-  heuristic rather than a measurement, so no number here is load-bearing.
+* *Instability index* is not anchored here, and the reason first given for
+  that was wrong. It said Guruprasad's DIWV matrix is "not published in a form
+  this repository holds"; Biopython ships it as
+  ``Bio.SeqUtils.ProtParamData.DIWV``. What is impossible is an *anchor*, for
+  the same reason as the pI above: Biopython computes the index, so Biopython's
+  own table cannot check it. It is covered as a delegation in
+  ``test_protein_delegation.py`` instead.
 
 Both gaps are recorded in ``docs/protein_production/feature_gap_matrix.csv``.
 

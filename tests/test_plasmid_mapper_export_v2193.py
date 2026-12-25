@@ -5,13 +5,13 @@ from xml.etree import ElementTree
 from PIL import Image
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
+from cloneone.legacy.visualization import _centered_stroke_box, _plasmid_layout
 from cloneone.services.plasmid_mapping import (
     map_png,
     map_svg,
     restriction_overlay_features,
     restriction_sites_within_mcs,
 )
-from visualization import _centered_stroke_box, _plasmid_layout
 
 
 def _document() -> SequenceDocument:

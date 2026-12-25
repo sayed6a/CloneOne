@@ -36,6 +36,36 @@ from cloneone.desktop.tools.widgets import (
     ResultTable,
     SequenceBox,
 )
+from cloneone.legacy.cloning_tools import gibson_design, golden_gate_design
+from cloneone.legacy.cloning_workflow_tools import (
+    STOP_CODON_HINT,
+    FusionFrame,
+    design_recombination_construct,
+    digest_restriction_plan,
+    frame_bases_for_fusion,
+    fusion_frame_in_construct,
+    ligate_selected_restriction_fragment,
+    prepare_insert_with_restriction_sites,
+    selected_fragment_ligation_check,
+    validate_restriction_plan,
+    verify_prepared_restriction_plan,
+)
+from cloneone.legacy.enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
+from cloneone.legacy.final_review_tools import metadata_auto_annotations
+from cloneone.legacy.golden_gate_tools import internal_sites, overhang_report
+from cloneone.legacy.primer_tools import (
+    build_cloning_primer,
+    optimize_terminal_annealing_primers,
+    suggest_ladder,
+)
+from cloneone.legacy.restriction_tools import commercial_site_scan, cut_positions, restriction_sites
+from cloneone.legacy.sequence_utils import (
+    coding_boundary_summary,
+    make_genbank,
+    remove_terminal_stop_codon,
+    reverse_complement,
+    validate_dna,
+)
 from cloneone.services.cloning_tables import (
     CLONING_METHODS,
     DIGEST_MODE_LABELS,
@@ -63,32 +93,6 @@ from cloneone.services.cloning_tables import (
     vector_input_summary,
 )
 from cloneone.services.export_branding import safe_export_stem
-from cloning_tools import gibson_design, golden_gate_design
-from cloning_workflow_tools import (
-    STOP_CODON_HINT,
-    FusionFrame,
-    design_recombination_construct,
-    digest_restriction_plan,
-    frame_bases_for_fusion,
-    fusion_frame_in_construct,
-    ligate_selected_restriction_fragment,
-    prepare_insert_with_restriction_sites,
-    selected_fragment_ligation_check,
-    validate_restriction_plan,
-    verify_prepared_restriction_plan,
-)
-from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
-from final_review_tools import metadata_auto_annotations
-from golden_gate_tools import internal_sites, overhang_report
-from primer_tools import build_cloning_primer, optimize_terminal_annealing_primers, suggest_ladder
-from restriction_tools import commercial_site_scan, cut_positions, restriction_sites
-from sequence_utils import (
-    coding_boundary_summary,
-    make_genbank,
-    remove_terminal_stop_codon,
-    reverse_complement,
-    validate_dna,
-)
 
 # The web workbench ends on its own validation step, so the shared note
 # points there. The desktop tool does not repeat that step: reading the

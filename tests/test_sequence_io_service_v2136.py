@@ -1,8 +1,8 @@
 import hashlib
 
 from cloneone.core.contracts import FindingSeverity, MoleculeType
+from cloneone.legacy.sequence_utils import make_genbank
 from cloneone.services.sequence_io import parse_project_sequence, parse_uploaded_sequences
-from sequence_utils import make_genbank
 
 
 class Upload:

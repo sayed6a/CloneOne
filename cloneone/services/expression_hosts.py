@@ -3,9 +3,10 @@
 Identity, expression context and codon evidence are separate. A taxonomic match
 does not authenticate a codon-frequency table or predict expression yield.
 """
+import re
 from copy import deepcopy
 from datetime import datetime, timezone
-import re
+
 import requests
 from defusedxml.ElementTree import fromstring
 

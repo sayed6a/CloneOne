@@ -65,7 +65,7 @@ class PetLikeVector:
 
 
 def build_pet_like_vector() -> PetLikeVector:
-    from sequence_utils import reverse_complement
+    from cloneone.legacy.sequence_utils import reverse_complement
 
     vector = PetLikeVector(sequence=reverse_complement(PET_READING) + PET_BACKBONE)
     rbs_at = PET_READING.index("AAGGAGATATA")

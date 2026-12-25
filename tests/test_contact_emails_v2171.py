@@ -2,7 +2,6 @@ from pathlib import Path
 
 from cloneone.legal import ADMIN_EMAIL, CONTACT_EMAIL, PRIVACY_EMAIL, SUPPORT_EMAIL
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 

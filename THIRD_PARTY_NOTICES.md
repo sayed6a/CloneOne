@@ -10,7 +10,7 @@ supplied by that package or its upstream project.
 | Biopython | `>=1.83` | Biopython License Agreement |
 | sgffp | `>=0.21,<0.23` | MIT |
 | pandas | `>=2.2` | BSD 3-Clause |
-| primer3-py and Primer3 | `>=2.0.3`, **not bundled** | GNU GPL v2. CloneOne does not ship it: the app bundle excludes it, and the tools that need it name it and the line that installs it into the person's own extras folder (`cloneone/extras.py`). Installing it is the person's own act on their own Mac. |
+| primer3-py and Primer3 | `>=2.0.3`, **bundled in both apps** | GNU GPL v2 **or later** — see "How the Primer3 licence position was established" below. CloneOne is GPL-3.0-or-later, so the two may be distributed together under GPL v3. Both app bundles carry Primer3 together with the C and Cython source of libprimer3 and of the bindings, which is what the GPL asks a binary carrying GPL code to carry. `cloneone/extras.py` remains the path for a checkout that is missing it, and puts the person's own extras folder ahead of the bundled copy so a newer Primer3 they install wins. |
 | ReportLab | `>=4.2` | BSD-style |
 | XlsxWriter | `>=3.2` | BSD 2-Clause |
 | Pillow | `>=10.0` | HPND/MIT-CMU-style project licence |
@@ -62,18 +62,39 @@ deployment does not install them.
 | pytest-qt | `==4.5.0` (development only) | MIT |
 
 The `CloneOne.app` built by `tools/build_macos_app.py` is ad-hoc signed and not
-yet notarised by Apple. It bundles the runtime dependencies above **except
-primer3-py**, which is left out from the time CloneOne was not GPL-licensed and
-could not carry Primer3's GPL v2 code. Now that CloneOne is GPL-3.0-or-later the
-two may travel together, as they do in the Windows app, so this is a packaging
-choice and no longer a licence requirement; the Mac app is unchanged for now.
-Primer design and oligo thermodynamics are switched off until
-the person installs primer3-py themselves, into
-`~/Library/Application Support/CloneOne/Extras`, which CloneOne puts on the
-import path at startup; the tools that need it show the licence reason and the
-exact install command. Before the app is shared beyond the owner, obtain a
-qualified licence review covering the remaining LGPL (Qt) obligations, and add a
-Developer ID signature and Apple notarization.
+yet notarised by Apple. It bundles the runtime dependencies above **including
+primer3-py and Primer3**, as the Windows app does. Primer3 was left out of the
+Mac app for years, from the time CloneOne was not GPL-licensed and could not
+carry Primer3's GPL v2 code; CloneOne has been GPL-3.0-or-later since, so that
+reason ended, and the app was changed to carry it rather than ask the person to
+install it. Primer design and oligo thermodynamics therefore work on a fresh
+install, with no extras folder and no network.
+
+What the bundle carries with it, because the GPL asks for it:
+
+- the C and Cython source of libprimer3 and of the bindings, in
+  `Contents/Resources/primer3/` (also reachable as
+  `Contents/Frameworks/primer3/`, which symlinks to it);
+- `Contents/Resources/licenses/GPL-2.0.txt`, the licence that source is under;
+- `Contents/Resources/licenses/SOURCE.txt`, naming the exact commit this build
+  came from, so CloneOne's own corresponding source can be found.
+
+`.github/workflows/macos-app.yml` checks all of that on each build rather than
+trusting this paragraph: that the app reports a working Primer3, that
+`libprimer3.c` is inside it, and that each licence file is present. The check
+matters because it could otherwise pass for the wrong reason —
+`cloneone/extras.py` puts the person's own extras folder on the import path, so
+on a machine where someone installed primer3-py themselves the app reports a
+working Primer3 whether or not the bundle holds one, which is exactly what
+happened while this change was being made.
+
+`cloneone/extras.py` still exists, and still matters: it is the path for a
+checkout missing primer3-py, and it keeps the person's own extras folder ahead
+of the bundled copy, so a newer Primer3 they install wins over the one shipped.
+
+Before the app is shared beyond the owner, obtain a qualified licence review
+covering the remaining LGPL (Qt) obligations, and add a Developer ID signature
+and Apple notarization.
 
 ## CloneOne for Windows
 
@@ -98,6 +119,80 @@ Qt stays in separate, replaceable DLLs in `_internal\PySide6` (LGPL v3).
 
 The Windows program is not code-signed, so Windows SmartScreen warns the first
 time it is opened until a code-signing certificate is used.
+
+## How the Primer3 licence position was established
+
+Both claims above — that Primer3 is **GPL-2.0-or-later**, and that it may
+therefore travel with GPL-3.0-or-later CloneOne in the Windows app — rest on the
+grant Primer3 and its bindings carry in their own source, not on the `LICENSE`
+file shipped in the wheel.
+
+That file is worth a word of warning, because it looks like evidence and is not.
+It is the plain text of GPL v2, and the sentence *"either version 2 of the
+License, or (at your option) any later version"* appears in it only inside the
+appendix headed **"How to Apply These Terms to Your New Programs"**, beside the
+`{description}`, `{year}` and `{fullname}` placeholders a project is meant to
+fill in. That appendix is in every copy of GPL v2 ever distributed, so it says
+nothing about what Primer3 elected. CloneOne's own audit cited it as the
+evidence once; the citation was wrong, and it is described here so the mistake
+is not repeated by the next reader.
+
+The election is in the source files. First read in **primer3-py 2.3.0**, and
+re-read in **primer3-py 2.4.0** when that version appeared and CI resolved to
+it. Both carry the same grant, in the same two places:
+
+- `primer3/src/libprimer3/libprimer3.c`, upstream Primer3's own notice, under
+  the Whitehead Institute and Steve Rozen, Andreas Untergasser and Helen
+  Skaletsky copyright: *"The primer3 suite and libraries are free software; you
+  can redistribute them and/or modify them under the terms of the GNU General
+  Public License as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version."*
+- `primer3/__init__.py`, the bindings' own notice, under the Ben Pruitt and
+  Nick Conway copyright, granting the same terms in the same words.
+
+The counts differ slightly between the two versions, which is why they are given
+per version rather than as one figure:
+
+| Files carrying the grant | 2.3.0 | 2.4.0 |
+| --- | --- | --- |
+| Total, text files in the installed package | 42 | 41 |
+| Of those, the full GPL v2 text | 2 | 3 |
+| Source files | 40 | 38 |
+| …of which `.c` | 19 | 17 |
+| …of which `.h` | 14 | 13 |
+
+In 2.4.0 the remaining source files are three `.py`, two `.pyx`, one `.pxd`, one
+`.pxi` and the libprimer3 `Makefile`. Five compiled artefacts also contain the
+sentence — four built executables and `thermoanalysis….so` — and are excluded
+from the counts, because a string inside a binary is not a notice a reader can
+rely on. The third GPL v2 text in 2.4.0 is
+`primer3_py-2.4.0.dist-info/licenses/LICENSE`, which packaging added; the two
+inside `src/libprimer3/` are unchanged.
+
+So both layers the apps distribute — the C library and the Python bindings — are
+v2-or-later by their own authors' words in both versions, and the right to
+redistribute under GPL v3 follows from the grant rather than from an
+interpretation of it.
+
+**The packaging metadata was wrong in 2.3.0 and is right from 2.4.0.** This
+section previously warned that an automated scanner *will* disagree, because
+2.3.0's wheel declared v2-only: `License: GPLv2`, with the trove classifier
+`License :: OSI Approved :: GNU General Public License v2 (GPLv2)`. Scanners and
+SBOM generators read metadata rather than source headers, so each reported
+GPLv2-only and flagged a conflict against the GPL-3.0-or-later bundle.
+
+Upstream has since corrected it. primer3-py 2.4.0 declares
+`License: GPL-2.0-or-later` with the classifier
+`License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)`,
+which now agrees with the source. **On 2.4.0 and later that scanner hit should
+not appear, and if one is reported it is a finding to look into rather than the
+known false positive described above.** The warning is kept here, marked as
+historical, because an SBOM generated from an older lockfile will still show it.
+
+`tests/test_third_party_licences.py` holds this section to the installed
+package: it reads the grant out of the source rather than trusting this text,
+and fails if a later primer3-py drops it or if the version named here stops
+matching the version installed.
 
 ## Nearest-neighbour thermodynamic tables (MIT)
 

@@ -1,14 +1,23 @@
 """Evidence and bounded folding controls reused inside existing tool panels."""
-import json
 import io
+import json
+
 from Bio import SeqIO
-from cloneone.ui.i18n import st
-from cloneone.services.analysis_identity import fingerprint, invalidate_changed
-from cloneone.services.scientific_evidence import (evidence_template, load_evidence,
-    interproscan_tsv, signalp_summary, infernal_tblout, trnascan_table, hmmer_domtblout)
-from cloneone.services.rna_folding import fold_rna, MAX_FOLD_NT
-from cloneone.services.export_branding import branded_download_button
+
 from cloneone.security import guarded_operation
+from cloneone.services.analysis_identity import fingerprint, invalidate_changed
+from cloneone.services.export_branding import branded_download_button
+from cloneone.services.rna_folding import MAX_FOLD_NT, fold_rna
+from cloneone.services.scientific_evidence import (
+    evidence_template,
+    hmmer_domtblout,
+    infernal_tblout,
+    interproscan_tsv,
+    load_evidence,
+    signalp_summary,
+    trnascan_table,
+)
+from cloneone.ui.i18n import st
 from cloneone.ui.upload_controls import limited_file_uploader
 
 

@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from cloneone import desktop_bridge as bridge
-from cloneone.desktop.tools.plasmid_design import PlasmidDesignScreen
 from cloneone.core.contracts import FindingSeverity
+from cloneone.desktop.tools.plasmid_design import PlasmidDesignScreen
 from cloneone.services.plasmid_design import (
     ASSEMBLY_METHODS,
     DESIGN_PURPOSES,
