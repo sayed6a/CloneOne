@@ -38,8 +38,15 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
   "build>=1.2",
+  "hypothesis>=6",
   "pytest>=8",
-  "ruff>=0.6",
+  "pytest-cov>=5",
+  # Pinned, not floored: docs/audit/LINT_SNAPSHOT.md records an exact finding
+  # count, and ruff's count changes between releases with no change to the
+  # code -- 0.17.8 reports 230 where 0.16.6 reports 235. A floor made that
+  # snapshot unreproducible, so the gate failed in CI and passed locally.
+  # Bumping this means re-measuring the snapshot; a test holds the two together.
+  "ruff==0.16.6",
   "pytest-qt==4.5.0",
 ]
 desktop = [
@@ -53,15 +60,6 @@ macos-build = [
 cloneone = "cloneone.cli:main"
 cloneone-desktop = "cloneone.desktop.app:main"
 
-[tool.setuptools]
-py-modules = [
-  "ab1_tools", "alignment_tools", "branding", "cloning_tools", "cloning_workflow_tools", "construct_review_tools", "enzyme_data",
-  "expression_architecture", "expression_report", "expression_tools",
-  "expression_visualization", "feature_tools", "golden_gate_tools", "mutation_tools",
-  "pcr_tools", "primer_tools", "project_tools", "report_tools", "restriction_tools",
-  "sanger_tools", "sequence_utils", "snapgene_probe", "visualization", "final_review_tools", "verification_export_tools", "project_repository"
-]
-
 [tool.setuptools.package-data]
 cloneone = ["assets/*.png", "data/*.json"]
 
@@ -71,7 +69,31 @@ include = ["cloneone*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# No --cov here on purpose. Coverage costs about a third of the run time and
+# answers a different question from "does it pass", so it is asked when it is
+# wanted: `pytest --cov`. There is deliberately no `fail_under` either --
+# a percentage gate invites tests written to move the number, and in a
+# scientific codebase the number is the least interesting thing about a test.
+# What coverage is for here is finding the untested path, not scoring.
 addopts = "-ra"
+
+[tool.coverage.run]
+branch = true
+# One entry, because everything CloneOne ships lives in the package -- the
+# twenty-six legacy modules that used to be installed as top-level names are
+# now `cloneone.legacy`. That removes a whole class of measurement gap: a new
+# module no longer has to be added to a list by hand to be counted.
+# `tests/test_coverage_scope.py` holds that property.
+source = ["cloneone"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = [
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+  "if __name__ == .__main__.:",
+]
 
 [tool.ruff]
 target-version = "py311"

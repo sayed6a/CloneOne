@@ -12,8 +12,8 @@ import pytest
 from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.desktop.tools.cds_cloning import CdsCloningPanel
 from cloneone.desktop.tools.rna_cloning import RnaCloningPanel
+from cloneone.legacy.sequence_utils import reverse_complement
 from cloneone.services.feature_coordinates import sequence_occurrences
-from sequence_utils import reverse_complement
 
 # One NcoI site and one XhoI site, and nothing either enzyme or BsaI cuts twice.
 VECTOR = ("AGCT" * 40) + "CCATGG" + ("TTAG" * 40) + "CTCGAG" + ("GACT" * 60)

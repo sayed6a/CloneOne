@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import pytest
 
-import sequence_utils
 from cloneone.core import sequence as core_sequence
+from cloneone.legacy import sequence_utils
 from cloneone.services import nucleic_thermodynamics as thermo
 from cloneone.services.sequence_composition import composition, melting_rows
 from cloneone.services.sequence_model import reverse_complement, translate

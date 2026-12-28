@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pandas as pd
-from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import ResultEnvelope, SequenceDocument
 from cloneone.services.orf_analysis import (
@@ -14,6 +13,7 @@ from cloneone.services.orf_analysis import (
 )
 from cloneone.services.orf_exports import candidate_table_rows, six_frame_translation_rows
 from cloneone.services.sequence_operations import reverse_complement_iupac
+from cloneone.ui.i18n import st
 
 
 def render_orf_settings(

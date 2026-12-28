@@ -4,14 +4,11 @@
 
 import os
 import re
-import tomllib
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
-pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-root_modules = pyproject["tool"]["setuptools"]["py-modules"]
 version = re.search(
     r'__version__\s*=\s*"([^"]+)"', (ROOT / "cloneone" / "__init__.py").read_text(encoding="utf-8")
 ).group(1)
@@ -41,7 +38,12 @@ for package in ("Bio", "sgffp", "reportlab", "pypdf", "xlsxwriter"):
 # collecting its data files ships that source with the program, as the GPL
 # asks, and the thermodynamic parameter files it reads at run time.
 datas += collect_data_files("primer3", include_py_files=True)
-hiddenimports = [*collect_submodules("cloneone"), *root_modules, *collect_submodules("primer3")]
+# The 26 modules that once sat at the repository root now live in
+# cloneone/legacy/, so collect_submodules("cloneone") reaches them. This list
+# used to read [tool.setuptools] py-modules as well; that key went when they
+# moved, and the read stayed, so every Windows build since then has died on a
+# KeyError before PyInstaller got as far as a bundle.
+hiddenimports = [*collect_submodules("cloneone"), *collect_submodules("primer3")]
 
 # pandas is left out because nothing in the app uses it (see CloneOne.spec);
 # pandas 3 would bring 111 MB of pyarrow with it.

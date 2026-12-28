@@ -1,6 +1,5 @@
 import pytest
 
-import ab1_tools
 from cloneone.desktop import item_reader
 from cloneone.desktop.item_reader import (
     SEQUENCE_EXTENSIONS,
@@ -9,6 +8,7 @@ from cloneone.desktop.item_reader import (
     read_item,
     summarize,
 )
+from cloneone.legacy import ab1_tools
 from cloneone.services import sequence_io
 
 

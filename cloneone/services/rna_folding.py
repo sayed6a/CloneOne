@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+
 from cloneone.services.analysis_identity import sequence_sha256
 
 MAX_FOLD_NT=1500

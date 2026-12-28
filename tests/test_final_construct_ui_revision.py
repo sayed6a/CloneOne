@@ -1,9 +1,10 @@
 from pathlib import Path
+
 from streamlit.testing.v1 import AppTest
 
 APP='''
 from cloneone.ui.final_construct_validation import initialize_review_state, render_final_construct_validation
-from cloning_tools import ConstructResult
+from cloneone.legacy.cloning_tools import ConstructResult
 from cloneone.ui.i18n import st
 if 'review_construct_v29' not in st.session_state:
     initialize_review_state(ConstructResult(True,'ligated','CCCATGAAAGCTTAAGGGAATTCCC','ATGAAAGCTTAA',3,15,[],[{'type':'CDS','label':'GOI','start':3,'end':15,'strand':1,'qualifiers':{'gene':['GOI']}}],{'goi_name':'GOI','topology':'circular'}))

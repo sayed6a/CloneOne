@@ -296,16 +296,16 @@ def test_nothing_the_bundle_collects_imports_pandas():
     """
 
     import re
-    import tomllib
 
+    # One sweep of the package covers everything the bundle collects, the
+    # legacy modules included: they moved into `cloneone/legacy/`, so there is
+    # no separate list of top-level modules to append from pyproject.
     collected = [
         path
         for path in (ROOT / "cloneone").rglob("*.py")
         # The Streamlit pages use pandas and are excluded from the bundle.
         if "ui" not in path.relative_to(ROOT / "cloneone").parts
     ]
-    modules = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]
-    collected += [ROOT / f"{name}.py" for name in modules["py-modules"]]
     importing = [
         str(path.relative_to(ROOT))
         for path in collected

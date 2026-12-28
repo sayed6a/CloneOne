@@ -1,7 +1,12 @@
 """One recipient selector shared by GOI and protein analysis."""
-from cloneone.ui.i18n import st
-from cloneone.services.expression_hosts import HOST_CATALOG, host_choices, resolve_host, lookup_host_taxonomy
 from cloneone.services.analysis_identity import fingerprint
+from cloneone.services.expression_hosts import (
+    HOST_CATALOG,
+    host_choices,
+    lookup_host_taxonomy,
+    resolve_host,
+)
+from cloneone.ui.i18n import st
 
 
 def recipient_selector(key_prefix, *, host_key=None, default_system="prokaryotic", rna_context=False):

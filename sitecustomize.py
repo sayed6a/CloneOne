@@ -1,7 +1,6 @@
 import locale
 import os
 
-
 # Some Windows Python environments default to cp1252, which breaks reading
 # UTF-8 source files that include scientific notation, arrows, and symbols.
 # Force UTF-8 at process startup so all repo code and tests read source text

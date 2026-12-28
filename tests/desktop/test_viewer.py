@@ -2,11 +2,11 @@ import time
 
 import pytest
 
-import ab1_tools
 from cloneone.core.contracts import SequenceDocument
 from cloneone.desktop import item_reader
 from cloneone.desktop.map_view import MapView
 from cloneone.desktop.viewer import ViewerTabs
+from cloneone.legacy import ab1_tools
 
 EGFP = "ATGGTGAGCAAGGGCGAGGAGCTGTTCACCGGGGTGGTGCCCATCCTGGTCGAGCTGGACGGCGACGTAAACGGCCACAAGTTC"
 

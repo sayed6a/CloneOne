@@ -9,6 +9,7 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 .coverage
+coverage.xml
 htmlcov/
 
 # Packaging
@@ -59,3 +60,7 @@ uploaded_files/
 *.cloneonekey
 *.key
 *.ledger.csv
+
+# Hypothesis keeps a local database of failing examples it has found.
+# Useful on the machine that found them, meaningless anywhere else.
+.hypothesis/

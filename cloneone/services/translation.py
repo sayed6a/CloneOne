@@ -17,6 +17,7 @@ from cloneone.core.contracts import (
     ResultEnvelope,
     SequenceDocument,
 )
+from cloneone.services.codon_translation import translate_codon
 from cloneone.services.orf_analysis import (
     OrfSettings,
     analyze_orfs,
@@ -31,13 +32,13 @@ from cloneone.services.protein_analysis import (
 
 
 def _translate_frame_codons(codons: list[str], genetic_code: int) -> str:
-    amino_acids: list[str] = []
-    for codon in codons:
-        try:
-            amino_acids.append(str(Seq(codon).translate(table=genetic_code)))
-        except Exception:  # noqa: BLE001 - unresolved IUPAC codons become X.
-            amino_acids.append("X")
-    return "".join(amino_acids)
+    """Translate a frame's codons, reusing the answer for a repeated codon.
+
+    The codons handed in are always exactly three bases: the caller's slice
+    stops two short of the end, so there is no partial codon to consider here.
+    """
+
+    return "".join(translate_codon(codon, genetic_code) for codon in codons)
 
 
 def methionine_to_stop_segments(protein_sequence: str) -> list[tuple[int, int]]:

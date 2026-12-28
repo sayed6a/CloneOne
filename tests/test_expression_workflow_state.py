@@ -1,9 +1,10 @@
 """User-visible state transitions: stale results and downloads cannot survive edits."""
 from streamlit.testing.v1 import AppTest
+
 from cloneone.core.contracts import MoleculeType
+from cloneone.services.protein_dna_design import design_dna_from_protein
 from cloneone.services.sequence_io import document_from_sequence
 from cloneone.ui.sequence_input import INPUT_DOCS_KEY
-from cloneone.services.protein_dna_design import design_dna_from_protein
 
 
 def rna_app():
@@ -121,7 +122,10 @@ def test_rna_taxon_is_first_and_recipient_is_independent_without_cds_screen():
     assert app.session_state['rna_expression_cassette_v130'].name=='RNA_input'
     assert not any(x.label=='RNA cassette name' for x in app.text_input)
     assert not app.tabs
-    assert not app.get('download_button')
+    # The provenance record is offered as soon as the plan exists, by owner
+    # decision; no *result* download may appear at this stage, which is what
+    # this assertion was always for.
+    assert [b.label for b in app.get('download_button')] == ['Download provenance record (JSON)']
 
 
 def _restriction_app(single=False):
@@ -146,7 +150,9 @@ def test_restriction_stages_are_downward_and_only_selected_sites_are_shown():
         assert not app.tabs
         assert len([x for x in app.radio if x.label=='Restriction-cloning mode'])==1
         labels=[x.label for x in app.get('download_button')]
-        assert labels==['Download FASTA']
+        # The provenance record rides along from the cassette stage onwards, by
+        # owner decision. The staged result downloads below are unchanged.
+        assert labels==['Download FASTA','Download provenance record (JSON)']
         assert not any('Detected commercial restriction' in x.label for x in app.expander)
         frame=next(x.value for x in app.dataframe if 'Recognition sequence' in x.value.columns)
         assert set(frame.Enzyme)==({'EcoRI'} if single else {'EcoRI','XhoI'})
@@ -158,7 +164,9 @@ def test_restriction_stages_are_downward_and_only_selected_sites_are_shown():
         app.button(key='rna_clone_digest_v131_button').click().run()
         assert not app.exception and app.session_state['rna_clone_digest_v131'].success
         labels=[x.label for x in app.get('download_button')]
-        assert set(labels)=={'Download FASTA','Download vector-fragment FASTA','Download digested RNA-cassette FASTA'}
+        assert set(labels)=={'Download FASTA','Download vector-fragment FASTA',
+                             'Download digested RNA-cassette FASTA',
+                             'Download provenance record (JSON)'}
         cassette=app.session_state['rna_expression_cassette_v130'].sequence
         prepared=app.session_state['rna_clone_prepared_insert_v131']
         app.button(key='rna_clone_ligate_v131').click().run()
@@ -222,8 +230,9 @@ def test_direct_rna_final_input_and_real_workbench_navigation():
 
 
 def test_rna_rough_and_final_maps_use_real_600_dpi_tiff_for_both_topologies():
-    from PIL import Image
     from io import BytesIO
+
+    from PIL import Image
     app=_restriction_app()
     app.button(key='rna_clone_digest_v131_button').click().run()
     app.button(key='rna_clone_ligate_v131').click().run()
@@ -313,6 +322,7 @@ def test_legacy_unspecified_host_is_not_silently_assigned_a_cell_line():
 
 def test_rna_evidence_template_is_inline_and_saved_import_survives_stage_navigation():
     import json
+
     from cloneone.services.scientific_evidence import evidence_template
     app=rna_app()
     sequence=app.session_state[INPUT_DOCS_KEY][0].sequence

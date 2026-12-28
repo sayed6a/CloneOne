@@ -256,7 +256,7 @@ def test_the_restriction_rows_are_the_services_rows(screen, qtbot, vector_docume
     record, document = vector_document
     panel = screen.cloning_panel
     panel.set_vector(document, record.item_id, record.name)
-    from cloning_workflow_tools import validate_restriction_plan
+    from cloneone.legacy.cloning_workflow_tools import validate_restriction_plan
 
     plan = panel.restriction_plan()
     check = validate_restriction_plan(

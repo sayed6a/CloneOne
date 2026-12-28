@@ -6,10 +6,10 @@ import hashlib
 import html
 
 import pandas as pd
-from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys, session_upload_bytes
+from cloneone.legacy.enzyme_data import conventional_site_addition_names
 from cloneone.security import guarded_operation
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.primer_design import (
@@ -28,13 +28,14 @@ from cloneone.services.primer_design import (
     validate_target_region,
 )
 from cloneone.services.sequence_io import parse_uploaded_sequences
+from cloneone.ui.i18n import st
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
 )
 from cloneone.ui.upload_controls import limited_file_uploader
-from enzyme_data import conventional_site_addition_names
 
 RESULT_KEY = "primer_design_result_v2142"
 INPUT_KEY = "primer_design_input_v2142"
@@ -697,6 +698,14 @@ def render_design_primers_tool() -> None:
         tool="Design Primers",
         width="stretch",
         key="primer_design_csv_v2142",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(result_input),
+        tool="Design Primers",
+        stem=result_input.name,
+        key="primer_design_provenance_json_v2210",
     )
 
     st.markdown("### 8. Method and References")

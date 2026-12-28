@@ -1,11 +1,11 @@
 from pathlib import Path
 
-from enzyme_data import ENZYMES
-from cloning_workflow_tools import (
-    prepare_insert_with_restriction_sites,
+from cloneone.legacy.cloning_workflow_tools import (
     digest_restriction_plan,
+    prepare_insert_with_restriction_sites,
     restriction_rough_circle_svg,
 )
+from cloneone.legacy.enzyme_data import ENZYMES
 
 
 def _workbench_source():

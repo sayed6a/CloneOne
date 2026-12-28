@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://cloneone.de/sitemap.xml

@@ -1,15 +1,31 @@
 """Final-review UI using the shared construct, CDS, restriction and map services."""
-from copy import deepcopy
 import hashlib
 import json
 import re
+from copy import deepcopy
 
 import pandas as pd
 from Bio.Data import CodonTable
 
-from cloneone.ui.i18n import st
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.final_review_tools import (
+    FRAME_LABELS,
+    apply_review_sequence,
+    final_sequence_exports,
+    goi_validation,
+    merge_features,
+    normalize_strict_dna,
+    prepare_review_construct,
+    review_identity,
+    six_frame_translations,
+)
+from cloneone.legacy.restriction_tools import recognition_hits
+from cloneone.legacy.visualization import (
+    final_map_artifacts,
+    sequence_window_html,
+    translation_review_html,
+)
 from cloneone.services.cds_annotations import qualifier_values
-from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES
 from cloneone.services.construct_validation import (
     CHANGED_ANNOTATION_WARNING,
     EXPORT_NOTE,
@@ -21,15 +37,8 @@ from cloneone.services.construct_validation import (
     rna_review_details,
     wrapped_sequence,
 )
-from enzyme_data import ENZYMES
-from final_review_tools import (
-    FRAME_LABELS, apply_review_sequence, final_sequence_exports, goi_validation,
-    merge_features, normalize_strict_dna, prepare_review_construct, review_identity,
-    six_frame_translations,
-)
-from restriction_tools import recognition_hits
-from visualization import final_map_artifacts, sequence_window_html, translation_review_html
-
+from cloneone.services.feature_coordinates import RNA_FEATURE_TYPES
+from cloneone.ui.i18n import st
 
 
 def remember_review_context(kind):

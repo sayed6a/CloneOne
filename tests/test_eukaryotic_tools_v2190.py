@@ -352,6 +352,7 @@ def test_eukaryotic_sequence_ui_offers_fasta_only_after_manual_translation():
     assert [item.label for item in app.get("download_button")] == [
         "Download sequence analysis as CSV",
         "Download gene model as PNG",
+        "Download provenance record (JSON)",
     ]
 
     app.button(key="eukaryotic_sequence_translate_v2190").click().run(timeout=30)
@@ -361,6 +362,7 @@ def test_eukaryotic_sequence_ui_offers_fasta_only_after_manual_translation():
         "Download sequence analysis as CSV",
         "Download generated protein as FASTA",
         "Download gene model as PNG",
+        "Download provenance record (JSON)",
     ]
 
 
@@ -389,6 +391,7 @@ def test_raw_splice_ui_lists_components_and_exports_joined_exons_before_translat
         "Download sequence analysis as CSV",
         "Download joined exon sequence as FASTA",
         "Download gene model as PNG",
+        "Download provenance record (JSON)",
     ]
 
 

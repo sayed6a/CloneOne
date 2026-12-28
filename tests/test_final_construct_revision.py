@@ -1,23 +1,33 @@
 from copy import deepcopy
 from io import BytesIO, StringIO
 
+import pytest
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqFeature import SeqFeature, FeatureLocation, CompoundLocation
+from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 from PIL import Image, ImageChops
-import pytest
 
-from cloning_tools import ConstructResult, gibson_design
+from cloneone.legacy.cloning_tools import ConstructResult, gibson_design
+from cloneone.legacy.final_review_tools import (
+    apply_review_edit,
+    apply_review_sequence,
+    construct_from_record,
+    final_sequence_exports,
+    goi_validation,
+    payload_document_from_record,
+    prepare_review_construct,
+    six_frame_translations,
+)
+from cloneone.legacy.restriction_tools import recognition_hits
+from cloneone.legacy.sequence_utils import parse_sequence_upload
+from cloneone.legacy.visualization import (
+    final_map_artifacts,
+    sequence_window_html,
+    translation_review_html,
+)
 from cloneone.services.construct_validation import finalize_construct
 from cloneone.services.feature_coordinates import extract_feature
-from final_review_tools import (
-    apply_review_edit, apply_review_sequence, construct_from_record, final_sequence_exports,
-    goi_validation, payload_document_from_record, prepare_review_construct, six_frame_translations,
-)
-from restriction_tools import recognition_hits
-from sequence_utils import parse_sequence_upload
-from visualization import final_map_artifacts, sequence_window_html, translation_review_html
 
 
 def example():
@@ -237,7 +247,7 @@ def test_reverse_selected_partial_cds_keeps_fuzzy_boundaries_and_export():
 
 
 def test_long_circular_label_is_external_even_when_its_text_fits_arc_length():
-    from visualization import _plasmid_layout
+    from cloneone.legacy.visualization import _plasmid_layout
     features=[{'type':'CDS','label':'GOI — named protein coding region','start':420,'end':1800,'strand':1}]
     layout=_plasmid_layout(6000,features,width=760,height=620)
     assert not layout['features'][0]['inline']

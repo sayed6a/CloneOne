@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from primer_tools import optimize_terminal_annealing_primers, calc_tm
-from sequence_utils import remove_terminal_stop_codon
+from cloneone.legacy.primer_tools import calc_tm, optimize_terminal_annealing_primers
+from cloneone.legacy.sequence_utils import remove_terminal_stop_codon
 
 
 def test_vector_stage_can_remove_terminal_stop_without_blocking_cloning():

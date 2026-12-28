@@ -1,6 +1,6 @@
 from importlib.resources import files
 
-from branding import cloneone_logo_svg
+from cloneone.legacy.branding import cloneone_logo_svg
 
 
 def test_official_logo_is_packaged_and_rendered_as_png_data_uri():

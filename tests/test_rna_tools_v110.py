@@ -11,8 +11,8 @@ from cloneone.services.rna_analysis import (
     lightweight_rna_detection,
 )
 from cloneone.services.rna_expression import (
-    RNAExpressionRequest,
     RNA_INPUT_ORIENTATIONS,
+    RNAExpressionRequest,
     assemble_rna_expression_cassette,
     plan_rna_expression,
     resolve_rna_expression_sequence,
@@ -226,9 +226,9 @@ def test_cds_tools_contain_rna_guardrail_routing_without_embedding_rna_analysis_
 
 
 def test_rna_taxon_choices_are_scoped_and_recipient_catalogue_is_shared():
+    from cloneone.services.expression_hosts import host_choices, resolve_host
     from cloneone.services.rna_analysis import rna_category_options, rna_subtype_options
     from cloneone.services.rna_expression import host_options
-    from cloneone.services.expression_hosts import host_choices, resolve_host
     assert 'snRNA' not in rna_category_options('Bacteria')
     assert 'snoRNA' in rna_category_options('Archaea')
     assert 'tmRNA' not in rna_subtype_options('Archaea','sRNA / ncRNA')
@@ -258,14 +258,20 @@ def test_cross_host_and_organelle_rna_plans_do_not_assert_functional_compatibili
 
 
 def test_rna_cloning_preserves_genbank_metadata_through_reverse_precursor_extraction_and_ligation():
-    from Bio.Seq import Seq
-    from cloneone.services.rna_expression import annotate_rna_cassette
-    from cloneone.services.feature_coordinates import extract_feature
-    from cloneone.services.construct_validation import finalize_construct
-    from cloning_tools import gibson_design
-    from final_review_tools import prepare_review_construct,apply_review_sequence,final_sequence_exports
-    from Bio import SeqIO
     import io
+
+    from Bio import SeqIO
+    from Bio.Seq import Seq
+
+    from cloneone.legacy.cloning_tools import gibson_design
+    from cloneone.legacy.final_review_tools import (
+        apply_review_sequence,
+        final_sequence_exports,
+        prepare_review_construct,
+    )
+    from cloneone.services.construct_validation import finalize_construct
+    from cloneone.services.feature_coordinates import extract_feature
+    from cloneone.services.rna_expression import annotate_rna_cassette
     rna='ACGTACTAGCTAGGCTACGATCGTAGCTACG'
     feature=dict(type='tRNA',label='test_rna',start=3,end=3+len(rna),strand=-1,
         qualifiers={'gene':['test_rna'],'product':['fixture RNA'],'experiment':['coordinate fixture']})
@@ -299,9 +305,9 @@ def test_rna_cloning_preserves_genbank_metadata_through_reverse_precursor_extrac
 
 
 def test_rna_review_after_insert_edit_compares_current_sequence_and_keeps_other_checks():
-    from cloning_tools import ConstructResult
-    from cloneone.services.construct_validation import finalize_construct,rna_review_details
-    from final_review_tools import prepare_review_construct,apply_review_sequence
+    from cloneone.legacy.cloning_tools import ConstructResult
+    from cloneone.legacy.final_review_tools import apply_review_sequence, prepare_review_construct
+    from cloneone.services.construct_validation import finalize_construct, rna_review_details
     rna='ACGTACTGACCTAGCTAC'
     cassette=assemble_rna_expression_cassette(name='rna',rna_sequence=rna,component_sequences={},required_components=[])
     cassette.annotations['intended_rna_transcript']=rna.replace('T','U')
@@ -321,8 +327,8 @@ def test_rna_review_after_insert_edit_compares_current_sequence_and_keeps_other_
 
 
 def test_linear_rna_promoter_order_does_not_wrap_across_the_ends():
-    from cloning_tools import ConstructResult
-    from cloneone.services.construct_validation import finalize_construct,validate_rna_construct
+    from cloneone.legacy.cloning_tools import ConstructResult
+    from cloneone.services.construct_validation import finalize_construct, validate_rna_construct
     cassette=assemble_rna_expression_cassette(name='RNA',rna_sequence='ACGTACCGTA',component_sequences={},required_components=[])
     cassette.annotations['intended_rna_transcript']='ACGUACCGUA'
     features=[dict(type='promoter',label='wrong_side',start=14,end=18,strand=1)]
@@ -332,7 +338,7 @@ def test_linear_rna_promoter_order_does_not_wrap_across_the_ends():
 
 
 def test_public_rna_final_route_and_workbench_use_the_same_renderer():
-    from cloneone.public_tools import public_tool_by_id,resolve_public_tool_handler
+    from cloneone.public_tools import public_tool_by_id, resolve_public_tool_handler
     from cloneone.ui.rna_tools import render_rna_final_construct_validation
     tool=public_tool_by_id('rna_final_construct_validation')
     assert tool.slug=='rna-final-construct-validation' and tool.kind=='workflow'

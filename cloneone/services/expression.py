@@ -1,26 +1,39 @@
 from __future__ import annotations
+
 from dataclasses import dataclass, field
 from typing import Any
-from Bio.Seq import Seq
+
 from Bio.Data import CodonTable
-from cloneone.services.expression_hosts import resolve_host
-from cloneone.services.expression_preflight import inspect_expression_input
-from cloneone.services.expression_host_analysis import recipient_context_analysis, EXPRESSION_GOALS
-from cloneone.services.protein_profiling import profile_protein_expression
-from cloneone.services.protein_dna_design import design_dna_from_protein, load_codon_frequencies
+from Bio.Seq import Seq
 
 # Transitional service layer: it calls the legacy scientific modules retained from
 # the v1.6 workbench while presenting a stable API independent from Streamlit.
-from expression_architecture import (
-    donor_expression_transition, resolve_component, design_expression_construct,
-)
-from expression_tools import (
-    PREFERRED, optimize_cds, optimize_disfavored_cds,
-    expression_assessment, buffer_guidance,
-    find_sites, RESTRICTION_SITES,
-    OptimizationResult, gc_percent,
+# `cloneone.legacy.expression_architecture` is imported inside the two functions
+# that use it, not here, because importing it at module level is a cycle:
+# `expression_architecture` needs `HOST_CATALOG` from
+# `cloneone.services.expression_hosts`, and reaching that submodule executes
+# `cloneone/services/__init__.py`, which imports this module, which would be
+# back at `expression_architecture` while it is still half-executed. The cycle
+# predates the move of the legacy modules into the package; what the move
+# changed is that it stopped being hidden by the order imports happened to
+# arrive in. Nothing outside this module imports these three names from here.
+from cloneone.legacy.expression_tools import (
+    PREFERRED,
+    RESTRICTION_SITES,
+    OptimizationResult,
+    buffer_guidance,
     build_change_log,
+    expression_assessment,
+    find_sites,
+    gc_percent,
+    optimize_cds,
+    optimize_disfavored_cds,
 )
+from cloneone.services.expression_host_analysis import EXPRESSION_GOALS, recipient_context_analysis
+from cloneone.services.expression_hosts import resolve_host
+from cloneone.services.expression_preflight import inspect_expression_input
+from cloneone.services.protein_dna_design import design_dna_from_protein, load_codon_frequencies
+from cloneone.services.protein_profiling import profile_protein_expression
 
 
 @dataclass
@@ -54,6 +67,8 @@ class ExpressionDesignResult:
 
 
 def _components(specs, position, pref):
+    from cloneone.legacy.expression_architecture import resolve_component
+
     out=[]
     for item in specs:
         out.append(resolve_component(
@@ -87,6 +102,11 @@ def run_expression_design(req: ExpressionDesignRequest) -> ExpressionDesignResul
         table=CodonTable.unambiguous_dna_by_id[recipient['genetic_code']]
         pref={aa:sorted(c for c,a in table.forward_table.items() if a==aa)[0] for aa in set(table.forward_table.values())}
         pref['*']=sorted(table.stop_codons)[0]
+    from cloneone.legacy.expression_architecture import (
+        design_expression_construct,
+        donor_expression_transition,
+    )
+
     transition=donor_expression_transition(req.donor_group, req.expression_host, recipient)
     n=_components(req.n_components,"N",pref)
     c=_components(req.c_components,"C",pref)
@@ -268,7 +288,7 @@ def avoidable_enzymes() -> list[str]:
     designed is a site that can still be used to clone it.
     """
 
-    from enzyme_data import TYPE_IIS, conventional_site_addition_names
+    from cloneone.legacy.enzyme_data import TYPE_IIS, conventional_site_addition_names
 
     names = set(conventional_site_addition_names()) | set(TYPE_IIS) | set(RESTRICTION_SITES)
     return sorted(names, key=str.casefold)

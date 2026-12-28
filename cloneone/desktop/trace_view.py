@@ -6,9 +6,9 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
-from ab1_tools import AB1Record
 from cloneone.desktop import host
 from cloneone.desktop.theme import COLOURS
+from cloneone.legacy.ab1_tools import AB1Record
 
 CHANNEL_COLOURS = {"A": "#1B7A34", "C": "#1F5FBF", "G": "#1D1D1F", "T": "#C62828"}
 HEIGHT = 230

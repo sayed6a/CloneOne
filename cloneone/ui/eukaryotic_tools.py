@@ -5,29 +5,25 @@ from __future__ import annotations
 from typing import Any
 
 import pandas as pd
-from cloneone.ui.i18n import st
 
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
+from cloneone.services.analysis_identity import fingerprint, invalidate_changed
 from cloneone.services.eukaryotic_analysis import (
     ANNOTATED_PROTEIN_INPUT_TYPE,
-    annotation_rows,
-    architecture_rows,
-    cds_candidate_rows,
-    peptide_product_rows,
-    polyadenylation_rows,
-    processing_rows,
-    splice_model_rows,
     ANNOTATION_UPLOAD_EXTENSIONS,
     EUKARYOTIC_EXPRESSION_MODES,
     EUKARYOTIC_HOST_PROFILES,
     EUKARYOTIC_INPUT_TYPES,
     TRANSCRIPT_ALIGNMENT_INPUT_TYPE,
     analyze_protein_targeting,
+    annotation_rows,
+    architecture_rows,
     candidate_by_id,
     cassette_check_rows,
     cassette_module_rows,
+    cds_candidate_rows,
     document_with_annotation_text,
     eukaryotic_cassette_csv,
     eukaryotic_sequence_csv,
@@ -35,9 +31,13 @@ from cloneone.services.eukaryotic_analysis import (
     gene_model_png,
     inspect_eukaryotic_sequence,
     joined_exon_fasta,
+    peptide_product_rows,
     peptide_products_fasta,
+    polyadenylation_rows,
+    processing_rows,
     protein_fasta,
     protein_targeting_csv,
+    splice_model_rows,
     targeting_finding_rows,
     translate_eukaryotic_candidate,
     ucsc_browser_url,
@@ -45,6 +45,8 @@ from cloneone.services.eukaryotic_analysis import (
 )
 from cloneone.services.export_branding import branded_download_button, safe_export_stem
 from cloneone.services.sequence_io import parse_uploaded_sequences
+from cloneone.ui.i18n import st
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
@@ -52,8 +54,6 @@ from cloneone.ui.sequence_input import (
     set_shared_input,
 )
 from cloneone.ui.upload_controls import limited_file_uploader
-
-from cloneone.services.analysis_identity import fingerprint, invalidate_changed
 
 GENETIC_CODE_OPTIONS = {
     "Standard nuclear code (NCBI table 1)": 1,
@@ -693,6 +693,14 @@ def render_eukaryotic_sequence_tool() -> None:
             width="stretch",
             key="eukaryotic_sequence_all_products_fasta_v2191",
         )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="Eukaryotic CDS & Transcript Analysis",
+        stem=output_stem,
+        key="eukaryotic_sequence_provenance_json_v2210",
+    )
 
     st.markdown("### 6. Method and References")
     _references(
@@ -799,6 +807,14 @@ def render_protein_targeting_tool() -> None:
         tool="Protein Targeting & Secretion Analysis",
         width="stretch",
         key="protein_targeting_csv_v2190",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="Protein Targeting & Secretion Analysis",
+        stem=output_stem,
+        key="protein_targeting_provenance_json_v2210",
     )
     st.caption(
         "No protein sequence file is offered because this tool analyzes the supplied protein and does not generate a new sequence."
@@ -950,6 +966,14 @@ def render_eukaryotic_cassette_tool() -> None:
         tool="Eukaryotic Expression Cassette Validator",
         width="stretch",
         key="eukaryotic_cassette_csv_v2190",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="Eukaryotic Expression Cassette Validator",
+        stem=output_stem,
+        key="eukaryotic_cassette_provenance_json_v2210",
     )
     st.caption(
         "No DNA sequence file is offered because validation does not generate or alter a sequence."

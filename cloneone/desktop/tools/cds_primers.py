@@ -42,6 +42,9 @@ from cloneone.desktop.tools.widgets import (
     SequenceBox,
     SvgFigure,
 )
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.sequence_utils import make_genbank
+from cloneone.legacy.visualization import plasmid_raster, plasmid_svg
 from cloneone.services.export_branding import safe_export_stem
 from cloneone.services.primer3_runtime import (
     has_primer3,
@@ -65,9 +68,6 @@ from cloneone.services.primer_design import (
     safe_primer_name,
     validate_target_region,
 )
-from enzyme_data import ENZYMES
-from sequence_utils import make_genbank
-from visualization import plasmid_raster, plasmid_svg
 
 AI_NOTICE = (
     "AI Review is an optional, user-initiated advisory layer. CloneOne never selects a provider, "
