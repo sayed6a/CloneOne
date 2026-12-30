@@ -1,17 +1,34 @@
 """Executed counterexamples from the scientific review; synthetic, not benchmarks."""
 import random
+
 import pytest
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
-from cloneone.services.rna_analysis import classify_rna_sequence, PROKARYOTIC_DOMAIN, EUKARYOTIC_DOMAIN
-from cloneone.services.rna_expression import resolve_rna_expression_sequence, RNA_INPUT_ORIENTATIONS, RNAExpressionRequest, plan_rna_expression
-from cloneone.services.protein_profiling import profile_protein_expression
+from cloneone.legacy.cloning_tools import gibson_design, golden_gate_design, homology_design
+from cloneone.legacy.expression_tools import find_sites
+from cloneone.legacy.restriction_tools import restriction_sites
+from cloneone.legacy.sanger_tools import (
+    align_sanger_read,
+    clone_level_results,
+    consensus_from_alignments,
+)
+from cloneone.services.eukaryotic_analysis import (
+    _annotated_cds_candidates,
+    translate_eukaryotic_candidate,
+)
 from cloneone.services.protein_analysis import calculate_protein_properties
-from cloneone.services.eukaryotic_analysis import _annotated_cds_candidates, translate_eukaryotic_candidate
-from cloning_tools import gibson_design, homology_design, golden_gate_design
-from restriction_tools import restriction_sites
-from expression_tools import find_sites
-from sanger_tools import align_sanger_read, clone_level_results, consensus_from_alignments
+from cloneone.services.protein_profiling import profile_protein_expression
+from cloneone.services.rna_analysis import (
+    EUKARYOTIC_DOMAIN,
+    PROKARYOTIC_DOMAIN,
+    classify_rna_sequence,
+)
+from cloneone.services.rna_expression import (
+    RNA_INPUT_ORIENTATIONS,
+    RNAExpressionRequest,
+    plan_rna_expression,
+    resolve_rna_expression_sequence,
+)
 
 
 def test_label_is_not_database_evidence_and_cds_is_not_trna():

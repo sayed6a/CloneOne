@@ -1,8 +1,14 @@
-from cloneone.services.sequence_io import (
-    parse_pasted_sequences, sequence_metadata, rename_sequence_document,
-    document_from_legacy_record,
+from cloneone.legacy.sequence_utils import (
+    coding_boundary_summary,
+    reverse_complement,
+    sequence_orientation_summary,
 )
-from sequence_utils import sequence_orientation_summary, coding_boundary_summary, reverse_complement
+from cloneone.services.sequence_io import (
+    document_from_legacy_record,
+    parse_pasted_sequences,
+    rename_sequence_document,
+    sequence_metadata,
+)
 
 
 def test_fasta_and_structured_paste_identity_preserves_sequence():

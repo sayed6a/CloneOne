@@ -3,7 +3,7 @@
 Primer3 is reached through cloneone.services.primer3_runtime, because
 CloneOne does not carry it: see cloneone/extras.py.
 """
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 
 from cloneone.services.primer3_runtime import primer3_module
 

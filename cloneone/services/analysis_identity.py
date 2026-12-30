@@ -1,8 +1,8 @@
 """Session-local dependency identities; no global cache of user sequences."""
-from dataclasses import asdict, is_dataclass
-from enum import Enum
 import hashlib
 import json
+from dataclasses import asdict, is_dataclass
+from enum import Enum
 
 
 def _plain(value):

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from cloneone.ui.i18n import st
-
 from cloneone.deployment import (
     MEBIBYTE,
     UPLOAD_EPOCH_KEY,
@@ -14,6 +12,7 @@ from cloneone.deployment import (
     upload_role_limit,
 )
 from cloneone.desktop_bridge import desktop_mode
+from cloneone.ui.i18n import st
 
 
 def library_picker_label(label: str) -> str:

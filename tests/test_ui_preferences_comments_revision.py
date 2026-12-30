@@ -1,10 +1,12 @@
 from copy import deepcopy
 from pathlib import Path
+
 import pytest
 from streamlit.testing.v1 import AppTest
+
+from cloneone import support_comments as comments
 from cloneone.deployment import clear_all_session_data
 from cloneone.ui.showcase import _stable_key
-from cloneone import support_comments as comments
 
 APP=Path(__file__).resolve().parents[1]/'cloneone/ui/application.py'
 
@@ -59,7 +61,8 @@ def test_git_comments_are_moderated_threaded_and_retry_conflicts(monkeypatch):
     store=[];state={'sha':0,'conflict':True}
     def read(): return deepcopy(store),{'sha':str(state['sha']),'branch':'comments'}
     def request(method,path,payload):
-        import base64,json
+        import base64
+        import json
         assert method=='PUT' and path=='/contents/comments.json'
         if state['conflict']:
             state['conflict']=False; state['sha']+=1

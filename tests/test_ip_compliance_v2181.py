@@ -165,6 +165,6 @@ def test_reference_data_stays_out_of_the_distributed_package():
 
 
 def test_map_docstrings_do_not_claim_vendor_inspiration():
-    visualization = _read("visualization.py")
+    visualization = _read("cloneone/legacy/visualization.py")
     assert "SnapGene-inspired" not in visualization
     assert "NCBI-inspired" not in visualization

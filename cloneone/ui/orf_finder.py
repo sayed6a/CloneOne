@@ -2,25 +2,25 @@
 
 from __future__ import annotations
 
-from cloneone.ui.i18n import st
-
 from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
 from cloneone.deployment import clear_keys
 from cloneone.security import guarded_operation
 from cloneone.services.export_branding import branded_download_button
-from cloneone.services.rna_analysis import lightweight_rna_detection
 from cloneone.services.orf_analysis import (
     OrfSettings,
     analyze_orfs,
     build_orf_selection_handoff,
 )
 from cloneone.services.orf_exports import candidate_csv, candidate_dna_fasta
+from cloneone.services.rna_analysis import lightweight_rna_detection
+from cloneone.ui.i18n import st
 from cloneone.ui.orf_common import (
     render_candidate_details_configured,
     render_candidate_selector,
     render_candidate_table,
     render_orf_settings,
 )
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
     INPUT_SOURCE_KEY,
@@ -220,6 +220,14 @@ def render_orf_finder_tool() -> None:
         tool="ORF Finder",
         width="stretch",
         key="orf_selected_dna_v2139",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(result_input),
+        tool="ORF Finder",
+        stem=result_input.name,
+        key="orf_provenance_json_v2210",
     )
 
     st.markdown("### 7. Method and References")

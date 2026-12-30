@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 import copy
 import hashlib
 import html
@@ -6,24 +7,29 @@ import json
 import os
 import platform
 import sys
-import pandas as pd
-from cloneone.ui.i18n import st, translate as translate_ui
 
+import pandas as pd
 
 from cloneone import __version__
-from cloneone.services.analysis_identity import fingerprint, invalidate_changed
-from cloneone.services.construct_validation import finalize_construct
-from cloneone.core.contracts import SequenceDocument
-from cloneone.ai import BIOLOGICAL_MODELS, GENERAL_REVIEWERS, ReviewRequestError, build_review_request
+from cloneone.ai import (
+    BIOLOGICAL_MODELS,
+    GENERAL_REVIEWERS,
+    ReviewRequestError,
+    build_review_request,
+)
 from cloneone.ai.registry import labels as ai_option_labels
 from cloneone.ai.requests import DATA_LEVELS, REVIEW_TASKS
-from cloneone.deployment import clear_all_session_data, clear_keys as clear_session_keys
+from cloneone.core.contracts import SequenceDocument
+from cloneone.deployment import clear_all_session_data
+from cloneone.deployment import clear_keys as clear_session_keys
 from cloneone.legal import ADMIN_EMAIL, CONTACT_EMAIL, PRIVACY_EMAIL, SUPPORT_EMAIL
+from cloneone.services.analysis_identity import fingerprint, invalidate_changed
+from cloneone.services.construct_validation import finalize_construct
 from cloneone.services.export_branding import branded_download_button
 from cloneone.services.expression import (
     ATG_ALREADY_PRESENT,
-    CODON_STRATEGY_LABELS,
     C_TAG_STOP_WARNING,
+    CODON_STRATEGY_LABELS,
     DEFAULT_AVOID_SITES,
     FINAL_STOP_CHOICES,
     N_TAG_START_NOTE,
@@ -47,11 +53,22 @@ from cloneone.services.expression import (
 from cloneone.services.rna_analysis import guardrail_document_from_record, lightweight_rna_detection
 from cloneone.services.sequence_io import parse_single_nucleotide_input, sequence_metadata
 from cloneone.ui.basic_style import render_basic_tools_css
+from cloneone.ui.final_construct_validation import (
+    initialize_review_state,
+    remember_review_context,
+    render_final_construct_validation,
+    switch_review_context,
+)
+from cloneone.ui.i18n import st
+from cloneone.ui.i18n import translate as translate_ui
+from cloneone.ui.rna_tools import (
+    RNA_FINAL_TAB,
+    render_rna_expression_cloning_tool,
+    render_rna_final_construct_validation,
+)
+from cloneone.ui.sequence_input import render_legacy_identity_summary, set_shared_input
 from cloneone.ui.suggested_cloning_primers import render_suggested_cloning_primers
-from cloneone.ui.final_construct_validation import initialize_review_state, render_final_construct_validation, switch_review_context, remember_review_context
-from cloneone.ui.rna_tools import render_rna_expression_cloning_tool, render_rna_final_construct_validation, RNA_FINAL_TAB
 from cloneone.ui.upload_controls import limited_file_uploader
-from cloneone.ui.sequence_input import set_shared_input, render_legacy_identity_summary
 
 VERSION_SLUG = "v" + __version__.replace(".", "_")
 st.session_state.pop("rna_workflow_navigation_pages",None)
@@ -77,72 +94,192 @@ def _cloning_download(
         **kwargs,
     )
 
-from sequence_utils import (
-    clean_sequence,validate_dna,gc_percent,translate,reverse_complement,
-    parse_fasta_upload,parse_genbank_bytes,parse_sequence_upload,
-    extract_feature_sequence,coding_boundary_summary,remove_terminal_stop_codon,SEQUENCE_UPLOAD_EXTENSIONS,make_genbank
+from cloneone.legacy.ab1_tools import (
+    parse_ab1_bytes,
+    quality_summary,
+    quality_track_html,
+    suggested_trim,
+    trace_window_html,
 )
-from enzyme_data import ENZYMES,TYPE_IIS,conventional_site_addition_names
-from restriction_tools import site_summary, restriction_sites, cut_positions, commercial_site_scan
-from primer_tools import (
-    default_annealing_primers, optimize_terminal_annealing_primers, build_cloning_primer, primer_metrics, suggest_ladder,
-    validate_ladder, primer_annealing_guidance, design_detection_primers,
-    design_sanger_primers, primer_rows_for_export, build_primer_excel,
+from cloneone.legacy.alignment_tools import compare_sequences
+from cloneone.legacy.branding import cloneone_logo_svg
+from cloneone.legacy.cloning_tools import (
+    ConstructResult,
+    edit_replace,
+    gibson_design,
+    golden_gate_design,
+    homology_design,
+    restriction_construct,
 )
-from pcr_tools import simulate_pcr
-from cloning_tools import ConstructResult, restriction_construct,gibson_design,homology_design,golden_gate_design,edit_replace
-from cloning_workflow_tools import (
-    validate_restriction_plan, prepare_insert_with_restriction_sites,
-    verify_prepared_restriction_plan, digest_restriction_plan,
-    ligate_selected_restriction_fragment, selected_fragment_ligation_check,
-    restriction_digest_svg, restriction_rough_circle_svg, design_recombination_construct,
+from cloneone.legacy.cloning_workflow_tools import (
+    design_recombination_construct,
+    digest_restriction_plan,
+    ligate_selected_restriction_fragment,
+    prepare_insert_with_restriction_sites,
+    restriction_digest_svg,
+    restriction_rough_circle_svg,
+    selected_fragment_ligation_check,
+    validate_restriction_plan,
+    verify_prepared_restriction_plan,
 )
-from golden_gate_tools import overhang_report,internal_sites
-from sanger_tools import (
-    align_many, combined_coverage, covered_region, infer_clone_group,
-    trim_sanger_sequence, clone_level_results
+from cloneone.legacy.construct_review_tools import (
+    apply_window_edit,
+    feature_label,
+    features_near_locus,
+    translation_window,
+    window_bounds,
 )
-from alignment_tools import compare_sequences
-from verification_export_tools import (
-    identify_reference_regions, orient_query_by_backbone, comparison_region_summary,
-    comparison_visual_image, image_bytes, comparison_visual_pdf, alignment_text,
-    line_alignment_pdf, build_confirmation_zip,
+from cloneone.legacy.enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
+from cloneone.legacy.expression_architecture import (
+    COMPONENT_LIBRARY,
+    DONOR_GROUPS,
+    EXPRESSION_HOSTS,
+    component_options_for_host,
+    design_expression_construct,
+    donor_expression_transition,
+    resolve_component,
 )
-from visualization import (
-    plasmid_pdf,plasmid_raster,plasmid_svg,linear_map_svg,sequence_window_html,protein_window_html,
-    coverage_svg,sanger_tracks_svg,
+from cloneone.legacy.expression_report import build_expression_package
+from cloneone.legacy.expression_tools import (
+    HOSTS,
+    PREFERRED,
+    RESTRICTION_SITES,
+    buffer_guidance,
+    expression_assessment,
+    optimize_cds,
+    optimize_disfavored_cds,
 )
-from construct_review_tools import (
-    window_bounds,translation_window,features_near_locus,feature_label,apply_window_edit,
+from cloneone.legacy.expression_visualization import (
+    final_construct_html,
+    full_design_change_table_rows,
+    legend_html,
 )
-from branding import cloneone_logo_svg
-from report_tools import build_cloneone_pdf, clone_results_csv
-from ab1_tools import parse_ab1_bytes, quality_summary, suggested_trim, trace_window_html, quality_track_html
-from project_tools import build_project_package
-from mutation_tools import consequences_from_comparison, consequences_to_rows, consequence_summary, mutation_visual_html
-from cloneone.ui.host_selection import recipient_selector
+from cloneone.legacy.final_review_tools import (
+    construct_from_record,
+    normalize_strict_dna,
+    payload_document_from_record,
+    suggested_gene_name,
+)
+from cloneone.legacy.golden_gate_tools import internal_sites, overhang_report
+from cloneone.legacy.mutation_tools import (
+    consequence_summary,
+    consequences_from_comparison,
+    consequences_to_rows,
+    mutation_visual_html,
+)
+from cloneone.legacy.pcr_tools import simulate_pcr
+from cloneone.legacy.primer_tools import (
+    build_cloning_primer,
+    build_primer_excel,
+    default_annealing_primers,
+    design_detection_primers,
+    design_sanger_primers,
+    optimize_terminal_annealing_primers,
+    primer_annealing_guidance,
+    primer_metrics,
+    primer_rows_for_export,
+    suggest_ladder,
+    validate_ladder,
+)
+from cloneone.legacy.project_tools import build_project_package
+from cloneone.legacy.report_tools import build_cloneone_pdf, clone_results_csv
+from cloneone.legacy.restriction_tools import (
+    commercial_site_scan,
+    cut_positions,
+    restriction_sites,
+    site_summary,
+)
+from cloneone.legacy.sanger_tools import (
+    align_many,
+    clone_level_results,
+    combined_coverage,
+    covered_region,
+    infer_clone_group,
+    trim_sanger_sequence,
+)
+from cloneone.legacy.sequence_utils import (
+    SEQUENCE_UPLOAD_EXTENSIONS,
+    clean_sequence,
+    coding_boundary_summary,
+    extract_feature_sequence,
+    gc_percent,
+    make_genbank,
+    parse_fasta_upload,
+    parse_genbank_bytes,
+    parse_sequence_upload,
+    remove_terminal_stop_codon,
+    reverse_complement,
+    translate,
+    validate_dna,
+)
+from cloneone.legacy.verification_export_tools import (
+    alignment_text,
+    build_confirmation_zip,
+    comparison_region_summary,
+    comparison_visual_image,
+    comparison_visual_pdf,
+    identify_reference_regions,
+    image_bytes,
+    line_alignment_pdf,
+    orient_query_by_backbone,
+)
+from cloneone.legacy.visualization import (
+    coverage_svg,
+    linear_map_svg,
+    plasmid_pdf,
+    plasmid_raster,
+    plasmid_svg,
+    protein_window_html,
+    sanger_tracks_svg,
+    sequence_window_html,
+)
 from cloneone.services.cloning_tables import (
-    CLONING_METHOD_NOTE, CLONING_METHODS, DIGEST_MODE_LABELS, DIGEST_VIEW_NOTE,
-    FIRST_VERIFICATION_PASSED, GIBSON_LINEARIZATION, GOLDEN_GATE_NOTE, INCOMPATIBLE_FRAGMENT,
-    LADDER_NOTE, NEXT_STEP_NOTE, RECOMBINATION_NOTE, SCAN_NOTE, SECOND_VERIFICATION_PASSED,
-    SOE_OVERLAP_HELP, digest_fragment_rows, enzyme_choice_rows, first_verification_rows,
-    ladder_rows, recombination_fragment_rows, second_verification_rows, vector_input_summary,
+    CLONING_METHOD_NOTE,
+    CLONING_METHODS,
+    DIGEST_MODE_LABELS,
+    DIGEST_VIEW_NOTE,
+    FIRST_VERIFICATION_PASSED,
+    GIBSON_LINEARIZATION,
+    GOLDEN_GATE_NOTE,
+    INCOMPATIBLE_FRAGMENT,
+    LADDER_NOTE,
+    NEXT_STEP_NOTE,
+    RECOMBINATION_NOTE,
+    SCAN_NOTE,
+    SECOND_VERIFICATION_PASSED,
+    SOE_OVERLAP_HELP,
+    digest_fragment_rows,
+    enzyme_choice_rows,
+    first_verification_rows,
+    ladder_rows,
+    recombination_fragment_rows,
+    second_verification_rows,
+    vector_input_summary,
 )
 from cloneone.services.expression_preflight import inspect_expression_input
 from cloneone.services.verification_tables import (
-    ASSEMBLY_DIFFERS, ASSEMBLY_PASS, BOTH_ORIENTATIONS, NO_CODING_DIFFERENCE,
-    NO_CONFLICT, NO_GOI_ANNOTATION, PACKAGE_NOTE, VALIDATION_METHOD_NOTE, VERIFICATION_MODES,
-    WHOLE_PLASMID_NOTE, ab1_quality_metrics, fastq_note, alignment_preparation_rows, clone_summary_rows,
-    conflict_rows, coverage_metrics, read_alignment_rows, read_assignment_rows,
-    reference_component_rows, variant_rows,
+    ASSEMBLY_DIFFERS,
+    ASSEMBLY_PASS,
+    BOTH_ORIENTATIONS,
+    NO_CODING_DIFFERENCE,
+    NO_CONFLICT,
+    NO_GOI_ANNOTATION,
+    PACKAGE_NOTE,
+    VALIDATION_METHOD_NOTE,
+    VERIFICATION_MODES,
+    WHOLE_PLASMID_NOTE,
+    ab1_quality_metrics,
+    alignment_preparation_rows,
+    clone_summary_rows,
+    conflict_rows,
+    coverage_metrics,
+    fastq_note,
+    read_alignment_rows,
+    read_assignment_rows,
+    reference_component_rows,
+    variant_rows,
 )
-from expression_tools import HOSTS, PREFERRED, optimize_cds, optimize_disfavored_cds, expression_assessment, buffer_guidance, RESTRICTION_SITES
-from expression_architecture import DONOR_GROUPS, EXPRESSION_HOSTS, COMPONENT_LIBRARY, donor_expression_transition, component_options_for_host, resolve_component, design_expression_construct
-from expression_report import build_expression_package
-from expression_visualization import legend_html, final_construct_html, full_design_change_table_rows
-from final_review_tools import (
-    construct_from_record, normalize_strict_dna, suggested_gene_name, payload_document_from_record,
-)
+from cloneone.ui.host_selection import recipient_selector
 
 EMBEDDED_SHELL = bool(globals().get("CLONEONE_EMBEDDED_SHELL", False))
 DIRECT_TOOL_ROUTE = bool(globals().get("CLONEONE_DIRECT_TOOL_ROUTE", False))
@@ -2247,8 +2384,9 @@ elif active_workflow_tab==TAB_VERIFICATION:
             raw_reads=[]
             if files_in:
                 for f in files_in:
-                    from Bio import SeqIO
                     from io import BytesIO, StringIO
+
+                    from Bio import SeqIO
                     suffix=f.name.lower().rsplit('.',1)[-1]
                     fmt='abi' if suffix in {'ab1','abi'} else 'fastq' if suffix in {'fq','fastq'} else 'fasta'
                     handle=BytesIO(f.getvalue()) if fmt=='abi' else StringIO(f.getvalue().decode('utf-8'))
@@ -2379,7 +2517,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 if cds:
                     clone_consensus=result.get("_consensus","")
                     if clone_consensus:
-                        from alignment_tools import compare_sequences as _cmp_mut
+                        from cloneone.legacy.alignment_tools import compare_sequences as _cmp_mut
                         mut_cmp=_cmp_mut(expected,clone_consensus)
                         consequences=consequences_from_comparison(
                             expected,clone_consensus,mut_cmp.variants,
@@ -2420,7 +2558,7 @@ elif active_workflow_tab==TAB_VERIFICATION:
                 selected_mutation_rows=[]
                 cds_for_report=st.session_state.get("mutation_cds")
                 if cds_for_report and result.get("_consensus"):
-                    from alignment_tools import compare_sequences as _cmp_report
+                    from cloneone.legacy.alignment_tools import compare_sequences as _cmp_report
                     _r=_cmp_report(expected,result["_consensus"])
                     _cons=consequences_from_comparison(
                         expected,result["_consensus"],_r.variants,
@@ -2638,7 +2776,9 @@ elif active_workflow_tab==TAB_VERIFICATION:
                                 if 0<=pos<len(observed):
                                     observed[pos]=base
                             observed="".join(observed)
-                            from alignment_tools import compare_sequences as _cmp_ab1
+                            from cloneone.legacy.alignment_tools import (
+                                compare_sequences as _cmp_ab1,
+                            )
                             cmp_ab1=_cmp_ab1(expected,observed)
                             consequences=consequences_from_comparison(
                                 expected,observed,cmp_ab1.variants,

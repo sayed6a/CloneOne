@@ -13,6 +13,7 @@ from cloneone.deployment import (
     upload_role_limit,
 )
 from cloneone.desktop_bridge import desktop_mode
+from cloneone.legacy.sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS, sequence_orientation_summary
 from cloneone.services.sequence_io import (
     parse_pasted_sequences,
     parse_uploaded_sequences,
@@ -21,7 +22,6 @@ from cloneone.services.sequence_io import (
 )
 from cloneone.ui.i18n import st
 from cloneone.ui.upload_controls import limited_file_uploader
-from sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS, sequence_orientation_summary
 
 INPUT_DOCS_KEY = "shared_sequence_documents_v2138"
 INPUT_SOURCE_KEY = "shared_sequence_source_v2138"

@@ -21,8 +21,8 @@ import itertools
 
 import pytest
 
-import primer_tools as pt
-import sequence_utils as su
+from cloneone.legacy import primer_tools as pt
+from cloneone.legacy import sequence_utils as su
 from cloneone.services.sequence_composition import composition
 
 #: What each IUPAC code stands for. The test derives expectations from

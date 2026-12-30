@@ -16,7 +16,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def strings():
     found=set()
-    files=list((ROOT/'cloneone').rglob('*.py'))+[ROOT/'expression_architecture.py']
+    files=list((ROOT/'cloneone').rglob('*.py'))+[ROOT/'cloneone'/'legacy'/'expression_architecture.py']
     for path in files:
         if path.name in {'i18n.py','preferences.py'}: continue
         tree=ast.parse(path.read_text(encoding='utf-8'))

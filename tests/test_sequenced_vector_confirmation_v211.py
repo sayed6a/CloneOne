@@ -1,15 +1,15 @@
 from io import BytesIO
 from zipfile import ZipFile
 
-from alignment_tools import compare_sequences
-from verification_export_tools import (
+from cloneone.legacy.alignment_tools import compare_sequences
+from cloneone.legacy.verification_export_tools import (
     ReferenceRegions,
     alignment_text,
     build_confirmation_zip,
     comparison_region_summary,
     comparison_visual_image,
-    image_bytes,
     identify_reference_regions,
+    image_bytes,
     line_alignment_pdf,
     orient_query_by_backbone,
 )

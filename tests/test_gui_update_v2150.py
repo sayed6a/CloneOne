@@ -4,6 +4,7 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 from cloneone.learning import COURSE_TRACKS
+from cloneone.legacy.final_review_tools import construct_from_record
 
 # These three moved into the shared service so CloneOne for Mac's primer
 # stage produces the same files as the page.
@@ -14,7 +15,6 @@ from cloneone.services.primer_design import (
     primer_report_markdown,
     validate_target_region,
 )
-from final_review_tools import construct_from_record
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -200,7 +200,7 @@ def test_suggested_primer_page_runs_and_exposes_all_downloads():
     app.number_input(key="suggested_primers_target_end_v2150").set_value(500).run(timeout=30)
     app.button(key="suggested_primers_run_v2150").click().run(timeout=30)
     assert not app.exception
-    assert [download.label for download in app.get("download_button")][-10:] == [
+    assert [download.label for download in app.get("download_button")][-11:] == [
         "Download primer table as CSV",
         "Download primers as FASTA",
         "Download amplicons as FASTA",
@@ -211,6 +211,7 @@ def test_suggested_primer_page_runs_and_exposes_all_downloads():
         "Download map as SVG",
         "Download map as PNG",
         "Download full report as Markdown",
+        "Download provenance record (JSON)",
     ]
 
 

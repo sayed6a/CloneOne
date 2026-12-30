@@ -1,12 +1,12 @@
 import pytest
 
-from project_repository import (
+from cloneone.legacy.project_repository import (
     MAX_PROJECT_NAME_LENGTH,
     create_project,
+    list_files,
     list_projects,
     rename_project,
     save_fasta,
-    list_files,
     upload_like,
 )
 

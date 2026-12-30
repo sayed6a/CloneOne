@@ -498,10 +498,10 @@ def test_the_about_box_carries_the_notices_a_shared_app_needs(window):
     assert "confirmed at the bench" in ABOUT_TEXT
     # The licences it stands on, including the two that constrain sharing.
     assert "LGPL v3" in ABOUT_TEXT and "PySide6" in ABOUT_TEXT
-    from cloneone.desktop.host import IS_WINDOWS
-
-    primer3 = "Primer3 is included" if IS_WINDOWS else "Primer3 is not included"
-    assert "GPL v2" in ABOUT_TEXT and primer3 in ABOUT_TEXT
+    # Both apps carry Primer3 now, so this no longer depends on the platform:
+    # CloneOne is GPL-3.0-or-later and Primer3 grants version 2 or later, and
+    # both build scripts refuse to build without it.
+    assert "GPL v2" in ABOUT_TEXT and "Primer3 is included" in ABOUT_TEXT
     assert "REBASE" in ABOUT_TEXT
     assert "Help ▸ Licences" in ABOUT_TEXT
     # And what it does with the person's sequences.

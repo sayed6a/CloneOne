@@ -39,6 +39,7 @@ def test_public_crispr_workflow_is_manual_memory_only_and_has_auditable_exports(
     assert [button.label for button in app.get("download_button")] == [
         "Download guide candidates as CSV",
         "Download off-target results as CSV",
+        "Download provenance record (JSON)",
     ]
 
     selector = app.multiselect(key="crispr_guide_selected_ids_v2144")
@@ -48,6 +49,7 @@ def test_public_crispr_workflow_is_manual_memory_only_and_has_auditable_exports(
     assert [button.label for button in app.get("download_button")] == [
         "Download guide candidates as CSV",
         "Download off-target results as CSV",
+        "Download provenance record (JSON)",
     ]
 
     visible_text = " ".join(

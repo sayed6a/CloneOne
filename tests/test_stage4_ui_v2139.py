@@ -51,6 +51,7 @@ def test_orf_finder_runs_manually_and_exposes_ranked_outputs():
     assert [button.label for button in app.get("download_button")] == [
         "Download ORF candidates as CSV",
         "Download selected ORF DNA as FASTA",
+        "Download provenance record (JSON)",
     ]
 
 
@@ -78,6 +79,7 @@ def test_orf_selection_handoff_opens_translate_without_recalculation_drift():
     assert [button.label for button in app.get("download_button")] == [
         "Download all six-frame protein sequences as CSV",
         "Download selected frame protein as FASTA",
+        "Download provenance record (JSON)",
     ]
 
     app.button(key="translate_send_protein_analysis_v2183").click().run(timeout=30)

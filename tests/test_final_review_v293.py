@@ -1,8 +1,12 @@
 from pathlib import Path
 
-from cloning_tools import ConstructResult
-from final_review_tools import goi_annotation_feature, metadata_auto_annotations, suggested_gene_name
-from visualization import linear_map_svg
+from cloneone.legacy.cloning_tools import ConstructResult
+from cloneone.legacy.final_review_tools import (
+    goi_annotation_feature,
+    metadata_auto_annotations,
+    suggested_gene_name,
+)
+from cloneone.legacy.visualization import linear_map_svg
 
 
 def test_suggested_gene_name_prefers_gene_metadata_then_record_name():
@@ -53,8 +57,12 @@ def test_v293_workbench_requires_goi_name_and_no_prokka_ui():
 
 
 def test_restriction_ligation_retains_and_reorients_vector_metadata_features():
-    from enzyme_data import ENZYMES
-    from cloning_workflow_tools import prepare_insert_with_restriction_sites, digest_restriction_plan, ligate_selected_restriction_fragment
+    from cloneone.legacy.cloning_workflow_tools import (
+        digest_restriction_plan,
+        ligate_selected_restriction_fragment,
+        prepare_insert_with_restriction_sites,
+    )
+    from cloneone.legacy.enzyme_data import ENZYMES
 
     vector = ENZYMES["NdeI"]["site"] + "G" * 500 + ENZYMES["XhoI"]["site"] + "T" * 20
     feature = {

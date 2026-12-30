@@ -35,6 +35,7 @@ def test_public_restriction_mapper_scan_digest_and_downloads():
         "Download enzyme site table as CSV",
         "Download restriction map as PNG",
         "Download fragments as CSV",
+        "Download provenance record (JSON)",
     ]
 
 
@@ -56,4 +57,5 @@ def test_public_plasmid_mapper_adds_feature_and_exposes_validated_exports():
     assert labels == [
         "Download plasmid map as PNG (300 dpi)",
         "Download annotated plasmid map as GenBank",
+        "Download provenance record (JSON)",
     ]

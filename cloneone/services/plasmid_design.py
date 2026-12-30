@@ -23,8 +23,8 @@ from cloneone.core.contracts import (
     SequenceDocument,
     SourceProvenance,
 )
+from cloneone.legacy.restriction_tools import restriction_sites
 from cloneone.services.keyword_match import keyword_pattern
-from restriction_tools import restriction_sites
 
 HOST_CATEGORIES = (
     "Bacterium",

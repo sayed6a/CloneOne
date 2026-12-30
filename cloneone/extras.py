@@ -2,10 +2,18 @@
 
 Primer3 — the program behind every melting temperature, hairpin, dimer and
 designed primer in CloneOne — is published under the GNU General Public
-Licence version 2 or later. The Windows app carries it. The Mac app still
-leaves it out, from the time CloneOne was not GPL-licensed: there the tools
-that need it say what to install and why, and start working the moment it is
-there.
+Licence version 2 or later. **Both apps now carry it.** The Mac app left it
+out for years, from the time CloneOne was not GPL-licensed and could not carry
+Primer3's GPL v2 code; CloneOne is GPL-3.0-or-later now, so that reason ended
+and both bundles ship Primer3 with its source.
+
+This module therefore has two jobs left rather than one. It is still the way a
+build that is missing an extra tells the person what to install and why — a
+real case, since nothing stops someone running CloneOne from a checkout
+without primer3-py. And because it puts the person's own extras folder at the
+*front* of the import path, a newer Primer3 they install themselves still wins
+over the bundled one, which is how someone tracks upstream without waiting for
+a CloneOne release.
 
 Nothing here is a judgement about the licence. Primer3 is excellent work,
 freely given on terms its authors chose; this module is how CloneOne respects
@@ -74,7 +82,7 @@ PRIMER3 = Extra(
     package="primer3-py",
     module="primer3",
     purpose="Primer design and oligo thermodynamics",
-    licence="GNU GPL v2",
+    licence="GNU GPL v2 or later",
     reason=(
         "It is published under the GNU General Public Licence version 2 or later. "
     ),

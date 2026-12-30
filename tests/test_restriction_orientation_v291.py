@@ -1,17 +1,17 @@
 import pytest
 
-from enzyme_data import ENZYMES
-from cloning_workflow_tools import (
-    prepare_insert_with_restriction_sites,
-    digest_restriction_plan,
-    selected_fragment_ligation_check,
-    ligate_selected_restriction_fragment,
+from cloneone.legacy.cloning_workflow_tools import (
     _ligation_orientation,
+    digest_restriction_plan,
+    ligate_selected_restriction_fragment,
+    prepare_insert_with_restriction_sites,
     restriction_digest_svg,
     restriction_rough_circle_svg,
+    selected_fragment_ligation_check,
 )
-from restriction_tools import cut_positions, restriction_sites
-from sequence_utils import reverse_complement
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.restriction_tools import cut_positions, restriction_sites
+from cloneone.legacy.sequence_utils import reverse_complement
 
 
 def _goi():

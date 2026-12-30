@@ -6,6 +6,7 @@ import primer3
 import pytest
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument, SourceProvenance
+from cloneone.legacy.sequence_utils import reverse_complement
 from cloneone.services.primer_design import (
     LONG_READ_PROFILES,
     adaptive_detection_range,
@@ -21,7 +22,6 @@ from cloneone.services.primer_design import (
     screen_terminal_restriction_sites,
     validate_target_region,
 )
-from sequence_utils import reverse_complement
 
 
 def _sequence(length: int = 1_800) -> str:

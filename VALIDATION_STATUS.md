@@ -42,10 +42,10 @@ The fifteen tools below are the ones registered in
 
 | Tool | State | Anchored against | Covering tests |
 | --- | --- | --- | --- |
-| `dna_translation` | `externally-anchored` | The `/translation` qualifiers NCBI curators deposited for the pBR322 CDSs, and NCBI's published genetic-code tables | `tests/science/test_translation_ground_truth.py` (11), `tests/science/test_codon_tables.py` (14), `tests/science/test_edge_cases.py` (24) |
+| `dna_translation` | `externally-anchored` | The `/translation` qualifiers NCBI curators deposited for the pBR322 CDSs, and NCBI's published genetic-code tables | `tests/science/test_translation_ground_truth.py` (11), `tests/science/test_codon_tables.py` (14), `tests/science/test_edge_cases.py` (24), `tests/science/test_codon_translation_equivalence.py` (5) |
 | `orf_finder` | `externally-anchored` | The same GenBank CDSs, including a minus-strand ORF and a GTG initiation codon | `tests/science/test_translation_ground_truth.py` (11) |
 | `restriction_sites` | `externally-anchored` | Restriction coordinates from the published pBR322 and pUC19 maps; each reported coordinate is independently verified to land on the recognition sequence | `tests/science/test_reference_plasmids.py` (13) |
-| `protein_analysis` | `externally-anchored` for mass, length and extinction coefficient; `cross-checked` for GRAVY; `internally-tested` for pI; uncovered for the instability index | UniProtKB `molWeight` for four reference proteins; Gill & von Hippel's published per-residue constants, recomputed from the paper | `tests/science/test_protein_properties_ground_truth.py` (13 functions, 52 cases, 3 of them skipped where the protein can form no cystine) |
+| `protein_analysis` | `externally-anchored` for mass, length and extinction coefficient; `cross-checked` for GRAVY; **`delegated` for pI and the instability index** (corrected 22 Dec 2026 — both are Biopython's, not CloneOne's) | UniProtKB `molWeight` for four reference proteins; Gill & von Hippel's published per-residue constants, recomputed from the paper | `tests/science/test_protein_properties_ground_truth.py` (13 functions, 52 cases, 3 of them skipped where the protein can form no cystine) |
 | `plasmid_map` | `externally-anchored` for its restriction layer; `internally-tested` for feature rendering and map assembly | As `restriction_sites` | `tests/science/test_reference_plasmids.py` (13), plus 7 non-science test modules |
 | `reverse_complement` | `cross-checked` | Agreement across every module that handles IUPAC ambiguity codes, after a real defect in which cleaning deleted them | `tests/science/test_edge_cases.py` (24) |
 | `primer_design` | `delegated` to Primer3 for melting temperature and oligo selection; `internally-tested` for the design path; `cross-checked` for the ambiguity fallback | Primer3's own implementation. The fallback Wallace rule used for degenerate primers is tested for how far it sits from the nearest-neighbour value, so it cannot be mistaken for one | `tests/science/test_degenerate_primers.py` (19), `tests/test_science_review_fixes.py` |
@@ -56,7 +56,7 @@ The fifteen tools below are the ones registered in
 | `eukaryotic_cassette_validator` | `internally-tested` | Nothing outside the project. Cites Sikorski & Hieter (1989) and Smith, Summers & Fraser (1983) | 7 non-science test modules |
 | `protein_targeting` | `internally-tested` | Nothing outside the project. Cites SignalP 6.0 and DeepLoc 2.0 as the published methods it does **not** run — see section 3 | 7 non-science test modules |
 | `crispr_guide_finder` | `review-required`, `internally-tested` | Nothing outside the project. The rule catalogue is source-linked but has not been independently reviewed; [docs/SCIENTIFIC_REVIEW_PACKET.md](docs/SCIENTIFIC_REVIEW_PACKET.md) is the packet a reviewer is sent | `tests/science/test_method_provenance.py` (22), `tests/science/test_review_packet.py` (8), 3 non-science test modules |
-| `codon_optimization` | `declared-heuristic` | Nothing, by design. `expression_tools.py` calls its host tables "intentionally compact 'preferred synonymous codon' maps rather than full organism-wide frequency tables" and labels them prototype presets | 5 non-science test modules |
+| `codon_optimization` | `declared-heuristic` | Nothing, by design. `cloneone/legacy/expression_tools.py` calls its host tables "intentionally compact 'preferred synonymous codon' maps rather than full organism-wide frequency tables" and labels them prototype presets | 5 non-science test modules |
 
 Counts in brackets are test functions in that module. "N non-science test
 modules" means N modules outside `tests/science/` name the tool's service
@@ -78,11 +78,93 @@ in full.
 | Molecular formula and atom counts | `cross-checked` | Against the composition the same call returns, plus a nitrogen mass-fraction sanity check |
 | GRAVY | `cross-checked` | Against a second, independently transcribed Kyte–Doolittle table in `cloneone/services/protein_profiling.py`. Catches a transcription error in either copy; not an outside anchor |
 | Aliphatic index | `cross-checked` | Ikai's (1980) formula recomputed from composition |
-| Theoretical pI | `internally-tested` | No external reference. What is verified is the defining property: net charge is within 1e-4 of zero at the reported pI. A pI that is the wrong root of the right equation would pass this |
-| Instability index | **uncovered** | Guruprasad's DIWV matrix is not held in this repository in a form that could check it, and the index is declared a heuristic rather than a measurement |
+| Theoretical pI | `delegated` | **Corrected 22 December 2026; previously recorded as `internally-tested`.** CloneOne does not compute it: `protein_analysis.py:210` calls Biopython's `ProteinAnalysis.isoelectric_point()`, which delegates to `IsoelectricPoint.pi()`. What is tested is what `delegated` requires — that the sequence handed to Biopython is the sequence reported, that the number comes back unchanged, and that the acidic/neutral/basic reading placed beside it, which *is* CloneOne's, follows the number. The self-consistency check remains: net charge is within 1e-3 of zero at the reported pI. An anchor against published ExPASy ProtParam values is **still pending** |
+| Instability index | `delegated` | **Corrected 22 December 2026; previously recorded as uncovered, with a reason that was wrong.** The reason given was that "Guruprasad's DIWV matrix is not held in this repository in a form that could check it". Biopython ships it as `Bio.SeqUtils.ProtParamData.DIWV` and Biopython is a declared dependency, so the matrix is present; what is not possible is an *anchor*, because checking Biopython's result against Biopython's own table is circular. The index is now covered as a delegation: `protein_analysis.py:200` calls `ProteinAnalysis.instability_index()`, the value is reported unchanged, and the threshold of 40 — CloneOne's own — is tested on both sides of it with homopolymers chosen by measurement. An external anchor is **still pending** |
 | Solubility, aggregation | `internally-tested` | `protein_solubility.py` and `protein_aggregation.py` implement Wilkinson–Harrison, the Solubility-Weighted Index (Bhandari 2020) and the AGGRESCAN a3v scale with their published coefficients, and declare their own limits. The coefficients are asserted by test; no predicted value is compared against a measured one |
 
 Both gaps are recorded in `docs/protein_production/feature_gap_matrix.csv`.
+
+### Codon translation, after it was made to cache
+
+On 20 December 2026 translation and ORF analysis stopped asking Biopython to
+translate every codon individually and began reusing the answer per distinct
+codon (`cloneone/services/codon_translation.py`). The anchor for both tools is
+unchanged, because the change moved no table and wrote no new one: Biopython
+still performs every translation against NCBI's published codes.
+
+What `tests/science/test_codon_translation_equivalence.py` adds is **not** a
+second external anchor. It compares the cached path against Biopython called
+directly — the same implementation, so by this file's own rule it is internal
+consistency, not an outside authority. Its value is specific and narrow: a
+cache that disagreed with what it caches would be invisible to the
+ground-truth tests, which call the cached path and so would be checking the
+cache against itself. All 3,375 IUPAC codons were compared under 11 genetic
+codes, exhaustively rather than by sampling, because the input space is small
+enough to be.
+
+A cache that faithfully reproduced a *wrong* table would pass that file
+completely. What would catch it is
+`tests/science/test_translation_ground_truth.py`, against the qualifiers NCBI
+curators deposited, which is the division of labour intended.
+
+### Variant consequence classification
+
+On 20 December 2026 `cloneone/legacy/mutation_tools.py` — which decides whether a variant is
+synonymous, missense, nonsense, start-loss, stop-loss, an in-frame indel or a
+frameshift, and which assigns the review priority shown beside it — gained
+`tests/science/test_mutation_consequences.py`. Before that date the whole
+chain, reached from the verification workbench, was executed **zero times** by
+the test suite.
+
+What those tests anchor against is **the standard genetic code read by hand**,
+not an outside program. Each expectation is a literal worked out from the
+published table and written into the test, with the fixture's codons spelled
+out in a comment so a reader can check the arithmetic. By this file's rule
+that is stronger than internal consistency — no expectation is produced by the
+code under test, or by translating at assertion time — but weaker than a
+comparison against an independent implementation, which nothing here claims.
+Whether Biopython renders NCBI's tables correctly remains anchored separately,
+in `tests/science/test_translation_ground_truth.py`.
+
+The tests were also checked for vacuity rather than assumed non-vacuous:
+seventeen deliberate mutations of the classifier were run against them and
+sixteen failed the suite. The seventeenth changed no behaviour at all -- it
+dropped a redundant `abs()` -- so it is counted as unkillable rather than as a
+pass. That is recorded because "the tests pass" means nothing about code this
+file is willing to vouch for unless the tests can be shown to fail when the
+code is wrong.
+
+Two limits stated plainly. The classifier reports a **sequence** consequence
+and infers nothing about protein function — a missense call is not a claim
+that the protein is impaired. And the comparison indexes the observed sequence
+by reference coordinates, so downstream of an indel the two are no longer in
+register; what it reports there is the consequence of the event it was handed,
+not a re-alignment.
+
+### The sequence primitives, under generative testing
+
+On 21 December 2026 the shared primitives — complement, reverse,
+reverse-complement, translation, and the 0-based/1-based coordinate
+conversions — gained property tests over generated input
+(`tests/science/test_sequence_properties.py`,
+`tests/test_coordinate_properties.py`).
+
+These are **not** an anchor and establish nothing about which residue a codon
+specifies. What they establish is that the operations behave like the
+mathematics they claim to be: involutions compose to the identity, length is
+preserved, the alphabet is closed under complement, every ambiguity code
+survives a round trip with its count intact, and an unsupported symbol is
+named rather than silently removed. That last one is the historical defect in
+this file's own record — cleaning that deleted ambiguity codes — restated as a
+property that cannot be satisfied by accident.
+
+The reason this is worth separating from the ground-truth files: an operation
+can satisfy every property here and still translate against the wrong table,
+and a wrong table is caught only in
+`tests/science/test_translation_ground_truth.py`, against NCBI's deposited
+qualifiers. The properties cover the *alphabet*; the anchors cover the
+*answer*. Twelve deliberate mutations were run against the properties and all
+twelve failed the suite.
 
 ### Nucleic-acid thermodynamics
 

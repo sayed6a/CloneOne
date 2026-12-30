@@ -17,9 +17,7 @@ import pytest
 from Bio.Seq import Seq
 from conftest import PELB_DNA, PET_BACKBONE
 
-from cloneone.services.cloning_tables import ladder_rows
-from cloneone.services.frame_integrity import check_frame_integrity
-from cloning_workflow_tools import (
+from cloneone.legacy.cloning_workflow_tools import (
     STOP_CODON_HINT,
     digest_restriction_plan,
     frame_bases_for_fusion,
@@ -27,10 +25,12 @@ from cloning_workflow_tools import (
     ligate_selected_restriction_fragment,
     prepare_insert_with_restriction_sites,
 )
-from enzyme_data import ENZYMES
-from primer_tools import build_cloning_primer, suggest_ladder
-from restriction_tools import cut_positions
-from sequence_utils import reverse_complement
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.primer_tools import build_cloning_primer, suggest_ladder
+from cloneone.legacy.restriction_tools import cut_positions
+from cloneone.legacy.sequence_utils import reverse_complement
+from cloneone.services.cloning_tables import ladder_rows
+from cloneone.services.frame_integrity import check_frame_integrity
 
 LADDER = "GGTGCT"
 STOPS = ("TAA", "TAG", "TGA")
@@ -247,7 +247,7 @@ def _leader(pet):
 
 
 def _gibson(pet, offset):
-    from cloning_tools import gibson_design
+    from cloneone.legacy.cloning_tools import gibson_design
 
     position = _leader(pet)["start"] + offset
     result, _forward, _reverse = gibson_design(
@@ -288,7 +288,7 @@ def test_the_overlap_engines_are_told_to_move_the_point_not_to_use_a_primer(pet_
 
 
 def test_golden_gate_is_told_about_its_overhang(pet_like):
-    from cloning_tools import golden_gate_design
+    from cloneone.legacy.cloning_tools import golden_gate_design
 
     position = _leader(pet_like)["start"] + 2
     built = golden_gate_design(

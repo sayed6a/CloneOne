@@ -3,10 +3,12 @@ import json
 import math
 import re
 from collections import Counter
+
 from Bio.Data import CodonTable
 from Bio.Seq import Seq
-from cloneone.services.analysis_identity import sequence_sha256, fingerprint
-from restriction_tools import recognition_hits
+
+from cloneone.legacy.restriction_tools import recognition_hits
+from cloneone.services.analysis_identity import fingerprint, sequence_sha256
 
 
 def validate_linked_cds(protein, dna, genetic_code=1):
@@ -100,7 +102,7 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
     if not 0<=target_gc[0]<=target_gc[1]<=100: raise ValueError('Invalid target GC interval.')
     frequencies=load_codon_frequencies(frequencies,genetic_code) if frequencies else None
     if frequencies and frequencies['host']!=host: raise ValueError('Frequency-table host must exactly match the selected host label.')
-    from expression_tools import PREFERRED
+    from cloneone.legacy.expression_tools import PREFERRED
     aliases={'E. coli cytoplasm':'E. coli BL21(DE3)','E. coli periplasm':'E. coli BL21(DE3)', 'S. cerevisiae':'Saccharomyces cerevisiae','Komagataella/Pichia':'Komagataella phaffii','Sf9/Sf21':'Sf9 / Sf21','HEK293/HEK293T':'HEK293'}
     preset=PREFERRED.get(host,PREFERRED.get(aliases.get(host,''),{}))
     from cloneone.services.expression_hosts import resolve_host
@@ -115,8 +117,9 @@ def design_dna_from_protein(protein, *, host, genetic_code=1, start_aa=1, end_aa
     if not preset and recipient.get('profile'):
         preset = PREFERRED.get(recipient['profile'], {})
     # Precompile all recognition patterns once, including reverse orientations.
-    from enzyme_data import ENZYMES
     from Bio.Data.IUPACData import ambiguous_dna_values
+
+    from cloneone.legacy.enzyme_data import ENZYMES
     patterns=[]
     for name in avoid_sites:
         if name not in ENZYMES: raise ValueError(f'Unknown enzyme: {name}')

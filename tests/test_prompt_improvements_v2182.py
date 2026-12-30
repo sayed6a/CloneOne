@@ -31,7 +31,6 @@ from cloneone.services.sequence_io import parse_uploaded_sequences
 from cloneone.ui.orf_common import six_frame_translation_rows
 from cloneone.ui.showcase import _stable_key
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 

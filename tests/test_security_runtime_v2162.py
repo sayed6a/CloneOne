@@ -20,6 +20,7 @@ from cloneone.security import (
     assess_workload,
     enforce_session_rate_limit,
     guarded_operation,
+    operation_limit,
     security_event,
 )
 from cloneone.support_comments import is_configured
@@ -120,9 +121,14 @@ def test_admin_login_rate_limit_is_not_reset_by_new_sessions():
 
 
 def test_workload_limits_and_heavy_capacity_gate():
-    assert assess_workload("orf_analysis", 1_000_000).heavy is True
-    with pytest.raises(ValueError, match="25,000,000"):
-        assess_workload("orf_analysis", 25_000_001)
+    # The ceiling is read from the module rather than written in here. It used
+    # to be spelled "25,000,000" in this assertion, so lowering it to a figure
+    # the host can actually survive (C-02) failed here rather than in the code
+    # that was wrong -- a test pinning a number it does not own.
+    ceiling = operation_limit("orf_analysis")
+    assert assess_workload("orf_analysis", ceiling).heavy is True
+    with pytest.raises(ValueError, match=f"{ceiling:,}"):
+        assess_workload("orf_analysis", ceiling + 1)
     with (
         guarded_operation("orf_analysis", 1_000_000),
         pytest.raises(WorkloadBusy, match="genome-scale"),

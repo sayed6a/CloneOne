@@ -6,28 +6,32 @@ No external program, database download or network request occurs in this runner.
 from __future__ import annotations
 
 import argparse
-from collections import Counter
-from copy import deepcopy
-from datetime import datetime, timezone
 import hashlib
 import io
 import json
-from pathlib import Path
 import random
 import sys
+from collections import Counter
+from copy import deepcopy
+from datetime import datetime, timezone
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import Bio
 from Bio import SeqIO
 from Bio.Seq import Seq
-import Bio
+
 from cloneone import __version__
-from cloneone.core.contracts import SequenceDocument, MoleculeType
+from cloneone.core.contracts import MoleculeType, SequenceDocument
+from cloneone.legacy.sequence_utils import _record_features
 from cloneone.services.cds_annotations import annotated_cds, translate_annotated_cds
 from cloneone.services.feature_coordinates import extract_feature, map_insert_features
-from cloneone.services.rna_analysis import classify_rna_sequence, PROKARYOTIC_DOMAIN, EUKARYOTIC_DOMAIN
+from cloneone.services.rna_analysis import (
+    EUKARYOTIC_DOMAIN,
+    PROKARYOTIC_DOMAIN,
+    classify_rna_sequence,
+)
 from cloneone.services.sequence_io import document_from_legacy_record
-from sequence_utils import _record_features
-
 
 RNA_TYPES={'rRNA','tRNA','ncRNA','tmRNA'}
 
@@ -105,10 +109,20 @@ def evaluate_record(spec, root, *, rna_cloning=False):
 
 def evaluate_rna_cloning(record,raw,features,feature,expected,check):
     """One representative per RNA type/strand: INSDC extraction → cassette → ligation → edited export."""
-    from cloneone.services.rna_expression import resolve_rna_expression_sequence, RNA_INPUT_ORIENTATIONS, assemble_rna_expression_cassette, annotate_rna_cassette, rna_cassette_provenance
+    from cloneone.legacy.cloning_tools import gibson_design
+    from cloneone.legacy.final_review_tools import (
+        apply_review_edit,
+        final_sequence_exports,
+        prepare_review_construct,
+    )
     from cloneone.services.construct_validation import finalize_construct
-    from cloning_tools import gibson_design
-    from final_review_tools import prepare_review_construct,apply_review_edit,final_sequence_exports
+    from cloneone.services.rna_expression import (
+        RNA_INPUT_ORIENTATIONS,
+        annotate_rna_cassette,
+        assemble_rna_expression_cassette,
+        resolve_rna_expression_sequence,
+        rna_cassette_provenance,
+    )
     label=feature.get('label') or record.id
     document=document_from_legacy_record(dict(name=label,sequence=str(record.seq),features=features,annotations=record.annotations),original_content=raw)
     check('RNA cloning import alphabet usable',document.is_valid,label)

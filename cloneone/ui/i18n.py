@@ -3,10 +3,11 @@
 Widget values and stable keys remain canonical. Only presentation strings from
 the shipped catalogue are localized. Session preferences live outside resets.
 """
-from functools import lru_cache
-from pathlib import Path
 import json
 import re
+from functools import lru_cache
+from pathlib import Path
+
 import streamlit as _st
 
 

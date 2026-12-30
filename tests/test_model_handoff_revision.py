@@ -1,17 +1,19 @@
-from copy import deepcopy
-from pathlib import Path
 import hashlib
 import json
+from copy import deepcopy
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
+
 import pytest
 from Bio.Seq import Seq
 from streamlit.testing.v1 import AppTest
-from cloneone.services.scientific_evidence import hmmer_domtblout
-from cloneone.services.expression import ExpressionDesignRequest,run_expression_design
+
+from cloneone.services.analysis_identity import fingerprint
+from cloneone.services.expression import ExpressionDesignRequest, run_expression_design
 from cloneone.services.expression_hosts import resolve_host
 from cloneone.services.protein_dna_design import design_dna_from_protein
-from cloneone.services.analysis_identity import fingerprint
+from cloneone.services.scientific_evidence import hmmer_domtblout
 
 
 @pytest.mark.parametrize('program',['hmmscan','hmmsearch'])
@@ -60,7 +62,7 @@ st.session_state['checked_recipient']=recipient
 
 
 def test_goi_report_uses_gene_organism_and_recipient_findings():
-    from expression_report import build_expression_package
+    from cloneone.legacy.expression_report import build_expression_package
     dna='ATG'+'GCT'*12+'TAA'
     record={'name':'fimH','sequence':dna,'annotations':{'organism':'Escherichia coli'},'features':[]}
     result=run_expression_design(ExpressionDesignRequest(dna,'Bacterium','Komagataella phaffii','Komagataella phaffii',source_record=record))
@@ -84,6 +86,7 @@ def test_translation_templates_do_not_change_inserted_user_data(monkeypatch):
 
 def test_display_translation_preserves_sequence_names_in_tables_and_metrics(monkeypatch):
     import pandas as pd
+
     from cloneone.ui import i18n
     monkeypatch.setattr(i18n._st,'session_state',{'cloneone_language':'de'})
     table=i18n._table(pd.DataFrame([{'Sequence name':'Home','Organism':'Tools','Interpretation':'Forward'}]))
