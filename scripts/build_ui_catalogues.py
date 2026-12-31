@@ -106,11 +106,11 @@ def main():
                     value=''.join(mapped.get(p,p) for p in parts)
                 result[original]=value
             result.update(correction)
-            destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+            destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
             print(language,min(offset+24,len(pending)),len(pending),flush=True)
         result={source:biological_terms(source,target,language) for source,target in result.items()}
         result.update(correction)
-        destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+        destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print('Catalogues built; review scientific terminology and labels before release.',flush=True)
 
 

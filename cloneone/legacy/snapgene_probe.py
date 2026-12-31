@@ -383,7 +383,8 @@ def main():
         report_path = path.with_name(path.stem + "_snapgene_report.txt")
         fasta_path.write_text(
             f">{path.stem}|SnapGene_extracted|{authoritative['topology']}|{len(seq)}bp\n"
-            + wrap_fasta(seq) + "\n"
+            + wrap_fasta(seq) + "\n",
+            encoding="utf-8",
         )
         report_path.write_text("\n".join([
             "SnapGene diagnostic report",
@@ -395,7 +396,7 @@ def main():
             f"Topology: {authoritative['topology']}",
             f"True sequence length: {len(seq)} bp",
             f"Biopython: {bio_error or 'success'}",
-        ]) + "\n")
+        ]) + "\n", encoding="utf-8")
         print(f"\nExtracted FASTA: {fasta_path}")
         print(f"Diagnostic report: {report_path}")
 
