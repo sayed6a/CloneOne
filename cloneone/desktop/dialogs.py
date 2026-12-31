@@ -70,7 +70,7 @@ class FormSheet(QDialog):
         layout.addWidget(self.error_label)
         layout.addWidget(buttons)
 
-    def showEvent(self, event) -> None:  # noqa: N802
+    def showEvent(self, event) -> None:
         """Open with the cursor in the first field, ready to type.
 
         Without this the buttons come first in the tab order (they are built

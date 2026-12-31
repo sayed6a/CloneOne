@@ -152,7 +152,7 @@ def analyze_expression_hosts(sequence, *, domain, origin, host, goal=EXPRESSION_
 
 def recipient_context_analysis(profile, recipient, origin, goal, require_glycosylation=False):
     """Concrete sequence findings drive recipient-specific review actions."""
-    f=profile['features']; seq=profile['sequence']; rows=[]
+    f=profile['features']; rows=[]
     def add(rule, finding, action, basis='Sequence and host-context screen'):
         rows.append({'Rule':rule,'Finding':finding,'Action':action,'Evidence':basis})
     group=recipient['group']; system=recipient['system']; name=recipient['name']

@@ -11,7 +11,7 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Iterator, MutableMapping
+from collections.abc import Iterator, Mapping, MutableMapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -33,6 +33,11 @@ COMMENT_GLOBAL_LIMIT = 60
 COMMENT_WINDOW_SECONDS = 600
 _GLOBAL_RATE_WINDOWS: dict[str, list[float]] = {}
 _RATE_LOCK = threading.Lock()
+# Highest TOTP counter already accepted, process-wide. Session state would be
+# the wrong scope: a replayed code arrives in a *different* browser session than
+# the one that spent it, so a per-session record would never see it.
+_LAST_ACCEPTED_TOTP_COUNTER: dict[str, int] = {}
+_TOTP_LOCK = threading.Lock()
 
 # One Community Cloud process serves all sessions. Keep enough capacity for
 # small interactive calculations while ensuring one genome-scale operation
@@ -369,6 +374,72 @@ def enforce_session_rate_limit(
         global_windows[action_key] = global_recent
         _GLOBAL_RATE_WINDOWS.clear()
         _GLOBAL_RATE_WINDOWS.update(global_windows)
+
+
+def session_rate_attempts(
+    state: Mapping[str, Any],
+    action: str,
+    *,
+    window_seconds: int,
+    now: float | None = None,
+) -> int:
+    """How many attempts this browser session has already made in the window.
+
+    Read-only: it records nothing. A caller uses it to make the *next* attempt
+    slower rather than to decide whether to allow it, which is
+    :func:`enforce_session_rate_limit`'s job.
+    """
+    if window_seconds < 1:
+        raise ValueError("Rate-limit settings must be positive.")
+    timestamp = float(time.monotonic() if now is None else now)
+    windows = state.get(RATE_STATE_KEY, {}) or {}
+    previous = windows.get(str(action or "").strip(), ())
+    return sum(1 for item in previous if timestamp - float(item) < window_seconds)
+
+
+def clear_session_rate_window(state: MutableMapping[str, Any], action: str) -> None:
+    """Forget this session's attempts for one action, after it succeeded.
+
+    The limiter spends a slot before the caller can know whether the attempt
+    was valid, which is the right order -- otherwise an invalid attempt would
+    cost nothing. The consequence is that a legitimate sign-in also spends one,
+    so an administrator who mistypes a few times and then succeeds would keep
+    paying for the mistakes. Calling this on success returns the slots.
+    """
+    action_key = str(action or "").strip()
+    if not action_key:
+        return
+    windows = dict(state.get(RATE_STATE_KEY, {}) or {})
+    if windows.pop(action_key, None) is not None:
+        state[RATE_STATE_KEY] = windows
+
+
+def totp_counter_is_unused(scope: str, counter: int) -> bool:
+    """Whether this TOTP counter is newer than any already accepted, recording it.
+
+    A time-based code stays valid for the whole of its window and, with the
+    conventional one-step tolerance either side, for up to ninety seconds. For
+    that long a code seen over a shoulder, left in a screenshot or carried by a
+    clipboard sync can be presented again. Refusing any counter at or below the
+    last one accepted spends each code exactly once.
+
+    The record is per process. A deployment running more than one administrator
+    process would need shared storage for this to hold across all of them; the
+    administrator portal is a single small process, so this is noted rather
+    than solved.
+    """
+    scope_key = str(scope or "").strip() or "default"
+    with _TOTP_LOCK:
+        if counter <= _LAST_ACCEPTED_TOTP_COUNTER.get(scope_key, -1):
+            return False
+        _LAST_ACCEPTED_TOTP_COUNTER[scope_key] = counter
+        return True
+
+
+def reset_totp_counters() -> None:
+    """Forget every accepted-counter record. For tests, which share one process."""
+    with _TOTP_LOCK:
+        _LAST_ACCEPTED_TOTP_COUNTER.clear()
 
 
 def reset_global_rate_windows() -> None:

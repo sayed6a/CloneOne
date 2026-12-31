@@ -28,7 +28,7 @@ class TraceView(QWidget):
         self.setFixedSize(max(400, samples + 24), HEIGHT)
         self.update()
 
-    def paintEvent(self, _event) -> None:  # noqa: N802
+    def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.rect(), QColor(COLOURS["window"]))

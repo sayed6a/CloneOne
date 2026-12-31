@@ -145,7 +145,7 @@ def list_projects(root: str | Path) -> list[ProjectInfo]:
             info = project_info(root_path, path.name, create_missing=False)
             _write_metadata(info)
             projects.append(info)
-        except (OSError, ValueError, TypeError):  # nosec B112 - skip unreadable project folders
+        except (OSError, ValueError, TypeError):  # skip unreadable project folders
             continue
     return projects
 

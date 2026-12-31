@@ -68,11 +68,11 @@ class SequenceView(QAbstractScrollArea):
         first = self.verticalScrollBar().value()
         return format_sequence_lines(self._sequence, first, self._visible_count())
 
-    def resizeEvent(self, event) -> None:  # noqa: N802
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._update_range()
 
-    def paintEvent(self, _event) -> None:  # noqa: N802
+    def paintEvent(self, _event) -> None:
         painter = QPainter(self.viewport())
         painter.fillRect(self.viewport().rect(), QColor(COLOURS["window"]))
         # Positions are right-aligned in their own column, so they line up whatever

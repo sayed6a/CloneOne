@@ -115,6 +115,18 @@ line-length = 100
 #   untrusted command line: nothing here uses `shell=True`, every call passes a
 #   list whose program is `sys.executable`, and sequence data reaches the worker
 #   on stdin rather than in an argument.
+# A note for anyone tidying `# nosec` markers, measured 31 December 2026.
+# Bandit prints "nosec encountered (Bxxx), but no failed test on file X:line"
+# for eight markers in this tree. The warning reads like a stale suppression
+# and is mostly not one. Removing them one file at a time and re-scanning:
+#   cloneone/legacy/verification_export_tools.py (B110)  -> still 0 findings
+#   cloneone/legacy/project_repository.py        (B112)  -> still 0 findings
+#   cloneone/desktop/library_index.py            (B608)  -> 4 findings appear
+#   report_tools.py, operations.py, verification_tables.py (B105) -> 3 appear
+# The first two were stale and have been removed. The other six are carrying
+# their findings, whatever the warning says, so deleting them would quietly
+# reintroduce seven. Re-measure before removing any of them.
+#
 # B406 fires on importing from `xml.sax.saxutils`. The import is `escape`,
 #   which escapes text on the way out; no XML is parsed.
 # B101 fires on every `assert`. The ones in `cloneone` narrow a type after a

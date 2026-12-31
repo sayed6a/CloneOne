@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 import sys
 from dataclasses import replace
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 from cloneone.desktop import host
@@ -99,7 +99,9 @@ def open_library(root: Path):
             try:
                 if index_was_missing:
                     restore_user_data(root)
-                backup_index(root, date.today())
+                # The local date, said explicitly: a backup is named for the
+                # day the person made it, not for the day in UTC.
+                backup_index(root, datetime.now().astimezone().date())
             except (OSError, sqlite3.Error):
                 pass  # the library works without them; the next launch tries again
     except LibraryUnavailable:

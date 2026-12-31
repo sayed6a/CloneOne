@@ -48,6 +48,7 @@ def _probe(module_name: str, code: str) -> dict:
         [sys.executable, "-c", code],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=45,
     )
     ok = proc.returncode == 0
@@ -75,7 +76,7 @@ def environment_report() -> dict:
     packages = package_gate()
     summary = package_summary(packages)
     try:
-        pip_check = subprocess.run([sys.executable, "-m", "pip", "check"], capture_output=True, text=True, timeout=45)
+        pip_check = subprocess.run([sys.executable, "-m", "pip", "check"], capture_output=True, text=True, encoding="utf-8", timeout=45)
         pip_ok = pip_check.returncode == 0
         pip_detail = (pip_check.stdout or pip_check.stderr or "").strip() or ("ok" if pip_ok else "failed")
     except Exception as exc:

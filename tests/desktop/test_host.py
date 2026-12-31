@@ -78,7 +78,9 @@ def test_dates_drop_the_leading_zero_without_a_unix_only_format():
 
     from cloneone.desktop.item_list import day_month_year
 
-    moment = datetime(2026, 12, 7, 9, 5)
+    # Naive on purpose: day_month_year formats whatever it is handed, and
+    # this asserts the formatting, not a conversion.
+    moment = datetime(2026, 12, 7, 9, 5)  # noqa: DTZ001
     assert day_month_year(moment) == "7 Dec 2026"
     assert day_month_year(moment, with_time=True) == "7 Dec 2026, 09:05"
     source = (Path(__file__).resolve().parents[2] / "cloneone" / "desktop").rglob("*.py")

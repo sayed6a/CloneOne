@@ -100,7 +100,12 @@ def git_commit(root: Path = ROOT) -> str:
         return sha
     try:
         done = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
         )
     except OSError:
         return ""
@@ -228,7 +233,7 @@ def signing_identities(run=subprocess.run) -> list[str]:
 
     found = run(
         ["security", "find-identity", "-v", "-p", "codesigning"],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, encoding="utf-8", check=False,
     )  # fmt: skip
     return re.findall(r'"([^"]+)"', found.stdout or "")
 
@@ -273,7 +278,7 @@ def notarize_commands(app: Path, archive: Path, profile: str) -> list[list[str]]
 def _pixel_size(png: Path) -> tuple[int, int]:
     output = subprocess.run(
         ["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(png)],
-        check=True, capture_output=True, text=True,
+        check=True, capture_output=True, text=True, encoding="utf-8",
     ).stdout  # fmt: skip
     values = {
         line.split(":")[0].strip(): int(line.split(":")[1]) for line in output.splitlines()[1:]
@@ -316,7 +321,9 @@ def install(app: Path, *, home: Path | None = None) -> Path:
     if target.exists():
         trash = home / ".Trash"
         trash.mkdir(exist_ok=True)
-        stamp = datetime.now().strftime("%Y-%m-%d %H.%M.%S")
+        # Local time, said explicitly: this names a bundle in the builder's
+        # own Trash, so their clock is the right one.
+        stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H.%M.%S")
         shutil.move(str(target), str(trash / f"CloneOne {stamp}.app"))
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(app, target, symlinks=True)

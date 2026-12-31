@@ -21,7 +21,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
-import checksums  # noqa: E402
+import checksums
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -75,7 +75,7 @@ def test_the_system_tool_agrees_with_the_list(built: list[Path], tmp_path: Path)
     arguments = ["-a", "256", "-c", checksums.SUMS_NAME] if tool == "shasum" else [
         "-c", checksums.SUMS_NAME
     ]
-    done = subprocess.run(  # noqa: S603
+    done = subprocess.run(
         [tool, *arguments], cwd=tmp_path, capture_output=True, text=True
     )
     assert done.returncode == 0, done.stdout + done.stderr
