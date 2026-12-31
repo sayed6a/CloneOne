@@ -27,7 +27,11 @@ from __future__ import annotations
 
 import pytest
 
-from cloneone.services.expression_hosts import lookup_host_taxonomy
+from cloneone.services.expression_hosts import (
+    MAX_TAXONOMY_RESPONSE_BYTES,
+    TAXONOMY_CHUNK_BYTES,
+    lookup_host_taxonomy,
+)
 from tests.network.guard import no_network
 
 ESEARCH_ONE_HIT = b'{"esearchresult": {"count": "1", "idlist": ["562"]}}'
@@ -45,13 +49,32 @@ EFETCH_ECOLI = b"""<?xml version="1.0"?>
 
 
 class StubResponse:
-    def __init__(self, content: bytes, status_code: int = 200):
+    """A streamed response, which is what the lookup now asks for.
+
+    ``bytes_served`` records how much of the body the caller actually read, so
+    a test can hold the difference between a ceiling applied while reading and
+    one applied to an already-buffered ``response.content``.
+    """
+
+    def __init__(self, content: bytes, status_code: int = 200, *, headers=None):
         self.content = content
         self.status_code = status_code
+        self.headers = dict(headers or {})
+        self.bytes_served = 0
+        self.closed = False
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
             raise RuntimeError(f"HTTP {self.status_code}")
+
+    def iter_content(self, chunk_size: int = 8192):
+        for start in range(0, len(self.content), chunk_size):
+            chunk = self.content[start : start + chunk_size]
+            self.bytes_served += len(chunk)
+            yield chunk
+
+    def close(self) -> None:
+        self.closed = True
 
     def json(self):
         import json
@@ -62,16 +85,20 @@ class StubResponse:
 class StubTransport:
     """Answers the two E-utilities calls and records how it was asked."""
 
-    def __init__(self, *, search=ESEARCH_ONE_HIT, fetch=EFETCH_ECOLI, status=200):
+    def __init__(self, *, search=ESEARCH_ONE_HIT, fetch=EFETCH_ECOLI, status=200, headers=None):
         self.search = search
         self.fetch = fetch
         self.status = status
+        self.headers = headers
         self.requests: list[tuple[str, dict, dict]] = []
+        self.responses: list[StubResponse] = []
 
     def __call__(self, url, **kwargs):
         self.requests.append((url, dict(kwargs.get("params") or {}), kwargs))
         body = self.search if "esearch" in url else self.fetch
-        return StubResponse(body, self.status)
+        response = StubResponse(body, self.status, headers=self.headers)
+        self.responses.append(response)
+        return response
 
 
 class TestAGoodLookup:
@@ -112,6 +139,14 @@ class TestAGoodLookup:
         for _url, _params, kwargs in transport.requests:
             assert kwargs["allow_redirects"] is False
             assert kwargs["timeout"] == (5, 15)
+            assert kwargs["stream"] is True
+
+    def test_every_response_is_released(self):
+        """A streamed response holds its connection until it is closed."""
+        transport = StubTransport()
+        lookup_host_taxonomy("Escherichia coli", get=transport)
+        assert transport.responses
+        assert all(response.closed for response in transport.responses)
 
 
 class TestWhatPrivacyMdPromisesWhenTheLookupCannotRun:
@@ -231,6 +266,36 @@ class TestAnswersThatCannotBeTrusted:
         with pytest.raises(ValueError) as refused:
             lookup_host_taxonomy("Escherichia coli", get=transport)
         assert "oversized" in str(refused.value)
+
+    def test_the_ceiling_stops_the_read_rather_than_judging_it_afterwards(self):
+        """The finding this replaced: the cap was checked against
+        ``response.content``, which on a non-streaming request has already
+        downloaded and buffered the whole body -- so an oversized answer was
+        rejected only after it had been paid for in full.
+        """
+        oversized = b'{"esearchresult": {"count": "1"}}' + b" " * (40 * 1_000_000)
+        transport = StubTransport(search=oversized)
+        with pytest.raises(ValueError):
+            lookup_host_taxonomy("Escherichia coli", get=transport)
+
+        served = transport.responses[0].bytes_served
+        assert served < len(oversized), "the whole body was read before being refused"
+        # One chunk past the ceiling is enough to know; forty megabytes is not.
+        assert served <= MAX_TAXONOMY_RESPONSE_BYTES + TAXONOMY_CHUNK_BYTES
+
+    def test_a_body_announcing_itself_as_too_large_is_refused_unread(self):
+        transport = StubTransport(headers={"Content-Length": str(MAX_TAXONOMY_RESPONSE_BYTES + 1)})
+        with pytest.raises(ValueError) as refused:
+            lookup_host_taxonomy("Escherichia coli", get=transport)
+        assert "oversized" in str(refused.value)
+        assert transport.responses[0].bytes_served == 0
+
+    def test_a_lying_content_length_does_not_get_past_the_ceiling(self):
+        """The header is a shortcut, not the control."""
+        oversized = b"x" * (MAX_TAXONOMY_RESPONSE_BYTES + 10_000)
+        transport = StubTransport(search=oversized, headers={"Content-Length": "12"})
+        with pytest.raises(ValueError):
+            lookup_host_taxonomy("Escherichia coli", get=transport)
 
     def test_an_http_error_is_not_swallowed(self):
         transport = StubTransport(status=500)
