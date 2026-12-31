@@ -412,6 +412,20 @@ def test_shuttle_roles_can_assign_bacterial_and_yeast_origins_to_their_matching_
         expression_host="Yeast",
     ) == "Yeast"
 
+    # The bacterial half, which this test built a backbone for and then never
+    # checked. "bacterial and yeast origins" is the claim in the name; before
+    # the audit of 31 December 2026 only the yeast one was asserted, and the
+    # unused `backbone` was the only trace of the omission.
+    bacterial_module = next(
+        item for item in detect_plasmid_modules(backbone) if item["category"] == "origin"
+    )
+    bacterial_origin = component_from_detected_module(backbone, bacterial_module, host="Bacterium")
+    assert intended_component_host(
+        bacterial_origin,
+        propagation_host="Bacterium",
+        expression_host="Yeast",
+    ) == "Bacterium"
+
 
 def test_expression_cassette_requires_promoter_before_cds_and_termination_afterwards():
     backbone = SequenceDocument(

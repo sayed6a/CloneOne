@@ -176,7 +176,7 @@ def _parse_snapgene_text_export(text: str, name: str):
     m=re.search(r"(?ims)^\s*sequence\s*[:=]\s*([A-Za-z0-9\s.-]+?)(?=^\s*[A-Za-z][A-Za-z _-]{1,40}\s*[:=]|\Z)",stripped)
     if m:
         seq=re.sub(r"[^A-Za-z]","",m.group(1)).upper()
-        ok,msg=validate_dna(seq)
+        ok,_msg=validate_dna(seq)
         if ok:
             rec=SeqRecord(Seq(seq),id=Path(name).stem,name=Path(name).stem,description="SnapGene-labelled text sequence")
             rec.annotations["molecule_type"]="DNA"

@@ -13,7 +13,7 @@ import random
 import sys
 from collections import Counter
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -164,7 +164,7 @@ def main():
     cases=[case for row in results for case in row['rna_cases']]
     counts=Counter(row['status'] for row in results)
     blind_supported=sum(case['blind_call']['structural_rna_likely'] for case in cases)
-    report={'generated_at':datetime.now(timezone.utc).isoformat(),'cloneone_version':__version__,
+    report={'generated_at':datetime.now(UTC).isoformat(),'cloneone_version':__version__,
             'python':sys.version.split()[0],'biopython':Bio.__version__,'rna_cloning_contracts':args.rna_cloning,
             'manifest_sha256':hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
             'record_status_counts':dict(counts),'sequence_feature_checks':sum(len(r['checks']) for r in results),

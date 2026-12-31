@@ -489,7 +489,7 @@ class MainWindow(QMainWindow):
             except (RuntimeError, TypeError):
                 pass
 
-    def closeEvent(self, event) -> None:  # noqa: N802
+    def closeEvent(self, event) -> None:
         pending = list_pending(self.store.root)
         if pending and not self._quit_confirmed:
             event.ignore()

@@ -75,7 +75,8 @@ def main():
         encoder=sp.SentencePieceProcessor(model_file=str(path/'source.spm'))
         decoder=sp.SentencePieceProcessor(model_file=str(path/'target.spm'))
         model=ctranslate2.Translator(str(path),device='cpu',compute_type='int8',intra_threads=4)
-        def translate_many(items):
+        # encoder, decoder and model bound explicitly: the loop rebinds them.
+        def translate_many(items,encoder=encoder,decoder=decoder,model=model):
             tokens=[]; counts=[]
             for text in items:
                 encoded=encoder.encode(text,out_type=str)

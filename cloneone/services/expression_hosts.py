@@ -6,7 +6,7 @@ does not authenticate a codon-frequency table or predict expression yield.
 import json
 import re
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 
 import requests
 from defusedxml.ElementTree import fromstring
@@ -204,4 +204,4 @@ def lookup_host_taxonomy(name, *, get=requests.get):
         lineage=[x.findtext("ScientificName") for x in node.findall("LineageEx/Taxon")],
         genetic_code=int(node.findtext("GeneticCode/GCId") or 1),
         source="https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=" + taxid,
-        retrieved_at=datetime.now(timezone.utc).isoformat(), query=name)
+        retrieved_at=datetime.now(UTC).isoformat(), query=name)

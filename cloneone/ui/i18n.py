@@ -52,7 +52,8 @@ def translate(value, language=None):
         match=pattern.fullmatch(value)
         if match:
             parts=dict(zip(placeholders,match.groups()))
-            return re.sub(r'\{p\d+\}',lambda m:parts.get(m[0],m[0]),target)
+            # parts bound explicitly: the loop rebinds it on the next pass.
+            return re.sub(r'\{p\d+\}',lambda m,parts=parts:parts.get(m[0],m[0]),target)
     if '\n' in value:
         return '\n'.join(translate(line,language) for line in value.split('\n'))
     return value

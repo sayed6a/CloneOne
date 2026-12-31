@@ -321,7 +321,9 @@ def install(app: Path, *, home: Path | None = None) -> Path:
     if target.exists():
         trash = home / ".Trash"
         trash.mkdir(exist_ok=True)
-        stamp = datetime.now().strftime("%Y-%m-%d %H.%M.%S")
+        # Local time, said explicitly: this names a bundle in the builder's
+        # own Trash, so their clock is the right one.
+        stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H.%M.%S")
         shutil.move(str(target), str(trash / f"CloneOne {stamp}.app"))
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(app, target, symlinks=True)
