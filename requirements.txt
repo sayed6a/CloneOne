@@ -38,7 +38,7 @@ rpds-py==2026.6.3
 sgffp==0.22.1
 six==1.17.0
 starlette==1.6.0
-streamlit==1.67.0
+streamlit==1.69.0
 typing-extensions==4.16.0
 tzdata==2026.3 ; sys_platform == 'emscripten' or sys_platform == 'win32'
 urllib3==2.8.1
