@@ -13,10 +13,27 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from cloneone import __version__
+from cloneone.preflight import python_gate
 
 MAX_SECURITY_LOG_BYTES = 50 * 1024 * 1024
 SECURITY_EVENT_MARKER = "cloneone_security_event "
 DEPLOYMENT_ROLES = frozenset({"local", "public", "admin"})
+
+# A process that has not declared its role is assumed to be the public one.
+#
+# The alternative default, "local", is the assumption that fails open: a public
+# deployment that simply forgot to set CLONEONE_DEPLOYMENT_ROLE would skip the
+# public-only checks below -- including public secret isolation -- and report
+# them as passed. A missing variable would then produce a pass rather than a
+# failure, which is the wrong direction for the one control standing between a
+# configuration slip and an unprotected comments store.
+#
+# This is the same argument already accepted for the per-operation memory
+# ceiling in cloneone/security.py: a process that has not said otherwise is
+# assumed to be the shared one, because that is the assumption that fails safe.
+# Local development and the desktop build therefore declare themselves with
+# CLONEONE_DEPLOYMENT_ROLE=local; see DEVELOPMENT.md.
+DEFAULT_DEPLOYMENT_ROLE = "public"
 
 PUBLIC_FORBIDDEN_KEYS = (
     "CLONEONE_ADMIN_EMAIL",
@@ -164,6 +181,62 @@ def safe_dashboard_links(
     return tuple(links)
 
 
+def resolved_deployment_role(
+    environment: Mapping[str, str] | None = None,
+    *,
+    role: str | None = None,
+) -> str:
+    """Return the deployment role this process should be treated as holding.
+
+    An unrecognised value is reported as ``"invalid"`` rather than silently
+    falling back, so a typo is never read as a quieter role than was intended.
+    """
+    env = os.environ if environment is None else environment
+    resolved = str(
+        role or _value(env, "CLONEONE_DEPLOYMENT_ROLE") or DEFAULT_DEPLOYMENT_ROLE
+    ).casefold()
+    return resolved if resolved in DEPLOYMENT_ROLES else "invalid"
+
+
+def public_secret_leaks(
+    environment: Mapping[str, str] | None = None,
+) -> tuple[str, ...]:
+    """Names of administrator or service-role secrets visible to this process.
+
+    Only the names are returned, never the values: the result is written to
+    logs and shown to operators. ``CLONEONE_COMMENTS_SERVICE_ROLE_KEY`` in
+    particular bypasses row-level security on the comments store altogether,
+    so a process that can read it can read, rewrite and delete every comment
+    including those moderated as deleted.
+    """
+    env = os.environ if environment is None else environment
+    return tuple(key for key in PUBLIC_FORBIDDEN_KEYS if _value(env, key))
+
+
+def public_process_is_safe_to_serve(
+    environment: Mapping[str, str] | None = None,
+    *,
+    role: str | None = None,
+) -> tuple[bool, tuple[str, ...]]:
+    """Whether a public-facing process may serve, and what disqualifies it.
+
+    Returns ``(True, ())`` for any process that is not the public one -- the
+    administrator portal is *expected* to hold these values, and local
+    development and the desktop build routinely do. For a public process,
+    returns ``(False, names)`` when administrator or service-role secrets are
+    readable.
+
+    This is the enforcement counterpart to the ``public_secret_isolation``
+    check in :func:`deployment_readiness`. That check reports; this one is
+    meant to be consulted by the public entry point before it serves, because
+    a report is only as good as whoever remembers to read it.
+    """
+    if resolved_deployment_role(environment, role=role) != "public":
+        return True, ()
+    leaks = public_secret_leaks(environment)
+    return (not leaks), leaks
+
+
 def deployment_readiness(
     environment: Mapping[str, str] | None = None,
     *,
@@ -171,9 +244,11 @@ def deployment_readiness(
 ) -> dict:
     """Evaluate deployment configuration without returning secret values."""
     env = os.environ if environment is None else environment
-    resolved_role = str(role or _value(env, "CLONEONE_DEPLOYMENT_ROLE") or "local").casefold()
+    # Resolved through the shared helper so that the role this report
+    # describes and the role the runtime guard enforces cannot drift apart.
+    resolved_role = resolved_deployment_role(env, role=role)
     checks: list[DeploymentCheck] = []
-    if resolved_role not in DEPLOYMENT_ROLES:
+    if resolved_role == "invalid":
         checks.append(
             DeploymentCheck(
                 "deployment_role",
@@ -181,9 +256,35 @@ def deployment_readiness(
                 "CLONEONE_DEPLOYMENT_ROLE must be local, public or admin.",
             )
         )
-        resolved_role = "invalid"
     else:
         checks.append(DeploymentCheck("deployment_role", "pass", resolved_role))
+
+    # The interpreter is a deployment property, not a local one, and on
+    # Streamlit Community Cloud it is chosen once in the app's Advanced
+    # settings and cannot be changed afterwards -- the platform reads neither
+    # runtime.txt nor pyproject.toml, so requires-python is not enforced
+    # there by anything except this check. A deployment that landed on an
+    # unsupported interpreter should say so rather than fail obscurely later
+    # in a dependency.
+    gate = python_gate()
+    if not gate["supported"]:
+        checks.append(
+            DeploymentCheck(
+                "python_version",
+                "fail",
+                f"Python {gate['version']} is outside the supported range {gate['supported_range']}.",
+            )
+        )
+    elif not gate["preferred"]:
+        checks.append(
+            DeploymentCheck(
+                "python_version",
+                "warn",
+                f"Python {gate['version']} is supported; {gate['recommended']} is the tested version.",
+            )
+        )
+    else:
+        checks.append(DeploymentCheck("python_version", "pass", f"Python {gate['version']}"))
 
     expected_version = _value(env, "CLONEONE_EXPECTED_VERSION")
     if expected_version:
