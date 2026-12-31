@@ -15,6 +15,14 @@ that are not screens.
 
 from __future__ import annotations
 
+import pytest
+
+# The desktop build is an optional extra. Without it these modules used to
+# fail at import rather than skip, so anyone working on the Streamlit app saw
+# red tests that were not failures -- the most expensive kind, because they
+# teach everyone to ignore the colour.
+pytest.importorskip("PySide6", reason="install the desktop extra to run the desktop tests")
+
 import re
 from pathlib import Path
 

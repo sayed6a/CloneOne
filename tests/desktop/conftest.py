@@ -11,6 +11,15 @@ import pytest
 # Qt widgets are tested without a visible window.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+# The desktop build is an optional extra ("pip install -e .[desktop]"). Without
+# it every module in this directory failed at collection rather than skipping,
+# so a contributor working on the Streamlit app saw a wall of errors that were
+# not failures. collect_ignore_glob makes the whole directory skip instead.
+try:  # pragma: no cover - exercised by the absence of the extra
+    import PySide6  # noqa: F401
+except ImportError:  # pragma: no cover
+    collect_ignore_glob = ["*.py"]
+
 
 @pytest.fixture(autouse=True)
 def _isolated_home(tmp_path_factory, monkeypatch):
