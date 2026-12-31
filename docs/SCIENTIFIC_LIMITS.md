@@ -65,7 +65,7 @@ exceptions.
 
 ## Codon optimization: the preferred-codon map
 
-**Where.** `expression_tools.PREFERRED`.
+**Where.** `cloneone.legacy.expression_tools.PREFERRED`.
 
 **What is missing.** A documented, measured codon-usage table for each
 host. The map is CloneOne's own heuristic.

@@ -16,17 +16,17 @@ for index, entry in enumerate(list(sys.path)):
         break
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from cloneone.ui.i18n import st
-
-from cloneone.ui.preferences import render_language_selector, render_common_style
-from cloneone.ui.navigation_state import render_scroll_reset
 from cloneone import __version__
+from cloneone.desktop_bridge import desktop_mode
+from cloneone.operations import public_process_is_safe_to_serve
 from cloneone.public_tools import public_tools
-from cloneone.security import record_application_session
+from cloneone.security import record_application_session, security_event
 from cloneone.ui.basic_tools import render_basic_tools_workspace
 from cloneone.ui.direct_tool_page import render_direct_tool_page
+from cloneone.ui.i18n import st
+from cloneone.ui.navigation_state import render_scroll_reset
+from cloneone.ui.preferences import render_common_style, render_language_selector
 from cloneone.ui.showcase import render_showcase
-from cloneone.desktop_bridge import desktop_mode
 
 st.set_page_config(
     page_title=f"CloneOne {__version__}",
@@ -39,6 +39,31 @@ if desktop_mode():
 
     run_desktop_app()
     st.stop()
+
+# Refuse to serve a public process that can read administrator or service-role
+# secrets, before any session is recorded or any page is rendered.
+#
+# deployment_readiness() reports the same condition, but it is only called by
+# the administrator portal and the CLI -- so on its own it catches this once
+# somebody opens a dashboard and reads a table. This check is the enforcing
+# half: a misconfigured public deployment stops rather than serving while the
+# report sits unread. The desktop build has already stopped above, and a
+# process that declares itself local or admin is expected to hold these values,
+# so neither reaches here. See cloneone/operations.py.
+# The names of the offending variables are deliberately not rendered: this
+# page is public, and naming which administrator secret is present tells an
+# unauthenticated visitor more than it tells the operator, who has
+# --deployment-check for exactly that.
+_safe_to_serve, _ = public_process_is_safe_to_serve()
+if not _safe_to_serve:
+    security_event("application_session", outcome="blocked", role="public")
+    st.error(
+        "CloneOne is not configured correctly for public access and has stopped "
+        "rather than serve. An administrator should review the deployment's "
+        "secrets; `python -m cloneone --deployment-check` names the problem."
+    )
+    st.stop()
+
 record_application_session(st.session_state)
 
 

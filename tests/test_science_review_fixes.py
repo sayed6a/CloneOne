@@ -12,12 +12,17 @@ import pytest
 from Bio.Restriction import BamHI, BsaI, EcoRI, HindIII, NotI
 from Bio.Seq import Seq
 
-import pcr_tools
-import restriction_tools as rt
-from enzyme_data import ENZYMES
-from golden_gate_tools import overhang_report, validate_overhangs
-from primer_tools import calc_tm, primer_annealing_guidance, primer_metrics, tm_estimate
-from sequence_utils import remove_terminal_stop_codon
+from cloneone.legacy import pcr_tools
+from cloneone.legacy import restriction_tools as rt
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.golden_gate_tools import overhang_report, validate_overhangs
+from cloneone.legacy.primer_tools import (
+    calc_tm,
+    primer_annealing_guidance,
+    primer_metrics,
+    tm_estimate,
+)
+from cloneone.legacy.sequence_utils import remove_terminal_stop_codon
 
 
 def rc(seq):

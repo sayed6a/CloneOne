@@ -3,11 +3,12 @@
 Importing validates identity/schema, not the truth of a claimed model output.
 No function contacts an external service or installs reference models.
 """
-from copy import deepcopy
+import hashlib
 import json
 import math
-import hashlib
 import re
+from copy import deepcopy
+
 from cloneone.services.analysis_identity import sequence_sha256
 
 METHODS={'Infernal','tRNAscan-SE','RNA reference alignment','Transcript reference alignment',

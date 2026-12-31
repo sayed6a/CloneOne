@@ -16,7 +16,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def strings():
     found=set()
-    files=list((ROOT/'cloneone').rglob('*.py'))+[ROOT/'expression_architecture.py']
+    files=list((ROOT/'cloneone').rglob('*.py'))+[ROOT/'cloneone'/'legacy'/'expression_architecture.py']
     for path in files:
         if path.name in {'i18n.py','preferences.py'}: continue
         tree=ast.parse(path.read_text(encoding='utf-8'))
@@ -75,7 +75,8 @@ def main():
         encoder=sp.SentencePieceProcessor(model_file=str(path/'source.spm'))
         decoder=sp.SentencePieceProcessor(model_file=str(path/'target.spm'))
         model=ctranslate2.Translator(str(path),device='cpu',compute_type='int8',intra_threads=4)
-        def translate_many(items):
+        # encoder, decoder and model bound explicitly: the loop rebinds them.
+        def translate_many(items,encoder=encoder,decoder=decoder,model=model):
             tokens=[]; counts=[]
             for text in items:
                 encoded=encoder.encode(text,out_type=str)
@@ -106,11 +107,11 @@ def main():
                     value=''.join(mapped.get(p,p) for p in parts)
                 result[original]=value
             result.update(correction)
-            destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+            destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
             print(language,min(offset+24,len(pending)),len(pending),flush=True)
         result={source:biological_terms(source,target,language) for source,target in result.items()}
         result.update(correction)
-        destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+        destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print('Catalogues built; review scientific terminology and labels before release.',flush=True)
 
 

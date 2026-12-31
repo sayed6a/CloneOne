@@ -303,8 +303,10 @@ def test_nothing_the_bundle_collects_imports_pandas():
     """
 
     import re
-    import tomllib
 
+    # One sweep of the package covers everything the bundle collects, the
+    # legacy modules included: they moved into `cloneone/legacy/`, so there is
+    # no separate list of top-level modules to append from pyproject.
     collected = [
         path
         for path in (ROOT / "cloneone").rglob("*.py")

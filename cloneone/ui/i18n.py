@@ -3,10 +3,11 @@
 Widget values and stable keys remain canonical. Only presentation strings from
 the shipped catalogue are localized. Session preferences live outside resets.
 """
-from functools import lru_cache
-from pathlib import Path
 import json
 import re
+from functools import lru_cache
+from pathlib import Path
+
 import streamlit as _st
 
 
@@ -51,7 +52,8 @@ def translate(value, language=None):
         match=pattern.fullmatch(value)
         if match:
             parts=dict(zip(placeholders,match.groups()))
-            return re.sub(r'\{p\d+\}',lambda m:parts.get(m[0],m[0]),target)
+            # parts bound explicitly: the loop rebinds it on the next pass.
+            return re.sub(r'\{p\d+\}',lambda m,parts=parts:parts.get(m[0],m[0]),target)
     if '\n' in value:
         return '\n'.join(translate(line,language) for line in value.split('\n'))
     return value

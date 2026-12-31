@@ -1,12 +1,13 @@
 """Benchmark harness fails closed for missing, unpinned or changed data."""
 import hashlib
 import importlib.util
-from pathlib import Path
 import io
+from pathlib import Path
+
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqRecord import SeqRecord
 from Bio.SeqFeature import SeqFeature, SimpleLocation
+from Bio.SeqRecord import SeqRecord
 
 
 def test_reference_runner_requires_pinned_bytes_and_checks_reference_translation(tmp_path):

@@ -256,11 +256,35 @@ It runs after notarising, so the zip carries the staple:
     --sign-identity "Developer ID Application: NAME (TEAMID)" \
     --notarize --keychain-profile cloneone-notary --package
 ```
+### Declaring the deployment role
+
+`CLONEONE_DEPLOYMENT_ROLE` is `local`, `public` or `admin`. A process that does
+not set it is treated as **public**, because that is the assumption that fails
+safe: a public deployment that forgot the variable would otherwise skip the
+public-only checks, including public secret isolation, and report them as
+passed.
+
+The consequence for development is that `--deployment-check` assumes a public
+deployment unless told otherwise, and that `app.py` refuses to serve while
+administrator or service-role secrets are readable. Set
+`CLONEONE_DEPLOYMENT_ROLE=local` in your shell or `.env` when running the public
+app alongside `admin_app.py`; the administrator portal and the desktop build are
+unaffected.
 
 ### Dependency and distribution checks
 
-Edit core dependencies in `pyproject.toml`, then run
-`python scripts/sync_requirements.py` and refresh `uv.lock`.
+Edit core dependencies in `pyproject.toml`, then run `uv lock` followed by
+`python scripts/sync_requirements.py`, and commit both `uv.lock` and
+`requirements.txt`.
+
+`requirements.txt` carries exact `==` pins for the whole runtime closure,
+generated from `uv.lock`. It is not a mirror of the floors in `pyproject.toml`:
+Streamlit Community Cloud installs from it and reads neither `uv.lock` nor
+`pyproject.toml`, so floors there would let two deploys of the same commit
+install different libraries -- including the ones doing the arithmetic beneath
+a validated result. The floors stay in `pyproject.toml` for anyone installing
+CloneOne as a library. `python scripts/sync_requirements.py --check` is the CI
+gate, and `tests/test_requirements_pinned_v2210.py` holds the same claim.
 Python installations require primer3-py. The Windows spec collects Primer3
 into the bundle. The macOS app omits it and provides a fallback installation
 path. Before publishing, check the frozen files and notices against the

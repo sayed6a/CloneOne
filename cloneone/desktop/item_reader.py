@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import ab1_tools
 from cloneone.core.contracts import MoleculeType, SequenceDocument
 from cloneone.deployment import GENOME_FILE_LIMIT_BYTES
+from cloneone.legacy import ab1_tools
 from cloneone.services import sequence_io
 
 SEQUENCE_EXTENSIONS = (

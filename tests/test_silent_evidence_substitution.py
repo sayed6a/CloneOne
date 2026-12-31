@@ -11,8 +11,8 @@ from typing import ClassVar
 import pytest
 
 from cloneone.core.contracts import MoleculeType, SequenceDocument
+from cloneone.legacy.cloning_tools import ConstructResult
 from cloneone.services.construct_validation import validate_rna_construct
-from cloning_tools import ConstructResult
 
 RNA = "GCGGATTTAGCTCAGTTGGGAGAGCGCCAGACTGAAGATCTGGAGG"
 VECTOR = "ACGT" * 30
@@ -105,7 +105,7 @@ class _Reader:
 
 
 def parse_with(reader, monkeypatch):
-    import sequence_utils
+    from cloneone.legacy import sequence_utils
 
     module = types.ModuleType("sgffp")
     module.SgffReader = types.SimpleNamespace(from_bytes=lambda raw: reader)
@@ -167,7 +167,7 @@ CHANNELS = {f"DATA{index}": list(range(10)) for index in (9, 10, 11, 12)}
 
 
 def parse_ab1(raw, monkeypatch):
-    import ab1_tools
+    from cloneone.legacy import ab1_tools
 
     class Record:
         annotations: ClassVar[dict] = {"abif_raw": raw, "machine_model": "M",

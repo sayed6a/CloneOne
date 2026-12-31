@@ -6,13 +6,18 @@ import re
 from pathlib import Path
 
 from cloneone.core.contracts import MoleculeType
+from cloneone.legacy.project_repository import (
+    copy_number_path,
+    project_info,
+    proposed_fasta_path,
+    repair_project,
+)
 from cloneone.services.sequence_io import IUPAC_DNA, IUPAC_PROTEIN
 from cloneone.services.sequence_operations import (
     SequenceOperation,
     fasta_export,
     normalize_iupac_dna,
 )
-from project_repository import copy_number_path, project_info, proposed_fasta_path, repair_project
 
 
 def fasta_record_text(

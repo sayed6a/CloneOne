@@ -10,16 +10,13 @@ workflow.
 from __future__ import annotations
 
 from copy import deepcopy
-import pandas as pd
-from cloneone.services.analysis_identity import fingerprint, invalidate_changed
-from cloneone.services.construct_validation import finalize_construct
-from cloneone.services.scientific_evidence import evidence_rna_features
-from cloneone.ui.evidence_controls import evidence_input, folding_controls
-from cloneone.security import guarded_operation
-from cloneone.ui.i18n import st
 
-from cloning_tools import gibson_design, golden_gate_design, homology_design
-from cloning_workflow_tools import (
+import pandas as pd
+
+from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
+from cloneone.deployment import clear_keys
+from cloneone.legacy.cloning_tools import gibson_design, golden_gate_design, homology_design
+from cloneone.legacy.cloning_workflow_tools import (
     digest_restriction_plan,
     ligate_selected_restriction_fragment,
     prepare_insert_with_restriction_sites,
@@ -28,23 +25,29 @@ from cloning_workflow_tools import (
     validate_restriction_plan,
     verify_prepared_restriction_plan,
 )
-from enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
-from primer_tools import (
+from cloneone.legacy.enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
+from cloneone.legacy.primer_tools import (
     build_cloning_primer,
     optimize_terminal_annealing_primers,
     suggest_ladder,
 )
-from sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS, reverse_complement
-from visualization import final_map_artifacts
-
-from cloneone.core.contracts import MoleculeType, ResultEnvelope, SequenceDocument
-from cloneone.deployment import clear_keys
+from cloneone.legacy.sequence_utils import SEQUENCE_UPLOAD_EXTENSIONS, reverse_complement
+from cloneone.legacy.visualization import final_map_artifacts
+from cloneone.security import guarded_operation
+from cloneone.services.analysis_identity import fingerprint, invalidate_changed
+from cloneone.services.construct_validation import finalize_construct
 from cloneone.services.export_branding import safe_export_stem
-from cloneone.services.rna_analysis import (EUKARYOTIC_DOMAIN, PROKARYOTIC_DOMAIN, classify_rna_sequence,
-    RNA_SOURCE_TAXA, rna_category_options, rna_subtype_options, rna_source_domain)
-from cloneone.ui.host_selection import recipient_selector
 from cloneone.services.expression_hosts import resolve_host
 from cloneone.services.project_results import fasta_record_text
+from cloneone.services.rna_analysis import (
+    EUKARYOTIC_DOMAIN,
+    PROKARYOTIC_DOMAIN,
+    RNA_SOURCE_TAXA,
+    classify_rna_sequence,
+    rna_category_options,
+    rna_source_domain,
+    rna_subtype_options,
+)
 from cloneone.services.rna_expression import (
     PARTIAL_BOUNDARY_WARNING,
     RNA_CLONING_METHODS,
@@ -58,22 +61,38 @@ from cloneone.services.rna_expression import (
     RNA_TERMINATOR_MODES,
     VECTOR_EVIDENCE_NOTE,
     RNAExpressionRequest,
+    annotate_rna_cassette,
     assemble_rna_expression_cassette,
+    name_rna_construct_features,
     plan_rna_expression,
     resolve_rna_expression_sequence,
     restriction_message,
     restriction_plan_rows,
-    name_rna_construct_features,
     rna_construct_metadata,
     rna_feature_choices,
     rna_feature_label,
     rna_primer_rows,
     vector_architecture_rows,
     vector_fragment_rows,
-    annotate_rna_cassette,
 )
-from cloneone.services.sequence_io import parse_uploaded_sequences, parse_pasted_sequences, parse_single_nucleotide_input
-from cloneone.ui.sequence_input import INPUT_DOCS_KEY, INPUT_SOURCE_KEY, render_shared_sequence_input, render_input_identity, render_input_summary, render_legacy_identity_summary
+from cloneone.services.scientific_evidence import evidence_rna_features
+from cloneone.services.sequence_io import (
+    parse_pasted_sequences,
+    parse_single_nucleotide_input,
+    parse_uploaded_sequences,
+)
+from cloneone.ui.evidence_controls import evidence_input, folding_controls
+from cloneone.ui.host_selection import recipient_selector
+from cloneone.ui.i18n import st
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
+from cloneone.ui.sequence_input import (
+    INPUT_DOCS_KEY,
+    INPUT_SOURCE_KEY,
+    render_input_identity,
+    render_input_summary,
+    render_legacy_identity_summary,
+    render_shared_sequence_input,
+)
 from cloneone.ui.upload_controls import limited_file_uploader
 
 RNA_EXPRESSION_TAB = "RNA Expression Cloning"
@@ -694,6 +713,18 @@ def _render_rna_cloning_inputs() -> None:
     _render_hidden_cloning_strategy(cassette)
     with st.expander('RNA-expression evidence and limitations',expanded=False):
         for reference in plan.references:st.markdown(f'- [{reference.title}]({reference.url})')
+    # The provenance of the expression *plan*, offered as soon as the plan
+    # exists. The owner approved offering it at this stage; two tests in
+    # test_expression_workflow_state.py previously asserted that no download
+    # appeared here, and were updated rather than worked around.
+    provenance_download_button(
+        st,
+        plan,
+        documents=as_documents(cassette),
+        tool="RNA Expression Cloning",
+        stem=cassette.name,
+        key="rna_expression_provenance_json_v2210",
+    )
 
 
 def render_rna_expression_cloning_tool() -> None:
@@ -717,9 +748,13 @@ def _load_another_rna_construct():
 
 
 def render_rna_final_construct_validation() -> None:
-    from final_review_tools import construct_from_record
-    from cloneone.ui.final_construct_validation import (initialize_review_state,render_final_construct_validation,
-        switch_review_context,remember_review_context)
+    from cloneone.legacy.final_review_tools import construct_from_record
+    from cloneone.ui.final_construct_validation import (
+        initialize_review_state,
+        remember_review_context,
+        render_final_construct_validation,
+        switch_review_context,
+    )
     switch_review_context('rna')
     try:
         with st.container(key='rna_final_review'):

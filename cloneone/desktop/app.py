@@ -5,10 +5,19 @@ from __future__ import annotations
 import sqlite3
 import sys
 from dataclasses import replace
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 from cloneone.desktop import host
+
+#: The memory budget this application declares to `cloneone.security`, which
+#: sizes the input ceilings from it. Chosen so that a complete bacterial
+#: genome fits with margin: 4 GB gives an ORF ceiling of 4.50 Mbp, which lands
+#: just under E. coli K-12 at 4.64 Mbp and would refuse it by 3%. 6 GB gives
+#: 6.84 Mbp, needing about 2 GB at the ceiling -- a quarter of the 8 GB that
+#: is the practical floor for a machine running a Qt application, for a
+#: whole-genome scan the person asked for explicitly.
+DESKTOP_MEMORY_BUDGET_MB = 6144
 
 
 class LibraryUnavailable(Exception):
@@ -90,7 +99,9 @@ def open_library(root: Path):
             try:
                 if index_was_missing:
                     restore_user_data(root)
-                backup_index(root, date.today())
+                # The local date, said explicitly: a backup is named for the
+                # day the person made it, not for the day in UTC.
+                backup_index(root, datetime.now().astimezone().date())
             except (OSError, sqlite3.Error):
                 pass  # the library works without them; the next launch tries again
     except LibraryUnavailable:
@@ -163,6 +174,17 @@ def main(argv: list[str] | None = None) -> int:
     # Software CloneOne uses but does not carry lives in a folder of the
     # person's own; it has to be reachable before any tool asks for it.
     extras.enable()
+
+    # The size ceilings in `cloneone.security` are sized for the hosted app,
+    # where one 1 GB process serves every session and one large request takes
+    # all of them down. This is one person's own machine, so the ceilings are
+    # scaled to a budget a machine running a Qt application certainly has.
+    # Deliberately a fixed, modest figure rather than the installed RAM: the
+    # ceilings should not differ between two of the person's own computers,
+    # and reading total memory portably is more trouble than it is worth here.
+    from cloneone.security import set_memory_budget_mb
+
+    set_memory_budget_mb(DESKTOP_MEMORY_BUDGET_MB)
 
     app = QApplication.instance() or QApplication([sys.argv[0], *args])
     # A trial key file double-clicked in the file manager may arrive before the window.

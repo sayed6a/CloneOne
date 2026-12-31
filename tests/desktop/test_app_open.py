@@ -2,7 +2,7 @@
 
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -56,7 +56,7 @@ def test_a_damaged_index_is_set_aside_and_rebuilt_with_user_data(tmp_path):
     record = store.new_sequence(project, "EGFP", "ATGGTGAGCAAGGGCGAGGAG" * 5)
     store.index.set_star(record.item_id, True)
     store.index.set_notes(record.item_id, "box 12")
-    backup_index(root, date.today())
+    backup_index(root, datetime.now().astimezone().date())
     store.index.close()
     for leftover in index_path(root).parent.glob("library.sqlite-*"):
         leftover.unlink()

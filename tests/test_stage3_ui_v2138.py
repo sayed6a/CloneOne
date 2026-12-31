@@ -70,4 +70,5 @@ def test_complement_tool_starts_manual_and_runs_selected_iupac_actions():
     assert [button.label for button in app.get("download_button")] == [
         "Download complement sequence as FASTA",
         "Download reverse complement sequence as FASTA",
+        "Download provenance record (JSON)",
     ]

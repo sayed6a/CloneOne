@@ -231,7 +231,7 @@ class Inspector(QWidget):
             self.store.index.set_notes(self._item_id, self.notes_field.toPlainText())
         self._notes_dirty = False
 
-    def focusOutEvent(self, event) -> None:  # noqa: N802
+    def focusOutEvent(self, event) -> None:
         self.save_notes()
         super().focusOutEvent(event)
 

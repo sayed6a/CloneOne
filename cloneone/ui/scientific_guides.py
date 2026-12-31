@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from cloneone.ui.i18n import st
-from cloneone.ui.navigation_state import request_top
-
 from cloneone.services.scientific_guides import (
     CLONING,
     CRISPR,
@@ -19,6 +16,8 @@ from cloneone.services.scientific_guides import (
     guide_support_status,
     search_guides,
 )
+from cloneone.ui.i18n import st
+from cloneone.ui.navigation_state import request_top
 
 
 def _slug(guide_type: str) -> str:

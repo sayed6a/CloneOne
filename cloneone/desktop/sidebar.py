@@ -95,18 +95,18 @@ class _DropTree(QTreeWidget):
         else:
             event.acceptProposedAction()
 
-    def dragEnterEvent(self, event) -> None:  # noqa: N802
+    def dragEnterEvent(self, event) -> None:
         if self._paths(event) or item_ids_from_mime(event.mimeData()):
             self._accept(event)
 
-    def dragMoveEvent(self, event) -> None:  # noqa: N802
+    def dragMoveEvent(self, event) -> None:
         wanted = self._paths(event) or item_ids_from_mime(event.mimeData())
         if wanted and self._folder_key(event):
             self._accept(event)
         else:
             event.ignore()
 
-    def dropEvent(self, event) -> None:  # noqa: N802
+    def dropEvent(self, event) -> None:
         key = self._folder_key(event)
         if not key:
             return

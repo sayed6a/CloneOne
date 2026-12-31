@@ -8,7 +8,6 @@ from enum import Enum
 from typing import Any
 
 from Bio.Data import CodonTable
-from Bio.Seq import Seq
 
 from cloneone import __version__
 from cloneone.core.contracts import (
@@ -20,6 +19,7 @@ from cloneone.core.contracts import (
     SequenceDocument,
 )
 from cloneone.core.coordinates import to_ui_interval
+from cloneone.services.codon_translation import translate_codon
 from cloneone.services.sequence_operations import reverse_complement_iupac
 
 
@@ -157,12 +157,17 @@ def _validate_document(document: SequenceDocument) -> str:
 
 
 def _translate_codon(codon: str, genetic_code: int) -> str:
+    """One codon, or the empty string for anything that is not three bases.
+
+    The length guard is this module's own and is kept in front of the shared
+    translator: ORF analysis treats a partial trailing codon as contributing
+    no residue, where Biopython would translate the first three bases of an
+    over-long codon and ignore the rest.
+    """
+
     if len(codon) != 3:
         return ""
-    try:
-        return str(Seq(codon).translate(table=genetic_code))
-    except Exception:  # noqa: BLE001 - any unresolved IUPAC codon becomes unknown.
-        return "X"
+    return translate_codon(codon, genetic_code)
 
 
 def _translate_codons(

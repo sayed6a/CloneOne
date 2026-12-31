@@ -120,7 +120,7 @@ def validate_rna_construct(result, cassette, plan=None, *, location_feature=None
     scope=(plan.settings if plan else cassette.annotations.get('expression_settings',{}))
     for role,item in [('Promoter',promoter),('Terminator',term)]:
         q=(item or {}).get('qualifiers',{})
-        def one(key):
+        def one(key,q=q):  # bound explicitly: q is rebound by the loop
             value=q.get(key,''); return str(value[0] if isinstance(value,list) and value else value)
         compatible=(one('host')==scope.get('host') and one('polymerase')==(plan.results.get('polymerase') if plan else cassette.annotations.get('polymerase')))
         checks.append(finding(role+' host/polymerase scope','UNVERIFIED',
@@ -165,14 +165,14 @@ def validate_rna_construct(result, cassette, plan=None, *, location_feature=None
 def rna_review_details(result, feature=None):
     """One RNA review of the edited construct using preserved intent, current features and shared site logic."""
     from cloneone.core.contracts import MoleculeType, SequenceDocument
-    from restriction_tools import recognition_hits
+    from cloneone.legacy.restriction_tools import recognition_hits
     metadata=result.metadata or {}
     context=metadata.get('rna_review_context') or {}
     saved=context.get('cassette') or {}
     checks=[]; transcript=''; junctions=[]
     if feature:
         try:
-            dna,positions=extract_feature(result.sequence,feature)
+            dna,_positions=extract_feature(result.sequence,feature)
             transcript=dna.replace('T','U')
             parts=feature_parts(feature,len(result.sequence))
             checks.append(finding('RNA location and orientation','PASS',

@@ -274,6 +274,9 @@ def test_a_single_exon_model_is_not_offered_a_joined_exon_export(qtbot, library,
         if offered.isHidden():
             continue
         produced = []
-        widget.resultProduced.connect(lambda output, ids: produced.append(output))
+        # produced bound explicitly: the loop rebinds it for the next button.
+        widget.resultProduced.connect(
+            lambda output, ids, produced=produced: produced.append(output)
+        )
         offered.click()
         assert produced, f"{offered.text()} produced nothing: {widget.notice.text()}"

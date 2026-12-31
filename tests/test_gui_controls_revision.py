@@ -1,8 +1,8 @@
 """Shared-shell reruns and appearance contracts; AppTest is not a browser renderer."""
+import re
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
-import re
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -140,7 +140,7 @@ def test_language_rerun_preserves_loaded_dna_translation_result_frame_and_draft(
         assert app.selectbox(key='translate_selected_frame_v2183').value == '-2'
         assert fingerprint(app.session_state['translate_result_v2139']) == result
         assert fingerprint(app.session_state[INPUT_DOCS_KEY]) == document
-        assert len(app.get('download_button')) == 2
+        assert len(app.get('download_button')) == 3
 
 
 def test_language_rerun_preserves_goi_inputs_and_host():
@@ -186,7 +186,7 @@ def test_language_rerun_preserves_rna_cassette_context_and_stage():
 
 
 def test_language_rerun_preserves_manual_edit_annotations_frame_and_stale_translation():
-    from cloning_tools import ConstructResult
+    from cloneone.legacy.cloning_tools import ConstructResult
     app = _workspace('Final Construct Validation')
     app.session_state['review_construct_v29'] = ConstructResult(
         True, 'ligated', 'CCCATGAAAGCTTAAGGGAATTCCC', 'ATGAAAGCTTAA', 3, 15, [],
@@ -239,7 +239,8 @@ def test_language_rerun_preserves_protein_analysis_results():
 @pytest.mark.parametrize('language', ['de', 'zh'])
 def test_enzyme_identifiers_remain_exact_and_distinct_in_existing_catalogues(language):
     import json
-    from enzyme_data import ENZYMES
+
+    from cloneone.legacy.enzyme_data import ENZYMES
     from cloneone.ui.i18n import translate
     names = list(ENZYMES)
     assert [translate(name, language) for name in names] == names
@@ -308,8 +309,8 @@ def test_automatic_style_palettes_have_readable_contrast_without_theme_state(mod
 
 
 def test_sequence_view_colors_preserve_highlights_in_both_appearances():
-    from visualization import sequence_window_html, translation_review_html
-    from expression_visualization import final_construct_html
+    from cloneone.legacy.expression_visualization import final_construct_html
+    from cloneone.legacy.visualization import sequence_window_html, translation_review_html
     dna = sequence_window_html('GAATTCATG', 0, 9, [{'position': 1, 'end': 6, 'kind': 'restriction', 'label': 'EcoRI'}])
     protein = translation_review_html('MK*', 9, '+1', [])
     for markup in (dna, protein):

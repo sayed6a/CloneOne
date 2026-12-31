@@ -21,7 +21,7 @@ from cloneone.core.contracts import (
     SourceProvenance,
     ValidationFinding,
 )
-from sequence_utils import parse_sequence_upload
+from cloneone.legacy.sequence_utils import parse_sequence_upload
 
 IUPAC_DNA = frozenset("ACGTRYSWKMBDHVN")
 IUPAC_RNA = frozenset("ACGURYSWKMBDHVN")

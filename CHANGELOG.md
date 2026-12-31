@@ -1,3 +1,21 @@
+### replacing of changelog information from README.md to CHANGELOG.md(22 December 2026)
+- **Input, host and interface revision (9 September 2026):** 
+- **Scientific/expression revision (8 September 2026):** 
+
+## Unreleased
+
+### Pre-launch audit: safer public deployment (31 December 2026)
+
+- **A public app that can read administrator secrets now refuses to start.** The check existed but was skipped when `CLONEONE_DEPLOYMENT_ROLE` was unset, and nothing acted on its result. An unset role now counts as `public`. To run the public app locally with administrator keys set, declare `CLONEONE_DEPLOYMENT_ROLE=local`.
+- **`requirements.txt` carries exact versions generated from `uv.lock`.** It held minimum versions, so two deployments of the same commit could install different libraries.
+- **One visitor can no longer lock the administrator out.** Five wrong sign-ins from anybody closed the form for everybody. The deployment-wide limit is now 50, the per-session limit stays at 5, and each further try is slower.
+- **An authenticator code works once.** It could be reused until it expired.
+- **Text passed to worker processes is always UTF-8.** It followed the machine's own encoding, and `sitecustomize.py` hid that by changing a standard-library function for the whole process.
+- **An oversized NCBI taxonomy response is abandoned at the limit** instead of being downloaded in full and then refused.
+- **`verify_cloneone.py` writes report files only when given `--output-dir`.** It left two files in whatever folder it was started from.
+- **The deployment check reports an unsupported Python version.**
+- **Desktop tests skip when the desktop extra is not installed**, instead of failing.
+
 ## 2.21.0 — CloneOne for Windows, and open source (19 December 2026)
 
 CloneOne now also runs on Windows, is open source under GPL-3.0-or-later, and
@@ -474,6 +492,20 @@ and the generated trial codes are committed.
   written the old way no longer shows that name anywhere. The review panel's
   name field starts empty, with the construct's name as its placeholder,
   instead of the invented "Final cloned construct".
+
+### Input, host and interface revision (9 September 2026): 
+see the [installation and update notes](docs/INPUT_HOST_INTERFACE_UPDATE.md),
+[scientific rationale](docs/EXPRESSION_SCIENTIFIC_RATIONALE.md) and
+[pre-change audit](docs/PRE_IMPLEMENTATION_AUDIT.md). The recipient hierarchy,
+shared sequence identity, protein evidence, navigation, themes, languages and
+optional Git-backed comments extend the existing tools. Version and GOI donor
+list remain unchanged.
+
+### Scientific/expression revision (8 September 2026): 
+see [update notes](docs/SCIENTIFIC_EXPRESSION_UPDATE.md) for the RNA repairs,
+host-aware protein/CDS analysis, model-evidence formats and reference tests.
+That revision shipped as package version 1.3.1; the current version is at the
+top of this file.
 
 ### Proprietary again; Primer3 out of the Windows app (7 December 2026)
 

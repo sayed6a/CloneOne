@@ -8,13 +8,13 @@ from cloneone.core.contracts import MoleculeType
 from cloneone.deployment import clear_keys
 from cloneone.services.export_branding import branded_download_button, safe_export_stem
 from cloneone.services.plasmid_mapping import (
-    edits_from_editor_rows,
-    feature_editor_rows,
     CATEGORY_COLORS,
     FEATURE_CATEGORIES,
     add_user_feature,
     apply_feature_edits,
     build_plasmid_map,
+    edits_from_editor_rows,
+    feature_editor_rows,
     genbank_export,
     map_png,
     map_svg,
@@ -24,6 +24,7 @@ from cloneone.services.plasmid_mapping import (
 )
 from cloneone.services.restriction_mapping import POPULAR_ENZYMES, scan_restriction_sites
 from cloneone.ui.i18n import st
+from cloneone.ui.provenance_export import as_documents, provenance_download_button
 from cloneone.ui.restriction_mapper import HANDOFF_KEY
 from cloneone.ui.sequence_input import (
     INPUT_DOCS_KEY,
@@ -330,6 +331,14 @@ def render_plasmid_mapper_tool() -> None:
         tool="Illustrate Plasmid/Vector/Multiple CDS",
         width="stretch",
         key="plasmid_mapper_genbank_v2141",
+    )
+    provenance_download_button(
+        st,
+        envelope,
+        documents=as_documents(document),
+        tool="Illustrate Plasmid/Vector/Multiple CDS",
+        stem=output_stem,
+        key="plasmid_mapper_provenance_json_v2210",
     )
     st.caption(
         "Selected and transferred restriction-site overlays are visual-only and are not written into the annotated GenBank "

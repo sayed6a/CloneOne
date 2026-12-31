@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+
 from cloneone.services.analysis_identity import sequence_sha256
 
 MAX_FOLD_NT=1500
@@ -46,7 +47,7 @@ def fold_rna(sequence, *, temperature_c=37.0, no_lonely_pairs=False, timeout_s=2
         return dict(result,reason=f'Select an explicit window of at most {MAX_FOLD_NT} nt; no silent whole-sequence approximation.')
     request={'sequence':sequence,'temperature_c':temperature_c,'no_lonely_pairs':no_lonely_pairs}
     try:
-        run=subprocess.run([sys.executable,'-c',WORKER],input=json.dumps(request),capture_output=True,text=True,timeout=result['settings']['timeout_s'])
+        run=subprocess.run([sys.executable,'-X','utf8','-c',WORKER],input=json.dumps(request),capture_output=True,text=True,encoding='utf-8',timeout=result['settings']['timeout_s'])
         if run.returncode: return dict(result,status='failed',reason='Folding worker exited or exceeded its resource limit.')
         return dict(result,**json.loads(run.stdout))
     except subprocess.TimeoutExpired: return dict(result,status='timed_out',reason='Folding exceeded the configured wall-time limit.')

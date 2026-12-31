@@ -59,7 +59,7 @@ def read_alignment_rows(
 ) -> list[dict[str, Any]]:
     """One row per aligned read: where it sits and how well it matches."""
 
-    from sanger_tools import infer_clone_group
+    from cloneone.legacy.sanger_tools import infer_clone_group
 
     clones = dict(clones or {})
     return [

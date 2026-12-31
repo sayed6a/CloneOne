@@ -26,8 +26,8 @@ from cloneone.core.contracts import (
     ResultEnvelope,
     SequenceDocument,
 )
-from enzyme_data import ENZYMES
-from restriction_tools import cut_positions, restriction_sites, recognition_hits
+from cloneone.legacy.enzyme_data import ENZYMES
+from cloneone.legacy.restriction_tools import cut_positions, recognition_hits, restriction_sites
 
 POPULAR_ENZYMES = tuple(
     name

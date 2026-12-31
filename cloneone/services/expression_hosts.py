@@ -3,11 +3,23 @@
 Identity, expression context and codon evidence are separate. A taxonomic match
 does not authenticate a codon-frequency table or predict expression yield.
 """
-from copy import deepcopy
-from datetime import datetime, timezone
+import json
 import re
+from copy import deepcopy
+from datetime import datetime, timezone, UTC
+
 import requests
 from defusedxml.ElementTree import fromstring
+
+# A taxonomy record is a few kilobytes. The ceiling exists so that an
+# unexpected answer cannot be read without limit, and it is applied while the
+# body is being read rather than afterwards: `response.content` on a
+# non-streaming request has already downloaded and buffered everything, so a
+# check against its length rejects an oversized answer only after paying for
+# it. On a shared 1 GB process serving every session, that is the one thing
+# the ceiling was meant to prevent.
+MAX_TAXONOMY_RESPONSE_BYTES = 1_000_000
+TAXONOMY_CHUNK_BYTES = 8192
 
 HOST_CATALOG = {}
 
@@ -154,17 +166,37 @@ def lookup_host_taxonomy(name, *, get=requests.get):
     if not 3 <= len(name) <= 160 or re.search(r'[\[\]"<>\x00-\x1f]', name):
         raise ValueError("Enter a specific scientific organism name (3–160 characters).")
     def fetch(endpoint, params):
+        """Return the body as bytes, refusing to read past the ceiling."""
         response = get("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/" + endpoint,
-            params=params, timeout=(5, 15), allow_redirects=False)
-        response.raise_for_status()
-        if response.status_code != 200 or len(response.content) > 1_000_000:
-            raise ValueError("Taxonomy lookup returned an unexpected or oversized response.")
-        return response
-    search = fetch("esearch.fcgi", {"db":"taxonomy", "term":f'"{name}"[All Names]', "retmode":"json", "retmax":2}).json()["esearchresult"]
+            params=params, timeout=(5, 15), allow_redirects=False, stream=True)
+        try:
+            response.raise_for_status()
+            if response.status_code != 200:
+                raise ValueError("Taxonomy lookup returned an unexpected or oversized response.")
+            # Content-Length first, when it is there: it saves reading a body
+            # that announces itself as too large. It can also lie, so the
+            # ceiling is still applied to what actually arrives.
+            declared = str((getattr(response, "headers", None) or {}).get("Content-Length") or "").strip()
+            if declared.isdigit() and int(declared) > MAX_TAXONOMY_RESPONSE_BYTES:
+                raise ValueError("Taxonomy lookup returned an unexpected or oversized response.")
+            body = bytearray()
+            for chunk in response.iter_content(TAXONOMY_CHUNK_BYTES):
+                if not chunk:
+                    continue
+                body.extend(chunk)
+                if len(body) > MAX_TAXONOMY_RESPONSE_BYTES:
+                    raise ValueError("Taxonomy lookup returned an unexpected or oversized response.")
+            return bytes(body)
+        finally:
+            # A streamed response holds its connection until it is released.
+            close = getattr(response, "close", None)
+            if callable(close):
+                close()
+    search = json.loads(fetch("esearch.fcgi", {"db":"taxonomy", "term":f'"{name}"[All Names]', "retmode":"json", "retmax":2}))["esearchresult"]
     if int(search.get("count", 0)) != 1:
         raise ValueError("The name is missing or ambiguous in NCBI Taxonomy. Specify the scientific species/strain name; no nearest-host guess was applied.")
     taxid = search["idlist"][0]
-    root = fromstring(fetch("efetch.fcgi", {"db":"taxonomy", "id":taxid, "retmode":"xml"}).content)
+    root = fromstring(fetch("efetch.fcgi", {"db":"taxonomy", "id":taxid, "retmode":"xml"}))
     node = root.find("Taxon")
     if node is None or node.findtext("TaxId") != taxid:
         raise ValueError("Taxonomy response identity could not be validated.")
@@ -172,4 +204,4 @@ def lookup_host_taxonomy(name, *, get=requests.get):
         lineage=[x.findtext("ScientificName") for x in node.findall("LineageEx/Taxon")],
         genetic_code=int(node.findtext("GeneticCode/GCId") or 1),
         source="https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=" + taxid,
-        retrieved_at=datetime.now(timezone.utc).isoformat(), query=name)
+        retrieved_at=datetime.now(UTC).isoformat(), query=name)

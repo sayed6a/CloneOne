@@ -3,27 +3,31 @@
 Usage: python scripts/validate_final_construct_references.py reference.zip output.json
 No references are downloaded or bundled with the application.
 """
-from copy import deepcopy
-from io import BytesIO, StringIO
 import hashlib
 import json
-from pathlib import Path
 import platform
 import sys
 import time
 import zipfile
+from copy import deepcopy
+from io import BytesIO, StringIO
+from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import Bio
 from Bio import SeqIO
-from cloning_tools import gibson_design
+
+from cloneone.legacy.cloning_tools import gibson_design
+from cloneone.legacy.final_review_tools import (
+    apply_review_edit,
+    final_sequence_exports,
+    goi_validation,
+    payload_document_from_record,
+    prepare_review_construct,
+)
+from cloneone.legacy.sequence_utils import parse_sequence_upload
 from cloneone.services.construct_validation import finalize_construct
 from cloneone.services.feature_coordinates import extract_feature
-from final_review_tools import (
-    apply_review_edit, final_sequence_exports, goi_validation,
-    payload_document_from_record, prepare_review_construct,
-)
-from sequence_utils import parse_sequence_upload
 
 
 def validate(archive):
@@ -79,5 +83,5 @@ def validate(archive):
 
 if __name__=='__main__':
     report=validate(sys.argv[1])
-    Path(sys.argv[2]).write_text(json.dumps(report,indent=2)+'\n')
+    Path(sys.argv[2]).write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(f"{len(report['results'])} frozen-reference transfers passed in {report['elapsed_seconds']} s")

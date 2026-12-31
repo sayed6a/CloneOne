@@ -1,7 +1,8 @@
 """Explicit GFF3/GTF/genePred import; .gp remains GenPept in sequence input."""
-import re
 import hashlib
+import re
 from urllib.parse import unquote
+
 from cloneone.services.analysis_identity import sequence_sha256
 
 
@@ -27,7 +28,7 @@ def import_transcript_annotations(text, *, format, sequence_id, sequence_length)
                 groups[name]={'strand':strand,'exon':exons,'CDS':cds,'source':format}
                 continue
             if len(row)!=9: raise ValueError('GFF3/GTF requires 9 tab-separated columns.')
-            chrom,source,kind,a,b,score,strand,phase,attributes=row
+            chrom,source,kind,a,b,_score,strand,phase,attributes=row
             if chrom!=sequence_id or kind not in {'exon','CDS'}: continue
             attrs=dict(re.findall(r'(\S+)\s+"([^"]*)"',attributes)) if format=='GTF' else {unquote(k):unquote(v) for field in attributes.split(';') if '=' in field for k,v in [field.split('=',1)]}
             parents=attrs.get('transcript_id') or attrs.get('Parent')

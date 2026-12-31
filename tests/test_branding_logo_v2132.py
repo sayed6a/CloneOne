@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from branding import cloneone_logo_svg
+from cloneone.legacy.branding import cloneone_logo_svg
 
 
 def test_cloneone_logo_asset_exists_and_is_used():

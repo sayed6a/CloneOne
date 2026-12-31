@@ -45,6 +45,8 @@ from build_macos_app import (  # noqa: E402
     pyinstaller_command,
 )
 from checksums import SUMS_NAME, write_sums  # noqa: E402
+from build_macos_app import check_trial_public_key, pyinstaller_command
+from checksums import SUMS_NAME, write_sums
 
 
 def artifact_name(version: str, kind: str) -> str:
@@ -133,7 +135,12 @@ def git_commit(root: Path = ROOT) -> str:
         return sha
     try:
         done = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
         )
     except OSError:
         return ""

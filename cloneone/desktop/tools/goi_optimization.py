@@ -36,6 +36,14 @@ from cloneone.desktop.tools.widgets import (
     SequenceBox,
     plain_button,
 )
+from cloneone.legacy.expression_architecture import (
+    COMPONENT_LIBRARY,
+    DONOR_GROUPS,
+    component_options_for_host,
+    donor_expression_transition,
+)
+from cloneone.legacy.expression_report import build_expression_package
+from cloneone.legacy.expression_visualization import full_design_change_table_rows
 from cloneone.services.expression import (
     C_TAG_STOP_WARNING,
     CODON_STRATEGY_LABELS,
@@ -64,14 +72,6 @@ from cloneone.services.expression import (
 )
 from cloneone.services.expression_preflight import inspect_expression_input
 from cloneone.services.rna_analysis import guardrail_document_from_record, lightweight_rna_detection
-from expression_architecture import (
-    COMPONENT_LIBRARY,
-    DONOR_GROUPS,
-    component_options_for_host,
-    donor_expression_transition,
-)
-from expression_report import build_expression_package
-from expression_visualization import full_design_change_table_rows
 
 METHOD = (
     "<b>Optimization method and limitations</b><br>"
@@ -322,7 +322,7 @@ class GoiOptimizationScreen(ToolScreen):
         if document.molecule_type is not MoleculeType.DNA:
             self.run_bar.set_ready(False, NOT_DNA)
             return
-        from final_review_tools import suggested_gene_name
+        from cloneone.legacy.final_review_tools import suggested_gene_name
 
         self.source_record = {
             "name": document.name,
