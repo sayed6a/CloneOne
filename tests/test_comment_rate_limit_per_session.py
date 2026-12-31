@@ -173,6 +173,14 @@ def test_admin_sign_in_really_asks_for_a_deployment_wide_cap(monkeypatch):
     admin._login()
 
     assert calls, "sign-in did not apply a rate limit at all"
-    assert calls[0].get("global_limit") == calls[0]["limit"], (
+    assert calls[0].get("global_limit"), (
         "the administrator sign-in must keep its deployment-wide cap"
+    )
+    # The cap has to exist, and it has to be higher than one session's share.
+    # Equal numbers, which is what this assertion required until the audit of
+    # 31 December 2026, meant five wrong submissions from any visitor closed the
+    # sign-in for the administrator too.
+    assert calls[0]["global_limit"] > calls[0]["limit"], (
+        "a deployment-wide cap equal to the session limit lets one visitor "
+        "lock the administrator out"
     )
