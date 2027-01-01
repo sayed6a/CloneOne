@@ -139,8 +139,7 @@ def test_a_derived_document_carries_no_checksum_to_export(envelope):
     assert derived.source.sha256 == ""
     built = record(envelope, documents=[derived])
     assert built["inputs"][0]["sha256"] is None, (
-        "an absent checksum must serialise as null, not as an empty string that "
-        "reads like a value"
+        "an absent checksum must serialise as null, not as an empty string that reads like a value"
     )
     with pytest.raises(ValueError, match="no checksum"):
         strict_record(
@@ -207,9 +206,7 @@ def test_the_keys_are_written_in_sorted_order(envelope, document):
     """
     text = to_json(record(envelope, documents=[document], coordinates=UI_COORDINATES))
     top_level = [
-        line.split('"')[1]
-        for line in text.splitlines()
-        if line.startswith("  \"") and '":' in line
+        line.split('"')[1] for line in text.splitlines() if line.startswith('  "') and '":' in line
     ]
     assert top_level == sorted(top_level), f"top-level keys are not sorted: {top_level}"
     assert "schema" in top_level and "software" in top_level

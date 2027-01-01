@@ -62,8 +62,12 @@ def test_the_packet_counts_the_guide_catalogue_correctly(packet):
     assert counts[scientific_guides.CLONING] == 13
     assert counts[scientific_guides.INTEGRATION] == 10
     assert counts[scientific_guides.CRISPR] == 6
-    for text in ("29 articles", "| Cloning Strategy Guide | 13 |",
-                 "| Genome Integration Guide | 10 |", "| CRISPR-Cas System Guide | 6 |"):
+    for text in (
+        "29 articles",
+        "| Cloning Strategy Guide | 13 |",
+        "| Genome Integration Guide | 10 |",
+        "| CRISPR-Cas System Guide | 6 |",
+    ):
         assert text in packet
     assert len({ref.source_id for a in articles for ref in a.references}) == 30
     assert "30 cited sources" in packet
@@ -71,8 +75,7 @@ def test_the_packet_counts_the_guide_catalogue_correctly(packet):
 
 def test_the_packet_quotes_every_stronger_warning(packet):
     standard = (
-        "Educational planning information only; "
-        "verify the design and protocol experimentally."
+        "Educational planning information only; verify the design and protocol experimentally."
     )
     counts = Counter(article.warning for article in scientific_guides.guide_articles())
     assert counts[standard] == 23
@@ -89,9 +92,12 @@ def test_the_packet_states_the_off_target_defaults_and_bounds(packet):
     assert parameters["maximum_total_mismatches"].default == 4
     assert parameters["maximum_seed_mismatches"].default == 2
     assert "at most 4 total mismatches, at most 2 within the seed" in packet
-    assert (crispr_design.MAX_TARGET_REGION_BP, crispr_design.MAX_GUIDE_CANDIDATES,
-            crispr_design.MAX_OFFTARGET_GUIDES,
-            crispr_design.MAX_OFFTARGET_HITS_PER_GUIDE) == (100_000, 10_000, 20, 200)
+    assert (
+        crispr_design.MAX_TARGET_REGION_BP,
+        crispr_design.MAX_GUIDE_CANDIDATES,
+        crispr_design.MAX_OFFTARGET_GUIDES,
+        crispr_design.MAX_OFFTARGET_HITS_PER_GUIDE,
+    ) == (100_000, 10_000, 20, 200)
     assert "100 kb per target region, 10,000 candidate guides, 20 guides and 200" in packet
 
 

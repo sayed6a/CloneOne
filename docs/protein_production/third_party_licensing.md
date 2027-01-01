@@ -154,7 +154,8 @@ Six rows remain `NOT VERIFIED`, and they are not assumed to be anything:
   pUC19 records. These are *already redistributed by the public repository*,
   so their terms should be confirmed rather than queued. Not checked here.
 
-UniProtKB was on this list and has been resolved — see §3.1.
+UniProtKB was on this list and has been resolved — see §3.1. EMBOSS was added
+to the repository's reference data on 1 January 2027 and is assessed in §3.2.
 
 ### 3.1 UniProtKB: resolved, and it needed an attribution
 
@@ -194,6 +195,42 @@ README instead.
 InterPro's own about page could not be read at all — it renders client-side
 and returned only a loading placeholder. Pfam's licence was found in the FTP
 release notes instead, which is the more specific source anyway.
+
+### 3.2 EMBOSS: nine pKa values, and why they are attributed anyway
+
+The `Epk.dat` pKa set is transcribed into `tests/science/reference_data.py` to
+measure how much of a reported pI is the choice of pKa values rather than the
+protein. Read 1 January 2027 from EMBOSS 6.6.0 as Debian packages it.
+
+The terms, from the packaged copyright: **the EMBOSS Licence** — applications
+under the GNU General Public Licence, the AJAX and NUCLEUS libraries under the
+LGPL. The packaged text does not state a GPL *version*, which matters for code
+and does not arise here.
+
+It does not arise because nothing that the licence governs has been taken. No
+EMBOSS file is vendored, no EMBOSS code is adapted, and `iep` is not
+reimplemented: the bisection beside the values was written for this repository
+from the Henderson–Hasselbalch equation, and deliberately does not reproduce
+`iep`'s options or terminal handling. What is reproduced is nine numbers that
+the file itself labels "Original EMBOSS values" — pKa values of amino acids,
+which are measurements of the world and not anyone's expression.
+
+They are attributed in `THIRD_PARTY_NOTICES.md` regardless, for the reason the
+UniProt case established: the test of whether to attribute is not whether the
+law compels it. The set is the one EMBOSS is known by, a reader deserves to
+know which set produced a number, and nine lines of notice are cheaper than the
+argument about whether nine numbers are property.
+
+Two consequences worth recording:
+
+- Had the plan been to *run* `pepstats`, rather than to use its pKa set, the
+  unstated GPL version would have needed settling first. It is the cheaper
+  route that avoided the question, not a judgement that the question is
+  unimportant.
+- The same distribution ships the Bjellqvist set as `Epkexpasy.dat`. It is
+  **not** used here. Checking CloneOne against it would be checking Biopython's
+  transcription of a table against EMBOSS's transcription of the same table,
+  which is the circularity this whole exercise exists to escape.
 
 ## 4. Consequences for the programme
 

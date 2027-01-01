@@ -278,9 +278,7 @@ def test_the_fusion_mass_is_the_sum_of_the_parts_less_one_water_per_bond():
     pieces = ("HHHHHH", "ENLYFQG", PROTEIN)
     masses = [calculate_protein_properties(piece)["molecular_weight_da"] for piece in pieces]
     expected = sum(masses) - WATER_DA * (len(pieces) - 1)
-    assert forms["properties"]["fusion"]["molecular_weight_da"] == pytest.approx(
-        expected, abs=0.01
-    )
+    assert forms["properties"]["fusion"]["molecular_weight_da"] == pytest.approx(expected, abs=0.01)
 
 
 def test_a_histidine_tag_does_not_change_the_extinction_coefficient():

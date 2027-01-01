@@ -45,11 +45,17 @@ RESOLUTIONS = {
 #: table passes all of these through untouched, which is exactly the bug
 #: that was found in the transcript matcher.
 COMPLEMENTS = {
-    "R": "Y", "Y": "R",
-    "K": "M", "M": "K",
-    "B": "V", "V": "B",
-    "D": "H", "H": "D",
-    "S": "S", "W": "W", "N": "N",
+    "R": "Y",
+    "Y": "R",
+    "K": "M",
+    "M": "K",
+    "B": "V",
+    "V": "B",
+    "D": "H",
+    "H": "D",
+    "S": "S",
+    "W": "W",
+    "N": "N",
 }
 
 #: A real template with a degenerate codon in the middle, long enough for

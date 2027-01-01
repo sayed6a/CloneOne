@@ -15,16 +15,64 @@ CHANGELOG.md`.
 
 ## Unreleased
 
-### Predicted structure evidence: AlphaFold DB and Foldseek (1 January 2027)
+### Four delegated protein numbers now have outside values to answer to (1 January 2027)
 
-- **The protein screen can now read a predicted structure, and says whose it is.** CloneOne runs no structure prediction: AlphaFold 2 needs a GPU and a terabyte-scale sequence database, and carrying either would end this application's promise to work offline from a small installer. Instead it reads a model **AlphaFold has already published**, served by EMBL-EBI under CC BY 4.0, and reports the per-residue confidence in it.
-- **Per-residue confidence is read from the model file, not from an API's fields.** AlphaFold DB stores pLDDT in the B-factor column, and the file format is stable in a way the endpoint is not — EMBL-EBI has announced breaking changes to the prediction endpoint. A file whose B-factor column is not on the 0–100 pLDDT scale is refused rather than read, because an experimental structure's B-factors measure atomic displacement and would otherwise produce a confident-looking disorder map of nothing.
-- **The offline path comes first.** Download a model from `alphafold.ebi.ac.uk` in a browser, or use one you already hold, and the identical confidence profile is produced with no request made. The accession lookup is a convenience and nothing depends on it.
-- **Foldseek finds structural relatives, on your own machine.** Foldseek is GNU GPL v3.0 — the same licence as CloneOne, so bundling would raise no licence question; it is left out for size. CloneOne finds it on `PATH`, builds the command, shows you that command, and reads the table back. Nothing is sent anywhere, and CloneOne downloads no database.
-- **A construct with no model anywhere can still be searched.** Foldseek's ProstT5 mode translates a plain amino-acid sequence into its structural alphabet, so an engineered, chimeric or tagged sequence can be searched structurally without anything being folded. That mode has no alpha carbons, so Foldseek reports no TM-score and no LDDT: CloneOne **refuses to request those columns** rather than showing them empty, because a blank column in a table of similarity measures is read as a value rather than as an absence.
-- **Nothing here predicts solubility or yield.** pLDDT is a model's confidence in its own output, and no published coefficient turns it into a probability of anything. A Foldseek hit is evidence about a *relative*: that a structural homolog was expressed, purified and solved says the fold can be handled, not that your construct will express. The segmentation thresholds that decide where a reported boundary falls are CloneOne's display choices, not published values, and they travel inside every result.
-- **The screen says how much of your construct the model actually covers.** A model of an insert's parent protein and a construct carrying a tag and a linker are not the same molecule; where they differ, the panel says so rather than letting the confidence profile be read as though they were.
-- **One new outbound path, and PRIVACY.md now names it.** The lookup sends the UniProt accession you typed and nothing else — no sequence, no file name, no identifier of yours — follows no redirects, and will fetch a model only from `alphafold.ebi.ac.uk` itself, so a download URL arriving in a JSON response that points elsewhere is refused rather than followed.
+The pI was the one protein property with no outside check of any kind, and the
+reason recorded for that was half right. Biopython computes it, so Biopython's
+own pKa table cannot check it, and transcribing Bjellqvist's pKa set from
+memory would invent the ground truth the test exists to supply. What the
+argument missed is that the set is published *with* an implementation — ExPASy's
+Compute pI/Mw, from the group that produced the values — and an implementation
+can simply be asked.
+
+- **The four reference proteins were submitted to ExPASy and CloneOne agrees on
+  all four**: 9.36 against 9.3646 for lysozyme C, 8.72 against 8.7169 for
+  haemoglobin α, 5.82 against 5.8227 for serum albumin, 8.40 against 8.4006 for
+  cationic trypsin. ExPASy prints two decimals, so the test allows 0.005 — its
+  own precision — and not a looser figure chosen to pass.
+- **The same queries report the monoisotopic mass, and it agrees to 0.005 Da.**
+  That mass was previously checked only against CloneOne's own molecular
+  formula, which catches a wrong formula but not CloneOne and the formula
+  agreeing on a misread convention.
+- **This is `cross-checked`, not `externally-anchored`, and the distinction is
+  the point.** `VALIDATION_STATUS.md` reserves the stronger word for values
+  this project did not compute and rules out "a second implementation of the
+  same formula" — which is exactly what ExPASy is, the same pKa set over the
+  same sequence. A pKa value wrong in both would pass. The gap matrix now asks
+  for what would settle it: a second pKa set, or a measured
+  isoelectric-focusing value.
+- **The instability index went the same way, on the same day.** ExPASy's
+  ProtParam computes it and prints it, so there was a third party to ask after
+  all: the obstacle was only ever that nothing built inside this repository can
+  check Biopython against Biopython. CloneOne agrees on all four — 19.86, 6.97,
+  40.28, 21.57 — and ProtParam prints the stability call as a word, which serum
+  albumin makes worth testing: at 40.28 it falls a quarter of a unit on the
+  unstable side of the threshold of 40, which until now was tested only with
+  homopolymers chosen by measurement. Same limit again: ProtParam sums the same
+  DIWV matrix, so a wrong matrix would pass in both.
+- **The aliphatic index and GRAVY were on the same pages**, so both now have an
+  outside comparison too — 81.70/90.77/77.46/82.03, and −0.150/0.048/−0.429/
+  0.016. GRAVY previously had only a second transcription of the Kyte–Doolittle
+  table living in this repository, which catches a transcription error in
+  either copy but not both being wrong the same way.
+- **A second pKa set says how much of a pI is the method.** Agreement with
+  ExPASy to 0.005 is the precision of one calculation repeated, which is easy
+  to mistake for the precision of the quantity. Running the same
+  Henderson–Hasselbalch bisection over the same sequences with **EMBOSS's
+  `Epk.dat` set** instead of Bjellqvist's gives 9.2077, 8.9349, 6.0822 and
+  8.0571 — deltas of −0.157, +0.218, +0.259 and −0.344. Two orders of magnitude
+  more than the implementation agreement, in both directions, so it is a spread
+  and not a correctable bias. **The tool now says so in its own limitations:**
+  a reported pI is good to a few tenths of a pH unit whatever its decimals
+  suggest. Nine EMBOSS pKa values are transcribed and attributed; no EMBOSS
+  file is vendored and no EMBOSS code is adapted, and §3.2 of
+  `docs/protein_production/third_party_licensing.md` records why the unstated
+  GPL version in EMBOSS's packaged copyright did not have to be settled — the
+  cheaper route avoided the question rather than answering it.
+- The numbers are vendored in `tests/science/reference_data.py` with the
+  date they were retrieved, attributed in `THIRD_PARTY_NOTICES.md`, and held to
+  the panel by a test, so a fifth reference protein cannot join it and silently
+  skip both checks.
 
 ### Deployment health check (1 January 2027)
 

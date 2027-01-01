@@ -95,6 +95,239 @@ def protein_length(accession: str) -> int:
     return uniprot(accession)["sequence"]["length"]
 
 
+# -- ExPASy Compute pI/Mw, for the same four proteins -----------------------
+#
+# Theoretical pI had no outside check at all, for a stated reason: Biopython
+# computes it, so Biopython's own pKa table cannot check it, and transcribing
+# the Bjellqvist set from memory would invent the ground truth. The way out is
+# neither -- it is to ask the implementation that defines the method.
+#
+# This supports `cross-checked`, not `externally-anchored`. VALIDATION_STATUS.md
+# reserves the latter for values this project did not compute and rules out "a
+# second implementation of the same formula", which is what ExPASy is.
+#
+# ExPASy's Compute pI/Mw is that implementation: the tool the Bjellqvist pKa
+# set is published with, written by the group that produced it, and not
+# Biopython. Each sequence below was submitted to
+# https://web.expasy.org/compute_pi/ exactly as the vendored UniProtKB record
+# deposits it -- precursor, signal peptide included -- and the answer is
+# transcribed here as the tool printed it.
+#
+# Retrieved 1 January 2027. ExPASy prints pI to two decimals and mass to two,
+# which is what PI_TOLERANCE and MONOISOTOPIC_TOLERANCE_DA below allow for.
+#
+#: accession -> ExPASy's theoretical pI.
+EXPASY_PI = {
+    "P00698": 9.36,
+    "P69905": 8.72,
+    "P02769": 5.82,
+    "P00760": 8.40,
+}
+
+#: accession -> ExPASy's monoisotopic mass in daltons, from the same query
+#: run with resolution=monoisotopic. Until now the monoisotopic mass was
+#: checked only against CloneOne's own molecular formula, which catches a bad
+#: formula but not a shared misreading of the ProtParam convention. This is a
+#: second route to the same number from outside the repository; it is still not
+#: the *published* mass the gap matrix asks for, because ExPASy computes it too.
+EXPASY_MONOISOTOPIC_DA = {
+    "P00698": 16228.02,
+    "P69905": 15247.93,
+    "P02769": 69248.44,
+    "P00760": 25768.60,
+}
+
+#: How far CloneOne may sit from ExPASy's pI. Both implement Bjellqvist's pKa
+#: set over the same sequence, so the only honest allowance is ExPASy's own
+#: printing precision: a number shown as 9.36 stands for [9.355, 9.365).
+#: Anything outside that is a disagreement about the calculation, not about
+#: rounding. Measured at 0.005 or better on all four when this was written.
+PI_TOLERANCE = 0.005
+
+#: The same argument for the monoisotopic mass, whose two printed decimals
+#: put the half-interval at 0.005 Da. CloneOne matched all four exactly at
+#: that resolution; the tolerance exists so a future residue-table edit has
+#: somewhere to fail.
+MONOISOTOPIC_TOLERANCE_DA = 0.005
+
+
+# -- ExPASy ProtParam, for the numbers Compute pI/Mw does not report --------
+#
+# The same move again, against the other tool on the same server. ProtParam
+# reports the instability index, which had no outside comparison at all, and
+# reprints the aliphatic index and GRAVY, which had only the internal ones.
+#
+# Submitted 1 January 2027 to https://web.expasy.org/protparam/, the same four
+# sequences, each exactly as its UniProtKB record deposits it.
+#
+# The same limit applies as to the pI, and applies hardest here. Biopython and
+# ProtParam both sum Guruprasad's DIWV matrix, so this catches a misapplied
+# formula or a mistransposed matrix, not a wrong one. It supports
+# `cross-checked`; it is not an anchor.
+#
+#: accession -> the pI ProtParam prints. Identical to EXPASY_PI by
+#: construction: same server, same implementation, asked twice. Kept so the
+#: suite can state that, and because it rules out a transcription slip on the
+#: way into this file -- the one failure a single fetch is exposed to.
+PROTPARAM_PI = {
+    "P00698": 9.36,
+    "P69905": 8.72,
+    "P02769": 5.82,
+    "P00760": 8.40,
+}
+
+#: accession -> ProtParam's instability index.
+PROTPARAM_INSTABILITY_INDEX = {
+    "P00698": 19.86,
+    "P69905": 6.97,
+    "P02769": 40.28,
+    "P00760": 21.57,
+}
+
+#: accession -> the word ProtParam puts on it, from "This classifies the
+#: protein as stable/unstable". Serum albumin is the useful case: at 40.28 it
+#: sits a quarter of a unit above the threshold of 40, so the two
+#: implementations have to agree on which side of the line a real protein
+#: falls, not merely on a number. Until now that threshold was tested with
+#: homopolymers chosen by measurement.
+PROTPARAM_STABILITY_CLASS = {
+    "P00698": "stable",
+    "P69905": "stable",
+    "P02769": "unstable",
+    "P00760": "stable",
+}
+
+#: accession -> ProtParam's aliphatic index, printed to two decimals.
+PROTPARAM_ALIPHATIC_INDEX = {
+    "P00698": 81.70,
+    "P69905": 90.77,
+    "P02769": 77.46,
+    "P00760": 82.03,
+}
+
+#: accession -> ProtParam's GRAVY, printed to three decimals.
+PROTPARAM_GRAVY = {
+    "P00698": -0.150,
+    "P69905": 0.048,
+    "P02769": -0.429,
+    "P00760": 0.016,
+}
+
+#: Printing precision again: two decimals for the instability and aliphatic
+#: indices, three for GRAVY. Measured at 0.005 or better, and 0.0003 or better
+#: for GRAVY, when this was written.
+INSTABILITY_TOLERANCE = 0.005
+ALIPHATIC_TOLERANCE = 0.005
+GRAVY_TOLERANCE = 0.0005
+
+
+# -- A second pKa set, for the delta the first two cannot show ---------------
+#
+# Every ExPASy comparison above is the same pKa set twice. It cannot say how
+# much of the reported pI is the method's choice of numbers rather than the
+# protein, and that is the question a user reading "pI 9.3646" actually has.
+#
+# EMBOSS answers it. Its `iep` and `pepstats` read pKa values from `Epk.dat`,
+# a set independent of Bjellqvist's, and the nine values below are transcribed
+# from that file (EMBOSS 6.6.0, as packaged by Debian, read 1 January 2027).
+# The file labels them "Original EMBOSS values"; the same distribution ships
+# the Bjellqvist set separately as `Epkexpasy.dat`, which is how EMBOSS itself
+# distinguishes the two.
+#
+# Nothing EMBOSS wrote is copied: no file is vendored and no code is adapted.
+# What is here is nine numbers and, below, an implementation of the textbook
+# Henderson-Hasselbalch bisection written for this test -- deliberately not a
+# reproduction of `iep`, which has its own options and terminal handling. So
+# the delta this measures is the one that matters here: *the pKa set's*
+# contribution to the answer, holding the equation fixed.
+#
+#: EMBOSS `Epk.dat`: terminal and side-chain pKa values.
+EMBOSS_PKA = {
+    "amino": 7.5,
+    "carboxyl": 3.6,
+    "C": 8.5,
+    "D": 3.9,
+    "E": 4.1,
+    "H": 6.5,
+    "K": 10.8,
+    "R": 12.5,
+    "Y": 10.1,
+}
+
+#: Which way each titratable side chain goes. Y and C are grouped with the
+#: acids, as both pKa sets treat them: they lose a proton above their pKa.
+EMBOSS_ACIDIC = ("C", "D", "E", "Y")
+EMBOSS_BASIC = ("H", "K", "R")
+
+
+def emboss_net_charge(sequence: str, ph: float) -> float:
+    """Net charge at one pH under the EMBOSS pKa set.
+
+    One protonated amino terminus, one dissociated carboxyl terminus, and
+    every titratable side chain at its Henderson-Hasselbalch occupancy. No
+    CloneOne code is consulted, by design: this is the second opinion.
+    """
+
+    charge = 1.0 / (1.0 + 10 ** (ph - EMBOSS_PKA["amino"]))
+    charge -= 1.0 / (1.0 + 10 ** (EMBOSS_PKA["carboxyl"] - ph))
+    for residue in EMBOSS_BASIC:
+        charge += sequence.count(residue) / (1.0 + 10 ** (ph - EMBOSS_PKA[residue]))
+    for residue in EMBOSS_ACIDIC:
+        charge -= sequence.count(residue) / (1.0 + 10 ** (EMBOSS_PKA[residue] - ph))
+    return charge
+
+
+def emboss_pi(sequence: str) -> float:
+    """The pH at which `emboss_net_charge` is zero, by bisection.
+
+    The charge curve falls monotonically, so the root is unique and bisection
+    cannot land on the wrong one. 200 halvings of [0, 14] is far past double
+    precision; the cost is microseconds and the alternative is a tolerance
+    argument nobody would check.
+    """
+
+    low, high = 0.0, 14.0
+    for _ in range(200):
+        middle = (low + high) / 2
+        if emboss_net_charge(sequence, middle) > 0:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+#: What the EMBOSS set gives for the panel, and the signed difference from the
+#: Bjellqvist pI CloneOne reports. Recorded rather than merely computed,
+#: because these four numbers are the answer to "how precise is the reported
+#: pI, really" -- and the answer is not the 0.005 the ExPASy checks suggest.
+#: Both signs appear, so neither set is uniformly higher.
+EMBOSS_SET_PI = {
+    "P00698": 9.2077,
+    "P69905": 8.9349,
+    "P02769": 6.0822,
+    "P00760": 8.0571,
+}
+
+#: The envelope those deltas fall in, as a statement about the method rather
+#: than about these four proteins: the choice of pKa set moves the reported pI
+#: by a few tenths of a pH unit, in either direction. A test holds the
+#: recorded deltas to what the two sets actually produce, so this number
+#: cannot quietly go stale.
+PI_METHOD_DELTA_LIMIT = 0.4
+
+
+def expasy_pi(accession: str) -> float:
+    """ExPASy's theoretical pI for one reference protein."""
+
+    return EXPASY_PI[accession]
+
+
+def expasy_monoisotopic_da(accession: str) -> float:
+    """ExPASy's monoisotopic mass, in daltons, for one reference protein."""
+
+    return EXPASY_MONOISOTOPIC_DA[accession]
+
+
 @functools.cache
 def record(name: str) -> SeqRecord:
     """The vendored GenBank record, parsed."""

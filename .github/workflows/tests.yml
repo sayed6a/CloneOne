@@ -8,10 +8,16 @@ name: tests
 # copy of the same job had passed. `push` is now narrowed to the branches that
 # have no pull request to cover them, which is what codeql.yml and
 # security.yml already do. `pull_request` is deliberately left unfiltered, so a
-# pull request into a branch other than develop or main still runs the suite.
+# pull request into a branch other than main still runs the suite.
+#
+# That list named `develop` as well until 1 January 2027, when the branch was
+# retired: it had been identical to main for some time, carried no commit of
+# its own, and every change had been arriving as a pull request into main
+# rather than through a two-branch flow. The trigger is narrowed to the
+# branches that exist.
 on:
   push:
-    branches: [develop, main]
+    branches: [main]
   pull_request:
 
 # Narrowing `push` stops the duplicate; this stops the queue behind it. A
