@@ -143,6 +143,8 @@ def source_note_text(version: str, commit: str) -> str:
 
 
 def app_version() -> str:
+    """The version the app will report, read without importing the package."""
+
     text = (ROOT / "cloneone" / "__init__.py").read_text(encoding="utf-8")
     found = re.search(r'__version__\s*=\s*"([^"]+)"', text)
     if found is None:
@@ -281,13 +283,6 @@ def notarize_commands(app: Path, archive: Path, profile: str) -> list[list[str]]
         ["xcrun", "stapler", "staple", str(app)],
         ["spctl", "--assess", "--type", "execute", "--verbose=4", str(app)],
     ]
-
-
-def app_version(root: Path = ROOT) -> str:
-    """The version the app will report, read without importing the package."""
-
-    text = (root / "cloneone" / "__init__.py").read_text(encoding="utf-8")
-    return re.search(r'__version__\s*=\s*"([^"]+)"', text).group(1)
 
 
 def artifact_name(version: str) -> str:

@@ -39,13 +39,7 @@ INNO_DEFAULTS = (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_macos_app import (  # noqa: E402
-    app_version,
-    check_trial_public_key,
-    pyinstaller_command,
-)
-from checksums import SUMS_NAME, write_sums  # noqa: E402
-from build_macos_app import check_trial_public_key, pyinstaller_command
+from build_macos_app import app_version, check_trial_public_key, pyinstaller_command
 from checksums import SUMS_NAME, write_sums
 
 
