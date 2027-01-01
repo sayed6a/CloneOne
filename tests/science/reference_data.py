@@ -95,6 +95,74 @@ def protein_length(accession: str) -> int:
     return uniprot(accession)["sequence"]["length"]
 
 
+# -- ExPASy Compute pI/Mw, for the same four proteins -----------------------
+#
+# Theoretical pI had no outside check at all, for a stated reason: Biopython
+# computes it, so Biopython's own pKa table cannot check it, and transcribing
+# the Bjellqvist set from memory would invent the ground truth. The way out is
+# neither -- it is to ask the implementation that defines the method.
+#
+# This supports `cross-checked`, not `externally-anchored`. VALIDATION_STATUS.md
+# reserves the latter for values this project did not compute and rules out "a
+# second implementation of the same formula", which is what ExPASy is.
+#
+# ExPASy's Compute pI/Mw is that implementation: the tool the Bjellqvist pKa
+# set is published with, written by the group that produced it, and not
+# Biopython. Each sequence below was submitted to
+# https://web.expasy.org/compute_pi/ exactly as the vendored UniProtKB record
+# deposits it -- precursor, signal peptide included -- and the answer is
+# transcribed here as the tool printed it.
+#
+# Retrieved 1 January 2027. ExPASy prints pI to two decimals and mass to two,
+# which is what PI_TOLERANCE and MONOISOTOPIC_TOLERANCE_DA below allow for.
+#
+#: accession -> ExPASy's theoretical pI.
+EXPASY_PI = {
+    "P00698": 9.36,
+    "P69905": 8.72,
+    "P02769": 5.82,
+    "P00760": 8.40,
+}
+
+#: accession -> ExPASy's monoisotopic mass in daltons, from the same query
+#: run with resolution=monoisotopic. Until now the monoisotopic mass was
+#: checked only against CloneOne's own molecular formula, which catches a bad
+#: formula but not a shared misreading of the ProtParam convention. This is a
+#: second route to the same number from outside the repository; it is still not
+#: the *published* mass the gap matrix asks for, because ExPASy computes it too.
+EXPASY_MONOISOTOPIC_DA = {
+    "P00698": 16228.02,
+    "P69905": 15247.93,
+    "P02769": 69248.44,
+    "P00760": 25768.60,
+}
+
+#: How far CloneOne may sit from ExPASy's pI. Both implement Bjellqvist's pKa
+#: set over the same sequence, so the only honest allowance is ExPASy's own
+#: printing precision: a number shown as 9.36 stands for [9.355, 9.365).
+#: Anything outside that is a disagreement about the calculation, not about
+#: rounding. Measured at 0.005 or better on all four when this was written.
+PI_TOLERANCE = 0.005
+
+#: The same argument for the monoisotopic mass, whose two printed decimals
+#: put the half-interval at 0.005 Da. CloneOne matched all four exactly at
+#: that resolution; the tolerance exists so a future residue-table edit has
+#: somewhere to fail.
+MONOISOTOPIC_TOLERANCE_DA = 0.005
+
+
+def expasy_pi(accession: str) -> float:
+    """ExPASy's theoretical pI for one reference protein."""
+
+    return EXPASY_PI[accession]
+
+
+def expasy_monoisotopic_da(accession: str) -> float:
+    """ExPASy's monoisotopic mass, in daltons, for one reference protein."""
+
+    return EXPASY_MONOISOTOPIC_DA[accession]
+
+
 @functools.cache
 def record(name: str) -> SeqRecord:
     """The vendored GenBank record, parsed."""

@@ -19,23 +19,43 @@ right, so the claim rested on trusting the dependency.
   an external anchor.
 * *Aliphatic index* against Ikai's formula recomputed from composition.
 
+* *Theoretical pI* is now `cross-checked` against ExPASy's Compute pI/Mw,
+  added 1 January 2027. Not `externally-anchored`: this file's own vocabulary
+  reserves that for values the project did not compute, and says in as many
+  words that "a second implementation of the same formula does not qualify".
+  ExPASy is exactly that — the reference implementation, by the group that
+  produced the pKa set, but still the same calculation over the same sequence.
+  A pKa value wrong in both would pass.
+  The gap was recorded as unanchorable, and the reason was half right: Biopython's
+  own pKa table cannot check Biopython, and transcribing the Bjellqvist set
+  from memory would invent the ground truth the test exists to supply. What
+  that argument missed is that the set is published *with an implementation* —
+  ExPASy's tool, from the group that produced the pKa values — which can simply
+  be asked. The four answers are vendored in ``reference_data.EXPASY_PI`` with
+  the date they were retrieved, and agree with CloneOne to better than ExPASy's
+  printed precision. What would lift this to an anchor is a *different* method:
+  a second pKa set, or a measured isoelectric-focusing value. Both are still
+  absent and still recorded in the gap matrix.
+* *Monoisotopic mass* gains a second `cross-checked` route, from the same
+  ExPASy queries — the tool reports pI and mass together. It stays checked
+  against CloneOne's own molecular formula as well: the formula check catches a
+  bad formula, the ExPASy check catches CloneOne and that formula agreeing on a
+  misread ProtParam convention. Still not an anchor, for the same reason as the
+  pI, and the gap matrix still asks for a published mass.
+
 **What is not anchored, and is labelled as such**
 
-* *Theoretical pI* has no external reference here. ExPASy publishes the
-  Bjellqvist pKa set, but transcribing it from memory would invent the very
-  ground truth the test exists to supply, and Biopython's own table cannot
-  check Biopython. What is verified is the defining property: net charge is
-  zero at the reported pI. A pI that is simply the wrong root of the right
-  equation passes this; a pI that is not a root fails it.
 * *Instability index* is not anchored here, and the reason first given for
   that was wrong. It said Guruprasad's DIWV matrix is "not published in a form
   this repository holds"; Biopython ships it as
-  ``Bio.SeqUtils.ProtParamData.DIWV``. What is impossible is an *anchor*, for
-  the same reason as the pI above: Biopython computes the index, so Biopython's
-  own table cannot check it. It is covered as a delegation in
+  ``Bio.SeqUtils.ProtParamData.DIWV``. What is impossible is an anchor built
+  *here*: Biopython computes the index, so Biopython's own table cannot check
+  it. The route that settled the pI is open in principle — ExPASy's ProtParam
+  reports the instability index, and asking it would be the same move — but it
+  is not taken yet, so the index is covered as a delegation in
   ``test_protein_delegation.py`` instead.
 
-Both gaps are recorded in ``docs/protein_production/feature_gap_matrix.csv``.
+What is left is recorded in ``docs/protein_production/feature_gap_matrix.csv``.
 
 Sources
 -------
@@ -46,6 +66,15 @@ Sources
 - Ikai A. Thermostability and aliphatic index of globular proteins.
   J Biochem 88:1895-1898 (1980).
 - UniProt Consortium. UniProt: the Universal Protein Knowledgebase.
+- Bjellqvist B, Hughes GJ, Pasquali C, et al. The focusing positions of
+  polypeptides in immobilized pH gradients can be predicted from their amino
+  acid sequences. Electrophoresis 14:1023-1031 (1993). PMID 8125050.
+- Gasteiger E, Hoogland C, Gattiker A, et al. Protein identification and
+  analysis tools on the ExPASy server. In: The Proteomics Protocols Handbook,
+  Humana Press (2005). The tool itself is at
+  https://web.expasy.org/compute_pi/; its answers for this panel are vendored
+  in ``reference_data.EXPASY_PI``. The chapter's page range is not quoted here
+  because it could not be resolved through an index, only recalled.
 """
 
 from __future__ import annotations
@@ -157,11 +186,67 @@ def test_the_aliphatic_index_is_ikais_formula(protein):
 
 
 def test_the_net_charge_is_zero_at_the_reported_pi(protein):
-    """Self-consistency, not an external anchor: see this module's docstring."""
+    """Self-consistency: the pI is a root of the charge equation.
+
+    Kept now that an external anchor exists, because the two say different
+    things. This one would still catch a pI that is not a root at all, which
+    the ExPASy comparison below would only catch to two decimals.
+    """
 
     _, sequence, properties = protein
     charge = IsoelectricPoint(sequence).charge_at_pH(properties["theoretical_pi"])
     assert charge == pytest.approx(0.0, abs=1e-3)
+
+
+def test_the_theoretical_pi_is_the_pi_expasy_computes(protein):
+    """The first outside check on the pI, which until now had none.
+
+    ExPASy's Compute pI/Mw implements the Bjellqvist pKa set that CloneOne
+    reaches through Biopython, so this checks one implementation of the method
+    against the other. It does not check the method: a pKa value wrong in both
+    would pass, which is why the state this supports is `cross-checked` and
+    not `externally-anchored`. The matrix still records the rest.
+    """
+
+    accession, _, properties = protein
+    expected = rd.expasy_pi(accession)
+    assert properties["theoretical_pi"] == pytest.approx(expected, abs=rd.PI_TOLERANCE), (
+        f"{rd.PROTEIN_NAMES[accession]}: ExPASy Compute pI/Mw gives {expected}, "
+        f"CloneOne {properties['theoretical_pi']}"
+    )
+
+
+def test_the_monoisotopic_mass_is_the_mass_expasy_computes(protein):
+    """The same two queries report the mass; this checks it outside the repo.
+
+    ``test_the_monoisotopic_mass_is_the_molecular_formula_weighed`` stays as
+    well. It weighs CloneOne's own formula, so it catches a wrong formula but
+    not CloneOne and that formula agreeing on a misread ProtParam convention.
+    Only an outside implementation catches the second.
+    """
+
+    accession, _, properties = protein
+    expected = rd.expasy_monoisotopic_da(accession)
+    assert properties["molecular_weight_monoisotopic_da"] == pytest.approx(
+        expected, abs=rd.MONOISOTOPIC_TOLERANCE_DA
+    ), (
+        f"{rd.PROTEIN_NAMES[accession]}: ExPASy gives {expected} Da, CloneOne "
+        f"{properties['molecular_weight_monoisotopic_da']} Da"
+    )
+
+
+def test_every_reference_protein_has_an_expasy_answer():
+    """A protein added to the panel must bring its ExPASy values with it.
+
+    Without this, a fifth accession would silently skip both anchors above:
+    the fixture would grow, the lookup would raise nothing, and the suite
+    would report a pass it had not earned. The same failure was found once
+    before, when a newly added UniProt record inherited an attribution
+    written for the four already here.
+    """
+
+    assert set(rd.EXPASY_PI) == set(ACCESSIONS)
+    assert set(rd.EXPASY_MONOISOTOPIC_DA) == set(ACCESSIONS)
 
 
 def test_the_composition_percentages_sum_to_a_hundred(protein):
@@ -187,9 +272,7 @@ def test_the_molecular_formula_spells_out_the_atom_counts(protein):
     _, _, properties = protein
     composition = properties["atomic_composition"]
     counts = composition["counts"]
-    expected = "".join(
-        f"{element}{counts[element]}" for element in "CHNOS" if counts[element]
-    )
+    expected = "".join(f"{element}{counts[element]}" for element in "CHNOS" if counts[element])
     assert composition["formula"] == expected
 
 
@@ -210,7 +293,7 @@ def test_the_atom_counts_are_consistent_with_the_mass(protein):
 # CIAAW/IUPAC monoisotopic (lightest-isotope) atomic masses, in daltons. These
 # are physical constants, not a biology table transcribed from a method paper,
 # which is why they can anchor Biopython's monoisotopic mass without the
-# circularity that blocks the pI and the instability index: the expected value
+# circularity that blocks the instability index: the expected value
 # below is built from the molecular formula and these five numbers, and
 # Biopython is not consulted for it.
 MONOISOTOPIC_ATOMIC_MASS = {
@@ -234,12 +317,10 @@ def test_the_monoisotopic_mass_is_the_molecular_formula_weighed(protein):
 
     _, _, properties = protein
     counts = properties["atomic_composition"]["counts"]
-    expected = sum(
-        MONOISOTOPIC_ATOMIC_MASS[element] * count for element, count in counts.items()
+    expected = sum(MONOISOTOPIC_ATOMIC_MASS[element] * count for element, count in counts.items())
+    assert properties["molecular_weight_monoisotopic_da"] == pytest.approx(expected, abs=0.01), (
+        f"formula {properties['atomic_composition']['formula']} weighs {expected} Da"
     )
-    assert properties["molecular_weight_monoisotopic_da"] == pytest.approx(
-        expected, abs=0.01
-    ), f"formula {properties['atomic_composition']['formula']} weighs {expected} Da"
 
 
 def test_the_monoisotopic_mass_is_below_the_average_mass(protein):
@@ -306,8 +387,7 @@ def test_the_charge_curve_crosses_zero_at_the_reported_pi(protein):
     negative = [point["ph"] for point in curve if point["net_charge"] < 0]
     assert positive and negative, "a titration curve must change sign"
     assert max(positive) <= pi <= min(negative), (
-        f"pI {pi} is outside the curve's sign change "
-        f"({max(positive)} to {min(negative)})"
+        f"pI {pi} is outside the curve's sign change ({max(positive)} to {min(negative)})"
     )
 
 
@@ -332,9 +412,7 @@ def test_the_charge_curve_is_the_declared_grid(protein):
     phs = [point["ph"] for point in properties["net_charge_curve"]]
     assert phs[0] == CHARGE_CURVE_PH_MIN
     assert phs[-1] == CHARGE_CURVE_PH_MAX
-    assert len(phs) == 1 + round(
-        (CHARGE_CURVE_PH_MAX - CHARGE_CURVE_PH_MIN) / CHARGE_CURVE_PH_STEP
-    )
+    assert len(phs) == 1 + round((CHARGE_CURVE_PH_MAX - CHARGE_CURVE_PH_MIN) / CHARGE_CURVE_PH_STEP)
     assert phs == sorted(phs)
     assert len(set(phs)) == len(phs)
 
@@ -343,12 +421,8 @@ def test_the_charge_at_ph_7_is_the_curve_at_ph_7(protein):
     """The convenience scalar is not a second calculation."""
 
     _, _, properties = protein
-    at_seven = next(
-        point for point in properties["net_charge_curve"] if point["ph"] == 7.0
-    )
-    assert properties["net_charge_at_ph_7"] == pytest.approx(
-        at_seven["net_charge"], abs=1e-6
-    )
+    at_seven = next(point for point in properties["net_charge_curve"] if point["ph"] == 7.0)
+    assert properties["net_charge_at_ph_7"] == pytest.approx(at_seven["net_charge"], abs=1e-6)
 
 
 def test_the_partial_branch_reports_every_key_the_calculated_branch_does():
@@ -376,7 +450,8 @@ def test_the_partial_branch_reports_every_key_the_calculated_branch_does():
         if key not in partial
         # These three are the calculated branch's own extras: a partial result
         # has no half-life table and no interpretations to offer.
-        and key not in {
+        and key
+        not in {
             "estimated_half_life_all_contexts",
             "n_terminal_residue",
             "value_interpretations",
@@ -409,9 +484,5 @@ def test_the_new_properties_reach_the_shared_display_rows(protein):
         properties["molecular_weight_monoisotopic_da"]
     )
     assert rows["Net charge at pH 7.0"] == str(properties["net_charge_at_ph_7"])
-    assert rows["Abs 0.1% — reduced"] == str(
-        properties["absorbance_0_1_percent_reduced"]
-    )
-    assert rows["Abs 0.1% — disulfides"] == str(
-        properties["absorbance_0_1_percent_disulfide"]
-    )
+    assert rows["Abs 0.1% — reduced"] == str(properties["absorbance_0_1_percent_reduced"])
+    assert rows["Abs 0.1% — disulfides"] == str(properties["absorbance_0_1_percent_disulfide"])
