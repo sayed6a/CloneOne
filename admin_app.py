@@ -12,7 +12,14 @@ import pandas as pd
 import streamlit as st
 
 from cloneone.operations import deployment_readiness, safe_dashboard_links
-from cloneone.security import RateLimitExceeded, enforce_session_rate_limit, security_event
+from cloneone.security import (
+    RateLimitExceeded,
+    clear_session_rate_window,
+    enforce_session_rate_limit,
+    security_event,
+    session_rate_attempts,
+    totp_counter_is_unused,
+)
 from cloneone.support_comments import (
     CommentServiceError,
     admin_comments,
@@ -25,6 +32,24 @@ AUTH_STARTED_KEY = "cloneone_admin_auth_started_v2162"
 AUTH_ACTIVITY_KEY = "cloneone_admin_auth_activity_v2162"
 IDLE_TIMEOUT_SECONDS = 15 * 60
 ABSOLUTE_TIMEOUT_SECONDS = 8 * 60 * 60
+LOGIN_ACTION = "admin_login_attempt"
+LOGIN_WINDOW_SECONDS = 15 * 60
+# One browser session gets five tries in the window. The deployment-wide cap is
+# a backstop against a fresh session being used to go on guessing, not the
+# mechanism that stops guessing: set equal to the session limit, as it once was,
+# five wrong submissions from anybody closed the sign-in for the administrator
+# too, and repeating that every fifteen minutes locked the only person who can
+# moderate comments out of the portal for as long as they cared to keep it up.
+#
+# Fifty is far above any legitimate use and far below a feasible attack:
+# guessing a password behind PBKDF2-HMAC-SHA256 at 600,000 rounds *and* a
+# six-digit time-based code at fifty tries per quarter hour is not an attack
+# anyone would mount. The work of slowing a single session down is done by the
+# progressive delay below, which costs an attacker time without costing the
+# administrator their account.
+LOGIN_SESSION_LIMIT = 5
+LOGIN_GLOBAL_LIMIT = 50
+LOGIN_DELAY_CEILING_SECONDS = 4.0
 MINIMUM_PBKDF2_ROUNDS = 600_000
 MAXIMUM_PBKDF2_ROUNDS = 5_000_000
 COMMENTS_SERVICE_ROLE_KEY = "CLONEONE_COMMENTS_SERVICE_ROLE_KEY"
@@ -67,11 +92,20 @@ def _totp_ok(code: str, secret: str) -> bool:
     try:
         key = base64.b32decode(normalized_secret, casefold=True)
         current_counter = int(time.time() // 30)
+        # The one-step tolerance either side is kept: hosted clocks drift, and
+        # narrowing the window would cost a real administrator sign-ins without
+        # costing an attacker anything once replay is refused below.
         for counter in (current_counter - 1, current_counter, current_counter + 1):
             digest = hmac.new(key, counter.to_bytes(8, "big"), hashlib.sha1).digest()
             offset = digest[-1] & 15
             token = (int.from_bytes(digest[offset : offset + 4], "big") & 0x7FFFFFFF) % 1_000_000
             if hmac.compare_digest(f"{token:06d}", normalized_code):
+                # Correct, but a correct code is not necessarily an unused one:
+                # within the tolerance window the same six digits stay valid for
+                # up to ninety seconds. Spend each counter once.
+                if not totp_counter_is_unused("administrator", counter):
+                    security_event("admin_login", outcome="rejected", role="administrator")
+                    return False
                 return True
     except (ValueError, TypeError):
         pass
@@ -105,6 +139,20 @@ def _authenticated_session_is_current(now: float) -> bool:
     return True
 
 
+def _delay_after_failed_attempts(earlier_attempts: int) -> None:
+    """Make each further try from this session slower.
+
+    Doubling from a quarter of a second and capped, so five tries cost a few
+    seconds in total. The point is to make a session the expensive thing to
+    retry in, so the deployment-wide cap does not have to be set low enough to
+    lock the administrator out. Separate from ``_login`` so that tests can
+    replace it.
+    """
+    if earlier_attempts < 1:
+        return
+    time.sleep(min(0.25 * (2 ** (earlier_attempts - 1)), LOGIN_DELAY_CEILING_SECONDS))
+
+
 def _login() -> bool:
     now = time.monotonic()
     if _authenticated_session_is_current(now):
@@ -119,20 +167,28 @@ def _login() -> bool:
         code = st.text_input("Authenticator code", max_chars=6)
         submitted = st.form_submit_button("Sign in")
     if submitted:
+        # Counted before the limiter spends this attempt's slot, so the delay
+        # reflects what has already been tried rather than including this try.
+        earlier_attempts = session_rate_attempts(
+            st.session_state, LOGIN_ACTION, window_seconds=LOGIN_WINDOW_SECONDS
+        )
         try:
             enforce_session_rate_limit(
                 st.session_state,
-                "admin_login_attempt",
-                limit=5,
-                # Deliberately deployment-wide: a fresh browser session must
-                # not be a way to go on trying passwords.
-                global_limit=5,
-                window_seconds=15 * 60,
+                LOGIN_ACTION,
+                limit=LOGIN_SESSION_LIMIT,
+                # Deployment-wide, because a fresh browser session must not be
+                # a way to go on trying passwords -- but well above the session
+                # limit, so that one visitor cannot close the sign-in for the
+                # administrator. See the constants above.
+                global_limit=LOGIN_GLOBAL_LIMIT,
+                window_seconds=LOGIN_WINDOW_SECONDS,
             )
         except RateLimitExceeded as exc:
             security_event("admin_login", outcome="blocked", role="administrator")
             st.error(str(exc))
             return False
+        _delay_after_failed_attempts(earlier_attempts)
         valid = (
             hmac.compare_digest(
                 email.strip().casefold(),
@@ -142,6 +198,10 @@ def _login() -> bool:
             and _totp_ok(code, _setting("CLONEONE_ADMIN_TOTP_SECRET"))
         )
         if valid:
+            # The mistyped attempts that preceded a correct sign-in should not
+            # go on counting against the administrator for the rest of the
+            # window. The deployment-wide window keeps its entries.
+            clear_session_rate_window(st.session_state, LOGIN_ACTION)
             st.session_state[AUTH_KEY] = True
             st.session_state[AUTH_STARTED_KEY] = now
             st.session_state[AUTH_ACTIVITY_KEY] = now

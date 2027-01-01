@@ -93,7 +93,12 @@ Do not publish while any item above is unresolved.
 - [ ] Push the reviewed release commit to the intended GitHub deployment branch.
 - [ ] Create a Community Cloud app from the correct repository and branch.
 - [ ] Set entrypoint to `app.py`.
-- [ ] Select Python 3.12.
+- [ ] Select Python 3.12. **Do this at creation.** Community Cloud reads
+      neither `runtime.txt` nor `requires-python` in `pyproject.toml`, the
+      platform default has moved past the supported range, and the Python
+      version cannot be changed after the app is deployed -- getting it wrong
+      means deleting the app and creating it again. `--deployment-check`
+      reports the running interpreter, so confirm it once the app is up.
 - [ ] Set `CLONEONE_DEPLOYMENT_ROLE=public`, `CLONEONE_EXPECTED_VERSION` to the
       release being deployed, the deployed Git SHA and final public URL.
 - [ ] The public app has no authentication secrets. If comments are enabled,

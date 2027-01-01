@@ -83,5 +83,5 @@ def validate(archive):
 
 if __name__=='__main__':
     report=validate(sys.argv[1])
-    Path(sys.argv[2]).write_text(json.dumps(report,indent=2)+'\n')
+    Path(sys.argv[2]).write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(f"{len(report['results'])} frozen-reference transfers passed in {report['elapsed_seconds']} s")

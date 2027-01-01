@@ -101,9 +101,10 @@ def exact_blocks(
     }
     try:
         result = subprocess.run(
-            [sys.executable, "-c", WORKER],
+            [sys.executable, "-X", "utf8", "-c", WORKER],
             input=json.dumps(payload),
             text=True,
+            encoding="utf-8",
             capture_output=True,
             timeout=min(TIMEOUT_CEILING_S, max(1, timeout_s)),
             check=False,

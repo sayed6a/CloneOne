@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 from PySide6.QtCore import (
     QAbstractTableModel,
@@ -74,7 +74,10 @@ def day_month_year(moment: datetime, *, with_time: bool = False) -> str:
 def modified_text(record: ItemRecord) -> str:
     if not record.mtime:
         return ""
-    return day_month_year(datetime.fromtimestamp(record.mtime))
+    # Local time, said explicitly. A file's modification time is shown in
+    # the viewer's own zone, as every file browser shows it; the bare
+    # fromtimestamp() this replaces did the same thing without saying so.
+    return day_month_year(datetime.fromtimestamp(record.mtime, tz=UTC).astimezone())
 
 
 class ItemTableModel(QAbstractTableModel):
@@ -90,29 +93,29 @@ class ItemTableModel(QAbstractTableModel):
     def record_at(self, row: int) -> ItemRecord:
         return self._records[row]
 
-    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008, N802
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008
         return 0 if parent.isValid() else len(self._records)
 
-    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008, N802
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008
         return 0 if parent.isValid() else len(COLUMNS)
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         flags = super().flags(index)
         return flags | Qt.ItemFlag.ItemIsDragEnabled if index.isValid() else flags
 
-    def mimeTypes(self) -> list[str]:  # noqa: N802
+    def mimeTypes(self) -> list[str]:
         return [ITEM_MIME]
 
-    def mimeData(self, indexes) -> QMimeData:  # noqa: N802
+    def mimeData(self, indexes) -> QMimeData:
         ids = dict.fromkeys(self._records[index.row()].item_id for index in indexes)
         mime = QMimeData()
         mime.setData(ITEM_MIME, "\n".join(ids).encode())
         return mime
 
-    def supportedDragActions(self) -> Qt.DropAction:  # noqa: N802
+    def supportedDragActions(self) -> Qt.DropAction:
         return Qt.DropAction.MoveAction
 
-    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):  # noqa: N802
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return COLUMNS[section]
         return None
@@ -251,15 +254,15 @@ class ItemListView(QWidget):
         urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
         return [url.toLocalFile() for url in urls if url.isLocalFile()]
 
-    def dragEnterEvent(self, event) -> None:  # noqa: N802
+    def dragEnterEvent(self, event) -> None:
         if self._local_paths(event) and not self._trash_mode:
             event.acceptProposedAction()
 
-    def dragMoveEvent(self, event) -> None:  # noqa: N802
+    def dragMoveEvent(self, event) -> None:
         if self._local_paths(event) and not self._trash_mode:
             event.acceptProposedAction()
 
-    def dropEvent(self, event) -> None:  # noqa: N802
+    def dropEvent(self, event) -> None:
         paths = self._local_paths(event)
         if paths and not self._trash_mode:
             event.acceptProposedAction()

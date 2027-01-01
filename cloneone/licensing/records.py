@@ -77,7 +77,7 @@ Runner = Callable[[list[str]], tuple[int, str]]
 
 def run_command(args: list[str]) -> tuple[int, str]:
     try:
-        done = subprocess.run(args, capture_output=True, text=True, timeout=5, check=False)
+        done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=5, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         raise StoreUnavailable(str(exc)) from exc
     return done.returncode, done.stdout

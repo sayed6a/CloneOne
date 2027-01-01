@@ -137,9 +137,10 @@ nothing about what Primer3 elected. CloneOne's own audit cited it as the
 evidence once; the citation was wrong, and it is described here so the mistake
 is not repeated by the next reader.
 
-The election is in the source files. First read in **primer3-py 2.3.0**, and
-re-read in **primer3-py 2.4.0** when that version appeared and CI resolved to
-it. Both carry the same grant, in the same two places:
+The election is in the source files. First read in **primer3-py 2.3.0**,
+re-read in **primer3-py 2.4.0**, and read again in **primer3-py 2.4.1** when
+that version appeared and CI resolved to it. All three carry the same grant, in
+the same two places:
 
 - `primer3/src/libprimer3/libprimer3.c`, upstream Primer3's own notice, under
   the Whitehead Institute and Steve Rozen, Andreas Untergasser and Helen
@@ -150,24 +151,47 @@ it. Both carry the same grant, in the same two places:
 - `primer3/__init__.py`, the bindings' own notice, under the Ben Pruitt and
   Nick Conway copyright, granting the same terms in the same words.
 
-The counts differ slightly between the two versions, which is why they are given
-per version rather than as one figure:
+The counts changed between 2.3.0 and 2.4.0, which is why they are given per
+version rather than as one figure. **2.4.1 changed nothing**: every figure below
+is the same as 2.4.0's, and the files are the same files.
 
-| Files carrying the grant | 2.3.0 | 2.4.0 |
-| --- | --- | --- |
-| Total, text files in the installed package | 42 | 41 |
-| Of those, the full GPL v2 text | 2 | 3 |
-| Source files | 40 | 38 |
-| …of which `.c` | 19 | 17 |
-| …of which `.h` | 14 | 13 |
+| Files carrying the grant | 2.3.0 | 2.4.0 | 2.4.1 |
+| --- | --- | --- | --- |
+| Total, text files in the installed package | 42 | 41 | 41 |
+| Of those, the full GPL v2 text | 2 | 3 | 3 |
+| Source files | 40 | 38 | 38 |
+| …of which `.c` | 19 | 17 | 17 |
+| …of which `.h` | 14 | 13 | 13 |
 
-In 2.4.0 the remaining source files are three `.py`, two `.pyx`, one `.pxd`, one
-`.pxi` and the libprimer3 `Makefile`. Five compiled artefacts also contain the
-sentence — four built executables and `thermoanalysis….so` — and are excluded
-from the counts, because a string inside a binary is not a notice a reader can
-rely on. The third GPL v2 text in 2.4.0 is
-`primer3_py-2.4.0.dist-info/licenses/LICENSE`, which packaging added; the two
+In 2.4.0 and 2.4.1 alike the remaining source files are three `.py`
+(`__init__.py`, `argdefaults.py`, `bindings.py`), two `.pyx`, one `.pxd`, one
+`.pxi` and the libprimer3 `Makefile`. Four compiled artefacts also contain the
+sentence — the `oligotm`, `primer3_core` and `primer3_masker` executables, and
+the `thermoanalysis` extension module — and are excluded from the counts,
+because a string inside a binary is not a notice a reader can rely on. The third
+GPL v2 text from 2.4.0 on is
+`primer3_py-<version>.dist-info/licenses/LICENSE`, which packaging added; the two
 inside `src/libprimer3/` are unchanged.
+
+Two notes on how to reproduce these counts, because both have caught a reader
+out before. A grant has to be looked for with comment markers stripped as well
+as line breaks: `primer3/__init__.py` wraps the sentence so that a `#` falls
+between *"or"* and *"(at your option)"*, and a plain newline-joining search
+reports that file — the bindings' own notice — as carrying no grant at all.
+`_unwrapped` in `tests/test_third_party_licences.py` is what does this
+correctly. And the artefact count is read from the installed wheel: the
+executables are the same three on every platform, while the extension module's
+filename carries the interpreter and platform, so it is
+`thermoanalysis.cpython-313-darwin.so` on macOS and
+`thermoanalysis.cpython-313-x86_64-linux-gnu.so` on Linux.
+
+**A correction.** This section previously said five compiled artefacts carried
+the sentence, "four built executables and `thermoanalysis….so`". That was wrong.
+Counted again for 2.4.1 against the cp313 wheels for both macOS arm64 and
+manylinux x86_64, and then against 2.4.0's own wheels for the same two
+platforms, the figure is four in every case: three executables, not four, plus
+the extension module. The error was in the count, not in the package — no
+version ever shipped a fourth executable here.
 
 So both layers the apps distribute — the C library and the Python bindings — are
 v2-or-later by their own authors' words in both versions, and the right to
@@ -184,7 +208,7 @@ GPLv2-only and flagged a conflict against the GPL-3.0-or-later bundle.
 Upstream has since corrected it. primer3-py 2.4.0 declares
 `License: GPL-2.0-or-later` with the classifier
 `License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)`,
-which now agrees with the source. **On 2.4.0 and later that scanner hit should
+which now agrees with the source, and 2.4.1 declares both unchanged. **On 2.4.0 and later that scanner hit should
 not appear, and if one is reported it is a finding to look into rather than the
 known false positive described above.** The warning is kept here, marked as
 historical, because an SBOM generated from an older lockfile will still show it.
