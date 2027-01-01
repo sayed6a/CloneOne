@@ -5,7 +5,7 @@ import shutil
 import sys
 from pathlib import Path
 
-OPTIONAL_TOOLS=("minimap2","samtools","mafft","blastn")
+OPTIONAL_TOOLS=("minimap2","samtools","mafft","blastn","foldseek")
 
 
 def executable_available(name: str) -> bool:

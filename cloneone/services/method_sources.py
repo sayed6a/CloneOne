@@ -349,6 +349,46 @@ SOURCES: dict[str, ReferenceRecord] = {
         title="Prediction of hot spots of aggregation in disease-linked polypeptides",
         citation="de Groot NS, Aviles FX, Vendrell J, Ventura S. BMC Struct Biol 5:18 (2005)",
     ),
+    # Predicted structure, and what CloneOne reads off it. Every record below
+    # was checked against its PubMed entry rather than transcribed from memory.
+    # ProstT5 carries no DOI here because none was recorded in the project: the
+    # URL is the one Foldseek's own README links under that name.
+    "jumper_2021": ReferenceRecord(
+        source_id="jumper_2021",
+        title="Highly accurate protein structure prediction with AlphaFold",
+        citation="Jumper J, Evans R, Pritzel A, et al. Nature 596(7873):583-589 (2021)",
+        doi="10.1038/s41586-021-03819-2",
+    ),
+    "varadi_2022": ReferenceRecord(
+        source_id="varadi_2022",
+        title=(
+            "AlphaFold Protein Structure Database: massively expanding the structural "
+            "coverage of protein-sequence space with high-accuracy models"
+        ),
+        citation="Varadi M, Anyango S, Deshpande M, et al. Nucleic Acids Res 50(D1):D439-D444 (2022)",
+        doi="10.1093/nar/gkab1061",
+        url="https://alphafold.ebi.ac.uk",
+        licence="CC BY 4.0",
+    ),
+    "ruff_pappu_2021": ReferenceRecord(
+        source_id="ruff_pappu_2021",
+        title="AlphaFold and Implications for Intrinsically Disordered Proteins",
+        citation="Ruff KM, Pappu RV. J Mol Biol 433(20):167208 (2021)",
+        doi="10.1016/j.jmb.2021.167208",
+    ),
+    "van_kempen_2024": ReferenceRecord(
+        source_id="van_kempen_2024",
+        title="Fast and accurate protein structure search with Foldseek",
+        citation="van Kempen M, Kim SS, Tumescheit C, et al. Nat Biotechnol 42(2):243-246 (2024)",
+        doi="10.1038/s41587-023-01773-0",
+        licence="GNU GPL v3.0",
+    ),
+    "prostt5_2024": ReferenceRecord(
+        source_id="prostt5_2024",
+        title="ProstT5: bilingual language model for protein sequence and structure",
+        citation="NAR Genomics and Bioinformatics 6(4):lqae150 (2024)",
+        url="https://academic.oup.com/nargab/article/6/4/lqae150/7901286",
+    ),
 }
 
 

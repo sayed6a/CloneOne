@@ -84,8 +84,19 @@ in full.
 | Theoretical pI | `delegated` | **Corrected 22 December 2026; previously recorded as `internally-tested`.** CloneOne does not compute it: `protein_analysis.py:210` calls Biopython's `ProteinAnalysis.isoelectric_point()`, which delegates to `IsoelectricPoint.pi()`. What is tested is what `delegated` requires — that the sequence handed to Biopython is the sequence reported, that the number comes back unchanged, and that the acidic/neutral/basic reading placed beside it, which *is* CloneOne's, follows the number. The self-consistency check remains: net charge is within 1e-3 of zero at the reported pI. An anchor against published ExPASy ProtParam values is **still pending** |
 | Instability index | `delegated` | **Corrected 22 December 2026; previously recorded as uncovered, with a reason that was wrong.** The reason given was that "Guruprasad's DIWV matrix is not held in this repository in a form that could check it". Biopython ships it as `Bio.SeqUtils.ProtParamData.DIWV` and Biopython is a declared dependency, so the matrix is present; what is not possible is an *anchor*, because checking Biopython's result against Biopython's own table is circular. The index is now covered as a delegation: `protein_analysis.py:200` calls `ProteinAnalysis.instability_index()`, the value is reported unchanged, and the threshold of 40 — CloneOne's own — is tested on both sides of it with homopolymers chosen by measurement. An external anchor is **still pending** |
 | Solubility, aggregation | `internally-tested` | `protein_solubility.py` and `protein_aggregation.py` implement Wilkinson–Harrison, the Solubility-Weighted Index (Bhandari 2020) and the AGGRESCAN a3v scale with their published coefficients, and declare their own limits. The coefficients are asserted by test; no predicted value is compared against a measured one |
+| Model confidence (pLDDT) and its bands | `delegated` | Added 1 January 2027. The numbers are AlphaFold's, read from the B-factor column of a model AlphaFold DB published; CloneOne runs no structure prediction and the bands at 90, 70 and 50 are AlphaFold's own. What is tested is what `delegated` requires — that one value per residue is read from the alpha carbons in the model's own numbering, that a duplicated alpha carbon is counted once so no boundary shifts, and that a file whose B-factor column is **not** on the 0–100 pLDDT scale is refused rather than read as confidence, which is the failure that would otherwise produce a confident-looking disorder map of an experimental structure's atomic displacement |
+| Ordered segments and the reported construct extent | `declared-heuristic` | Added 1 January 2027. The order threshold, the bridging gap and the minimum segment length are **CloneOne's display choices, not published values**, and they move the reported boundary. The module says so in its source, the interface repeats it, and the three thresholds travel inside every result. No accuracy claim is made, so there is nothing to validate against; what is tested is that the segmentation does what its own docstring says and that no note calls the result a solubility prediction, a yield or a validated boundary. **Its sensitivity is measured rather than asserted to be small:** on a profile with a low-confidence shoulder either side of a confident core, moving the order threshold between two defensible values — 50 and 70, the boundary AlphaFold itself draws between "low" and "confident" — moves the reported start by 10 residues and the reported end by 9. That spread is the figure a person choosing where to truncate is entitled to, and `tests/science/test_structure_confidence.py` asserts it so a change in the segmentation appears as a changed measurement rather than passing quietly |
+| Structural homologs | `delegated` | Added 1 January 2027. Every score is Foldseek's, from a database the person downloaded. CloneOne assembles the command line, reads the table back and classifies each target as experimental (PDB) or predicted (AlphaFold). What is tested is that the command names the flags Foldseek documents, that a row with the wrong number of columns is dropped rather than misaligned, and that the two measures Foldseek cannot produce from a ProstT5 query — TM-score and LDDT — are refused at the point of asking instead of reported as empty columns. **Foldseek is not run in CI**, so this is a test of CloneOne's side of the interface, not of Foldseek |
+| The AlphaFold DB lookup | `internally-tested` | Added 1 January 2027. Covered entirely by stubs: the network is blocked in `tests/science/`, and `tests/network/test_science_runs_offline.py` holds that the offline structure path touches no socket and that a refused accession reaches none. The destination is asserted where it is decided rather than by contacting it. No live response from EMBL-EBI is checked by any test, so a change to their endpoint would not be caught here — which is why the per-residue confidence is read from the model file and not from the lookup's own fields |
 
 Both gaps are recorded in `docs/protein_production/feature_gap_matrix.csv`.
+
+**Nothing in the structure section has a wet-lab anchor, and two of its states
+are the weakest in the table.** A Foldseek hit is the only thing in CloneOne's
+protein section that is empirical rather than inferred — a protein in the PDB
+was expressed, purified and solved by somebody — and it is empirical about a
+*relative*, not about the construct on screen. No output of this section
+predicts that a protein will express, fold or stay soluble.
 
 ### Codon translation, after it was made to cache
 
@@ -209,8 +220,15 @@ Several tools cite published predictors in their references. Citing a method as
 the state of the art is not running it, and nothing in CloneOne runs these:
 
 - **SignalP 6.0** and **DeepLoc 2.0** (`protein_targeting`, `protein_analysis`)
-- **InterPro**, **NCBI CDD** and **Foldseek** (`protein_analysis`)
+- **InterPro** and **NCBI CDD** (`protein_analysis`)
 - **AUGUSTUS** (`eukaryotic_sequence_analysis`)
+- **AlphaFold 2 itself**, as a program (`protein_analysis`). CloneOne reads
+  models AlphaFold has already published and runs no structure prediction. See
+  section 2.
+
+**Foldseek has moved out of this list.** It was cited here and not run; the
+structure-evidence section now runs it, as a program the person installed, when
+they ask for a search. Its outputs are `delegated`, not cited — see section 2.
 
 Where a tool reports signal peptides, localisation or domains, the value comes
 from CloneOne's own motif logic or from an annotation the user supplied, and is
