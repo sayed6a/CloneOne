@@ -15,6 +15,10 @@ CHANGELOG.md`.
 
 ## Unreleased
 
+### Deployment health check (1 January 2027)
+
+- **A sleeping app is reported as asleep, not as an outage.** Streamlit Community Cloud puts an app to sleep after 12 hours without visitors, and the scheduled check failed each time. It now passes with a warning when Community Cloud says the app is asleep. Every other error still fails, and a release cannot be verified while the app is asleep.
+
 ### Pre-launch audit: safer public deployment (31 December 2026)
 
 - **A public app that can read administrator secrets now refuses to start.** The check existed but was skipped when `CLONEONE_DEPLOYMENT_ROLE` was unset, and nothing acted on its result. An unset role now counts as `public`. To run the public app locally with administrator keys set, declare `CLONEONE_DEPLOYMENT_ROLE=local`.
