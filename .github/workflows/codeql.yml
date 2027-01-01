@@ -10,9 +10,9 @@ name: CodeQL
 # checks that run, and it had not analysed a commit since 10 October.
 on:
   push:
-    branches: [develop, main]
+    branches: [main]
   pull_request:
-    branches: [develop, main]
+    branches: [main]
   schedule:
     # Mondays, so a new query release is noticed within a week even on code that
     # has not changed.
