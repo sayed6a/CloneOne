@@ -327,6 +327,56 @@ def test_protparam_and_compute_pi_agree_on_the_pi(protein):
     assert rd.PROTPARAM_PI[accession] == rd.EXPASY_PI[accession]
 
 
+def test_the_second_pka_set_reproduces_its_recorded_pi(protein):
+    """The independent implementation, checked against its own vendored values.
+
+    This is the guard on the measurement below: if the bisection or the
+    transcribed ``Epk.dat`` values drift, the deltas reported in
+    VALIDATION_STATUS.md and the gap matrix would drift with them in silence.
+    """
+
+    accession, sequence, _ = protein
+    assert rd.emboss_pi(sequence) == pytest.approx(rd.EMBOSS_SET_PI[accession], abs=5e-4)
+
+
+def test_the_pka_set_moves_the_pi_by_more_than_the_implementations_do(protein):
+    """The method-to-method delta, and the point of measuring it.
+
+    CloneOne agrees with ExPASy to 0.005, which is easy to read as the
+    precision of the reported pI. It is not: it is the precision of one
+    calculation repeated. Swapping Bjellqvist's pKa values for EMBOSS's, with
+    the same equation over the same sequence, moves the answer by up to a few
+    tenths of a pH unit -- two orders of magnitude more, and in both
+    directions. A reported pI is therefore good to a few tenths, whatever the
+    decimals suggest, and `protein_analysis.py` says so in its limitations.
+    """
+
+    accession, sequence, properties = protein
+    delta = rd.emboss_pi(sequence) - properties["theoretical_pi"]
+    assert abs(delta) <= rd.PI_METHOD_DELTA_LIMIT, (
+        f"{rd.PROTEIN_NAMES[accession]}: the two pKa sets differ by {delta:+.4f}, "
+        "further apart than the recorded envelope. That is a finding about the "
+        "method, not a failure -- widen the envelope and say so in "
+        "VALIDATION_STATUS.md rather than loosening it quietly"
+    )
+    assert abs(delta) > 10 * rd.PI_TOLERANCE, (
+        f"{rd.PROTEIN_NAMES[accession]}: the two pKa sets agree to {delta:+.4f}, "
+        "which would mean this test has stopped comparing two different sets"
+    )
+
+
+def test_both_pka_sets_do_not_err_in_the_same_direction():
+    """Neither set is uniformly higher, so the spread is not a constant offset.
+
+    If every delta shared a sign, the honest description would be a bias
+    between the sets -- correctable, and a different claim from the one the
+    documents make.
+    """
+
+    deltas = [rd.EMBOSS_SET_PI[accession] - rd.EXPASY_PI[accession] for accession in ACCESSIONS]
+    assert any(d > 0 for d in deltas) and any(d < 0 for d in deltas), deltas
+
+
 def test_every_reference_protein_has_an_expasy_answer():
     """A protein added to the panel must bring its ExPASy values with it.
 
@@ -345,6 +395,7 @@ def test_every_reference_protein_has_an_expasy_answer():
         rd.PROTPARAM_STABILITY_CLASS,
         rd.PROTPARAM_ALIPHATIC_INDEX,
         rd.PROTPARAM_GRAVY,
+        rd.EMBOSS_SET_PI,
     ):
         assert set(table) == set(ACCESSIONS)
 

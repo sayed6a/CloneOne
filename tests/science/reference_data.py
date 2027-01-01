@@ -221,6 +221,101 @@ ALIPHATIC_TOLERANCE = 0.005
 GRAVY_TOLERANCE = 0.0005
 
 
+# -- A second pKa set, for the delta the first two cannot show ---------------
+#
+# Every ExPASy comparison above is the same pKa set twice. It cannot say how
+# much of the reported pI is the method's choice of numbers rather than the
+# protein, and that is the question a user reading "pI 9.3646" actually has.
+#
+# EMBOSS answers it. Its `iep` and `pepstats` read pKa values from `Epk.dat`,
+# a set independent of Bjellqvist's, and the nine values below are transcribed
+# from that file (EMBOSS 6.6.0, as packaged by Debian, read 1 January 2027).
+# The file labels them "Original EMBOSS values"; the same distribution ships
+# the Bjellqvist set separately as `Epkexpasy.dat`, which is how EMBOSS itself
+# distinguishes the two.
+#
+# Nothing EMBOSS wrote is copied: no file is vendored and no code is adapted.
+# What is here is nine numbers and, below, an implementation of the textbook
+# Henderson-Hasselbalch bisection written for this test -- deliberately not a
+# reproduction of `iep`, which has its own options and terminal handling. So
+# the delta this measures is the one that matters here: *the pKa set's*
+# contribution to the answer, holding the equation fixed.
+#
+#: EMBOSS `Epk.dat`: terminal and side-chain pKa values.
+EMBOSS_PKA = {
+    "amino": 7.5,
+    "carboxyl": 3.6,
+    "C": 8.5,
+    "D": 3.9,
+    "E": 4.1,
+    "H": 6.5,
+    "K": 10.8,
+    "R": 12.5,
+    "Y": 10.1,
+}
+
+#: Which way each titratable side chain goes. Y and C are grouped with the
+#: acids, as both pKa sets treat them: they lose a proton above their pKa.
+EMBOSS_ACIDIC = ("C", "D", "E", "Y")
+EMBOSS_BASIC = ("H", "K", "R")
+
+
+def emboss_net_charge(sequence: str, ph: float) -> float:
+    """Net charge at one pH under the EMBOSS pKa set.
+
+    One protonated amino terminus, one dissociated carboxyl terminus, and
+    every titratable side chain at its Henderson-Hasselbalch occupancy. No
+    CloneOne code is consulted, by design: this is the second opinion.
+    """
+
+    charge = 1.0 / (1.0 + 10 ** (ph - EMBOSS_PKA["amino"]))
+    charge -= 1.0 / (1.0 + 10 ** (EMBOSS_PKA["carboxyl"] - ph))
+    for residue in EMBOSS_BASIC:
+        charge += sequence.count(residue) / (1.0 + 10 ** (ph - EMBOSS_PKA[residue]))
+    for residue in EMBOSS_ACIDIC:
+        charge -= sequence.count(residue) / (1.0 + 10 ** (EMBOSS_PKA[residue] - ph))
+    return charge
+
+
+def emboss_pi(sequence: str) -> float:
+    """The pH at which `emboss_net_charge` is zero, by bisection.
+
+    The charge curve falls monotonically, so the root is unique and bisection
+    cannot land on the wrong one. 200 halvings of [0, 14] is far past double
+    precision; the cost is microseconds and the alternative is a tolerance
+    argument nobody would check.
+    """
+
+    low, high = 0.0, 14.0
+    for _ in range(200):
+        middle = (low + high) / 2
+        if emboss_net_charge(sequence, middle) > 0:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+#: What the EMBOSS set gives for the panel, and the signed difference from the
+#: Bjellqvist pI CloneOne reports. Recorded rather than merely computed,
+#: because these four numbers are the answer to "how precise is the reported
+#: pI, really" -- and the answer is not the 0.005 the ExPASy checks suggest.
+#: Both signs appear, so neither set is uniformly higher.
+EMBOSS_SET_PI = {
+    "P00698": 9.2077,
+    "P69905": 8.9349,
+    "P02769": 6.0822,
+    "P00760": 8.0571,
+}
+
+#: The envelope those deltas fall in, as a statement about the method rather
+#: than about these four proteins: the choice of pKa set moves the reported pI
+#: by a few tenths of a pH unit, in either direction. A test holds the
+#: recorded deltas to what the two sets actually produce, so this number
+#: cannot quietly go stale.
+PI_METHOD_DELTA_LIMIT = 0.4
+
+
 def expasy_pi(accession: str) -> float:
     """ExPASy's theoretical pI for one reference protein."""
 

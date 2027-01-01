@@ -315,6 +315,7 @@ def calculate_protein_properties(
             "Post-translational modifications, cofactors, oligomerization and experimental conditions are not modelled.",
             "Estimated half-life is context-dependent and is not a direct measurement of intracellular stability.",
             "The net-charge curve shares the pI's pKa set, so it inherits the pI's accuracy rather than confirming it. Side-chain pKa values shift in a folded protein; the curve is a sequence-derived estimate, not a titration.",
+            "The theoretical pI depends on which published pKa set is used. Running the same equation over the same sequence with the EMBOSS set instead of the Bjellqvist set reported here moves the answer by up to a few tenths of a pH unit, in either direction, so treat the pI as good to a few tenths whatever its decimals suggest.",
             "The monoisotopic mass assumes no modification and no incomplete labelling; an observed mass that differs by a discrete amount is evidence of a modification, not of an error in this number.",
         ],
     }

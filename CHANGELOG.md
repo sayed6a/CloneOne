@@ -55,6 +55,20 @@ can simply be asked.
   0.016. GRAVY previously had only a second transcription of the Kyte–Doolittle
   table living in this repository, which catches a transcription error in
   either copy but not both being wrong the same way.
+- **A second pKa set says how much of a pI is the method.** Agreement with
+  ExPASy to 0.005 is the precision of one calculation repeated, which is easy
+  to mistake for the precision of the quantity. Running the same
+  Henderson–Hasselbalch bisection over the same sequences with **EMBOSS's
+  `Epk.dat` set** instead of Bjellqvist's gives 9.2077, 8.9349, 6.0822 and
+  8.0571 — deltas of −0.157, +0.218, +0.259 and −0.344. Two orders of magnitude
+  more than the implementation agreement, in both directions, so it is a spread
+  and not a correctable bias. **The tool now says so in its own limitations:**
+  a reported pI is good to a few tenths of a pH unit whatever its decimals
+  suggest. Nine EMBOSS pKa values are transcribed and attributed; no EMBOSS
+  file is vendored and no EMBOSS code is adapted, and §3.2 of
+  `docs/protein_production/third_party_licensing.md` records why the unstated
+  GPL version in EMBOSS's packaged copyright did not have to be settled — the
+  cheaper route avoided the question rather than answering it.
 - The numbers are vendored in `tests/science/reference_data.py` with the
   date they were retrieved, attributed in `THIRD_PARTY_NOTICES.md`, and held to
   the panel by a test, so a fifth reference protein cannot join it and silently
