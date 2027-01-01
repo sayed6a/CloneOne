@@ -950,6 +950,96 @@ interface that the number is Biopython's and unverified here. Do **not**
 transcribe the DIWV matrix from the paper to check it against itself; that is
 the circular validation the plan warns against.
 
+### Resolution of H-06's second half — 22 December 2026, **the two absent outputs are built; the anchor is not**
+
+This finding has two parts and only one of them was ever blocked. The pI
+anchor needs ExPASy ProtParam or EMBOSS `pepstats`, which are not installed
+here, and it stays open. The **monoisotopic mass** and the **net charge versus
+pH curve** needed no external tool at all: they were simply absent, and this
+register had filed them behind the blocked half for a month.
+
+Both now exist in `cloneone/services/protein_analysis.py`, together with
+**Abs 0.1%** (A280 of a 1 g/L solution), which the gap matrix had listed
+separately as a Medium-priority omission from the extinction-coefficient row.
+All three reach the person reading the screen, not only the JSON export: they
+are rows in `property_rows`, which the web page and the desktop screen share,
+and in the PDF table.
+
+**The charge curve is deliberately not a second calculation.** The correction
+proposed above asked for it to come from "the *same* ionisation model as the pI
+— not an independent curve — so the two cannot disagree". It is built from
+`IsoelectricPoint.charge_at_pH`, which is the same object whose `pi()` produces
+the reported pI, so the curve crosses zero at that pI by construction rather
+than by agreement. The test asserts it by *bracketing*: the reported pI must
+fall between the last positive and the first negative exported point. Checking
+it by calling `charge_at_pH` again would have re-tested the existing
+self-consistency check and said nothing about the points actually exported. A
+second test asserts the curve falls monotonically, which is the property that
+makes the pI a single root and so makes the bracketing a complete statement.
+
+The curve therefore **inherits** the pI's `delegated` status and confirms
+nothing about it. `VALIDATION_STATUS.md` records it that way, and the result's
+limitations say that side-chain pKa values shift in a folded protein, so the
+curve is a sequence-derived estimate and not a titration.
+
+**The monoisotopic mass did get an anchor, and it is worth being precise about
+what kind.** The test weighs the molecular formula that `_atomic_composition`
+already builds, using IUPAC monoisotopic *atomic* masses, and requires
+agreement within 0.01 Da. Those five numbers are physical constants rather
+than a method paper's table, so this is not the circularity that blocks the pI
+and the instability index — but it is still two routes through one dependency's
+per-residue data, so it is recorded as `cross-checked` and not
+`externally-anchored`. A published monoisotopic mass for the reference panel
+would be the real anchor.
+
+**Abs 0.1% is divided by the average mass, not the monoisotopic mass.** The
+quantity is defined per gram of bulk protein, and a gram of protein in a tube
+is the natural isotopic mixture. Using the monoisotopic mass would be wrong by
+about 0.05% — small enough to survive a loose test, which is why the test
+asserts to 1e-6 and the mutation that makes that substitution is killed.
+
+Thirty-seven new test cases, nine test functions, all in
+`tests/science/test_protein_properties_ground_truth.py` beside the properties
+they check.
+
+#### Three defects found while doing it, two of them in the new tests and one in the method
+
+- **A tolerance tighter than the stored precision.** The absorbance test first
+  asserted `rel=1e-9` against a field rounded to six decimals, and failed on
+  all four reference proteins against values that were correct (2.30748
+  against 2.3074800200989083). Asserting past the precision a field is stored
+  at tests the rounding, not the science. Recorded in the test's own docstring.
+- **`zip(..., strict=True)` on deliberately unequal lengths.** The monotonicity
+  test paired a list with its own tail and asked for strict zipping, which
+  raises by definition. Ruff then pointed out that `itertools.pairwise` is the
+  right tool and removes the question; the length assertion was kept, so the
+  test still fails if the curve is a single point.
+- **A mutation sweep that reported verdicts from stale bytecode.** The first
+  sweep restored each file with `mv` from a `cp` backup, which carried the
+  backup's older mtime; Python kept the `.pyc` compiled from the *mutant* and
+  executed it afterwards. The full suite then failed four cases with a net
+  charge of 3.04448 where the source on disk says pH 7.0 — 3.04448 is exactly
+  the charge at pH 7.4, the mutant. The source was right and the bytecode was
+  not, which is why reading the source could not explain the failure.
+
+  This is the M-09 trap in reverse. That resolution recorded a mutation that
+  silently *failed to apply* and so looked like a survivor; this one silently
+  failed to *un*-apply, and so poisoned every run that followed it, including
+  a full-suite pass that had already been read as clean. The sweep was redone
+  with caches cleared before each run, the mutant verified present on disk
+  before any verdict is trusted, and the restored file touched. All seven
+  mutations are killed under the corrected harness, and the full suite passes
+  2,864 tests on purged bytecode.
+
+  **The general lesson for this register: a green suite is only evidence about
+  the code that was executed.** Any sweep that edits files in place should
+  clear `__pycache__` on the way out, not just on the way in.
+
+**What remains for H-06 and H-07.** The ProtParam/`pepstats` anchor for the pI
+and the instability index, and a second pKa set so the method-to-method delta
+is visible. Both still need external tool access, which is item 18 below and
+is the owner's to unblock.
+
 ---
 
 ## H-08 — The Primer3 licence claim is correct but rests on evidence the repository does not record
@@ -2000,6 +2090,7 @@ Dependencies, then value. **Nothing in Phase 1 should start before C-03** — on
 | **16** | **Language review** four catalogue wordings added for M-09 | The label, its help text and the two caption sentences, in German and Chinese. All four are mine and unreviewed; the first caption sentence carries the `null`-versus-none distinction | **Yes** — native speaker |
 | **17** | **M-06** `cloneone/ui/workbench.py` bypasses the service layer | **Partly addressed** 22 Dec — the bypass surface is measured (29 of 113 legacy imports, not "eight modules"), gated against growth, and three of the 29 compared through both paths. **The inconsistency itself is untouched** and migrating it is still a redesign | **Yes** — architectural |
 | ~~18a~~ | ~~**H-06, H-07** pI and instability index~~ | **Partly done** 22 Dec — the premise was wrong: both are Biopython's, so they are `delegated`, now tested as such in 20 tests. The ProtParam anchor is still pending | — |
+| ~~18b~~ | ~~**H-06 remainder** the two absent physicochemical outputs~~ | **Done** 22 Dec — monoisotopic mass, the net-charge curve over the pI's own ionisation model, and Abs 0.1%; 37 cases, 7 mutations killed. The curve inherits the pI's `delegated` status rather than confirming it. Found a mutation sweep that was reporting verdicts from stale bytecode | — |
 | **18** | **H-06, H-07, H-09** the remaining anchors and the cross-tool benchmark | Needs ExPASy ProtParam values and a shared-dataset run against mfold, ViennaRNA, ProtParam or EMBOSS. Not installed here | **Yes** — external tool access |
 | ~~19~~ | ~~**M-02** relocate legacy modules under `cloneone/legacy/`~~ | **Done** 22 Dec — 276 import sites in 100 files, plus the packaging spec, the coverage scope and a `cli.py` guard that would have gone blind while still passing. Shims deliberately left out: a shim keeps the colliding top-level name, so it would not have fixed the finding | — |
 | ~~19b~~ | ~~**H-12** circular import invisible to the suite~~ | **Done** 22 Dec — pre-existing, exposed by M-02's re-sort, fixed by deferring three imports, guarded by fresh-subprocess imports. Only nine modules swept; other cycles unknown | — |
