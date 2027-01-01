@@ -54,11 +54,19 @@ jobs:
       # there is nothing to upgrade to: without this the check can never pass
       # and nothing can be merged.
       #
-      # CloneOne never reaches the affected code. `ImageMath` is imported
-      # nowhere in the tree; `visualization.py` uses `Image`, `ImageDraw` and
-      # `ImageFont` only, on images it draws itself rather than on a user
-      # expression. Both ids are listed because the two scans name the advisory
-      # from different data sources.
+      # CloneOne never reaches the affected code. The advisory is specific to
+      # `ImageMath`, which evaluates a supplied expression, and `ImageMath` is
+      # imported nowhere in the tree. The modules that are imported -- `Image`,
+      # `ImageChops`, `ImageDraw`, `ImageEnhance` and `ImageFont` -- run on
+      # images CloneOne draws itself, never on a user expression.
+      #
+      # Re-check that by grepping for the import rather than by reading this
+      # list. The list is the part that rots: it previously named three modules
+      # and `visualization.py` alone, and was already wrong by the time anyone
+      # looked -- `export_branding.py` had taken on `ImageEnhance` and a test
+      # `ImageChops`. Neither is `ImageMath`, so the reasoning held while the
+      # enumeration did not. Both ids are listed because the two scans name the
+      # advisory from different data sources.
       #
       # Remove this the moment a fixed Pillow is released, and raise the
       # `Pillow` floor in `pyproject.toml` and `requirements.txt` to it. Any
