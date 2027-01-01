@@ -158,7 +158,8 @@ notes, with a daily backup. Changes you make in Finder appear in CloneOne.
 ```
 
 This builds `dist/CloneOne.app` (Apple silicon, ad-hoc signed) and copies it to
-`~/Applications`; an older copy there is moved to the Trash first. To run the
+`~/Applications`; an older copy there is moved to the Trash first. Adding
+`--package` also writes the zip and its `SHA256SUMS.txt` into `dist/`. To run the
 app without building it: `.venv/bin/python -m cloneone.desktop`.
 
 Every tool is a native screen inside the app, and it sends nothing off the Mac.
@@ -302,15 +303,17 @@ CLONEONE_TRIAL_CODE = "XXXX-XXXX-XXXX-XXXX"
 
 Publish `SHA256SUMS.txt` alongside the installers. The Windows build writes it
 into `dist/windows/` and the workflow keeps it with the artifact and prints the
-same digests into the run summary; the Mac zip is made by hand, so record its
-digest with `python tools/checksums.py write dist/SHA256SUMS.txt <zip>`. Neither
-program is code-signed, so this is the only check a person has, and
-`SECURITY.md` tells them how to use it and what it does not prove.
+same digests into the run summary; the Mac build writes it into `dist/` when it
+is run with `--package`. Neither program is code-signed, so this is the only
+check a person has, and `SECURITY.md` tells them how to use it and what it does
+not prove.
 
 A download without a link, or with a link that is not http(s), shows as not
 available yet. The portable Windows copy is offered only when its link is set.
-Zip the Mac app with `ditto -c -k --keepParent dist/CloneOne.app
-CloneOne-<version>-macos-arm64.zip`, which keeps its signature intact.
+Make the Mac download with `tools/build_macos_app.py --package` rather than by
+hand: plain `zip -r` stores what a symlink points at instead of the link, which
+flattens Qt's frameworks and leaves an app whose signature no longer verifies.
+`--package` writes the zip with `ditto`, unpacks it again and verifies that copy.
 
 The trial code is the one everyone types into the desktop app. Make it with
 `tools/trial_keys.py code` (see that file), commit the updated

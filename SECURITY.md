@@ -42,7 +42,8 @@ checking the file is the one the build produced.
 
 Every Windows build writes `SHA256SUMS.txt` beside the installer and the
 portable zip, and prints the same digests into the **summary of the Actions run
-that built them**. Compare the file you downloaded against the digest there:
+that built them**. The Mac build writes the same list beside its zip. Compare
+the file you downloaded against the digest there:
 
 **Windows** (PowerShell):
 
