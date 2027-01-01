@@ -52,7 +52,11 @@ from cloneone.legacy.cloning_workflow_tools import (
 )
 from cloneone.legacy.enzyme_data import ENZYMES, TYPE_IIS, conventional_site_addition_names
 from cloneone.legacy.final_review_tools import metadata_auto_annotations
-from cloneone.legacy.golden_gate_tools import internal_sites, overhang_report
+from cloneone.legacy.golden_gate_tools import (
+    internal_site_notice,
+    internal_site_rows,
+    overhang_report,
+)
 from cloneone.legacy.primer_tools import (
     build_cloning_primer,
     optimize_terminal_annealing_primers,
@@ -664,23 +668,20 @@ class CdsCloningPanel(QWidget):
 
     def _check_golden_gate(self) -> None:
         enzyme = str(self.type_iis_box.currentData())
-        vector_hits = internal_sites(self.vector_sequence(), enzyme)
-        insert_hits = internal_sites(self.insert_sequence(), enzyme)
+        # The vector is scanned as the topology says, so an origin-spanning
+        # site is reported here rather than only at the design refusal.
+        vector_hits = internal_site_rows(
+            self.vector_sequence(), enzyme, circular=bool(self.circular())
+        )
+        insert_hits = internal_site_rows(self.insert_sequence(), enzyme)
         report = overhang_report(
             self.left_overhang.text().upper(), self.right_overhang.text().upper()
         )
         messages = []
         if vector_hits:
-            messages.append(
-                f"The vector has {len(vector_hits)} internal {enzyme} sites; select another "
-                "enzyme or explicitly redesign its DNA."
-            )
+            messages.append(internal_site_notice(vector_hits, enzyme, role="vector"))
         if insert_hits:
-            messages.append(
-                f"The insert contains {len(insert_hits)} internal {enzyme} recognition site(s). "
-                "Current CloneOne Golden Gate design does not automate domestication; choose "
-                "another enzyme or redesign the insert."
-            )
+            messages.append(internal_site_notice(insert_hits, enzyme, role="insert"))
         messages.extend(report["blocking"])
         if not self.circular():
             messages.append(GOLDEN_GATE_NEEDS_CIRCULAR)

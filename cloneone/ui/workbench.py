@@ -160,7 +160,11 @@ from cloneone.legacy.final_review_tools import (
     payload_document_from_record,
     suggested_gene_name,
 )
-from cloneone.legacy.golden_gate_tools import internal_sites, overhang_report
+from cloneone.legacy.golden_gate_tools import (
+    internal_site_notice,
+    internal_site_rows,
+    overhang_report,
+)
 from cloneone.legacy.mutation_tools import (
     consequence_summary,
     consequences_from_comparison,
@@ -2136,13 +2140,15 @@ elif active_workflow_tab==TAB_INPUTS:
         elif method=="Golden Gate":
             st.markdown("## Golden Gate")
             enz=st.selectbox("Type IIS enzyme",list(TYPE_IIS),key="gg_enzyme_v27")
-            vector_sites=internal_sites(vector,enz)
-            insert_sites=internal_sites(insert,enz)
+            # The vector is scanned as the topology says, so an origin-spanning
+            # site is reported here rather than only at the design refusal.
+            vector_sites=internal_site_rows(vector,enz,circular=bool(circular))
+            insert_sites=internal_site_rows(insert,enz)
             st.caption(GOLDEN_GATE_NOTE)
             if vector_sites:
-                st.error(f'The vector has {len(vector_sites)} internal {enz} sites; select another enzyme or explicitly redesign its DNA.')
+                st.error(internal_site_notice(vector_sites,enz,role="vector"))
             if insert_sites:
-                st.error(f"The insert contains {len(insert_sites)} internal {enz} recognition site(s). Current CloneOne Golden Gate design does not automate domestication; choose another enzyme or redesign the insert.")
+                st.error(internal_site_notice(insert_sites,enz,role="insert"))
             pos=st.number_input("Insertion position (1-based)",1,len(vector),min(100,len(vector)),key="ggp_v27")
             a,b=st.columns(2)
             loh=a.text_input("Left 4-nt fusion overhang","AATG",max_chars=4,key="gg_left_v27")
