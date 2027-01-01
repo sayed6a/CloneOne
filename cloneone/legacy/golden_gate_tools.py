@@ -44,3 +44,63 @@ def validate_overhangs(left,right):
 def internal_sites(seq,enzyme):
     from cloneone.legacy.restriction_tools import restriction_sites
     return [i+1 for i in restriction_sites(seq,enzyme,False)]
+
+
+def internal_site_rows(seq,enzyme,*,circular=False):
+    """Each internal recognition site with the strand and bases it occupies.
+
+    :func:`internal_sites` collapses both strands to a bare recognition start,
+    which says how many sites block an assembly but never which bases to change.
+    Domestication needs the position, the strand the site reads on and the
+    matched bases, so these rows carry all three. Positions are 1-based and
+    inclusive of the first recognition base.
+
+    ``circular`` scans across the origin, matching the scan
+    :func:`cloneone.legacy.cloning_tools.golden_gate_design` performs on the
+    vector. A linear scan of a circular vector misses an origin-spanning site
+    and lets a design reach the point of refusal with no warning beforehand.
+    """
+    from cloneone.legacy.restriction_tools import recognition_hits
+    rows=[]
+    for hit in recognition_hits(seq,enzyme,circular):
+        rows.append({
+            "position":hit["start"]+1,
+            "end":hit["end"] if not hit["wraps_origin"] else hit["end"]-len(seq),
+            "strand":hit["strand"],
+            "sequence":hit["sequence"],
+            "wraps_origin":bool(hit["wraps_origin"]),
+        })
+    return rows
+
+
+def describe_internal_sites(rows):
+    """Positions and strands as one compact clause, origin-spanning sites marked."""
+    parts=[]
+    for row in rows:
+        strand="+" if row["strand"]==1 else "\u2212"
+        suffix=", spanning the origin" if row["wraps_origin"] else ""
+        parts.append(f"{row['position']} ({strand}{suffix})")
+    return ", ".join(parts)
+
+
+VECTOR_INTERNAL_SITE_NOTICE=(
+    "The vector has {count} internal {enzyme} site(s) at {sites}; select another enzyme "
+    "or explicitly redesign its DNA."
+)
+INSERT_INTERNAL_SITE_NOTICE=(
+    "The insert contains {count} internal {enzyme} recognition site(s) at {sites}. Current "
+    "CloneOne Golden Gate design does not automate domestication; choose another enzyme or "
+    "redesign the insert."
+)
+
+
+def internal_site_notice(rows,enzyme,*,role):
+    """One blocking message naming every site, shared by the web and desktop panels.
+
+    Both front ends render the same sentence so a user who moves between them
+    reads the same positions for the same sequence.
+    """
+    if not rows:
+        return ""
+    template=VECTOR_INTERNAL_SITE_NOTICE if role=="vector" else INSERT_INTERNAL_SITE_NOTICE
+    return template.format(count=len(rows),enzyme=enzyme,sites=describe_internal_sites(rows))
