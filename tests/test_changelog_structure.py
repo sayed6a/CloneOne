@@ -53,12 +53,17 @@ def test_the_newest_release_comes_first():
     """Nothing but the title and the ordering note precedes the newest entry.
 
     The note explaining the order has to be read before the first release, so it
-    sits above it; no third thing should accumulate there.
+    sits above it; no third thing should accumulate there. Work that has not
+    been released yet may sit under `## Unreleased`, but only as the first
+    section, directly above the newest release.
     """
     lines = _lines()
     assert lines[1] == ""
-    first = next(i for i, line in enumerate(lines) if line.startswith("## "))
-    assert lines[first].startswith("## 2."), lines[first]
+    sections = [i for i, line in enumerate(lines) if line.startswith("## ")]
+    first = sections[0]
+    newest = sections[1] if lines[first] == "## Unreleased" else first
+    assert lines[newest].startswith("## 2."), lines[newest]
+    assert lines.count("## Unreleased") <= 1, "there should be one Unreleased section"
     preamble = [line for line in lines[1:first] if line.strip()]
     assert preamble, "the ordering note has gone missing"
     assert not any(line.startswith("#") for line in preamble), (

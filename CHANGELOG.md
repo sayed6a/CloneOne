@@ -12,9 +12,6 @@ imply that the first public release came before the 2.x work it in fact followed
 Only the five most recent sections carry dates. For the rest, the date a section
 first appeared in this file is recoverable with `git log -S'## <heading>' --
 CHANGELOG.md`.
-### replacing of changelog information from README.md to CHANGELOG.md(22 December 2026)
-- **Input, host and interface revision (9 September 2026):** 
-- **Scientific/expression revision (8 September 2026):** 
 
 ## Unreleased
 
