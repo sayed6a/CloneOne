@@ -92,7 +92,9 @@ class TestTheThreeOperationsAgreeWithEachOther:
     def test_complement_and_reverse_commute(self, sequence):
         # The two orders are the same operation, which is why the
         # implementation is free to pick either.
-        assert complement_iupac(reverse_iupac(sequence)) == reverse_iupac(complement_iupac(sequence))
+        assert complement_iupac(reverse_iupac(sequence)) == reverse_iupac(
+            complement_iupac(sequence)
+        )
 
 
 class TestNothingIsLostOrInvented:

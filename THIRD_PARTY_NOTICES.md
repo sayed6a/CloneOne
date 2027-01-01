@@ -28,8 +28,9 @@ bundled vector or biological-part sequence database.
 
 ### Reference data in the repository, not in the application
 
-The repository vendors a few database records so the scientific reference tests
-in `tests/science/` can check CloneOne against outside values without a network.
+The repository vendors a few database records, and transcribes a few numbers an
+outside tool computed, so the scientific reference tests in `tests/science/` can
+check CloneOne against outside values without a network.
 They are **not part of the application**: `pyproject.toml` packages only
 `cloneone*`, so no test data reaches the wheel, the Mac app or the Windows
 installer. They are redistributed by the repository, which is why they are
@@ -42,6 +43,8 @@ and the directory to each other.
 | --- | --- | --- |
 | UniProtKB entries P00698, P69905, P02769, P00760 | `tests/science/data/uniprot_P00698.json`, `tests/science/data/uniprot_P69905.json`, `tests/science/data/uniprot_P02769.json`, `tests/science/data/uniprot_P00760.json` | Creative Commons Attribution 4.0 International (CC BY 4.0), as stated in the UniProt release README. © 2002-2024 UniProt Consortium. Retrieved 18 December 2026, unmodified. |
 | GenBank records J01749.1 (pBR322) and L09137.2 (pUC19) | `tests/science/data/pBR322_J01749.1.gb`, `tests/science/data/pUC19_L09137.2.gb` | NCBI GenBank flatfiles, retrieved unmodified. The terms covering GenBank records have not been verified in this project; see `docs/protein_production/third_party_licensing.md`. |
+| EMBOSS `Epk.dat` pKa values (nine numbers: two termini, seven side chains) | `tests/science/reference_data.py` (`EMBOSS_PKA`) | Transcribed from EMBOSS 6.6.0 `emboss/data/Epk.dat`, read 1 January 2027 via the Debian source mirror. EMBOSS is distributed under the EMBOSS Licence: its applications under the GNU General Public Licence, its AJAX and NUCLEUS libraries under the LGPL. No EMBOSS file is vendored and no EMBOSS code is adapted — the bisection beside these values was written for this repository — so what is reproduced is nine pKa values, which the file itself labels "Original EMBOSS values". Attributed because the set is EMBOSS's to be known by, not because nine numbers are held to be its property. |
+| ExPASy answers for the four UniProtKB proteins above: theoretical pI and monoisotopic mass from Compute pI/Mw, and instability index, stability call, aliphatic index, GRAVY and pI from ProtParam | `tests/science/reference_data.py` (`EXPASY_*`, `PROTPARAM_*`) | Computed by the SIB tools at https://web.expasy.org/compute_pi/ and https://web.expasy.org/protparam/ on 1 January 2027 from sequences this repository supplied, and transcribed as printed. No database record is reproduced and no file is vendored; what is here is twenty-four numbers and four words, with the methods that produced them, cited in `tests/science/test_protein_properties_ground_truth.py`. SIB's terms for tool output have not been verified in this project, which is why the attribution is given rather than assumed unnecessary. |
 
 ## Dependencies added by the input/host revision
 

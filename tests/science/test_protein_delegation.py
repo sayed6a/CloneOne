@@ -62,12 +62,10 @@ class TestTheNumbersAreBiopythons:
 
     def test_the_theoretical_pi_is_biopythons_unchanged(self, pair):
         _, properties, analysis = pair
-        assert properties["theoretical_pi"] == pytest.approx(
-            analysis.isoelectric_point(), abs=1e-6
-        )
+        assert properties["theoretical_pi"] == pytest.approx(analysis.isoelectric_point(), abs=1e-6)
 
     def test_the_sequence_biopython_was_given_is_the_sequence_reported(self, pair):
-        """"Passes the right inputs" is half of what `delegated` claims, and it
+        """ "Passes the right inputs" is half of what `delegated` claims, and it
         is the half a wrapper gets wrong: cleaning, truncating or upper-casing
         between the input and the call."""
         sequence, properties, _ = pair

@@ -15,6 +15,65 @@ CHANGELOG.md`.
 
 ## Unreleased
 
+### Four delegated protein numbers now have outside values to answer to (1 January 2027)
+
+The pI was the one protein property with no outside check of any kind, and the
+reason recorded for that was half right. Biopython computes it, so Biopython's
+own pKa table cannot check it, and transcribing Bjellqvist's pKa set from
+memory would invent the ground truth the test exists to supply. What the
+argument missed is that the set is published *with* an implementation — ExPASy's
+Compute pI/Mw, from the group that produced the values — and an implementation
+can simply be asked.
+
+- **The four reference proteins were submitted to ExPASy and CloneOne agrees on
+  all four**: 9.36 against 9.3646 for lysozyme C, 8.72 against 8.7169 for
+  haemoglobin α, 5.82 against 5.8227 for serum albumin, 8.40 against 8.4006 for
+  cationic trypsin. ExPASy prints two decimals, so the test allows 0.005 — its
+  own precision — and not a looser figure chosen to pass.
+- **The same queries report the monoisotopic mass, and it agrees to 0.005 Da.**
+  That mass was previously checked only against CloneOne's own molecular
+  formula, which catches a wrong formula but not CloneOne and the formula
+  agreeing on a misread convention.
+- **This is `cross-checked`, not `externally-anchored`, and the distinction is
+  the point.** `VALIDATION_STATUS.md` reserves the stronger word for values
+  this project did not compute and rules out "a second implementation of the
+  same formula" — which is exactly what ExPASy is, the same pKa set over the
+  same sequence. A pKa value wrong in both would pass. The gap matrix now asks
+  for what would settle it: a second pKa set, or a measured
+  isoelectric-focusing value.
+- **The instability index went the same way, on the same day.** ExPASy's
+  ProtParam computes it and prints it, so there was a third party to ask after
+  all: the obstacle was only ever that nothing built inside this repository can
+  check Biopython against Biopython. CloneOne agrees on all four — 19.86, 6.97,
+  40.28, 21.57 — and ProtParam prints the stability call as a word, which serum
+  albumin makes worth testing: at 40.28 it falls a quarter of a unit on the
+  unstable side of the threshold of 40, which until now was tested only with
+  homopolymers chosen by measurement. Same limit again: ProtParam sums the same
+  DIWV matrix, so a wrong matrix would pass in both.
+- **The aliphatic index and GRAVY were on the same pages**, so both now have an
+  outside comparison too — 81.70/90.77/77.46/82.03, and −0.150/0.048/−0.429/
+  0.016. GRAVY previously had only a second transcription of the Kyte–Doolittle
+  table living in this repository, which catches a transcription error in
+  either copy but not both being wrong the same way.
+- **A second pKa set says how much of a pI is the method.** Agreement with
+  ExPASy to 0.005 is the precision of one calculation repeated, which is easy
+  to mistake for the precision of the quantity. Running the same
+  Henderson–Hasselbalch bisection over the same sequences with **EMBOSS's
+  `Epk.dat` set** instead of Bjellqvist's gives 9.2077, 8.9349, 6.0822 and
+  8.0571 — deltas of −0.157, +0.218, +0.259 and −0.344. Two orders of magnitude
+  more than the implementation agreement, in both directions, so it is a spread
+  and not a correctable bias. **The tool now says so in its own limitations:**
+  a reported pI is good to a few tenths of a pH unit whatever its decimals
+  suggest. Nine EMBOSS pKa values are transcribed and attributed; no EMBOSS
+  file is vendored and no EMBOSS code is adapted, and §3.2 of
+  `docs/protein_production/third_party_licensing.md` records why the unstated
+  GPL version in EMBOSS's packaged copyright did not have to be settled — the
+  cheaper route avoided the question rather than answering it.
+- The numbers are vendored in `tests/science/reference_data.py` with the
+  date they were retrieved, attributed in `THIRD_PARTY_NOTICES.md`, and held to
+  the panel by a test, so a fifth reference protein cannot join it and silently
+  skip both checks.
+
 ### Deployment health check (1 January 2027)
 
 - **A sleeping app is reported as asleep, not as an outage.** Streamlit Community Cloud puts an app to sleep after 12 hours without visitors, and the scheduled check failed each time. It now passes with a warning when Community Cloud says the app is asleep. Every other error still fails, and a release cannot be verified while the app is asleep.
