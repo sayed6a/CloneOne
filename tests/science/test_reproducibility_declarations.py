@@ -31,10 +31,7 @@ from cloneone.services.translation import six_frame_translation_result
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SERVICES = REPOSITORY_ROOT / "cloneone" / "services"
 
-SEQUENCE = (
-    "ATGGCTGGTAAAGAATTCTCTAGAGGATCCAAACGTGACCTGTTCGAAGCTAAAGGTCTGGAA"
-    "CTGCTGAACCTGGAAAAAGCTTAA"
-)
+SEQUENCE = "ATGGCTGGTAAAGAATTCTCTAGAGGATCCAAACGTGACCTGTTCGAAGCTAAAGGTCTGGAACTGCTGAACCTGGAAAAAGCTTAA"
 PROTEIN = "MAGKEFSRGSKRDLFEAKGLELLNLEKA"
 
 
@@ -117,7 +114,9 @@ class TestUnitsComeFromTheFieldNames:
     def test_no_numbers_at_all_declares_no_units(self):
         """`{}` is the right answer here: a result of two SVG strings has
         nothing to give units to."""
-        assert repro.units_from_field_names({"circular_svg": "<svg/>", "linear_svg": "<svg/>"}) == {}
+        assert (
+            repro.units_from_field_names({"circular_svg": "<svg/>", "linear_svg": "<svg/>"}) == {}
+        )
 
     def test_numbers_with_no_units_anywhere_is_not_recorded_rather_than_none(self):
         """The distinction this schema exists for. Returning `{}` here would
@@ -228,9 +227,7 @@ class TestAgainstRealTools:
     def test_six_frame_translation_carries_its_own_limitation(self, document):
         """Driven through the real service: the limitation in the record is
         the one `translation.py` wrote, not one this test supplied."""
-        built = repro.declared_record(
-            six_frame_translation_result(document), documents=[document]
-        )
+        built = repro.declared_record(six_frame_translation_result(document), documents=[document])
         assert built["limitations"] == [
             (
                 "A translated frame is not evidence of an expressed protein or a "
@@ -244,9 +241,7 @@ class TestAgainstRealTools:
         header calls one of these "Frame offset (nt)", so the unit is recorded
         in the repository and not in the field name -- which is why the
         derivation cannot see it."""
-        built = repro.declared_record(
-            six_frame_translation_result(document), documents=[document]
-        )
+        built = repro.declared_record(six_frame_translation_result(document), documents=[document])
         assert built["units"] is None
         assert "six_frames[].frame_offset" in repro.undeclared_units(built)
         assert "Frame offset (nt)" in (SERVICES / "translation.py").read_text(encoding="utf-8")
@@ -264,9 +259,7 @@ class TestAgainstRealTools:
         built = repro.declared_record(compat.protein_properties_result(PROTEIN))
         assert built["limitations"]
         assert "limitations" not in repro.missing_declarations(built)
-        assert any(
-            "Post-translational modifications" in text for text in built["limitations"]
-        )
+        assert any("Post-translational modifications" in text for text in built["limitations"])
 
     def test_protein_properties_now_declares_every_one_of_its_numbers(self):
         """This test previously asserted the opposite -- that mass and length
@@ -286,7 +279,9 @@ class TestAgainstRealTools:
         the suffix table. Each entry claims the project documents the field, so
         each field name must appear in the source it is credited to."""
         sources = "\n".join(path.read_text(encoding="utf-8") for path in SERVICES.glob("*.py"))
-        sources += (REPOSITORY_ROOT / "cloneone" / "legacy" / "expression_tools.py").read_text(encoding="utf-8")
+        sources += (REPOSITORY_ROOT / "cloneone" / "legacy" / "expression_tools.py").read_text(
+            encoding="utf-8"
+        )
         for field in repro.NAMED_FIELD_UNITS:
             assert field in sources.lower(), f"{field} is declared but written nowhere"
 
@@ -312,9 +307,7 @@ class TestAgainstRealTools:
             )
 
     def test_the_derived_record_serialises_and_identifies_its_input(self, document):
-        built = repro.declared_record(
-            six_frame_translation_result(document), documents=[document]
-        )
+        built = repro.declared_record(six_frame_translation_result(document), documents=[document])
         text = repro.to_json(built)
         assert text.endswith("\n")
         assert document.source.sha256 in text
@@ -339,8 +332,7 @@ class TestCoordinateConventions:
 
     def test_one_convention_throughout_is_summarised_at_the_top(self):
         assert (
-            repro.coordinates_from_field_names({"start_1b": 1, "end_1b": 9})
-            == repro.UI_COORDINATES
+            repro.coordinates_from_field_names({"start_1b": 1, "end_1b": 9}) == repro.UI_COORDINATES
         )
 
     def test_two_conventions_in_one_result_are_not_summarised(self):
@@ -354,9 +346,7 @@ class TestCoordinateConventions:
     def test_an_explicit_convention_still_wins(self):
         """A caller who knows the tool's convention from outside its field
         names can still say so."""
-        built = repro.declared_record(
-            _envelope({"position": 4}), coordinates=repro.UI_COORDINATES
-        )
+        built = repro.declared_record(_envelope({"position": 4}), coordinates=repro.UI_COORDINATES)
         assert built["coordinates"] == repro.UI_COORDINATES
 
     def test_the_restriction_mapper_reports_both_conventions(self):

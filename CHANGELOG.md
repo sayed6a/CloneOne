@@ -15,7 +15,7 @@ CHANGELOG.md`.
 
 ## Unreleased
 
-### The theoretical pI now has an outside number to answer to (1 January 2027)
+### Four delegated protein numbers now have outside values to answer to (1 January 2027)
 
 The pI was the one protein property with no outside check of any kind, and the
 reason recorded for that was half right. Biopython computes it, so Biopython's
@@ -41,13 +41,25 @@ can simply be asked.
   same sequence. A pKa value wrong in both would pass. The gap matrix now asks
   for what would settle it: a second pKa set, or a measured
   isoelectric-focusing value.
-- **The instability index is still unchecked, and now has a route.** ExPASy's
-  ProtParam reports it, so the same move is available; it would carry the same
-  limit and support `cross-checked` rather than an anchor.
-- The eight numbers are vendored in `tests/science/reference_data.py` with the
+- **The instability index went the same way, on the same day.** ExPASy's
+  ProtParam computes it and prints it, so there was a third party to ask after
+  all: the obstacle was only ever that nothing built inside this repository can
+  check Biopython against Biopython. CloneOne agrees on all four — 19.86, 6.97,
+  40.28, 21.57 — and ProtParam prints the stability call as a word, which serum
+  albumin makes worth testing: at 40.28 it falls a quarter of a unit on the
+  unstable side of the threshold of 40, which until now was tested only with
+  homopolymers chosen by measurement. Same limit again: ProtParam sums the same
+  DIWV matrix, so a wrong matrix would pass in both.
+- **The aliphatic index and GRAVY were on the same pages**, so both now have an
+  outside comparison too — 81.70/90.77/77.46/82.03, and −0.150/0.048/−0.429/
+  0.016. GRAVY previously had only a second transcription of the Kyte–Doolittle
+  table living in this repository, which catches a transcription error in
+  either copy but not both being wrong the same way.
+- The numbers are vendored in `tests/science/reference_data.py` with the
   date they were retrieved, attributed in `THIRD_PARTY_NOTICES.md`, and held to
   the panel by a test, so a fifth reference protein cannot join it and silently
   skip both checks.
+
 ### Deployment health check (1 January 2027)
 
 - **A sleeping app is reported as asleep, not as an outage.** Streamlit Community Cloud puts an app to sleep after 12 hours without visitors, and the scheduled check failed each time. It now passes with a warning when Community Cloud says the app is asleep. Every other error still fails, and a release cannot be verified while the app is asleep.

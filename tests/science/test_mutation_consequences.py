@@ -373,8 +373,14 @@ class TestClassifyIndel:
     def test_a_minus_strand_indel_numbers_its_codon_from_the_high_coordinate(self):
         # Genomic 16 is CDS offset 18 - 16 = 2, which is still codon 1.
         result = classify_indel(
-            REF_MINUS, REF_MINUS[:16] + REF_MINUS[17:], 16, "C", "-",
-            CDS_START0, CDS_END0, strand=-1,
+            REF_MINUS,
+            REF_MINUS[:16] + REF_MINUS[17:],
+            16,
+            "C",
+            "-",
+            CDS_START0,
+            CDS_END0,
+            strand=-1,
         )
 
         assert result.codon_number == 1
@@ -597,9 +603,7 @@ class TestConsequencesFromComparison:
             Variant("deletion", 9, "A", "-"),
             Variant("deletion", 10, "A", "-"),
         ]
-        results = consequences_from_comparison(
-            REF, observed, variants, CDS_START0, CDS_END0
-        )
+        results = consequences_from_comparison(REF, observed, variants, CDS_START0, CDS_END0)
 
         assert len(results) == 1
         assert results[0].consequence == "in-frame deletion"
@@ -611,9 +615,7 @@ class TestConsequencesFromComparison:
             Variant("insertion", 8, "-", "T"),
             Variant("insertion", 8, "-", "T"),
         ]
-        results = consequences_from_comparison(
-            REF, observed, variants, CDS_START0, CDS_END0
-        )
+        results = consequences_from_comparison(REF, observed, variants, CDS_START0, CDS_END0)
 
         assert len(results) == 1
         assert results[0].consequence == "frameshift"
@@ -624,8 +626,11 @@ class TestConsequencesFromComparison:
         # position that does not exist in both cannot be read at all.
         short_observation = REF[:12]
         results = consequences_from_comparison(
-            REF, short_observation, [Variant("substitution", 20, "G", "A")],
-            CDS_START0, CDS_END0,
+            REF,
+            short_observation,
+            [Variant("substitution", 20, "G", "A")],
+            CDS_START0,
+            CDS_END0,
         )
 
         assert results == []
@@ -637,9 +642,7 @@ class TestConsequencesFromComparison:
             Variant("substitution", 6, "T", "C"),
             Variant("substitution", 15, "G", "A"),
         ]
-        results = consequences_from_comparison(
-            REF, observed, variants, CDS_START0, CDS_END0
-        )
+        results = consequences_from_comparison(REF, observed, variants, CDS_START0, CDS_END0)
 
         assert [r.consequence for r in results] == ["start-loss", "missense"]
         assert [r.codon_number for r in results] == [1, 4]
@@ -647,8 +650,12 @@ class TestConsequencesFromComparison:
     def test_the_minus_strand_is_carried_through_to_the_classifier(self):
         observed = _substitute(REF_MINUS, 8, "T")
         results = consequences_from_comparison(
-            REF_MINUS, observed, [Variant("substitution", 9, "C", "T")],
-            CDS_START0, CDS_END0, strand=-1,
+            REF_MINUS,
+            observed,
+            [Variant("substitution", 9, "C", "T")],
+            CDS_START0,
+            CDS_END0,
+            strand=-1,
         )
 
         assert len(results) == 1

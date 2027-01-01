@@ -151,6 +151,76 @@ PI_TOLERANCE = 0.005
 MONOISOTOPIC_TOLERANCE_DA = 0.005
 
 
+# -- ExPASy ProtParam, for the numbers Compute pI/Mw does not report --------
+#
+# The same move again, against the other tool on the same server. ProtParam
+# reports the instability index, which had no outside comparison at all, and
+# reprints the aliphatic index and GRAVY, which had only the internal ones.
+#
+# Submitted 1 January 2027 to https://web.expasy.org/protparam/, the same four
+# sequences, each exactly as its UniProtKB record deposits it.
+#
+# The same limit applies as to the pI, and applies hardest here. Biopython and
+# ProtParam both sum Guruprasad's DIWV matrix, so this catches a misapplied
+# formula or a mistransposed matrix, not a wrong one. It supports
+# `cross-checked`; it is not an anchor.
+#
+#: accession -> the pI ProtParam prints. Identical to EXPASY_PI by
+#: construction: same server, same implementation, asked twice. Kept so the
+#: suite can state that, and because it rules out a transcription slip on the
+#: way into this file -- the one failure a single fetch is exposed to.
+PROTPARAM_PI = {
+    "P00698": 9.36,
+    "P69905": 8.72,
+    "P02769": 5.82,
+    "P00760": 8.40,
+}
+
+#: accession -> ProtParam's instability index.
+PROTPARAM_INSTABILITY_INDEX = {
+    "P00698": 19.86,
+    "P69905": 6.97,
+    "P02769": 40.28,
+    "P00760": 21.57,
+}
+
+#: accession -> the word ProtParam puts on it, from "This classifies the
+#: protein as stable/unstable". Serum albumin is the useful case: at 40.28 it
+#: sits a quarter of a unit above the threshold of 40, so the two
+#: implementations have to agree on which side of the line a real protein
+#: falls, not merely on a number. Until now that threshold was tested with
+#: homopolymers chosen by measurement.
+PROTPARAM_STABILITY_CLASS = {
+    "P00698": "stable",
+    "P69905": "stable",
+    "P02769": "unstable",
+    "P00760": "stable",
+}
+
+#: accession -> ProtParam's aliphatic index, printed to two decimals.
+PROTPARAM_ALIPHATIC_INDEX = {
+    "P00698": 81.70,
+    "P69905": 90.77,
+    "P02769": 77.46,
+    "P00760": 82.03,
+}
+
+#: accession -> ProtParam's GRAVY, printed to three decimals.
+PROTPARAM_GRAVY = {
+    "P00698": -0.150,
+    "P69905": 0.048,
+    "P02769": -0.429,
+    "P00760": 0.016,
+}
+
+#: Printing precision again: two decimals for the instability and aliphatic
+#: indices, three for GRAVY. Measured at 0.005 or better, and 0.0003 or better
+#: for GRAVY, when this was written.
+INSTABILITY_TOLERANCE = 0.005
+ALIPHATIC_TOLERANCE = 0.005
+GRAVY_TOLERANCE = 0.0005
+
+
 def expasy_pi(accession: str) -> float:
     """ExPASy's theoretical pI for one reference protein."""
 
