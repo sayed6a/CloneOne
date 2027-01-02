@@ -15,6 +15,12 @@ CHANGELOG.md`.
 
 ## Unreleased
 
+### Golden Gate internal sites, and the develop branch (1 January 2027)
+
+- **Every internal Type IIS site is named, with its position and the strand it reads on.** The Golden Gate panels reported how many sites a vector or insert held and nothing more, so a user told the insert contained two BsaI sites had no way to domesticate the part. The positions were already being calculated and then discarded. The web panel and the desktop panel now render the same sentence from one formatter, so the two cannot report different positions for the same sequence.
+- **A circular vector is scanned across its origin.** The panels scanned the vector as a linear sequence while the design engine scanned it as circular, so a recognition site spanning position 1 passed the panel unremarked and was refused only when the construct was built. A circular plasmid has no end for a recognition site to fall off, and the check now asks the question the topology implies. Origin-spanning sites are marked as such.
+- **The `develop` branch is retired.** It carried no commit of its own, and every change arrives as a pull request into `main`. `security.yml`, `codeql.yml` and `tests.yml` now trigger on `main` alone. `pull_request` in `tests.yml` stays deliberately unfiltered, so a pull request into any branch still runs the suite, and CodeQL keeps its Monday schedule.
+
 ### Deployment health check (1 January 2027)
 
 - **A sleeping app is reported as asleep, not as an outage.** Streamlit Community Cloud puts an app to sleep after 12 hours without visitors, and the scheduled check failed each time. It now passes with a warning when Community Cloud says the app is asleep. Every other error still fails, and a release cannot be verified while the app is asleep.
