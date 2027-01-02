@@ -48,13 +48,35 @@ device identifier or library content, only the two times, filed under a
 fingerprint of the key. It also reads the date the library index was last
 changed, so a clock set backwards can be noticed. None of it leaves the Mac.
 
-**The one thing that leaves the Mac, and only when you ask.** In the host
+**The two things that leave the Mac, and only when you ask.** In the host
 chooser, validating a custom strain or cell line sends *the organism name you
 typed* to NCBI's public Taxonomy service (`eutils.ncbi.nlm.nih.gov`) and reads
 back the taxonomy identifier, lineage and genetic code. No sequence, file name,
 library content or identifier of yours is sent, the request follows no
 redirects, and the tool works offline without it — it simply reports that the
 lookup needs the network. NCBI processes the request under its own terms.
+
+In the protein structure section, looking up a predicted model sends *the
+UniProt accession you typed* to the AlphaFold Protein Structure Database at
+EMBL-EBI (`alphafold.ebi.ac.uk`) and reads back which model belongs to it, then
+downloads that public model file. **No sequence of yours is sent** — not the one
+on screen, not the construct, not a fragment of either — and no file name,
+library content or identifier of yours goes with it. The request follows no
+redirects, CloneOne names itself and no user in the request, and the model file
+is fetched only from `alphafold.ebi.ac.uk` itself: a download URL pointing
+anywhere else is refused rather than followed. EMBL-EBI processes the request
+under its own terms.
+
+That lookup is a convenience and nothing depends on it. Download a model from
+`alphafold.ebi.ac.uk` in a browser, or use one you already hold, open the file
+in the same section, and the identical confidence profile is produced with no
+request made at all.
+
+**The structure search makes no request.** Foldseek runs on your Mac, against a
+database you downloaded with Foldseek's own command. Your sequence and your
+structure go to a program on your own machine and nowhere else. CloneOne sends
+nothing to Foldseek's servers, downloads no database, and shows you the exact
+command it runs.
 
 **Software you add yourself.** Primer design uses Primer3, which CloneOne does
 not ship because of its licence. The install command the app shows runs `pip`

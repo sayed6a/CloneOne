@@ -179,3 +179,111 @@ class TestScienceRunsWithNoNetwork:
             protein_properties_result("MKWVTFISLLFLFSSAYSRGVFRR")
 
         assert record.calls == [], f"The science path used a socket: {record.calls}"
+
+
+class TestTheStructurePathIsOfflineExceptWhereItSaysItIsNot:
+    """The structure section is the one place a scientific path can reach out.
+
+    That makes the claim narrower and worth stating exactly: reading an
+    AlphaFold model and searching for structural homologs are offline, and the
+    accession lookup is the single exception, which PRIVACY.md names and which
+    nothing else depends on.
+    """
+
+    @staticmethod
+    def _model_text(values):
+        lines = []
+        for offset, value in enumerate(values):
+            position = offset + 1
+            lines.append(
+                f"ATOM  {position:>5}  CA  ALA A{position:>4}    "
+                f"{0.0:>8.3f}{0.0:>8.3f}{0.0:>8.3f}{1.0:>6.2f}{value:>6.2f}           C"
+            )
+        return "\n".join(lines)
+
+    def test_reading_a_model_file_needs_no_network(self):
+        from cloneone.services.alphafold_db import confidence_from_pdb
+        from cloneone.services.structure_confidence import profile_confidence
+
+        text = self._model_text([20.0] * 10 + [95.0] * 40)
+        with no_network():
+            profile = profile_confidence(confidence_from_pdb(text))
+        assert profile.ordered_span == (11, 50)
+
+    def test_building_a_foldseek_command_needs_no_network(self):
+        from cloneone.services.structure_homology import easy_search_command
+
+        with no_network():
+            command = easy_search_command("q.fasta", "pdb", "o.tsv", "tmp", prostt5_model="w")
+        assert "--prostt5-model" in command
+
+    def test_reading_foldseeks_output_needs_no_network(self):
+        from cloneone.services.structure_homology import parse_hits
+
+        with no_network():
+            hits = parse_hits("q\t1abc_A\t0.5\t10", ("query", "target", "fident", "alnlen"))
+        assert hits[0].is_experimental
+
+    def test_looking_for_foldseek_on_this_machine_needs_no_network(self):
+        from cloneone.services.foldseek_runtime import runtime_report
+
+        with no_network():
+            report = runtime_report()
+        assert report["program"] == "Foldseek"
+        assert report["carried_by_cloneone"] is False
+
+    def test_nothing_in_the_offline_structure_path_even_tried(self):
+        from cloneone.services.alphafold_db import confidence_from_pdb
+        from cloneone.services.foldseek_runtime import runtime_report
+        from cloneone.services.structure_confidence import profile_confidence
+        from cloneone.services.structure_homology import easy_search_command, parse_hits
+
+        text = self._model_text([95.0] * 30)
+        with recorded_socket_operations() as record:
+            profile_confidence(confidence_from_pdb(text))
+            easy_search_command("q.pdb", "pdb", "o.tsv", "tmp")
+            parse_hits("q\t1abc_A", ("query", "target"))
+            runtime_report()
+
+        assert record.calls == [], f"The structure path used a socket: {record.calls}"
+
+    def test_the_one_outbound_path_can_only_go_where_privacy_md_says_it_goes(self):
+        """Where the lookup would go, established without going there.
+
+        Neither guard is used. ``recorded_socket_operations`` watches without
+        blocking and does not cover name resolution, so running the real lookup
+        under it would make a real request from the test suite -- which is the
+        opposite of what this file is for. ``no_network`` cannot be used either:
+        its refusal is an ``AssertionError``, which ``requests`` does not
+        translate into a socket error, so it escapes the module's own
+        ``except OSError`` by design, as ``guard.py`` explains. A genuinely
+        absent network raises ``requests.exceptions.RequestException``, which
+        subclasses ``OSError`` and is reported as ``unavailable``; the stubbed
+        tests in ``tests/science/test_alphafold_db.py`` hold that.
+
+        So the destination is held at the only place it is decided, which needs
+        no request: the URL the module builds, and the host it will accept a
+        model file from.
+        """
+
+        from cloneone.services.alphafold_db import (
+            BASE_URL,
+            is_alphafold_url,
+            prediction_url,
+        )
+
+        assert BASE_URL == "https://alphafold.ebi.ac.uk"
+        assert prediction_url("P0A7B8").startswith(BASE_URL + "/")
+        # The model URL arrives inside someone else's JSON, so the host it is
+        # allowed to name is fixed here rather than trusted from the response.
+        assert is_alphafold_url(BASE_URL + "/files/AF-P0A7B8-F1-model_v4.pdb")
+        assert not is_alphafold_url("https://example.invalid/files/model.pdb")
+
+    def test_a_refused_accession_reaches_no_socket_at_all(self):
+        from cloneone.services.alphafold_db import lookup
+
+        with recorded_socket_operations() as record:
+            result = lookup("not-an-accession")
+
+        assert result.status == "refused"
+        assert record.calls == [], f"A refused accession used a socket: {record.calls}"

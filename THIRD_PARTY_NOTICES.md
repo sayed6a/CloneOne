@@ -26,6 +26,26 @@ Scientific publications, data services and external databases cited in the
 interface are references, not bundled data licences. CloneOne 2.21.0 contains no
 bundled vector or biological-part sequence database.
 
+### Structure prediction and structure search: carried by nobody
+
+The structure-evidence section runs two open-source projects that CloneOne does
+**not** bundle, ship, vendor or redistribute. Neither is a dependency in
+`pyproject.toml`, neither reaches the wheel or either app bundle, and CloneOne
+downloads neither. They are listed because CloneOne builds a command line for one
+and reads the other's published data, and both deserve attribution for that.
+
+| Component | How CloneOne reaches it | Licence / terms |
+| --- | --- | --- |
+| Foldseek | Not carried. Found on `PATH` if the person installed it, and run as a subprocess. `cloneone/services/foldseek_runtime.py` is the only place that looks for it, and explains its absence rather than failing. | GNU GPL v3.0. The same licence family as CloneOne, so bundling would raise no licence question; it is left out for size, not for terms. Cite van Kempen M, Kim SS, Tumescheit C, et al. Nat Biotechnol 2024;42(2):243-246. |
+| Foldseek structure databases (PDB, Alphafold/*, ESMAtlas30) | Not carried and not downloaded by CloneOne. `foldseek databases <name> <dir> tmp` fetches them, which is Foldseek talking to its own servers. | Each database keeps the terms of the body that publishes it. CloneOne neither copies nor redistributes any of them, and cannot tell how current a downloaded copy is. |
+| ProstT5 model weights | Not carried. Downloaded once by Foldseek itself when the person asks for a search from a plain sequence. | The weights are the ProstT5 authors' to license. Cite NAR Genomics and Bioinformatics 2024;6(4):lqae150. |
+| AlphaFold Protein Structure Database (EMBL-EBI) | Not carried and not vendored. An optional lookup sends a UniProt accession and reads back the published model; see PRIVACY.md. | Model data is available for academic and commercial use under CC BY 4.0, per EMBL-EBI's licence and disclaimer, and subject to EMBL-EBI's terms of use. Cite Varadi M, Anyango S, Deshpande M, et al. Nucleic Acids Res 2022;50(D1):D439-D444 and Jumper J, Evans R, Pritzel A, et al. Nature 2021;596(7873):583-589. |
+
+**CloneOne runs no structure prediction of its own.** It reads a prediction
+AlphaFold published and runs a search Foldseek performs. Nothing in this project
+folds a protein, and no output of this section is CloneOne's own structural
+work.
+
 ### Reference data in the repository, not in the application
 
 The repository vendors a few database records, and transcribes a few numbers an

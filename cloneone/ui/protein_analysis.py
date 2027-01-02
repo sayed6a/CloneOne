@@ -64,6 +64,7 @@ from cloneone.ui.sequence_input import (
     INPUT_SOURCE_KEY,
     render_shared_sequence_input,
 )
+from cloneone.ui.structure_evidence import render_structure_evidence
 
 RESULT_KEY = "protein_analysis_result_v2180"
 PROFILE_KEY = "protein_expression_profile_v1200"
@@ -344,16 +345,25 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
             for citation in AGGREGATION_CITATIONS:
                 st.markdown(f"- {citation}")
 
+    # Sections 5 and 6 are composition models: they read the sequence and
+    # nothing else, and neither can say where in a protein a problem lies.
+    # Section 7 is the first thing on this screen with a structure behind it,
+    # and the first that is partly evidence rather than inference. It sits after
+    # them deliberately, so that the weaker, always-available numbers are read
+    # first and the structural ones are read as what they add.
+    st.markdown("### 7. Predicted structure evidence (AlphaFold DB and Foldseek)")
+    render_structure_evidence(document)
+
     profile = st.session_state.get(PROFILE_KEY)
     if isinstance(profile, dict) and st.session_state.get(PROFILE_INPUT_ID_KEY) == document.record_id:
-        st.markdown("### 7. Protein identity, motifs and expression liabilities")
+        st.markdown("### 8. Protein identity, motifs and expression liabilities")
         st.caption(profile.get('interpretation',''))
         render_expression_results(profile,document)
         with st.expander('Additional model / database validation options',expanded=False):
             st.caption('Only imported results shown above supplied evidence. Listed tools have not been run by CloneOne.')
             st.dataframe(pd.DataFrame(profile.get('external_validation',[])),width='stretch',hide_index=True)
 
-    st.markdown("### 7. Export Output")
+    st.markdown("### 9. Export Output")
     report = protein_analysis_pdf(document.name, document.sequence, result)
     branded_download_button(
         st,
@@ -370,7 +380,7 @@ def render_protein_analysis_tool(*, biological_domain: str = "prokaryotic") -> N
         "oligomerization and experimental buffer conditions are not modelled."
     )
 
-    st.markdown("### 8. Method and References")
+    st.markdown("### 10. Method and References")
     with st.expander("Evidence and calculation notes", expanded=False):
         st.markdown(
             "The report is calculated from the supplied protein sequence only. It does not infer "

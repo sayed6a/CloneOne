@@ -95,6 +95,25 @@ Verified this assessment:
 | freesasa | MIT | PyPI, 2.2.1 |
 | fair-esm (code) | MIT | PyPI, 2.0.0 |
 | AlphaFold code / parameters | Apache-2.0 / CC BY 4.0 | repository README |
+| Foldseek | GNU GPL v3.0 | Bioconda package metadata and the project's stated licence — **not read from the repository's own `LICENSE` file**, which is the verification this table's other rows carry. Treat it as provisional until someone reads that file |
+| AlphaFold DB model data (EMBL-EBI) | CC BY 4.0, academic and commercial | EMBL-EBI's licence and disclaimer PDF, which also makes use subject to EMBL-EBI's terms of use |
+
+**Foldseek's licence is the easy case and was still the one to check.** It is
+GPL-3.0, the same licence family as CloneOne, so bundling it would raise no
+licence question at all — which is precisely why the reason it is *not* bundled
+has to be recorded as what it actually is. It is left out for size: the binary
+and the structure databases it searches are far larger than this application.
+Nothing is vendored, nothing is adapted, nothing is linked; CloneOne finds the
+program on `PATH` and runs it as a subprocess, which is the same relationship
+§3.2 records for EMBOSS and needs no GPL-version resolution either.
+
+**Neither AlphaFold's code nor its parameters are reached at all.** The row
+above is about the Apache-2.0 program and the CC BY 4.0 weights, and CloneOne
+uses neither: it reads *published model files* from AlphaFold DB, which are the
+CC BY 4.0 data row, and runs no prediction. The distinction matters because the
+two are often quoted together — a project that ships AlphaFold has an
+Apache-2.0 question to answer and a weights question to answer, and this one has
+neither.
 
 **The audit's recommendation survives.** It proposed PyHMMER with Pfam-A for
 domain annotation on the grounds that it fits the licence, and that now rests
